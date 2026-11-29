@@ -707,40 +707,159 @@ class TestSignatureInfo {
     @Test
     void testSecondSignatureIsValidated() throws Exception {
         // a copy of the signature part, registered as a second signature of the same document
-        try (OPCPackage pkg = OPCPackage.open(addSecondSignature(false))) {
-            SignatureInfo si = new SignatureInfo();
-            si.setOpcPackage(pkg);
-            si.setSignatureConfig(new SignatureConfig());
-            assertTrue(si.verifySignature(), "a copy of a valid signature is valid as well");
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", false))) {
+            assertTrue(signatureInfo(pkg).verifySignature(), "a copy of a valid signature is valid as well");
         }
 
-        // the same copy with a reference digest its signature value doesn't cover anymore
-        try (OPCPackage pkg = OPCPackage.open(addSecondSignature(true))) {
-            SignatureInfo si = new SignatureInfo();
-            si.setOpcPackage(pkg);
-            si.setSignatureConfig(new SignatureConfig());
-            assertFalse(si.verifySignature(), "every signature of the package has to be validated");
+        // the same copy with a reference digest its signature value doesn't cover anymore, listed
+        // after the original signature
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", true))) {
+            assertEquals(List.of(true, false), partResults(pkg), "the second signature is the invalid one");
+            assertFalse(signatureInfo(pkg).verifySignature(), "every signature of the package has to be validated");
+        }
+
+        // and listed before it, as which signature comes first follows from the ids of the
+        // signature origin's relationships, i.e. from the document
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId0", true))) {
+            assertEquals(List.of(false, true), partResults(pkg), "the first signature is the invalid one");
+            assertFalse(signatureInfo(pkg).verifySignature(), "the position of a signature must not matter");
         }
     }
 
+    @Test
+    void testSignatureUnderSecondOriginIsValidated() throws Exception {
+        // a second signature origin part, whose only signature is a copy of sig1.xml with a
+        // reference digest its signature value doesn't cover anymore
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignatureOrigin())) {
+            assertEquals(List.of(true, false), partResults(pkg),
+                "the signature of the second origin is reached and is the invalid one");
+            assertFalse(signatureInfo(pkg).verifySignature(), "every signature origin has to be followed");
+        }
+    }
+
+    @Test
+    void testUnresolvableSignatureIsNotValid() throws Exception {
+        // a signature relationship whose target part isn't in the package, listed after the valid
+        // signature, so that it is the last relationship the signature parts are taken from
+        try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId2", "sig2.xml", false))) {
+            assertEquals(List.of(true), partResults(pkg), "there is no part for the second signature");
+            assertFalse(signatureInfo(pkg).verifySignature(), "a signature which can't be read is not valid");
+        }
+
+        // and listed before it, where it used to be skipped with nothing but a log message
+        try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId0", "sig2.xml", false))) {
+            assertEquals(List.of(true), partResults(pkg), "there is no part for the first signature");
+            assertFalse(signatureInfo(pkg).verifySignature(), "the position of a signature must not matter");
+        }
+
+        // a signature outside of the package, which has no part to validate either
+        try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId2", "http://invalid/sig2.xml", true))) {
+            assertFalse(signatureInfo(pkg).verifySignature(), "an external signature is not validated");
+        }
+    }
+
+    @Test
+    void testSignatureWhichCannotBeProcessed() throws Exception {
+        // a second signature part which isn't well-formed xml: SignaturePart.validate() throws for
+        // it instead of returning false, so it isn't reported as valid either
+        byte[] malformed = "<Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\">"
+            .getBytes(StandardCharsets.UTF_8);
+        try (OPCPackage pkg = OPCPackage.open(addSignaturePart("rId2", malformed))) {
+            SignatureInfo si = signatureInfo(pkg);
+            assertThrows(EncryptedDocumentException.class, si::verifySignature,
+                "a signature which POI can't parse is not reported as valid");
+        }
+    }
+
+    private static SignatureInfo signatureInfo(OPCPackage pkg) {
+        SignatureInfo si = new SignatureInfo();
+        si.setOpcPackage(pkg);
+        si.setSignatureConfig(new SignatureConfig());
+        return si;
+    }
+
     /**
-     * Copies hello-world-signed.docx, adding _xmlsignatures/sig2.xml as a second signature of the
-     * document, which is a copy of sig1.xml, with its first reference digest changed if
-     * {@code corrupt} is set
+     * @return the result of {@link SignaturePart#validate()} for every signature part of {@code pkg},
+     *          in the order {@link SignatureInfo#getSignatureParts()} returns them
      */
-    private static InputStream addSecondSignature(boolean corrupt) throws IOException {
-        String originRels = "_xmlsignatures/_rels/origin.sigs.rels";
+    private static List<Boolean> partResults(OPCPackage pkg) {
+        List<Boolean> results = new ArrayList<>();
+        for (SignaturePart sp : signatureInfo(pkg).getSignatureParts()) {
+            results.add(sp.validate());
+        }
+        return results;
+    }
+
+    /**
+     * Copies hello-world-signed.docx, adding _xmlsignatures/sig2.xml as a further signature of the
+     * document, which is a copy of sig1.xml, with its first reference digest changed if
+     * {@code corrupt} is set, under the signature relationship id {@code id}
+     */
+    private static InputStream addSecondSignature(String id, boolean corrupt) throws IOException {
         return rewriteSignedDocx(entries -> {
             byte[] signature = entries.get("_xmlsignatures/sig1.xml");
             assertNotNull(signature);
-            entries.put("_xmlsignatures/sig2.xml", corrupt ? corruptFirstDigest(signature) : signature);
-            entries.put("[Content_Types].xml", replace(entries.get("[Content_Types].xml"), "</Types>",
-                "<Override PartName=\"/_xmlsignatures/sig2.xml\" ContentType=\"" +
-                "application/vnd.openxmlformats-package.digital-signature-xmlsignature+xml\"/></Types>"));
-            entries.put(originRels, replace(entries.get(originRels), "</Relationships>",
-                "<Relationship Id=\"rId2\" Type=\"" + PackageRelationshipTypes.DIGITAL_SIGNATURE +
-                "\" Target=\"sig2.xml\"/></Relationships>"));
+            putSignaturePart(entries, corrupt ? corruptFirstDigest(signature) : signature);
+            addSignatureRelationship(entries, "_xmlsignatures/_rels/origin.sigs.rels", id, "sig2.xml", false);
         });
+    }
+
+    /**
+     * Copies hello-world-signed.docx, adding _xmlsignatures/origin2.sigs as a second signature
+     * origin of the document, whose only signature is a copy of sig1.xml with its first reference
+     * digest changed
+     */
+    private static InputStream addSecondSignatureOrigin() throws IOException {
+        return rewriteSignedDocx(entries -> {
+            byte[] signature = entries.get("_xmlsignatures/sig1.xml");
+            assertNotNull(signature);
+            putSignaturePart(entries, corruptFirstDigest(signature));
+            // the sigs extension already has a default content type
+            entries.put("_xmlsignatures/origin2.sigs", new byte[0]);
+            entries.put("_xmlsignatures/_rels/origin2.sigs.rels",
+                ("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"" +
+                "http://schemas.openxmlformats.org/package/2006/relationships\"></Relationships>")
+                .getBytes(StandardCharsets.UTF_8));
+            addSignatureRelationship(entries, "_xmlsignatures/_rels/origin2.sigs.rels", "rId1", "sig2.xml", false);
+            entries.put("_rels/.rels", replace(entries.get("_rels/.rels"), "</Relationships>",
+                "<Relationship Id=\"rId5\" Type=\"" + PackageRelationshipTypes.DIGITAL_SIGNATURE_ORIGIN +
+                "\" Target=\"_xmlsignatures/origin2.sigs\"/></Relationships>"));
+        });
+    }
+
+    /**
+     * Copies hello-world-signed.docx, adding _xmlsignatures/sig2.xml with the given content as a
+     * further signature of the document, under the signature relationship id {@code id}
+     */
+    private static InputStream addSignaturePart(String id, byte[] content) throws IOException {
+        return rewriteSignedDocx(entries -> {
+            putSignaturePart(entries, content);
+            addSignatureRelationship(entries, "_xmlsignatures/_rels/origin.sigs.rels", id, "sig2.xml", false);
+        });
+    }
+
+    /**
+     * Copies hello-world-signed.docx, registering a further signature of the document under the
+     * relationship id {@code id} without adding a part for {@code target}
+     */
+    private static InputStream addSignatureRelationship(String id, String target, boolean external) throws IOException {
+        return rewriteSignedDocx(entries ->
+            addSignatureRelationship(entries, "_xmlsignatures/_rels/origin.sigs.rels", id, target, external));
+    }
+
+    private static void putSignaturePart(Map<String, byte[]> entries, byte[] content) {
+        entries.put("_xmlsignatures/sig2.xml", content);
+        entries.put("[Content_Types].xml", replace(entries.get("[Content_Types].xml"), "</Types>",
+            "<Override PartName=\"/_xmlsignatures/sig2.xml\" ContentType=\"" +
+            "application/vnd.openxmlformats-package.digital-signature-xmlsignature+xml\"/></Types>"));
+    }
+
+    private static void addSignatureRelationship(Map<String, byte[]> entries, String relsPart, String id,
+                                                 String target, boolean external) {
+        entries.put(relsPart, replace(entries.get(relsPart), "</Relationships>",
+            "<Relationship Id=\"" + id + "\" Type=\"" + PackageRelationshipTypes.DIGITAL_SIGNATURE +
+            "\" Target=\"" + target + "\"" + (external ? " TargetMode=\"External\"" : "") +
+            "/></Relationships>"));
     }
 
     /**

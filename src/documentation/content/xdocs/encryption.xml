@@ -285,6 +285,25 @@
            boolean isValid = si.verifySignature();
            ...
         ]]></source>
+
+        <p>A package may carry more than one signature, e.g. when a document is co-signed or has
+        signature lines, and <code>verifySignature()</code> requires all of them to be valid, not
+        only the first one - which signature comes first follows from the ids of the signature
+        origin's relationships, i.e. from the document, so a document with a valid signature beside
+        an invalid or stale one is reported as invalid. A signature which is registered but whose
+        part is missing from the package counts as invalid as well, and a signature which POI can't
+        parse raises an <code>EncryptedDocumentException</code>.</p>
+
+        <p>If you need a verdict per signature, e.g. to report which signer failed or to collect the
+        signers, iterate the signature parts yourself:</p>
+
+        <source><![CDATA[
+           for (SignaturePart sp : si.getSignatureParts()) {
+               boolean isValid = sp.validate();
+               X509Certificate signer = sp.getSigner();
+               ...
+           }
+        ]]></source>
     </section>
 
     <section>
