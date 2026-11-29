@@ -34,6 +34,7 @@ import java.security.PrivateKey;
 import java.security.Provider;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -201,22 +202,49 @@ public class SignatureInfo {
     }
 
     /**
+     * Validates every signature of the package.
+     * <p>
+     * A package can hold several signatures, e.g. when a document is co-signed or has signature
+     * lines, and which one comes first follows from the ids of the signature origin's
+     * relationships, i.e. from the document, so validating one of them says nothing about the state
+     * of the others. A signature relationship which doesn't resolve to a part of the package makes
+     * the result false as well, wherever it is listed, as a registered signature which can't be
+     * read is not a signature which was checked.
+     * <p>
+     * This is a behaviour change for callers which only looked at the first signature: a co-signed
+     * document with a valid first signature and a stale or invalid additional one is now reported
+     * as invalid. Callers which need a verdict per signature, e.g. to report which signer failed,
+     * should iterate {@link #getSignatureParts()} and call {@link SignaturePart#validate()}
+     * themselves.
+     * <p>
+     * With {@link SignatureConfig#setUpdateConfigOnValidate(boolean)} set, every signature which
+     * validates updates the signature config, so it ends up describing the last valid signature
+     * rather than the first, and it can still hold an earlier signer's details when this method
+     * returns false. Use {@link #getSignatureParts()} and {@link SignaturePart#getSigner()} when
+     * the signer of a particular signature is needed.
+     *
      * @return true, if the package has at least one signature and all of its signatures are valid
+     *
+     * @throws EncryptedDocumentException if a signature can't be read or is malformed, i.e. if
+     *          {@link SignaturePart#validate()} throws for any of the signatures - a signature
+     *          which POI can't process is deliberately not reported as valid, which is what a
+     *          broken first signature has always done
      */
     public boolean verifySignature() {
         initXmlProvider();
         // http://www.oracle.com/technetwork/articles/javase/dig-signature-api-140772.html
-        // a package can hold several signatures, e.g. when a document is co-signed, and which one
-        // comes first follows from the ids of the signature origin's relationships, so validating
-        // one of them says nothing about the state of the others
+        SignaturePartIterator iter = new SignaturePartIterator();
         boolean signed = false;
-        for (SignaturePart sp : getSignatureParts()) {
-            if (!sp.validate()) {
+        while (iter.hasNext()) {
+            if (!iter.next().validate()) {
                 return false;
             }
             signed = true;
         }
-        return signed;
+        // the iterator skips a signature relationship it can't resolve to a part, so without this
+        // such a signature would silently drop out of the set this method promises to check, and
+        // whether it is noticed at all would depend on its position
+        return signed && !iter.hasUnresolvedSignature();
     }
 
     /**
@@ -306,26 +334,38 @@ public class SignatureInfo {
     }
 
     private final class SignaturePartIterator implements Iterator<SignaturePart> {
-        Iterator<PackageRelationship> sigOrigRels;
+        private final Iterator<PackageRelationship> sigOrigRels;
         private Iterator<PackageRelationship> sigRels;
         private PackagePart sigPart;
+        private PackagePart nextPart;
+        private boolean unresolved;
 
         private SignaturePartIterator() {
             sigOrigRels = opcPackage.getRelationshipsByType(PackageRelationshipTypes.DIGITAL_SIGNATURE_ORIGIN).iterator();
         }
 
+        /**
+         * @return true, if a signature origin or signature relationship didn't resolve to a part of
+         *          the package, i.e. if a registered signature had to be skipped
+         */
+        private boolean hasUnresolvedSignature() {
+            return unresolved;
+        }
+
         @Override
         public boolean hasNext() {
-            while (sigRels == null || !sigRels.hasNext()) {
-                if (!sigOrigRels.hasNext()) {
+            // resolving the next part here, instead of in next(), keeps a relationship which can't
+            // be resolved from turning into a NoSuchElementException when it is the last one
+            while (nextPart == null) {
+                if (sigRels != null && sigRels.hasNext()) {
+                    nextPart = relatedPart(sigPart, sigRels.next());
+                    LOG.atDebug().log("XML Signature part: {}", nextPart);
+                } else if (sigOrigRels.hasNext()) {
+                    sigPart = originPart(sigOrigRels.next());
+                    LOG.atDebug().log("Digital Signature Origin part: {}", sigPart);
+                    sigRels = signatureRels(sigPart);
+                } else {
                     return false;
-                }
-                sigPart = opcPackage.getPart(sigOrigRels.next());
-                LOG.atDebug().log("Digital Signature Origin part: {}", sigPart);
-                try {
-                    sigRels = sigPart.getRelationshipsByType(PackageRelationshipTypes.DIGITAL_SIGNATURE).iterator();
-                } catch (InvalidFormatException e) {
-                    LOG.atWarn().withThrowable(e).log("Reference to signature is invalid.");
                 }
             }
             return true;
@@ -333,19 +373,73 @@ public class SignatureInfo {
 
         @Override
         public SignaturePart next() {
-            PackagePart sigRelPart = null;
-            do {
-                try {
-                    if (!hasNext()) {
-                        throw new NoSuchElementException();
-                    }
-                    sigRelPart = sigPart.getRelatedPart(sigRels.next());
-                    LOG.atDebug().log("XML Signature part: {}", sigRelPart);
-                } catch (InvalidFormatException e) {
-                    LOG.atWarn().withThrowable(e).log("Reference to signature is invalid.");
-                }
-            } while (sigRelPart == null);
+            if (!hasNext()) {
+                throw new NoSuchElementException();
+            }
+            PackagePart sigRelPart = nextPart;
+            nextPart = null;
             return new SignaturePart(sigRelPart, SignatureInfo.this);
+        }
+
+        /**
+         * @return the signature origin part the given package relationship points at, {@code null}
+         *          if there is no such part
+         */
+        private PackagePart originPart(PackageRelationship rel) {
+            // OPCPackage.getPart(PackageRelationship) resolves the first relationship of the type
+            // of the one it is given instead of that relationship, so the signatures below a
+            // second signature origin would never be reached
+            if (rel.getTargetMode() != TargetMode.INTERNAL) {
+                LOG.atWarn().log("Signature origin relationship {} is external.", rel.getId());
+                unresolved = true;
+                return null;
+            }
+            try {
+                PackagePartName name = PackagingURIHelper.createPartName(
+                    PackagingURIHelper.resolvePartUri(PackagingURIHelper.PACKAGE_ROOT_URI, rel.getTargetURI()));
+                PackagePart part = opcPackage.getPart(name);
+                if (part == null) {
+                    throw new InvalidFormatException("No part " + name.getName() + " in the package.");
+                }
+                return part;
+            } catch (InvalidFormatException | IllegalArgumentException e) {
+                LOG.atWarn().withThrowable(e).log("Reference to signature origin is invalid.");
+                unresolved = true;
+                return null;
+            }
+        }
+
+        /**
+         * @return the signature relationships of the given origin part, none if the part is missing
+         *          or its relationships can't be read
+         */
+        private Iterator<PackageRelationship> signatureRels(PackagePart origin) {
+            if (origin == null) {
+                return Collections.emptyIterator();
+            }
+            try {
+                return origin.getRelationshipsByType(PackageRelationshipTypes.DIGITAL_SIGNATURE).iterator();
+            } catch (InvalidFormatException e) {
+                LOG.atWarn().withThrowable(e).log("Reference to signature is invalid.");
+                unresolved = true;
+                return Collections.emptyIterator();
+            }
+        }
+
+        /**
+         * @return the signature part the given relationship of {@code source} points at,
+         *          {@code null} if there is no such part
+         */
+        private PackagePart relatedPart(PackagePart source, PackageRelationship rel) {
+            try {
+                // getRelatedPart throws IllegalArgumentException, not InvalidFormatException, when
+                // the package has no part for the target of the relationship
+                return source.getRelatedPart(rel);
+            } catch (InvalidFormatException | IllegalArgumentException e) {
+                LOG.atWarn().withThrowable(e).log("Reference to signature is invalid.");
+                unresolved = true;
+                return null;
+            }
         }
 
         /**
