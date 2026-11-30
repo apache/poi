@@ -1582,4 +1582,133 @@ class TestCellFormat {
         assertEquals("August", CellFormat.getInstance("mmmm").apply(AUG_4_2025_22_21_15).text);
         assertEquals("08", CellFormat.getInstance("mm").apply(AUG_4_2025_22_21_15).text);
     }
+
+    /** A decimal point before any digit placeholder is still the decimal point, as in Excel. */
+    @Test
+    void testLeadingDecimalPoint() {
+        assertEquals(".50", CellFormat.getInstance(".00").apply(0.5).text);
+        assertEquals("12.50", CellFormat.getInstance(".00").apply(12.5).text);
+        assertEquals("-.50", CellFormat.getInstance(".00").apply(-0.5).text);
+        assertEquals(".00", CellFormat.getInstance(".00").apply(0.0).text);
+        assertEquals(".5", CellFormat.getInstance(".##").apply(0.5).text);
+        assertEquals("25.0%", CellFormat.getInstance(".0%").apply(0.25).text);
+        assertEquals("$.75", CellFormat.getInstance("\"$\".00").apply(0.75).text);
+    }
+
+    /** An empty section shows nothing, as in Excel: 0;-0;;@ hides zeros and ;;; hides every value. */
+    @Test
+    void testEmptySections() {
+        CellFormat hideZeros = CellFormat.getInstance("0;-0;;@");
+        assertEquals("3", hideZeros.apply(2.5).text);
+        assertEquals("-1", hideZeros.apply(-1.0).text);
+        assertEquals("", hideZeros.apply(0.0).text);
+        assertEquals("abc", hideZeros.apply("abc").text);
+
+        CellFormat hideAll = CellFormat.getInstance(";;;");
+        assertEquals("", hideAll.apply(5.0).text);
+        assertEquals("", hideAll.apply(-5.0).text);
+        assertEquals("", hideAll.apply(0.0).text);
+        assertEquals("", hideAll.apply("abc").text);
+
+        assertEquals("", CellFormat.getInstance("0;-0;").apply(0.0).text);
+        assertEquals("7", CellFormat.getInstance("0;-0;").apply(7.0).text);
+        assertEquals("", CellFormat.getInstance("0;").apply(-3.0).text);
+        assertEquals("", CellFormat.getInstance(";-0").apply(5.0).text);
+        assertEquals("-5", CellFormat.getInstance(";-0").apply(-5.0).text);
+        assertEquals("", CellFormat.getInstance("[Red]0;;").apply(0.0).text);
+        // a semicolon in quotes does not separate sections
+        assertEquals("a;b 5", CellFormat.getInstance("\"a;b \"0").apply(5.0).text);
+    }
+
+    /** As Excel shows them: the point is the decimal point even when no digit follows it directly. */
+    @Test
+    void testDecimalPointBeforeText() {
+        assertEquals("Nr5. 000", CellFormat.getInstance("\"Nr\". 000").apply(5.0).text);
+        assertEquals("Nr. 500", CellFormat.getInstance("\"Nr\". 000").apply(0.5).text);
+        assertEquals("...5", CellFormat.getInstance("...0").apply(0.5).text);
+        assertEquals("12...5", CellFormat.getInstance("...0").apply(12.5).text);
+        // a quoted / does not change how the point is read
+        assertEquals(".50 m/s", CellFormat.getInstance(".00 \"m/s\"").apply(0.5).text);
+    }
+
+    /** In scientific and fraction formats a leading point is left as text. */
+    @Test
+    void testLeadingPointInScientificAndFraction() {
+        assertEquals(".5E+0", CellFormat.getInstance(".0E+0").apply(5.0).text);
+        assertEquals(".E+5", CellFormat.getInstance(".E+0").apply(5.0).text);
+        assertEquals("./5", CellFormat.getInstance("./0").apply(5.0).text);
+        assertEquals(". 5/1", CellFormat.getInstance(". ?/?").apply(5.0).text);
+    }
+
+    /** A / is a fraction when a denominator follows it, also when other text comes before the denominator. */
+    @Test
+    void testLeadingPointInFractionWithTextBeforeDenominator() {
+        assertEquals(CellFormat.getInstance("\"x\" ?/\\ ?").apply(0.5).text.replace('x', '.'),
+                CellFormat.getInstance(". ?/\\ ?").apply(0.5).text);
+        // no denominator follows: the point is the decimal point
+        assertEquals(".50/", CellFormat.getInstance(".00/").apply(0.5).text);
+        // a / in a format with a decimal point is text: it used to fail with a StringIndexOutOfBoundsException
+        assertEquals("0.50/", CellFormat.getInstance("0.00/").apply(0.5).text);
+        assertEquals("12.50/x", CellFormat.getInstance("0.00/\"x\"").apply(12.5).text);
+    }
+
+    /** Before any digit placeholder an e is text: after a leading point it failed to parse. */
+    @Test
+    void testLetterEAfterLeadingPoint() {
+        assertEquals("5. eur 0", CellFormat.getInstance(". \"eur\" 0").apply(5.0).text);
+        assertEquals(CellFormat.getInstance(". \"eur\" 0").apply(5.0).text,
+                CellFormat.getInstance(". eur 0").apply(5.0).text);
+        assertEquals(" eur 5", CellFormat.getInstance(" eur 0").apply(5.0).text);
+    }
+
+    /** A separator after the text section does not add a section: the text section stays the last one. */
+    @Test
+    void testSeparatorAfterTextSection() {
+        CellFormat text = CellFormat.getInstance("@;");
+        assertEquals("-5", text.apply(-5.0).text);
+        assertEquals("5", text.apply(5.0).text);
+        assertEquals("abc", text.apply("abc").text);
+
+        CellFormat numberAndText = CellFormat.getInstance("0;\"t: \"@;");
+        assertEquals("-5", numberAndText.apply(-5.0).text);
+        assertEquals("t: abc", numberAndText.apply("abc").text);
+
+        CellFormat four = CellFormat.getInstance("0;-0;\"z\";\"t: \"@;");
+        assertEquals("z", four.apply(0.0).text);
+        assertEquals("t: abc", four.apply("abc").text);
+        // a section of text only is a number section, so the separator after it adds an empty section
+        assertEquals("", CellFormat.getInstance("\"n\";").apply(-5.0).text);
+    }
+
+    /** The handler made without a format leaves a leading point as text, as it always did. */
+    @Test
+    void testPartHandlerWithoutFormat() {
+        CellNumberPartHandler handler = new CellNumberPartHandler();
+        CellFormatPart.parseFormat(".00", CellFormatType.NUMBER, handler);
+        assertNull(handler.getDecimalPoint());
+        assertEquals(2, handler.getSpecials().size());
+    }
+
+    /** A ; taken by \\; _; or *; is not a section separator. */
+    @Test
+    void testSemicolonThatIsNotASeparator() {
+        assertEquals("-3;", CellFormat.getInstance("0\\;").apply(-3.0).text);
+        assertEquals("0;", CellFormat.getInstance("0\\;").apply(0.0).text);
+        assertEquals("0", CellFormat.getInstance("0;-0\\;").apply(0.0).text);
+        assertEquals("-3;", CellFormat.getInstance("0;-0\\;").apply(-3.0).text);
+        assertEquals("-3 ", CellFormat.getInstance("0_;").apply(-3.0).text);
+        assertTrue(CellFormat.getInstance("0*;").apply(5.0).text.startsWith("5;"));
+        assertEquals("", CellFormat.getInstance("0\\;;").apply(-3.0).text);
+    }
+
+    /** As in Excel, a section with only a color or condition shows the value as General. */
+    @Test
+    void testSectionWithoutFormatText() {
+        CellFormatResult red = CellFormat.getInstance("0;[Red]").apply(-3.5);
+        assertEquals("3.5", red.text);
+        assertEquals(CellFormatPart.NAMED_COLORS.get("red"), red.textColor);
+        assertEquals("0.5", CellFormat.getInstance("[Red]").apply(0.5).text);
+        assertEquals("12.5", CellFormat.getInstance("[>5];0").apply(12.5).text);
+        assertEquals("abc", CellFormat.getInstance("0;-0;0;[Red]").apply("abc").text);
+    }
 }

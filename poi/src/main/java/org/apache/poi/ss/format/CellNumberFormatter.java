@@ -149,7 +149,7 @@ public class CellNumberFormatter extends CellFormatter {
     public CellNumberFormatter(Locale locale, String format) {
         super(locale, format);
 
-        CellNumberPartHandler ph = new CellNumberPartHandler();
+        CellNumberPartHandler ph = new CellNumberPartHandler(format);
         StringBuffer descBuf = CellFormatPart.parseFormat(format, CellFormatType.NUMBER, ph);
 
         exponent = ph.getExponent();
@@ -160,6 +160,8 @@ public class CellNumberFormatter extends CellFormatter {
         if ((ph.getDecimalPoint() != null || ph.getExponent() != null) && ph.getSlash() != null) {
             slash = null;
             numerator = null;
+            // the / is text, and not one of the digits after the decimal point
+            specials.remove(ph.getSlash());
         } else {
             slash = ph.getSlash();
             numerator = ph.getNumerator();
