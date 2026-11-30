@@ -24,11 +24,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.NumberEval;
+import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.formula.functions.Offset.LinearOffsetRange;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.FormulaError;
+import org.apache.poi.ss.usermodel.FormulaEvaluator;
+import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -84,6 +89,86 @@ final class TestOffset {
         lor = lor.normaliseAndTranslate(16300);
         assertTrue(lor.isOutOfBounds(0, 16383));
         assertFalse(lor.isOutOfBounds(0, 65535));
+
+        // an offset and a length that do not fit an int when they are added
+        lor = new LinearOffsetRange(Integer.MAX_VALUE, 2);
+        assertEquals(Integer.MAX_VALUE + 1L, lor.getLastIndex());
+        assertTrue(lor.isOutOfBounds(0, 1048575));
+        assertTrue(lor.normaliseAndTranslate(5).isOutOfBounds(0, 1048575));
+        lor = new LinearOffsetRange(Integer.MIN_VALUE, Integer.MIN_VALUE).normaliseAndTranslate(0);
+        assertTrue(lor.isOutOfBounds(0, 1048575));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        "OFFSET(A1,2147483647,0,2,1)", "OFFSET(A1,0,2147483647,1,2)",
+        "OFFSET(A3,2147483647,0)", "OFFSET(C1,0,2147483647)",
+        "OFFSET(A1,-2147483648,0,-2147483648,1)", "OFFSET(A1,0,-2147483648,1,-2147483648)",
+        "OFFSET(A1,0,0,2147483647,1)", "OFFSET(A1,0,0,1,2147483647)"
+    })
+    void testOffsetNearIntLimits(String formula) throws IOException {
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Cell cell = workbook.createSheet().createRow(0).createCell(5);
+            cell.setCellFormula("SUM(" + formula + ")");
+
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            assertEquals(CellType.ERROR, evaluator.evaluateFormulaCell(cell));
+            assertEquals(FormulaError.REF.getCode(), cell.getErrorCellValue());
+        }
+    }
+
+    /**
+     * A negative height or width counts back from the offset cell, which is the last cell of the area
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        // A1:A7 holds 1..7 and A1:G1 holds 1..7
+        "SUM(OFFSET(A7,0,0,-4,1)); 22", "ROWS(OFFSET(A7,0,0,-4,1)); 4",
+        "SUM(OFFSET(A3,0,0,-3,1)); 6", "SUM(OFFSET(A1,6,0,-1,1)); 7",
+        "SUM(OFFSET(A2:A3,4,0,-2,1)); 11",
+        "SUM(OFFSET(G1,0,0,1,-4)); 22", "COLUMNS(OFFSET(G1,0,0,1,-4)); 4",
+        "SUM(OFFSET(C1,0,0,1,-3)); 6",
+        "SUM(OFFSET(A4,0,0,4,1)); 22"
+    })
+    void testOffsetWithNegativeHeightOrWidth(String formula, double expected) throws IOException {
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet();
+            for (int i = 0; i < 7; i++) {
+                sheet.createRow(i).createCell(0).setCellValue(i + 1);
+                sheet.getRow(0).createCell(i).setCellValue(i + 1);
+            }
+            Cell cell = sheet.createRow(10).createCell(10);
+            cell.setCellFormula(formula);
+
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            assertEquals(CellType.NUMERIC, evaluator.evaluateFormulaCell(cell));
+            assertEquals(expected, cell.getNumericCellValue(), 0);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"OFFSET(A4,0,0,-5,1)", "OFFSET(D1,0,0,1,-5)"})
+    void testOffsetWithNegativeHeightOrWidthOutOfBounds(String formula) throws IOException {
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Cell cell = workbook.createSheet().createRow(10).createCell(10);
+            cell.setCellFormula("SUM(" + formula + ")");
+
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            assertEquals(CellType.ERROR, evaluator.evaluateFormulaCell(cell));
+            assertEquals(FormulaError.REF.getCode(), cell.getErrorCellValue());
+        }
+    }
+
+    @Test
+    void testTooFewOrTooManyArguments() {
+        ValueEval ref = EvalFactory.createRefEval("A1");
+        ValueEval zero = new NumberEval(0);
+        Offset offset = new Offset();
+        assertEquals(ErrorEval.VALUE_INVALID, offset.evaluate(new ValueEval[] {}, 0, 0));
+        assertEquals(ErrorEval.VALUE_INVALID, offset.evaluate(new ValueEval[] {ref}, 0, 0));
+        assertEquals(ErrorEval.VALUE_INVALID, offset.evaluate(new ValueEval[] {ref, zero}, 0, 0));
+        assertEquals(ErrorEval.VALUE_INVALID,
+                offset.evaluate(new ValueEval[] {ref, zero, zero, zero, zero, zero}, 0, 0));
     }
 
     @Test

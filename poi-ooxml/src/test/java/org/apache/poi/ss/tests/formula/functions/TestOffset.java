@@ -17,38 +17,66 @@
 
 package org.apache.poi.ss.tests.formula.functions;
 
-import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
 
-/**
- XSSF-specific tests for the {@code OFFSET} function, including row indices above {@link Short#MAX_VALUE} (32,767)
- (follow-up to Bug #66614).
- */
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.CellValue;
+import org.apache.poi.ss.usermodel.FormulaError;
+import org.apache.poi.ss.usermodel.FormulaEvaluator;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-public class TestOffset {
+/**
+ * XSSF-specific tests for the {@code OFFSET} function, including row indices above
+ * {@link Short#MAX_VALUE} (32,767) (follow-up to Bug #66614).
+ */
+class TestOffset {
     @Test
     void testOffsetRowGreaterThan32767() throws IOException {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             Sheet sheet = wb.createSheet("Sheet1");
-
-// test max valid EXCEL2007 indices (row 1,048,575, col 16,383)
-            Cell deepCell = sheet.createRow(1048575).createCell(16383);
-            deepCell.setCellValue(999);
-            Cell deepFormula = sheet.createRow(2).createCell(0);
-            deepFormula.setCellFormula("OFFSET(A1, 1048575, 16383)");
             FormulaEvaluator evaluator = wb.getCreationHelper().createFormulaEvaluator();
-            assertEquals(999, evaluator.evaluate(deepFormula).getNumberValue(), 0);
-// Test out-of-bounds EXCEL2007 indices (row 1,048,576, col 16,384 -> #REF!)
-            deepFormula.setCellFormula("OFFSET(A1, 1048576, 16384)");
+            Cell formula = sheet.createRow(2).createCell(0);
+
+            // the first row and column that a short cannot index
+            sheet.createRow(32768).createCell(0).setCellValue(111);
+            formula.setCellFormula("OFFSET(A1, 32768, 0)");
+            assertEquals(111, evaluator.evaluate(formula).getNumberValue(), 0);
+
+            sheet.createRow(40000).createCell(1).setCellValue(222);
+            formula.setCellFormula("SUM(OFFSET(B1, 40000, 0, 2, 1))");
             evaluator.clearAllCachedResultValues();
-            CellValue outOfBoundsResult = evaluator.evaluate(deepFormula);
-            assertEquals(CellType.ERROR, outOfBoundsResult.getCellType());
-            assertEquals(FormulaError.REF.getCode(), outOfBoundsResult.getErrorValue());
+            assertEquals(222, evaluator.evaluate(formula).getNumberValue(), 0);
+
+            // the last row and column of EXCEL2007 (row 1,048,575, col 16,383)
+            sheet.createRow(1048575).createCell(16383).setCellValue(999);
+            formula.setCellFormula("OFFSET(A1, 1048575, 16383)");
+            evaluator.clearAllCachedResultValues();
+            assertEquals(999, evaluator.evaluate(formula).getNumberValue(), 0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // beyond the last row only, beyond the last column only, beyond both
+        "OFFSET(A1, 1048576, 0)", "OFFSET(A1, 0, 16384)", "OFFSET(A1, 1048576, 16384)",
+        // an area that starts within the sheet and ends beyond it
+        "OFFSET(A1, 1048575, 0, 2, 1)", "OFFSET(A1, 0, 16383, 1, 2)",
+        "OFFSET(A1, -1, 0)", "OFFSET(A1, 0, -1)"
+    })
+    void testOffsetOutOfBounds(String formula) throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            Cell cell = wb.createSheet("Sheet1").createRow(2).createCell(0);
+            cell.setCellFormula(formula);
+            CellValue result = wb.getCreationHelper().createFormulaEvaluator().evaluate(cell);
+            assertEquals(CellType.ERROR, result.getCellType());
+            assertEquals(FormulaError.REF.getCode(), result.getErrorValue());
         }
     }
 }
