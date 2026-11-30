@@ -149,7 +149,7 @@ public class CellNumberFormatter extends CellFormatter {
     public CellNumberFormatter(Locale locale, String format) {
         super(locale, format);
 
-        CellNumberPartHandler ph = new CellNumberPartHandler();
+        CellNumberPartHandler ph = new CellNumberPartHandler(format);
         StringBuffer descBuf = CellFormatPart.parseFormat(format, CellFormatType.NUMBER, ph);
 
         exponent = ph.getExponent();

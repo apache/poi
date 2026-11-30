@@ -98,6 +98,13 @@ public class CellFormat {
 
     private static final String EMPTY_SECTION = "\"\"";
 
+    /** A section with a color, condition or locale and no format text */
+    private static final Pattern NO_FORMAT_TEXT = Pattern.compile(
+            "(?:" + CellFormatPart.COLOR_PAT.pattern() + ")?" +
+            "(?:\\[" + CellFormatPart.CONDITION_PAT.pattern() + "])?" +
+            "(?:\\[\\$-[0-9a-f]+])?",
+            Pattern.COMMENTS | Pattern.CASE_INSENSITIVE);
+
     private static final Pattern ONE_PART = Pattern.compile(
             CellFormatPart.FORMAT_PAT.pattern() + "(;|$)",
             Pattern.COMMENTS | Pattern.CASE_INSENSITIVE);
@@ -215,6 +222,7 @@ public class CellFormat {
         List<CellFormatPart> parts = new ArrayList<>();
         String lastDesc = "";
         int end = 0;
+        boolean separatorLast = false;
 
         try {
             while (m.find()) {
@@ -223,12 +231,19 @@ public class CellFormat {
                     lastDesc = "";
                 }
                 end = m.end();
+                // the last group is the separator: a ; taken by \; _; or *; belongs to the section
+                separatorLast = ";".equals(m.group(m.groupCount()));
                 try {
                     String valueDesc = m.group();
 
                     // Strip out the semicolon if it's there
-                    if (valueDesc.endsWith(";"))
+                    if (separatorLast)
                         valueDesc = valueDesc.substring(0, valueDesc.length() - 1);
+
+                    // As in Excel, such a section shows the value as General: 0;[Red] is 0;[Red]General
+                    if (!valueDesc.isEmpty() && NO_FORMAT_TEXT.matcher(valueDesc).matches()) {
+                        valueDesc += "General";
+                    }
 
                     lastDesc = valueDesc;
                     parts.add(new CellFormatPart(locale, valueDesc));
@@ -238,8 +253,9 @@ public class CellFormat {
                 }
             }
             String rest = format.substring(end);
-            boolean separatorLast = !format.isEmpty() && format.charAt(format.length() - 1) == ';';
-            if (addEmptySections(locale, parts, separatorLast ? rest + ";" : rest)) {
+            // a separator at the very end is followed by one more empty section
+            boolean emptyLast = rest.isEmpty() ? separatorLast : rest.endsWith(";");
+            if (addEmptySections(locale, parts, emptyLast ? rest + ";" : rest)) {
                 lastDesc = "";
             }
         } catch (StackOverflowError e) {
@@ -249,6 +265,11 @@ public class CellFormat {
             throw new IllegalStateException("The provided format is too complex: " + format +
                     ", you can try to increase Java Stack size via commandline argument '-Xss' " +
                     "to allow handling this format");
+        }
+
+        // as in Excel, an empty format is General
+        if (parts.isEmpty()) {
+            parts.add(new CellFormatPart(locale, "General"));
         }
 
         // As in Excel, a last section with a text placeholder (@) is the text section, however few sections
