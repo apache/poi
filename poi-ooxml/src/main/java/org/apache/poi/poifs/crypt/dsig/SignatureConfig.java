@@ -82,7 +82,7 @@ public class SignatureConfig {
     /**
      * The default for the highest number of signatures of a package which are validated
      *
-     * @since 6.0.1
+     * @since 6.1.0
      */
     public static final int DEFAULT_MAX_SIGNATURES = 100;
 
@@ -247,7 +247,7 @@ public class SignatureConfig {
     /**
      * the highest number of signatures of a package which are validated
      *
-     * @since 6.0.1
+     * @since 6.1.0
      */
     private int maxSignatures = DEFAULT_MAX_SIGNATURES;
 
@@ -1049,7 +1049,7 @@ public class SignatureConfig {
      * @return the highest number of signatures of a package which
      *          {@link SignatureInfo#verifySignature()} validates
      *
-     * @since 6.0.1
+     * @since 6.1.0
      */
     public int getMaxSignatures() {
         return maxSignatures;
@@ -1063,7 +1063,7 @@ public class SignatureConfig {
      *
      * @param maxSignatures the highest number of signatures of a package which are validated
      *
-     * @since 6.0.1
+     * @since 6.1.0
      */
     public void setMaxSignatures(int maxSignatures) {
         this.maxSignatures = maxSignatures;
