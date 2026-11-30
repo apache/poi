@@ -96,6 +96,8 @@ public class CellFormat {
     /** The logger to use in the formatting code. */
     private static final Logger LOG = PoiLogManager.getLogger(CellFormat.class);
 
+    private static final String EMPTY_SECTION = "\"\"";
+
     private static final Pattern ONE_PART = Pattern.compile(
             CellFormatPart.FORMAT_PAT.pattern() + "(;|$)",
             Pattern.COMMENTS | Pattern.CASE_INSENSITIVE);
@@ -213,14 +215,23 @@ public class CellFormat {
         Matcher m = ONE_PART.matcher(format);
         List<CellFormatPart> parts = new ArrayList<>();
         String lastDesc = "";
+        int end = 0;
+        boolean separatorLast = false;
 
         try {
             while (m.find()) {
+                // As in Excel, an empty section shows nothing: 0;-0;;@ hides zeros and ;;; hides every value
+                if (addEmptySections(locale, parts, format.substring(end, m.start()))) {
+                    lastDesc = "";
+                }
+                end = m.end();
+                // the last group is the separator: a ; taken by \; _; or *; belongs to the section
+                separatorLast = ";".equals(m.group(m.groupCount()));
                 try {
                     String valueDesc = m.group();
 
                     // Strip out the semicolon if it's there
-                    if (valueDesc.endsWith(";"))
+                    if (separatorLast)
                         valueDesc = valueDesc.substring(0, valueDesc.length() - 1);
 
                     lastDesc = valueDesc;
@@ -229,6 +240,15 @@ public class CellFormat {
                     LOG.warn("Invalid format: {}", CellFormatter.quote(m.group()), e);
                     parts.add(null);
                 }
+            }
+            String rest = format.substring(end);
+            // a separator at the very end is followed by one more empty section
+            // ... unless it follows the text section, which stays the last section: @; is @ and 0;@; is 0;@
+            boolean emptyLast = rest.isEmpty()
+                    ? separatorLast && !isTextSection(parts, lastDesc)
+                    : rest.endsWith(";");
+            if (addEmptySections(locale, parts, emptyLast ? rest + ";" : rest)) {
+                lastDesc = "";
             }
         } catch (StackOverflowError e) {
             // very complex formats can cause the regex-parsing to exceed the available stack
@@ -245,8 +265,7 @@ public class CellFormat {
         if (!parts.isEmpty() && parts.size() < 4) {
             CellFormatPart last = parts.get(parts.size() - 1);
             // a section of literal text only, such as "ZERO", is a number section
-            if (last != null && last.getCellFormatType() == CellFormatType.TEXT
-                    && hasTextPlaceholder(lastDesc)) {
+            if (isTextSection(parts, lastDesc)) {
                 lastTextFormat = last;
                 parts.remove(parts.size() - 1);
                 if (parts.isEmpty()) {
@@ -285,6 +304,30 @@ public class CellFormat {
             textFmt = parts.get(3);
             break;
         }
+    }
+
+    /**
+     * Adds an empty section, which shows nothing, for each section separator in text that no section has taken.
+     *
+     * @return whether any section was added
+     */
+    private static boolean addEmptySections(Locale locale, List<CellFormatPart> parts, String skipped) {
+        boolean added = false;
+        for (int i = 0; i < skipped.length(); i++) {
+            if (skipped.charAt(i) == ';') {
+                parts.add(new CellFormatPart(locale, EMPTY_SECTION));
+                added = true;
+            }
+        }
+        return added;
+    }
+
+    /**
+     * Returns whether the last section, which has the given description, has a text placeholder (@).
+     */
+    private static boolean isTextSection(List<CellFormatPart> parts, String lastDesc) {
+        CellFormatPart last = parts.isEmpty() ? null : parts.get(parts.size() - 1);
+        return last != null && last.getCellFormatType() == CellFormatType.TEXT && hasTextPlaceholder(lastDesc);
     }
 
     /**

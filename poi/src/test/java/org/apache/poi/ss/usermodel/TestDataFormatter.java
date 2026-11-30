@@ -1773,4 +1773,28 @@ class TestDataFormatter {
         assertEquals("2 units", formatter.formatRawCellContents(1.5, 200, "[units]0"));
         assertEquals("1.50", formatter.formatRawCellContents(1.5, 201, "0.00"));
     }
+
+    /** A ; at either end gives an empty section, which shows nothing, as in Excel. */
+    @Test
+    void testEmptySectionAtEitherEnd() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        assertEquals("", formatter.formatRawCellContents(-3, -1, "0;"));
+        assertEquals("3", formatter.formatRawCellContents(3, -1, "0;"));
+        assertEquals("", formatter.formatRawCellContents(3, -1, ";-0"));
+        assertEquals("-3", formatter.formatRawCellContents(-3, -1, ";-0"));
+        assertEquals("", formatter.formatRawCellContents(3, -1, ";"));
+        assertEquals("-3;", formatter.formatRawCellContents(-3, -1, "0\\;"));
+
+        assertEquals("3;", formatter.formatRawCellContents(3, -1, "0\\;"));
+        assertEquals("a;3", formatter.formatRawCellContents(3, -1, "\"a;\"0"));
+
+        // only the hidden values are affected
+        assertEquals("1,234.50", formatter.formatRawCellContents(1234.5, -1, "#,##0.00;"));
+        assertEquals("", formatter.formatRawCellContents(-1234.5, -1, "#,##0.00;"));
+        // a format that was added for such a format string is still used
+        formatter.addFormat("0.0;", new java.text.DecimalFormat("'custom' 0.0",
+                java.text.DecimalFormatSymbols.getInstance(Locale.US)));
+        assertEquals("custom 3.0", formatter.formatRawCellContents(3, -1, "0.0;"));
+        assertEquals("", formatter.formatRawCellContents(-3, -1, "0.0;"));
+    }
 }
