@@ -59,11 +59,11 @@ public final class Offset implements Function {
             _length = length;
         }
 
-        public short getFirstIndex() {
-            return (short) _offset;
+        public int getFirstIndex() {
+            return _offset;
         }
-        public short getLastIndex() {
-            return (short) (_offset + _length - 1);
+        public int getLastIndex() {
+            return (_offset + _length - 1);
         }
         /**
          * Moves the range by the specified translation amount.<p>
