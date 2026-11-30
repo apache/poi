@@ -65,6 +65,7 @@ import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.XmlOptions;
 import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMapping;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMappingOverride;
 import org.openxmlformats.schemas.drawingml.x2006.main.STColorSchemeIndex;
@@ -758,6 +759,40 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         if (numberOfRelations <= 1) {
             removeRelation(pictureShape.getBlipId());
         }
+        removeBlipExtensionRelations(pictureShape, targetBlipId);
+    }
+
+    /**
+     * Removes the relations to the images which the extensions of the blip of a picture refer to,
+     * e.g. its SVG image, only if nothing else on this sheet refers to them.
+     *
+     * @param pictureShape the picture shape, which is about to be removed and is still part of the sheet xml
+     * @param blipId the id of the main image of the picture, whose relation is handled by the caller
+     */
+    private void removeBlipExtensionRelations(XSLFPictureShape pictureShape, String blipId) {
+        CTBlip blip = pictureShape.getBlip();
+        // the relationship ids of a picture of another sheet are not the ones of this sheet
+        if (pictureShape.getSheet() != this || blip == null || !blip.isSetExtLst()) {
+            return;
+        }
+        Map<String, Integer> extRefs = countRelationIds(blip.getExtLst());
+        if (extRefs.isEmpty()) {
+            return;
+        }
+        Map<String, Integer> sheetRefs = countRelationIds(getXmlObject());
+        PackagePart sheetPart = getPackagePart();
+        for (Map.Entry<String, Integer> ref : extRefs.entrySet()) {
+            String relId = ref.getKey();
+            if (relId.equals(blipId) || !ref.getValue().equals(sheetRefs.get(relId))) {
+                // the main image, or something else on the sheet uses the relation as well
+                continue;
+            }
+            PackageRelationship rel = sheetPart.hasRelationships() ? sheetPart.getRelationship(relId) : null;
+            if (rel != null && XSLFRelation.IMAGES.getRelation().equals(rel.getRelationshipType())
+                    && getRelationById(relId) instanceof XSLFPictureData) {
+                removeRelation(relId);
+            }
+        }
     }
 
     /**
@@ -767,7 +802,14 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
      * @return the ids of the relationships of this sheet, which the shape uses
      */
     static Set<String> getRelationIds(XmlObject xml) {
-        Set<String> ids = new HashSet<>();
+        return new HashSet<>(countRelationIds(xml).keySet());
+    }
+
+    /**
+     * @return the ids of the relationships, which the xml refers to, with the number of references
+     */
+    private static Map<String, Integer> countRelationIds(XmlObject xml) {
+        Map<String, Integer> ids = new HashMap<>();
         try (XmlCursor cur = xml.newCursor(); XmlCursor end = xml.newCursor()) {
             end.toEndToken();
             while (cur.toNextToken() != XmlCursor.TokenType.NONE && cur.isLeftOf(end)) {
@@ -775,7 +817,7 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
                     // an action hyperlink, e.g. to the next slide, has an empty id and no relationship
                     String id = cur.getTextValue();
                     if (id != null && !id.isEmpty()) {
-                        ids.add(id);
+                        ids.merge(id, 1, Integer::sum);
                     }
                 }
             }
