@@ -31,6 +31,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,7 @@ import java.util.Map;
 import javax.imageio.IIOException;
 
 import org.apache.poi.POIDataSamples;
+import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.sl.usermodel.PictureData.PictureType;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.TempFile;
@@ -287,6 +289,69 @@ class TestXSLFPictureShape {
                 assertTrue(ppt2.getPictureData().isEmpty());
             }
         }
+    }
+
+    @Test
+    void testRemoveShapeWithSvgImage() throws Exception {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFPictureShape ps = slide.createPicture(ppt.addPicture(new byte[]{1, 2, 3}, PictureType.PNG));
+            ps.setSvgImage(ppt.addPicture(SVG_DATA, PictureType.SVG));
+            assertEquals(2, imageRelationCount(slide));
+
+            // removing the only shape using the images also removes the SVG relation and part
+            slide.removeShape(ps);
+            assertEquals(0, imageRelationCount(slide));
+            assertTrue(ppt.getPictureData().isEmpty(), "the PNG and the SVG image should be removed");
+
+            try (XMLSlideShow ppt2 = writeOutAndReadBack(ppt)) {
+                assertEquals(0, imageRelationCount(ppt2.getSlides().get(0)));
+                assertTrue(ppt2.getPictureData().isEmpty(), "no image should be written");
+            }
+        }
+    }
+
+    @Test
+    void testRemoveShapeWithSharedSvgImage() throws Exception {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFPictureData svg = ppt.addPicture(SVG_DATA, PictureType.SVG);
+            XSLFPictureShape ps1 = slide.createPicture(ppt.addPicture(new byte[]{1, 2, 3}, PictureType.PNG));
+            ps1.setSvgImage(svg);
+            XSLFPictureShape ps2 = slide.createPicture(ppt.addPicture(new byte[]{4, 5, 6}, PictureType.PNG));
+            ps2.setSvgImage(svg);
+            // a group, as its pictures are removed via the group shape
+            XSLFGroupShape group = slide.createGroup();
+            XSLFPictureShape ps3 = group.createPicture(ppt.addPicture(new byte[]{7, 8, 9}, PictureType.PNG));
+            ps3.setSvgImage(svg);
+            // both PNGs and the one SVG relation, which the pictures share
+            assertEquals(4, imageRelationCount(slide));
+
+            // the SVG image is still used by the other pictures
+            slide.removeShape(ps1);
+            assertEquals(3, imageRelationCount(slide));
+            assertArrayEquals(SVG_DATA, ps2.getSvgImage().getData());
+            group.removeShape(ps3);
+            assertEquals(2, imageRelationCount(slide));
+            assertArrayEquals(SVG_DATA, ps2.getSvgImage().getData());
+
+            try (XMLSlideShow ppt2 = writeOutAndReadBack(ppt)) {
+                XSLFPictureShape pic = (XSLFPictureShape) ppt2.getSlides().get(0).getShapes().get(0);
+                assertArrayEquals(new byte[]{4, 5, 6}, pic.getPictureData().getData());
+                assertArrayEquals(SVG_DATA, pic.getSvgImage().getData());
+                assertEquals(2, ppt2.getPictureData().size());
+            }
+
+            slide.removeShape(ps2);
+            assertEquals(0, imageRelationCount(slide));
+            assertTrue(ppt.getPictureData().isEmpty(), "the SVG image should be removed with its last picture");
+        }
+    }
+
+    private static final byte[] SVG_DATA = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes(StandardCharsets.UTF_8);
+
+    private static int imageRelationCount(XSLFSheet sheet) throws InvalidFormatException {
+        return sheet.getPackagePart().getRelationshipsByType(XSLFRelation.IMAGES.getRelation()).size();
     }
 
     @Test
