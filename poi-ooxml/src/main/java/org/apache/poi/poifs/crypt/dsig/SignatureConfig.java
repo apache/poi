@@ -79,6 +79,13 @@ import org.apache.xml.security.signature.XMLSignature;
  */
 @SuppressWarnings({"unused","WeakerAccess"})
 public class SignatureConfig {
+    /**
+     * The default for the highest number of signatures of a package which are validated
+     *
+     * @since 6.0.0
+     */
+    public static final int DEFAULT_MAX_SIGNATURES = 100;
+
     public static class CRLEntry {
         private final String crlURL;
         private final String certCN;
@@ -236,6 +243,13 @@ public class SignatureConfig {
      * @since 4.1.0
      */
     private boolean allowMultipleSignatures = false;
+
+    /**
+     * the highest number of signatures of a package which are validated
+     *
+     * @since 6.0.0
+     */
+    private int maxSignatures = DEFAULT_MAX_SIGNATURES;
 
     /**
      * Switch to enable/disable secure validation - see setter for more information
@@ -1029,6 +1043,30 @@ public class SignatureConfig {
      */
     public void setAllowMultipleSignatures(boolean allowMultipleSignatures) {
         this.allowMultipleSignatures = allowMultipleSignatures;
+    }
+
+    /**
+     * @return the highest number of signatures of a package which
+     *          {@link SignatureInfo#verifySignature()} validates
+     *
+     * @since 6.0.0
+     */
+    public int getMaxSignatures() {
+        return maxSignatures;
+    }
+
+    /**
+     * Each signature of a package is validated by digesting the signed parts, so a package with
+     * very many signatures takes very long to validate. {@link SignatureInfo#verifySignature()}
+     * fails for a package with more signatures than this.
+     * Defaults to {@value #DEFAULT_MAX_SIGNATURES}
+     *
+     * @param maxSignatures the highest number of signatures of a package which are validated
+     *
+     * @since 6.0.0
+     */
+    public void setMaxSignatures(int maxSignatures) {
+        this.maxSignatures = maxSignatures;
     }
 
     /**

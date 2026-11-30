@@ -292,10 +292,14 @@
         origin's relationships, i.e. from the document, so a document with a valid signature beside
         an invalid or stale one is reported as invalid. A signature which is registered but whose
         part is missing from the package counts as invalid as well, and a signature which POI can't
-        parse raises an <code>EncryptedDocumentException</code>.</p>
+        parse raises an <code>EncryptedDocumentException</code>, unless another signature is invalid.
+        Each signature is validated by digesting the signed parts again, so a package with more than
+        100 signatures is rejected with an <code>EncryptedDocumentException</code>; the limit can be
+        changed with <code>SignatureConfig.setMaxSignatures()</code>.</p>
 
         <p>If you need a verdict per signature, e.g. to report which signer failed or to collect the
-        signers, iterate the signature parts yourself:</p>
+        signers, iterate the signature parts yourself. A signature which is registered but whose part
+        is missing is not among the signature parts, so check for that as well:</p>
 
         <source><![CDATA[
            for (SignaturePart sp : si.getSignatureParts()) {
@@ -303,6 +307,7 @@
                X509Certificate signer = sp.getSigner();
                ...
            }
+           boolean isSignatureMissing = si.hasUnresolvedSignatures();
         ]]></source>
     </section>
 

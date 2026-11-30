@@ -63,6 +63,7 @@ import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackagePartName;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.openxml4j.opc.PackageRelationshipCollection;
+import org.apache.poi.openxml4j.opc.PackageRelationshipTypes;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.poi.poifs.crypt.HashAlgorithm;
@@ -146,6 +147,12 @@ public class OOXMLSignatureFacet implements SignatureFacet {
             RelationshipTransformParameterSpec parameterSpec = new RelationshipTransformParameterSpec();
             for (PackageRelationship relationship : prc) {
                 String relationshipType = relationship.getRelationshipType();
+
+                // a signature is not among what is signed, also when it is outside of the package: the
+                // signature relationships change when the signature is added, or replaces the others
+                if (PackageRelationshipTypes.DIGITAL_SIGNATURE.equals(relationshipType)) {
+                    continue;
+                }
 
                 /*
                  * ECMA-376 Part 2 - 3rd edition
