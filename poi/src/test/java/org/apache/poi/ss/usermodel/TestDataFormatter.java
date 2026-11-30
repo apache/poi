@@ -1773,4 +1773,16 @@ class TestDataFormatter {
         assertEquals("2 units", formatter.formatRawCellContents(1.5, 200, "[units]0"));
         assertEquals("1.50", formatter.formatRawCellContents(1.5, 201, "0.00"));
     }
+
+    /** A ; at either end gives an empty section, which shows nothing, as in Excel. */
+    @Test
+    void testEmptySectionAtEitherEnd() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        assertEquals("", formatter.formatRawCellContents(-3, -1, "0;"));
+        assertEquals("3", formatter.formatRawCellContents(3, -1, "0;"));
+        assertEquals("", formatter.formatRawCellContents(3, -1, ";-0"));
+        assertEquals("-3", formatter.formatRawCellContents(-3, -1, ";-0"));
+        assertEquals("", formatter.formatRawCellContents(3, -1, ";"));
+        assertEquals("-3;", formatter.formatRawCellContents(-3, -1, "0\\;"));
+    }
 }

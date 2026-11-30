@@ -1658,4 +1658,54 @@ class TestCellFormat {
         // a semicolon in quotes does not separate sections
         assertEquals("a;b 5", CellFormat.getInstance("\"a;b \"0").apply(5.0).text);
     }
+
+    /** As Excel shows them: the point is the decimal point even when no digit follows it directly. */
+    @Test
+    void testDecimalPointBeforeText() {
+        assertEquals("Nr5. 000", CellFormat.getInstance("\"Nr\". 000").apply(5.0).text);
+        assertEquals("Nr. 500", CellFormat.getInstance("\"Nr\". 000").apply(0.5).text);
+        assertEquals("...5", CellFormat.getInstance("...0").apply(0.5).text);
+        assertEquals("12...5", CellFormat.getInstance("...0").apply(12.5).text);
+        // a quoted / does not change how the point is read
+        assertEquals(".50 m/s", CellFormat.getInstance(".00 \"m/s\"").apply(0.5).text);
+    }
+
+    /** In scientific and fraction formats a leading point is left as text. */
+    @Test
+    void testLeadingPointInScientificAndFraction() {
+        assertEquals(".5E+0", CellFormat.getInstance(".0E+0").apply(5.0).text);
+        assertEquals(".E+5", CellFormat.getInstance(".E+0").apply(5.0).text);
+        assertEquals("./5", CellFormat.getInstance("./0").apply(5.0).text);
+        assertEquals(". 5/1", CellFormat.getInstance(". ?/?").apply(5.0).text);
+    }
+
+    /** A ; taken by \\; _; or *; is not a section separator. */
+    @Test
+    void testSemicolonThatIsNotASeparator() {
+        assertEquals("-3;", CellFormat.getInstance("0\\;").apply(-3.0).text);
+        assertEquals("0;", CellFormat.getInstance("0\\;").apply(0.0).text);
+        assertEquals("0", CellFormat.getInstance("0;-0\\;").apply(0.0).text);
+        assertEquals("-3;", CellFormat.getInstance("0;-0\\;").apply(-3.0).text);
+        assertEquals("-3 ", CellFormat.getInstance("0_;").apply(-3.0).text);
+        assertTrue(CellFormat.getInstance("0*;").apply(5.0).text.startsWith("5;"));
+        assertEquals("", CellFormat.getInstance("0\\;;").apply(-3.0).text);
+    }
+
+    /** As in Excel, a section with only a color or condition shows the value as General. */
+    @Test
+    void testSectionWithoutFormatText() {
+        CellFormatResult red = CellFormat.getInstance("0;[Red]").apply(-3.5);
+        assertEquals("3.5", red.text);
+        assertEquals(CellFormatPart.NAMED_COLORS.get("red"), red.textColor);
+        assertEquals("0.5", CellFormat.getInstance("[Red]").apply(0.5).text);
+        assertEquals("12.5", CellFormat.getInstance("[>5];0").apply(12.5).text);
+        assertEquals("abc", CellFormat.getInstance("0;-0;0;[Red]").apply("abc").text);
+    }
+
+    /** As in Excel, an empty format is General. */
+    @Test
+    void testEmptyFormat() {
+        assertEquals("12.5", CellFormat.getInstance("").apply(12.5).text);
+        assertEquals("abc", CellFormat.getInstance("").apply("abc").text);
+    }
 }

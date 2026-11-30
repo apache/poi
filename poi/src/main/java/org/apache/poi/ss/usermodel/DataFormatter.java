@@ -433,8 +433,10 @@ public class DataFormatter {
         //  of different formats for different ranges, just +ve/-ve, we need to
         //  handle these ourselves in a special way.
         // For now, if we detect 2+ parts, we call out to CellFormat to handle it
+        // A ; at either end gives an empty section, which shows nothing, e.g. "0;" hides negative numbers
         // TODO Going forward, we should really merge the logic between the two classes
         if ((formatStr.contains(";") && formatStr.indexOf(';') != formatStr.lastIndexOf(';'))
+                || formatStr.startsWith(";") || formatStr.endsWith(";")
                 || rangeConditionalPattern.matcher(formatStr).find()) {
             try {
                 // Ask CellFormat to get a formatter for it

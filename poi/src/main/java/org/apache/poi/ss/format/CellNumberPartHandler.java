@@ -43,6 +43,27 @@ public class CellNumberPartHandler implements PartHandler {
     private boolean afterSlash;
     private int fixedDenominator;
     private Special fixedDenominatorEnd;
+    /** whether a leading decimal point still shows the integer digits */
+    private final boolean leadingPointShowsInteger;
+
+    CellNumberPartHandler(String format) {
+        leadingPointShowsInteger = !isScientificOrFraction(format);
+    }
+
+    private static boolean isScientificOrFraction(String format) {
+        Matcher m = CellFormatPart.SPECIFICATION_PAT.matcher(format);
+        boolean afterSlash = false;
+        while (m.find()) {
+            String part = m.group();
+            // a '/' is a fraction only when a denominator follows it
+            if (part.equalsIgnoreCase("e+") || part.equalsIgnoreCase("e-")
+                    || (afterSlash && "0123456789#?".indexOf(part.charAt(0)) >= 0)) {
+                return true;
+            }
+            afterSlash = "/".equals(part);
+        }
+        return false;
+    }
 
     @Override
     public String handlePart(Matcher m, String part, CellFormatType type, StringBuffer descBuf) {
@@ -82,7 +103,7 @@ public class CellNumberPartHandler implements PartHandler {
             break;
 
         case '.':
-            if (decimalPoint == null && specials.isEmpty()) {
+            if (decimalPoint == null && specials.isEmpty() && leadingPointShowsInteger) {
                 // As in Excel, a decimal point before any digit placeholder still shows the integer digits:
                 // .00 shows 0.5 as .50 and 12.5 as 12.50, as #.00 does
                 specials.add(new Special('#', pos));
@@ -90,7 +111,7 @@ public class CellNumberPartHandler implements PartHandler {
                 specials.add(decimalPoint);
                 return "#.";
             }
-            if (decimalPoint == null) {
+            if (decimalPoint == null && !specials.isEmpty()) {
                 decimalPoint = new Special('.', pos);
                 specials.add(decimalPoint);
             }
