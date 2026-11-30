@@ -47,10 +47,15 @@ public final class Offset implements Function {
      */
     /* package */ static final class LinearOffsetRange {
 
-        private final int _offset;
-        private final int _length;
+        // held as longs so that an offset or a length near the limits of an int cannot wrap around
+        private final long _offset;
+        private final long _length;
 
         public LinearOffsetRange(int offset, int length) {
+            this((long) offset, (long) length);
+        }
+
+        private LinearOffsetRange(long offset, long length) {
             if(length == 0) {
                 // handled that condition much earlier
                 throw new IllegalStateException("length may not be zero");
@@ -59,10 +64,14 @@ public final class Offset implements Function {
             _length = length;
         }
 
-        public int getFirstIndex() {
+        public long getFirstIndex() {
             return _offset;
         }
-        public int getLastIndex() {
+        /**
+         * @return the index of the last row or column, which is only the far end of the range
+         * once the range has been {@link #normaliseAndTranslate(int) normalised}
+         */
+        public long getLastIndex() {
             return (_offset + _length - 1);
         }
         /**
@@ -149,7 +158,7 @@ public final class Offset implements Function {
     @Override
     @SuppressWarnings("fallthrough")
     public ValueEval evaluate(ValueEval[] args, int srcCellRow, int srcCellCol) {
-        if(args.length < 1 || args.length > 5) {
+        if(args.length < 3 || args.length > 5) {
             return ErrorEval.VALUE_INVALID;
         }
 
@@ -202,7 +211,13 @@ public final class Offset implements Function {
         if(absCols.isOutOfBounds(0, SpreadsheetVersion.EXCEL2007.getLastColumnIndex())) {
             throw new EvaluationException(ErrorEval.REF_INVALID);
         }
-        return baseRef.offset(orRow.getFirstIndex(), orRow.getLastIndex(), orCol.getFirstIndex(), orCol.getLastIndex());
+        // the normalised ranges are within the sheet, so they fit an int, and they have the first index
+        // before the last one also when the height or the width is negative
+        int baseRow = baseRef.getFirstRowIndex();
+        int baseCol = baseRef.getFirstColumnIndex();
+        return baseRef.offset(
+                (int) absRows.getFirstIndex() - baseRow, (int) absRows.getLastIndex() - baseRow,
+                (int) absCols.getFirstIndex() - baseCol, (int) absCols.getLastIndex() - baseCol);
     }
 
     private static BaseRef evaluateBaseRef(ValueEval eval) throws EvaluationException {
