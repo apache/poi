@@ -80,6 +80,7 @@
         </summary>
         <actions>
             <action type="fix" fixes-bug="70292" context="HSSF">FileSharingRecord: support UTF-16LE user names</action>
+            <action type="fix" context="OOXML">poi-ooxml-lite: include the parent classes when a class named &lt;name&gt;$Enum is added (fixes Android builds)</action>
             <action type="fix" fixes-bug="github-1473" context="SS_Common">Fraction formatting: fix SimpleFraction overflow, cap denominator digits and allow an improper fraction's numerator up to an unsigned 32-bit int</action>
             <action type="fix" fixes-bug="github-1482" context="SS_Common">DataFormatter: scale each section of a percent format by its own percent signs</action>
             <action type="fix" fixes-bug="github-1486" context="XSLF">XMLSlideShow.findPictureData: compare data, not just the CRC32</action>
@@ -88,6 +89,12 @@
             <action type="fix" fixes-bug="github-1513" context="POI_Overall">CodePageUtil: fix the Cp1256 mapping and map Windows code pages 932 and 950 to Microsoft charsets</action>
             <action type="fix" fixes-bug="github-1534" context="SL_Common HSLF">Fix application of horizontal/vertical flip flags in shapes</action>
             <action type="fix" fixes-bug="github-1565" context="POI_Overall">VBAMacroReader: limit the size of the vbaProject.bin entry and of decompressed VBA modules (setMaxStreamSize), and deprecate RLEDecompressingInputStream.decompress</action>
+            <action type="fix" fixes-bug="github-1592" context="SS_Common">CellFormat: a single section with a text placeholder (@) also formats text, serial dates in date sections, elapsed time is rounded as a whole, and mmmmm shows the month's initial</action>
+            <action type="fix" fixes-bug="github-1593" context="SS_Common">DataFormatter: mmm and longer is always a month, and a time is rounded to the second when seconds are not shown</action>
+            <action type="fix" fixes-bug="github-1604" context="SS_Common">CellFormat: an empty format, and a section with only a color or condition, are shown as General</action>
+            <action type="fix" fixes-bug="github-1606" context="SS_Common">OFFSET: fix short overflow for row offsets greater than 32767 (follow-up to bug 66614)</action>
+            <action type="fix" fixes-bug="github-1607" context="SS_Common">OFFSET: fix negative height or width and int overflow, and return #VALUE! for too few arguments</action>
+            <action type="fix" fixes-bug="github-1608" context="SS_Common">CellFormat: a leading decimal point is the decimal point, and an empty section shows nothing</action>
         </actions>
     </release>
 
