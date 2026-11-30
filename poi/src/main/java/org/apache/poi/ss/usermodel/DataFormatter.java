@@ -412,6 +412,33 @@ public class DataFormatter {
      * @return the Format to use, or null if the value should be shown with {@link String#valueOf(double)}
      * @since 6.0.0
      */
+    /**
+     * Returns whether a format ends with a ; that separates sections: one that is not in quotes
+     * and that is not taken by \; _; or *;
+     */
+    private static boolean endsWithSectionSeparator(String formatStr) {
+        if (!formatStr.endsWith(";")) {
+            return false;
+        }
+        boolean inQuotes = false;
+        boolean separator = false;
+        for (int i = 0; i < formatStr.length(); i++) {
+            char c = formatStr.charAt(i);
+            separator = false;
+            if (inQuotes) {
+                inQuotes = c != '"';
+            } else if (c == '"') {
+                inQuotes = true;
+            } else if (c == '\\' || c == '_' || c == '*') {
+                // takes the next character
+                i++;
+            } else {
+                separator = c == ';';
+            }
+        }
+        return separator;
+    }
+
     protected Format getFormat(double cellValue, int formatIndex, String formatStrIn, boolean use1904Windowing) {
         if (formatStrIn == null) {
             throw new IllegalArgumentException("Missing input format for value " + cellValue + " and index " + formatIndex);
@@ -433,10 +460,11 @@ public class DataFormatter {
         //  of different formats for different ranges, just +ve/-ve, we need to
         //  handle these ourselves in a special way.
         // For now, if we detect 2+ parts, we call out to CellFormat to handle it
-        // A ; at either end gives an empty section, which shows nothing, e.g. "0;" hides negative numbers
+        // A ; at either end gives an empty section, which shows nothing: ";0" hides positive numbers and zero,
+        // and "0;" hides negative numbers. The other values of "0;" are formatted as they always were
         // TODO Going forward, we should really merge the logic between the two classes
         if ((formatStr.contains(";") && formatStr.indexOf(';') != formatStr.lastIndexOf(';'))
-                || formatStr.startsWith(";") || formatStr.endsWith(";")
+                || formatStr.startsWith(";") || (cellValue < 0 && endsWithSectionSeparator(formatStr))
                 || rangeConditionalPattern.matcher(formatStr).find()) {
             try {
                 // Ask CellFormat to get a formatter for it

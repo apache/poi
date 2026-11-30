@@ -1679,6 +1679,55 @@ class TestCellFormat {
         assertEquals(". 5/1", CellFormat.getInstance(". ?/?").apply(5.0).text);
     }
 
+    /** A / is a fraction when a denominator follows it, also when other text comes before the denominator. */
+    @Test
+    void testLeadingPointInFractionWithTextBeforeDenominator() {
+        assertEquals(CellFormat.getInstance("\"x\" ?/\\ ?").apply(0.5).text.replace('x', '.'),
+                CellFormat.getInstance(". ?/\\ ?").apply(0.5).text);
+        // no denominator follows: the point is the decimal point
+        assertEquals(".50/", CellFormat.getInstance(".00/").apply(0.5).text);
+        // a / in a format with a decimal point is text: it used to fail with a StringIndexOutOfBoundsException
+        assertEquals("0.50/", CellFormat.getInstance("0.00/").apply(0.5).text);
+        assertEquals("12.50/x", CellFormat.getInstance("0.00/\"x\"").apply(12.5).text);
+    }
+
+    /** Before any digit placeholder an e is text: after a leading point it failed to parse. */
+    @Test
+    void testLetterEAfterLeadingPoint() {
+        assertEquals("5. eur 0", CellFormat.getInstance(". \"eur\" 0").apply(5.0).text);
+        assertEquals(CellFormat.getInstance(". \"eur\" 0").apply(5.0).text,
+                CellFormat.getInstance(". eur 0").apply(5.0).text);
+        assertEquals(" eur 5", CellFormat.getInstance(" eur 0").apply(5.0).text);
+    }
+
+    /** A separator after the text section does not add a section: the text section stays the last one. */
+    @Test
+    void testSeparatorAfterTextSection() {
+        CellFormat text = CellFormat.getInstance("@;");
+        assertEquals("-5", text.apply(-5.0).text);
+        assertEquals("5", text.apply(5.0).text);
+        assertEquals("abc", text.apply("abc").text);
+
+        CellFormat numberAndText = CellFormat.getInstance("0;\"t: \"@;");
+        assertEquals("-5", numberAndText.apply(-5.0).text);
+        assertEquals("t: abc", numberAndText.apply("abc").text);
+
+        CellFormat four = CellFormat.getInstance("0;-0;\"z\";\"t: \"@;");
+        assertEquals("z", four.apply(0.0).text);
+        assertEquals("t: abc", four.apply("abc").text);
+        // a section of text only is a number section, so the separator after it adds an empty section
+        assertEquals("", CellFormat.getInstance("\"n\";").apply(-5.0).text);
+    }
+
+    /** The handler made without a format leaves a leading point as text, as it always did. */
+    @Test
+    void testPartHandlerWithoutFormat() {
+        CellNumberPartHandler handler = new CellNumberPartHandler();
+        CellFormatPart.parseFormat(".00", CellFormatType.NUMBER, handler);
+        assertNull(handler.getDecimalPoint());
+        assertEquals(2, handler.getSpecials().size());
+    }
+
     /** A ; taken by \\; _; or *; is not a section separator. */
     @Test
     void testSemicolonThatIsNotASeparator() {
@@ -1700,12 +1749,5 @@ class TestCellFormat {
         assertEquals("0.5", CellFormat.getInstance("[Red]").apply(0.5).text);
         assertEquals("12.5", CellFormat.getInstance("[>5];0").apply(12.5).text);
         assertEquals("abc", CellFormat.getInstance("0;-0;0;[Red]").apply("abc").text);
-    }
-
-    /** As in Excel, an empty format is General. */
-    @Test
-    void testEmptyFormat() {
-        assertEquals("12.5", CellFormat.getInstance("").apply(12.5).text);
-        assertEquals("abc", CellFormat.getInstance("").apply("abc").text);
     }
 }

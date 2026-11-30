@@ -45,7 +45,20 @@ public class CellNumberPartHandler implements PartHandler {
     private Special fixedDenominatorEnd;
     /** whether a leading decimal point still shows the integer digits */
     private final boolean leadingPointShowsInteger;
+    /** whether the only specials so far are those of a leading decimal point */
+    private boolean leadingPointOnly;
 
+    /**
+     * Creates a handler that leaves a decimal point before any digit placeholder as text.
+     */
+    public CellNumberPartHandler() {
+        leadingPointShowsInteger = false;
+    }
+
+    /**
+     * Creates a handler for a format, in which a decimal point before any digit placeholder is the
+     * decimal point unless the format is a scientific or a fraction format.
+     */
     CellNumberPartHandler(String format) {
         leadingPointShowsInteger = !isScientificOrFraction(format);
     }
@@ -55,12 +68,12 @@ public class CellNumberPartHandler implements PartHandler {
         boolean afterSlash = false;
         while (m.find()) {
             String part = m.group();
-            // a '/' is a fraction only when a denominator follows it
+            // a '/' is a fraction only when a denominator follows it, which other text may come before
             if (part.equalsIgnoreCase("e+") || part.equalsIgnoreCase("e-")
                     || (afterSlash && "0123456789#?".indexOf(part.charAt(0)) >= 0)) {
                 return true;
             }
-            afterSlash = "/".equals(part);
+            afterSlash |= "/".equals(part);
         }
         return false;
     }
@@ -79,7 +92,8 @@ public class CellNumberPartHandler implements PartHandler {
             // See comment in writeScientific -- exponent handling is complex.
             // (1) When parsing the format, remove the sign from after the 'e' and
             // put it before the first digit of the exponent.
-            if (exponent == null && !specials.isEmpty()) {
+            // before any digit placeholder an e is text, also after a leading decimal point, e.g. in . eur 0
+            if (exponent == null && !specials.isEmpty() && !leadingPointOnly) {
                 exponent = new Special('.', pos);
                 specials.add(exponent);
                 insertSignForExponent = part.charAt(1);
@@ -90,6 +104,7 @@ public class CellNumberPartHandler implements PartHandler {
         case '0':
         case '?':
         case '#':
+            leadingPointOnly = false;
             if (insertSignForExponent != '\0') {
                 specials.add(new Special(insertSignForExponent, pos));
                 descBuf.append(insertSignForExponent);
@@ -109,6 +124,7 @@ public class CellNumberPartHandler implements PartHandler {
                 specials.add(new Special('#', pos));
                 decimalPoint = new Special('.', pos + 1);
                 specials.add(decimalPoint);
+                leadingPointOnly = true;
                 return "#.";
             }
             if (decimalPoint == null && !specials.isEmpty()) {

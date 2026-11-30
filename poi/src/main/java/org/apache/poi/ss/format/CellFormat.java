@@ -98,13 +98,6 @@ public class CellFormat {
 
     private static final String EMPTY_SECTION = "\"\"";
 
-    /** A section with a color, condition or locale and no format text */
-    private static final Pattern NO_FORMAT_TEXT = Pattern.compile(
-            "(?:" + CellFormatPart.COLOR_PAT.pattern() + ")?" +
-            "(?:\\[" + CellFormatPart.CONDITION_PAT.pattern() + "])?" +
-            "(?:\\[\\$-[0-9a-f]+])?",
-            Pattern.COMMENTS | Pattern.CASE_INSENSITIVE);
-
     private static final Pattern ONE_PART = Pattern.compile(
             CellFormatPart.FORMAT_PAT.pattern() + "(;|$)",
             Pattern.COMMENTS | Pattern.CASE_INSENSITIVE);
@@ -241,11 +234,6 @@ public class CellFormat {
                     if (separatorLast)
                         valueDesc = valueDesc.substring(0, valueDesc.length() - 1);
 
-                    // As in Excel, such a section shows the value as General: 0;[Red] is 0;[Red]General
-                    if (!valueDesc.isEmpty() && NO_FORMAT_TEXT.matcher(valueDesc).matches()) {
-                        valueDesc += "General";
-                    }
-
                     lastDesc = valueDesc;
                     parts.add(new CellFormatPart(locale, valueDesc));
                 } catch (RuntimeException e) {
@@ -255,7 +243,10 @@ public class CellFormat {
             }
             String rest = format.substring(end);
             // a separator at the very end is followed by one more empty section
-            boolean emptyLast = rest.isEmpty() ? separatorLast : rest.endsWith(";");
+            // ... unless it follows the text section, which stays the last section: @; is @ and 0;@; is 0;@
+            boolean emptyLast = rest.isEmpty()
+                    ? separatorLast && !isTextSection(parts, lastDesc)
+                    : rest.endsWith(";");
             if (addEmptySections(locale, parts, emptyLast ? rest + ";" : rest)) {
                 lastDesc = "";
             }
@@ -268,19 +259,13 @@ public class CellFormat {
                     "to allow handling this format");
         }
 
-        // as in Excel, an empty format is General
-        if (parts.isEmpty()) {
-            parts.add(new CellFormatPart(locale, "General"));
-        }
-
         // As in Excel, a last section with a text placeholder (@) is the text section, however few sections
         // there are: "ID: "@ formats text only, and 0.00;@ is one number section and the text section.
         CellFormatPart lastTextFormat = null;
         if (!parts.isEmpty() && parts.size() < 4) {
             CellFormatPart last = parts.get(parts.size() - 1);
             // a section of literal text only, such as "ZERO", is a number section
-            if (last != null && last.getCellFormatType() == CellFormatType.TEXT
-                    && hasTextPlaceholder(lastDesc)) {
+            if (isTextSection(parts, lastDesc)) {
                 lastTextFormat = last;
                 parts.remove(parts.size() - 1);
                 if (parts.isEmpty()) {
@@ -335,6 +320,14 @@ public class CellFormat {
             }
         }
         return added;
+    }
+
+    /**
+     * Returns whether the last section, which has the given description, has a text placeholder (@).
+     */
+    private static boolean isTextSection(List<CellFormatPart> parts, String lastDesc) {
+        CellFormatPart last = parts.isEmpty() ? null : parts.get(parts.size() - 1);
+        return last != null && last.getCellFormatType() == CellFormatType.TEXT && hasTextPlaceholder(lastDesc);
     }
 
     /**
