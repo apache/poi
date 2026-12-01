@@ -20,6 +20,7 @@ package org.apache.poi.ss.formula.atp;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.*;
+import org.apache.poi.ss.formula.functions.ArrayMode;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
 import org.apache.poi.ss.formula.functions.LookupUtils;
 
@@ -33,7 +34,7 @@ import org.apache.poi.ss.formula.functions.LookupUtils;
  * 
  * @since 5.2.0
  */
-final class XMatchFunction implements FreeRefFunction {
+final class XMatchFunction implements FreeRefFunction, ArrayMode {
 
     public static final FreeRefFunction instance = new XMatchFunction(ArgumentsEvaluator.instance);
 
@@ -88,12 +89,23 @@ final class XMatchFunction implements FreeRefFunction {
             ValueEval lookupValue = OperandResolver.getSingleValue(lookupEval, srcRowIndex, srcColumnIndex);
             TwoDEval tableArray = LookupUtils.resolveTableArrayArg(indexEval);
             LookupUtils.ValueVector vector;
-            if (tableArray.isColumn()) {
+            // a binary search is of sorted values, which the rows that an area was cut short by,
+            // at the last row in use, are not part of
+            boolean withCutOffRows = tableArray.isColumn()
+                    && searchMode != LookupUtils.SearchMode.BinarySearchForward
+                    && searchMode != LookupUtils.SearchMode.BinarySearchBackward;
+            if (withCutOffRows) {
+                vector = LookupUtils.createColumnVectorWithCutOffRows(tableArray, 0);
+            } else if (tableArray.isColumn()) {
                 vector = LookupUtils.createColumnVector(tableArray, 0);
             } else {
                 vector = LookupUtils.createRowVector(tableArray, 0);
             }
             int matchedIdx = LookupUtils.xlookupIndexOfValue(lookupValue, vector, matchMode, searchMode);
+            if (withCutOffRows) {
+                matchedIdx = LookupUtils.cutOffRowIndex(tableArray, matchedIdx,
+                        searchMode == LookupUtils.SearchMode.IterateBackward);
+            }
             return new NumberEval((double)matchedIdx + 1);
         } catch (EvaluationException e) {
             return e.getErrorEval();

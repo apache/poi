@@ -149,6 +149,40 @@ class TestAreasReachingLastRow {
         "LOOKUP(100,S2!C:C,S3!A:A); 0",
         "LOOKUP(100,S2!C:C,S3!B:B); 0",
         "LOOKUP(4,S2!C:C,S3!B:B); 8",
+        // XLOOKUP and XMATCH: a lookup or a return range that was cut short before the other one
+        "XLOOKUP(3,S3!A:A,S2!C:C); 3",
+        "XLOOKUP(8,S2!C:C,S3!B:B); 0",
+        "XLOOKUP(8,S2!C:C,S3!B:B*2+1); 1",
+        "XLOOKUP(3,S2!C:C,S3!B:B*2+1); 13",
+        "XLOOKUP(1,(S3!A:A=3)*(S2!C:C=3),S2!B:B); 2",
+        "XLOOKUP(99,S3!A:A,S2!C:C,-1); -1",
+        "XLOOKUP(5,S3!A:A,S2!C:C,-1,-1); 4",
+        "XLOOKUP(5,S3!A:A,S2!C:C,-1,1); -1",
+        "XLOOKUP(0,S3!A:A,S2!C:C,-1,-1); -1",
+        "XLOOKUP(3,S3!A:A,S2!C:C,-1,0,2); 3",
+        "XMATCH(3,S3!A:A); 3",
+        "XMATCH(5,S3!A:A,-1); 4",
+        // a match in the rows that the lookup array was cut short by: the first of them, or the last
+        "XLOOKUP(TRUE,S3!A:A=\"\",S2!C:C); 5",
+        "XLOOKUP(TRUE,ISBLANK(S3!A:A),S2!C:C); 5",
+        "XLOOKUP(TRUE,S3!A:A=\"\",S2!C:C,-1,0,-1); 0",
+        "XLOOKUP(TRUE,S2!C:C=\"\",S3!A:A+1); 1",
+        "XLOOKUP(TRUE,S2!C:C=\"\",S3!A:A+1,-1,0,-1); 1",
+        "XMATCH(TRUE,S3!A:A=\"\"); 5",
+        "XMATCH(TRUE,S3!A:A=\"\",0,-1); 65536",
+        "XMATCH(TRUE,S3!A:A>2); 3",
+        "XMATCH(TRUE,S3!A:A>2,0,-1); 4",
+        // a column that is returned for a match in a row is not cut short
+        "ROWS(XLOOKUP(1,S2!1:1,S2!A:C)); 65536",
+        "SUM(XLOOKUP(1,S2!1:1,S2!A:C)); 10",
+        "COUNTBLANK(XLOOKUP(1,S2!1:1,S2!A:C)); 65526",
+        // a search from the last item to the first one starts at the last item
+        "XLOOKUP(10,S2!C1:C10,S2!C1:C10,-1,0,-1); 10",
+        "XLOOKUP(4,S3!A:A,S3!B:B,-1,0,-1); 8",
+        "XLOOKUP(1,S2!C1:C1,S2!B1:B1,-1,0,-1); 2",
+        "XMATCH(10,S2!C1:C10,0,-1); 10",
+        "XMATCH(4,S3!A:A,0,-1); 4",
+        "XMATCH(1,S2!A1:A10,0,-1); 10",
         // a row after the last row in use
         "INDEX(A:A,1); 1",
         "INDEX(A:A,100); 0",
@@ -216,7 +250,11 @@ class TestAreasReachingLastRow {
         "SUMPRODUCT(S2!B:B,S1!A1:A10); #VALUE!",
         "SUMIFS(S1!A:A,S2!A1:A3,1); #VALUE!",
         "SUMPRODUCT(S1!A:A,S2!B1:B3); #VALUE!",
-        "CORREL(S3!A:A,S2!C1:C4); #N/A"
+        "CORREL(S3!A:A,S2!C1:C4); #N/A",
+        "XLOOKUP(99,S3!A:A,S2!C:C); #N/A",
+        "XMATCH(99,S3!A:A); #N/A",
+        "XMATCH(5,S3!A:A,1); #N/A",
+        "XMATCH(\"x\",S3!A:A,0,-1); #N/A"
     })
     void testError(String formula, String expected) throws IOException {
         try (Workbook workbook = new HSSFWorkbook()) {

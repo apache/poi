@@ -107,7 +107,14 @@ final class XLookupFunction implements FreeRefFunction, ArrayFunction, ArrayMode
             ValueEval lookupValue = OperandResolver.getSingleValue(lookupEval, srcRowIndex, srcColumnIndex);
             TwoDEval tableArray = LookupUtils.resolveTableArrayArg(indexEval);
             LookupUtils.ValueVector vector;
-            if (tableArray.isColumn()) {
+            // a binary search is of sorted values, which the rows that an area was cut short by,
+            // at the last row in use, are not part of
+            boolean withCutOffRows = tableArray.isColumn()
+                    && searchMode != LookupUtils.SearchMode.BinarySearchForward
+                    && searchMode != LookupUtils.SearchMode.BinarySearchBackward;
+            if (withCutOffRows) {
+                vector = LookupUtils.createColumnVectorWithCutOffRows(tableArray, 0);
+            } else if (tableArray.isColumn()) {
                 vector = LookupUtils.createColumnVector(tableArray, 0);
             } else {
                 vector = LookupUtils.createRowVector(tableArray, 0);
@@ -133,11 +140,16 @@ final class XLookupFunction implements FreeRefFunction, ArrayFunction, ArrayMode
                     return e.getErrorEval();
                 }
             }
+            if (withCutOffRows) {
+                matchedIdx = LookupUtils.cutOffRowIndex(tableArray, matchedIdx,
+                        searchMode == LookupUtils.SearchMode.IterateBackward);
+            }
             if (returnEval instanceof AreaEval area) {
                 if (tableArray.isColumn()) {
                     return area.offset(matchedIdx, matchedIdx,0, area.getWidth() - 1);
                 } else {
-                    return area.offset(0, area.getHeight() - 1, matchedIdx, matchedIdx);
+                    // not getHeight(), which is less when the area was cut short at the last row in use
+                    return area.offset(0, area.getReferencedHeight() - 1, matchedIdx, matchedIdx);
                 }
             } else {
                 return returnEval;

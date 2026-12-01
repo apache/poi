@@ -132,7 +132,8 @@ public final class LookupUtils {
 
         default Iterator<Integer> reverseIndexIterator() {
             return new Iterator<Integer>() {
-                private int pos = getSize() - 1;
+                // the index after the next one, so that the first one is the last item
+                private int pos = getSize();
 
                 @Override
                 public boolean hasNext() {
@@ -188,6 +189,14 @@ public final class LookupUtils {
         private final int _columnIndex;
 
         public ColumnVector(TwoDEval tableArray, int columnIndex) {
+            this(tableArray, columnIndex, false);
+        }
+
+        /**
+         * @param withCutOffRows whether to have one more item, for the rows that the area was
+         * cut short by, which can be read from the area as the row after its last one
+         */
+        public ColumnVector(TwoDEval tableArray, int columnIndex, boolean withCutOffRows) {
             _columnIndex = columnIndex;
             int lastColIx =  tableArray.getWidth()-1;
             if(columnIndex < 0 || columnIndex > lastColIx) {
@@ -195,7 +204,7 @@ public final class LookupUtils {
                         + ") is outside the allowed range (0.." + lastColIx + ")");
             }
             _tableArray = tableArray;
-            _size = _tableArray.getHeight();
+            _size = _tableArray.getHeight() + (withCutOffRows ? 1 : 0);
         }
 
         @Override
@@ -241,6 +250,36 @@ public final class LookupUtils {
     }
     public static ValueVector createColumnVector(TwoDEval tableArray, int relativeColumnIndex) {
         return new ColumnVector(tableArray, relativeColumnIndex);
+    }
+
+    /**
+     * A column vector for a search that has to see the rows that the area was cut short by, at
+     * the last row in use (see {@link TwoDEval#getReferencedHeight()}). Those rows are all the
+     * same, so the vector has a single item for them, after the items for the rows of the area:
+     * its index is the height of the area. {@link #cutOffRowIndex(TwoDEval, int, boolean)} gives
+     * the row that it stands for.
+     *
+     * @return a vector with one more item than the area has rows, when the area was cut short,
+     * and otherwise the same as {@link #createColumnVector(TwoDEval, int)}
+     * @since 6.1.0
+     */
+    public static ValueVector createColumnVectorWithCutOffRows(TwoDEval tableArray, int relativeColumnIndex) {
+        return new ColumnVector(tableArray, relativeColumnIndex,
+                tableArray.getReferencedHeight() > tableArray.getHeight());
+    }
+
+    /**
+     * @param index an index in a vector from {@link #createColumnVectorWithCutOffRows(TwoDEval, int)}
+     * @param last whether the last of the matching rows is wanted, and not the first
+     * @return the index of the row: {@code index}, unless that is the item that stands for the
+     * rows that the area was cut short by and the last of them is wanted
+     * @since 6.1.0
+     */
+    public static int cutOffRowIndex(TwoDEval tableArray, int index, boolean last) {
+        if (last && index >= tableArray.getHeight() && tableArray.getReferencedHeight() > tableArray.getHeight()) {
+            return tableArray.getReferencedHeight() - 1;
+        }
+        return index;
     }
     /**
      * @return {@code null} if the supplied area is neither a single row nor a single column
