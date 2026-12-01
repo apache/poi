@@ -151,6 +151,19 @@ public abstract class MultiOperandNumericFunction implements Function {
                         collectValue(ve, !treatStringsAsZero(), temp);
                     }
                 }
+                // the rows that an area was cut short by are all the same: blank in an area of a
+                // sheet, which adds nothing, but not in an array that was calculated from one, as
+                // in AVERAGE(A:A*1), where each of them counts
+                int notVisited = ae.getReferencedHeight() - height;
+                for (int rcIx = 0; notVisited > 0 && rcIx < width; rcIx++) {
+                    ValueEval ve = ae.getValue(sIx, height, rcIx);
+                    if (ve == BlankEval.instance) {
+                        continue;
+                    }
+                    for (int i = 0; i < notVisited; i++) {
+                        collectValue(ve, !treatStringsAsZero(), temp);
+                    }
+                }
             }
             return;
         }

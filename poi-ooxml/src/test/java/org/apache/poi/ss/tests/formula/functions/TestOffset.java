@@ -26,10 +26,12 @@ import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.CellValue;
 import org.apache.poi.ss.usermodel.FormulaError;
 import org.apache.poi.ss.usermodel.FormulaEvaluator;
+import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -62,13 +64,69 @@ class TestOffset {
         }
     }
 
+    /**
+     * OFFSET into the columns after {@code IV} and the rows after {@code 65536}, which a
+     * {@code .xlsx} sheet has and a {@code .xls} sheet does not: the formulas of the first two
+     * lines are {@code #REF!} errors in HSSF
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        // A1 = 1, IW1 = 3, XFD1 = 5, A65537 = 4, A1048576 = 6, XFD1048576 = 7
+        "OFFSET(A1,0,256); 3", "OFFSET(IV1,0,1); 3", "SUM(OFFSET(A1,0,0,1,257)); 4",
+        "OFFSET(A1,65536,0); 4", "OFFSET(A65536,1,0); 4", "SUM(OFFSET(A1,0,0,65537,1)); 5",
+        // the whole of the first row and of the first column
+        "COLUMNS(OFFSET(A1,0,0,1,16384)); 16384", "SUM(OFFSET(A1,0,0,1,16384)); 9",
+        "ROWS(OFFSET(A1,0,0,1048576,1)); 1048576", "SUM(OFFSET(A1,0,0,1048576,1)); 11",
+        // from the last cell of the sheet
+        "OFFSET(XFD1048576,0,0); 7", "OFFSET(XFD1048576,-1048575,-16383); 1",
+        "OFFSET(XFD1048576,-1048575,0); 5", "OFFSET(XFD1048576,0,-16383); 6",
+        // a negative width or height counts back from the offset cell: IW1:XFD1 and A65537:A1048576
+        "SUM(OFFSET(XFD1,0,0,1,-16128)); 8", "COLUMNS(OFFSET(XFD1,0,0,1,-16128)); 16128",
+        "SUM(OFFSET(A1048576,0,0,-983040,1)); 10", "ROWS(OFFSET(A1048576,0,0,-983040,1)); 983040",
+        // an area as the base reference
+        "SUM(OFFSET(A1:B2,65535,0)); 4", "SUM(OFFSET(A1:B2,0,255)); 3",
+        "SUM(OFFSET(A1:B2,1048574,16382)); 7", "SUM(OFFSET(XFC1048575:XFD1048576,0,0)); 7",
+        // a whole column
+        "ROWS(OFFSET(A:A,0,1)); 1048576", "SUM(OFFSET(B:B,0,-1)); 11", "SUM(OFFSET(A:A,0,16383)); 12"
+    })
+    void testOffsetBeyondExcel97Limits(String formula, double expected) throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            Sheet sheet = wb.createSheet("Sheet1");
+            Row firstRow = sheet.createRow(0);
+            firstRow.createCell(0).setCellValue(1);
+            firstRow.createCell(256).setCellValue(3);
+            firstRow.createCell(16383).setCellValue(5);
+            sheet.createRow(65536).createCell(0).setCellValue(4);
+            Row lastRow = sheet.createRow(1048575);
+            lastRow.createCell(0).setCellValue(6);
+            lastRow.createCell(16383).setCellValue(7);
+            // not in the first row or column, nor in the last ones, which the formulas refer to
+            Cell cell = sheet.createRow(2).createCell(10);
+            cell.setCellFormula(formula);
+
+            CellValue result = wb.getCreationHelper().createFormulaEvaluator().evaluate(cell);
+            assertEquals(CellType.NUMERIC, result.getCellType());
+            assertEquals(expected, result.getNumberValue(), 0);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         // beyond the last row only, beyond the last column only, beyond both
         "OFFSET(A1, 1048576, 0)", "OFFSET(A1, 0, 16384)", "OFFSET(A1, 1048576, 16384)",
         // an area that starts within the sheet and ends beyond it
         "OFFSET(A1, 1048575, 0, 2, 1)", "OFFSET(A1, 0, 16383, 1, 2)",
-        "OFFSET(A1, -1, 0)", "OFFSET(A1, 0, -1)"
+        "OFFSET(A1, -1, 0)", "OFFSET(A1, 0, -1)",
+        // from the last row and the last column
+        "OFFSET(XFD1, 0, 1)", "OFFSET(A1048576, 1, 0)", "OFFSET(XFD1048576, 0, 0, 2, 1)",
+        "OFFSET(XFD1048576, 0, 0, 1, 2)",
+        // an area as the base reference, moved so that only its last row or column is beyond the sheet
+        "OFFSET(XFC1048574:XFD1048575, 2, 0)", "OFFSET(XFB1:XFC2, 0, 2)",
+        // an area that reaches the last row, which is cut short at the last row in use
+        "OFFSET(XFC1048575:XFD1048576, 1, 0)", "OFFSET(A5:A1048576, 1, 0)", "OFFSET(B:B, 1, 0)",
+        // one column wider and one row taller than the sheet
+        "OFFSET(A1, 0, 0, 1, 16385)", "OFFSET(A1, 0, 0, 1048577, 1)",
+        "OFFSET(XFD1, 0, 0, 1, -16385)", "OFFSET(A1048576, 0, 0, -1048577, 1)"
     })
     void testOffsetOutOfBounds(String formula) throws IOException {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {

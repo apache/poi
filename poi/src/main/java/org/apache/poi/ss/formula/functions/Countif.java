@@ -497,7 +497,10 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
         if (rangeArg instanceof RefEval refEval) {
             return CountUtils.countMatchingCellsInRef(refEval, criteriaPredicate);
         } else if (rangeArg instanceof ThreeDEval threeDEval) {
-            return CountUtils.countMatchingCellsInArea(threeDEval, criteriaPredicate);
+            return CountUtils.countMatchingCellsInArea(threeDEval, criteriaPredicate)
+                    // the blank rows that the area was cut short by, in each of its sheets
+                    + (double) ClippedAreas.matchingCellsNotVisited(threeDEval, criteriaPredicate)
+                    * (threeDEval.getLastSheetIndex() - threeDEval.getFirstSheetIndex() + 1);
         } else {
             // the range argument must be a reference or an array
             throw new EvaluationException(ErrorEval.VALUE_INVALID);

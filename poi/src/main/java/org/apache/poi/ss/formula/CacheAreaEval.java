@@ -34,15 +34,51 @@ public final class CacheAreaEval extends AreaEvalBase {
 
     /* Value container */
     private final ValueEval[] _values;
+    /** the values of each row after the last one, or null: see the constructor */
+    private final ValueEval[] _restOfRows;
+    private final int _referencedHeight;
 
     public CacheAreaEval(AreaI ptg, ValueEval[] values) {
         super(ptg);
         _values = values;
+        _restOfRows = null;
+        _referencedHeight = 0;
     }
 
     public CacheAreaEval(int firstRow, int firstColumn, int lastRow, int lastColumn, ValueEval[] values) {
         super(firstRow, firstColumn, lastRow, lastColumn);
         _values = values;
+        _restOfRows = null;
+        _referencedHeight = 0;
+    }
+
+    /**
+     * An array that was calculated from an area that was cut short at the last row in use (see
+     * {@link TwoDEval#getReferencedHeight()}). The rows that the area was cut short by are all
+     * the same in the result, so they are held as a single row.
+     *
+     * @param values the values of the rows from {@code firstRow} to {@code lastRow}
+     * @param restOfRows the values of each of the rows after {@code lastRow}, one for each column
+     * @param referencedHeight the number of rows of the array, with the rows after {@code lastRow}
+     * @since 6.1.0
+     */
+    public CacheAreaEval(int firstRow, int firstColumn, int lastRow, int lastColumn, ValueEval[] values,
+            ValueEval[] restOfRows, int referencedHeight) {
+        super(firstRow, firstColumn, lastRow, lastColumn);
+        if (restOfRows.length != lastColumn - firstColumn + 1) {
+            throw new IllegalArgumentException("restOfRows must have a value for each column");
+        }
+        if (referencedHeight <= lastRow - firstRow + 1) {
+            throw new IllegalArgumentException("referencedHeight must be more than the number of rows");
+        }
+        _values = values;
+        _restOfRows = restOfRows;
+        _referencedHeight = referencedHeight;
+    }
+
+    @Override
+    public int getReferencedHeight() {
+        return _restOfRows == null ? getHeight() : _referencedHeight;
     }
 
     @Override
@@ -52,6 +88,9 @@ public final class CacheAreaEval extends AreaEvalBase {
 
     @Override
     public ValueEval getRelativeValue(int sheetIndex, int relativeRowIndex, int relativeColumnIndex) {
+        if (_restOfRows != null && relativeRowIndex >= getHeight() && relativeRowIndex < _referencedHeight) {
+            return _restOfRows[relativeColumnIndex];
+        }
         int oneDimensionalIndex = relativeRowIndex * getWidth() + relativeColumnIndex;
         return _values[oneDimensionalIndex];
     }
@@ -93,9 +132,9 @@ public final class CacheAreaEval extends AreaEvalBase {
 
     @Override
     public TwoDEval getRow(int rowIndex) {
-        if (rowIndex >= getHeight()) {
+        if (rowIndex >= getReferencedHeight()) {
             throw new IllegalArgumentException("Invalid rowIndex " + rowIndex
-                    + ".  Allowable range is (0.." + getHeight() + ").");
+                    + ".  Allowable range is (0.." + getReferencedHeight() + ").");
         }
         int absRowIndex = getFirstRow() + rowIndex;
         ValueEval[] values = new ValueEval[getWidth()];
@@ -119,6 +158,10 @@ public final class CacheAreaEval extends AreaEvalBase {
             values[i] = getRelativeValue(i, columnIndex);
         }
 
+        if (_restOfRows != null) {
+            return new CacheAreaEval(getFirstRow(), absColIndex, getLastRow(), absColIndex, values,
+                    new ValueEval[] { _restOfRows[columnIndex] }, _referencedHeight);
+        }
         return new CacheAreaEval(getFirstRow(), absColIndex, getLastRow(), absColIndex, values);
     }
 

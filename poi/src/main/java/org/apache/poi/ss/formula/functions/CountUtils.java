@@ -89,7 +89,12 @@ final class CountUtils {
             throw new IllegalArgumentException("eval must not be null");
         }
         if (eval instanceof ThreeDEval threeDEval) {
-            return countMatchingCellsInArea(threeDEval, criteriaPredicate);
+            // with the rows that an area was cut short by, which only count when it is an array
+            // that was calculated from an area of a sheet, as in COUNT(A:A*1)
+            long notVisited = criteriaPredicate instanceof I_MatchAreaPredicate ? 0
+                    : ClippedAreas.matchingCellsNotVisited(threeDEval, criteriaPredicate);
+            return (int) Math.min(Integer.MAX_VALUE,
+                    countMatchingCellsInArea(threeDEval, criteriaPredicate) + notVisited);
         }
         if (eval instanceof TwoDEval) {
             throw new IllegalArgumentException("Count requires 3D Evals, 2D ones aren't supported");

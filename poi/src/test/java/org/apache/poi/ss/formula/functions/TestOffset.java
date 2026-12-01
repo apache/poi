@@ -204,6 +204,51 @@ final class TestOffset {
         }
     }
 
+    /**
+     * An area that reaches the last row of the sheet is cut short at the last row in use. OFFSET
+     * still has to work with the rows that the area refers to.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        // A1 = 5, IV1 = 7, A65536 is empty and row 3 is the last row in use
+        "ROWS(OFFSET(A1:A65536,0,0)); 65536", "ROWS(OFFSET(A5:A65536,0,0)); 65532",
+        "ROWS(OFFSET(A5:A65536,-4,0)); 65532", "SUM(OFFSET(A5:A65536,-4,0)); 5",
+        "SUM(OFFSET(A1:A65536,0,255)); 7", "ROWS(OFFSET(A:A,0,1)); 65536",
+        "ROWS(OFFSET(A1:A65536,0,0,2,1)); 2"
+    })
+    void testOffsetOfAreaReachingLastRow(String formula, double expected) throws IOException {
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet();
+            Row row = sheet.createRow(0);
+            row.createCell(0).setCellValue(5);
+            row.createCell(255).setCellValue(7);
+            Cell cell = sheet.createRow(2).createCell(5);
+            cell.setCellFormula(formula);
+
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            assertEquals(CellType.NUMERIC, evaluator.evaluateFormulaCell(cell));
+            assertEquals(expected, cell.getNumericCellValue(), 0);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        "OFFSET(IU65535:IV65536,1,0)", "OFFSET(A5:A65536,1,0)", "OFFSET(A1:A65536,1,0)",
+        "OFFSET(A:A,1,0)", "OFFSET(A5:A65536,-5,0)"
+    })
+    void testOffsetOfAreaReachingLastRowOutOfBounds(String formula) throws IOException {
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet();
+            sheet.createRow(0).createCell(0).setCellValue(5);
+            Cell cell = sheet.createRow(2).createCell(5);
+            cell.setCellFormula("SUM(" + formula + ")");
+
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            assertEquals(CellType.ERROR, evaluator.evaluateFormulaCell(cell));
+            assertEquals(FormulaError.REF.getCode(), cell.getErrorCellValue());
+        }
+    }
+
     @Test
     void testTooFewOrTooManyArguments() {
         ValueEval ref = EvalFactory.createRefEval("A1");

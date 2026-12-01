@@ -82,6 +82,12 @@ public final class Lookup extends Var2or3ArgFunction {
 
             ValueVector lookupVector = createVector(aeLookupVector);
             ValueVector resultVector = createVector(aeResultVector);
+            if (lookupVector.getSize() > resultVector.getSize() && aeResultVector.isColumn()
+                    && lookupVector.getSize() <= aeResultVector.getReferencedHeight()) {
+                // the result vector was cut short at the last row in use, before the lookup vector
+                int index = LookupUtils.lookupFirstIndexOfValue(lookupValue, lookupVector, true);
+                return aeResultVector.getValue(index, 0);
+            }
             if(lookupVector.getSize() > resultVector.getSize()) {
                 // Excel seems to handle this by accessing past the end of the result vector.
                 throw new IllegalStateException("Lookup vector and result vector of differing sizes not supported yet");

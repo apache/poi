@@ -127,7 +127,8 @@ public abstract class AreaEvalBase implements AreaEval {
 
     @Override
     public final boolean isRow() {
-        return _firstRow == _lastRow;
+        // not a single row when it is the one row left of an area that was cut short
+        return getReferencedHeight() == 1;
     }
     @Override
     public int getHeight() {
