@@ -76,20 +76,6 @@ public interface AreaEval extends TwoDEval, ThreeDEval {
     int getWidth();
     @Override
     int getHeight();
-
-    /**
-     * The number of rows of the area as it was referred to. An area that reaches the last row
-     * of the sheet, such as {@code A:A}, is cut short at the last row in use so that functions do
-     * not visit a million empty rows; {@link #getHeight()} is then the number of rows left,
-     * while this is the number of rows that the reference spans.
-     *
-     * @return the number of rows that the reference to this area spans, which is
-     * {@link #getHeight()} unless the area was cut short
-     * @since 6.1.0
-     */
-    default int getReferencedHeight() {
-        return getHeight();
-    }
     /**
      * @return the ValueEval from within this area at the specified relativeRowIndex and
      * relativeColumnIndex. Never {@code null} (possibly {@link BlankEval}). The

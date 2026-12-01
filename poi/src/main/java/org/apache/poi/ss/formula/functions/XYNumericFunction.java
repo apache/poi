@@ -79,8 +79,12 @@ public abstract class XYNumericFunction extends Fixed2ArgFunction {
         private final TwoDEval _ae;
         private final int _width;
 
-        public AreaValueArray(TwoDEval ae) {
-            super(ae.getWidth() * ae.getHeight());
+        /**
+         * @param height the number of rows to read, which is more than the height of an area
+         * that was cut short before the area it is paired with
+         */
+        public AreaValueArray(TwoDEval ae, int height) {
+            super(ae.getWidth() * height);
             _ae = ae;
             _width = ae.getWidth();
         }
@@ -106,8 +110,14 @@ public abstract class XYNumericFunction extends Fixed2ArgFunction {
 
         double result;
         try {
-            ValueVector vvX = createValueVector(arg0);
-            ValueVector vvY = createValueVector(arg1);
+            // two areas of the same size may have been cut short at different rows, as
+            // whole-column ranges of different sheets are
+            int rows = -1;
+            if (arg0 instanceof TwoDEval tdX && arg1 instanceof TwoDEval tdY && tdX.getWidth() == tdY.getWidth()) {
+                rows = ClippedAreas.rowsToVisit(tdX, tdY);
+            }
+            ValueVector vvX = createValueVector(arg0, rows);
+            ValueVector vvY = createValueVector(arg1, rows);
             int size = vvX.getSize();
             if (size == 0 || vvY.getSize() != size) {
                 return ErrorEval.NA;
@@ -167,12 +177,12 @@ public abstract class XYNumericFunction extends Fixed2ArgFunction {
         return result;
     }
 
-    private static ValueVector createValueVector(ValueEval arg) throws EvaluationException {
+    private static ValueVector createValueVector(ValueEval arg, int rows) throws EvaluationException {
         if (arg instanceof ErrorEval ee) {
             throw new EvaluationException(ee);
         }
         if (arg instanceof TwoDEval td) {
-            return new AreaValueArray(td);
+            return new AreaValueArray(td, rows < 0 ? td.getHeight() : rows);
         }
         if (arg instanceof RefEval re) {
             return new RefValueArray(re);

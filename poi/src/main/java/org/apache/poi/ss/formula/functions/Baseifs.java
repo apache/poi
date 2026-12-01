@@ -19,11 +19,14 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import java.util.Arrays;
+
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.EvaluationCell;
 import org.apache.poi.ss.formula.EvaluationSheet;
 import org.apache.poi.ss.formula.eval.AreaEval;
+import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.RefEval;
@@ -165,21 +168,31 @@ import org.apache.poi.ss.formula.functions.Countif.ErrorMatcher;
      * @throws EvaluationException if the ranges do not match.
      */
     private static void validateCriteriaRanges(AreaEval sumRange, AreaEval[] criteriaRanges) throws EvaluationException {
-        int h = criteriaRanges[0].getHeight();
         int w = criteriaRanges[0].getWidth();
 
-        if (sumRange != null
-                && (sumRange.getHeight() != h
-                || sumRange.getWidth() != w) ) {
+        if (sumRange != null && sumRange.getWidth() != w) {
             throw EvaluationException.invalidValue();
         }
 
         for(AreaEval r : criteriaRanges){
-            if(r.getHeight() != h ||
-                    r.getWidth() != w ) {
+            if(r.getWidth() != w ) {
                 throw EvaluationException.invalidValue();
             }
         }
+        if (rowsToVisit(sumRange, criteriaRanges) < 0) {
+            throw EvaluationException.invalidValue();
+        }
+    }
+
+    /**
+     * @return the number of rows to visit, which is not the height of the first range when the
+     * ranges were cut short at different rows, as whole-column ranges of different sheets are;
+     * or -1 if the ranges are not the same height
+     */
+    private static int rowsToVisit(AreaEval sumRange, AreaEval[] criteriaRanges) {
+        AreaEval[] all = Arrays.copyOf(criteriaRanges, criteriaRanges.length + 1);
+        all[criteriaRanges.length] = sumRange;
+        return ClippedAreas.rowsToVisit(all);
     }
 
     /**
@@ -208,8 +221,27 @@ import org.apache.poi.ss.formula.functions.Countif.ErrorMatcher;
      */
     private static ValueEval aggregateMatchingCells(Aggregator aggregator, AreaEval sumRange, AreaEval[] ranges, I_MatchPredicate[] predicates)
             throws EvaluationException {
-        int height = ranges[0].getHeight();
+        int height = rowsToVisit(sumRange, ranges);
+        if (height < 0) {
+            throw EvaluationException.invalidValue();
+        }
         int width = ranges[0].getWidth();
+
+        if (sumRange == null) {
+            // counting: the rows that every range was cut short by are blank, and are not visited
+            long blanks = Long.MAX_VALUE;
+            for (int i = 0; blanks > 0 && i < ranges.length; i++) {
+                // Bugs 60858 and 56420 show predicate can be null
+                if (predicates[i] == null || !predicates[i].matches(BlankEval.instance)) {
+                    blanks = 0;
+                } else {
+                    blanks = Math.min(blanks, ClippedAreas.cellsNotVisited(ranges[i], height));
+                }
+            }
+            for (long i = 0; i < blanks; i++) {
+                aggregator.addValue(null);
+            }
+        }
 
         for (int r = 0; r < height; r++) {
             for (int c = 0; c < width; c++) {

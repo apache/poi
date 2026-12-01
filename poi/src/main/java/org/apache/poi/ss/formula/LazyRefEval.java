@@ -52,7 +52,10 @@ public final class LazyRefEval extends RefEvalBase {
         AreaI area = new OffsetArea(getRow(), getColumn(),
                 relFirstRowIx, relLastRowIx, relFirstColIx, relLastColIx);
 
-        return new LazyAreaEval(area, _evaluator);
+        // as for an area that a formula refers to directly, one that reaches the last row of the
+        // sheet is cut short at the last row in use
+        return new LazyAreaEval(area.getFirstRow(), area.getFirstColumn(),
+                area.getLastRow(), area.getLastColumn(), _evaluator);
     }
 
     /**

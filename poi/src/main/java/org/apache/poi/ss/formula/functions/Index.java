@@ -127,7 +127,8 @@ public final class Index implements Function2Arg, Function3Arg, Function4Arg, Ar
 
         if (pRowIx != 0) {
             // Slightly irregular logic for bounds checking errors
-            if (pRowIx > ae.getHeight()) {
+            // not getHeight(), which is less when the area was cut short at the last row in use
+            if (pRowIx > ae.getReferencedHeight()) {
                 // high bounds check fail gives #REF! if arg was explicitly passed
                 throw new EvaluationException(ErrorEval.REF_INVALID);
             }

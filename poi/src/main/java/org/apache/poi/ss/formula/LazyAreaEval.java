@@ -89,9 +89,10 @@ final class LazyAreaEval extends AreaEvalBase {
 
     @Override
     public LazyAreaEval getRow(int rowIndex) {
-        if (rowIndex >= getHeight()) {
+        // also a row that the area was cut short by
+        if (rowIndex >= getReferencedHeight()) {
             throw new IllegalArgumentException("Invalid rowIndex " + rowIndex
-                    + ".  Allowable range is (0.." + getHeight() + ").");
+                    + ".  Allowable range is (0.." + getReferencedHeight() + ").");
         }
         int absRowIx = getFirstRow() + rowIndex;
         return new LazyAreaEval(absRowIx, getFirstColumn(), absRowIx, getLastColumn(), _evaluator);
