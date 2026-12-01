@@ -68,6 +68,7 @@ import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMapping;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMappingOverride;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTHyperlink;
 import org.openxmlformats.schemas.drawingml.x2006.main.STColorSchemeIndex;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTConnector;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
@@ -467,9 +468,50 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
             xmlOptions.setSaveSyntheticDocumentElement(new QName(NS_PRESENTATIONML, docName));
         }
 
+        removeLinksToMissingSlides();
+
         PackagePart part = getPackagePart();
         try (OutputStream out = part.getOutputStream()) {
             getXmlObject().save(out, xmlOptions);
+        }
+    }
+
+    /**
+     * Drops the hyperlinks to slides which are not part of the package of this sheet, so no relationship
+     * to a missing part is written. A link copied from another slideshow refers to its slide by part name
+     * only, and that slide might never have been imported.
+     */
+    private void removeLinksToMissingSlides() {
+        OPCPackage pkg = getPackagePart().getPackage();
+        Map<String, POIXMLDocumentPart> missing = new HashMap<>();
+        for (RelationPart rp : getRelationParts()) {
+            POIXMLDocumentPart target = rp.getDocumentPart();
+            if (target instanceof XSLFSlide && target.getPackagePart() != null
+                    && XSLFRelation.SLIDE.getRelation().equals(rp.getRelationship().getRelationshipType())
+                    && !pkg.containPart(target.getPackagePart().getPartName())) {
+                missing.put(rp.getRelationship().getId(), target);
+            }
+        }
+        if (missing.isEmpty()) {
+            return;
+        }
+
+        for (String name : new String[]{"hlinkClick", "hlinkHover", "hlinkMouseOver"}) {
+            String path = "declare namespace a='" + XSLFRelation.NS_DRAWINGML + "' .//a:" + name;
+            for (XmlObject xo : getXmlObject().selectPath(path)) {
+                if (xo instanceof CTHyperlink link && missing.containsKey(link.getId())) {
+                    LOG.atWarn().log("dropping the hyperlink to {}, as the slide is not in this slideshow",
+                        missing.get(link.getId()).getPackagePart().getPartName());
+                    link.setId("");
+                    if (link.isSetAction()) {
+                        link.unsetAction();
+                    }
+                }
+            }
+        }
+        // the slide belongs to another package (or was removed), so only the relation is removed
+        for (POIXMLDocumentPart target : missing.values()) {
+            removeRelation(target, false);
         }
     }
 

@@ -362,6 +362,8 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
     void copy(XSLFShape src){
         XSLFGroupShape gr = (XSLFGroupShape)src;
 
+        copyHyperlinks(src);
+
         // recursively update each shape
         List<XSLFShape> tgtShapes = getShapes();
         List<XSLFShape> srcShapes = gr.getShapes();

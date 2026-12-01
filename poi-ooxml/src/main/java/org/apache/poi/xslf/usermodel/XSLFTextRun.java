@@ -608,6 +608,13 @@ public class XSLFTextRun implements TextRun, HighlightColorSupport {
             XSLFHyperlink hyperDst = getHyperlink();
             hyperDst.copy(hyperSrc);
         }
+
+        CTTextCharacterProperties rPrSrc = r.getRPr(false);
+        CTTextCharacterProperties rPrDst = getRPr(false);
+        if (rPrSrc != null && rPrSrc.isSetHlinkMouseOver() && rPrDst != null && rPrDst.isSetHlinkMouseOver()) {
+            new XSLFHyperlink(rPrDst.getHlinkMouseOver(), _p.getParentShape().getSheet())
+                .copy(new XSLFHyperlink(rPrSrc.getHlinkMouseOver(), r._p.getParentShape().getSheet()));
+        }
     }
 
 
