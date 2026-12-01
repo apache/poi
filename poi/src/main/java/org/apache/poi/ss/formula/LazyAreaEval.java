@@ -29,16 +29,38 @@ import org.apache.poi.ss.util.CellReference;
  */
 final class LazyAreaEval extends AreaEvalBase {
     private final SheetRangeEvaluator _evaluator;
+    /** the last row that was asked for, which {@link #getLastRow()} is before when the area was cut short */
+    private final int _referencedLastRow;
 
     LazyAreaEval(AreaI ptg, SheetRangeEvaluator evaluator) {
         super(ptg, evaluator);
         _evaluator = evaluator;
+        _referencedLastRow = ptg.getLastRow();
     }
 
     public LazyAreaEval(int firstRowIndex, int firstColumnIndex, int lastRowIndex,
             int lastColumnIndex, SheetRangeEvaluator evaluator) {
-        super(evaluator, firstRowIndex, firstColumnIndex, evaluator.adjustRowNumber(lastRowIndex), lastColumnIndex);
+        super(evaluator, firstRowIndex, firstColumnIndex,
+                adjustLastRow(firstRowIndex, lastRowIndex, evaluator), lastColumnIndex);
         _evaluator = evaluator;
+        _referencedLastRow = lastRowIndex;
+    }
+
+    /**
+     * Cuts an area that reaches the last row of the sheet short at the last row in use, but not
+     * to before its first row: an area that starts after the last row in use keeps one row.
+     */
+    private static int adjustLastRow(int firstRowIndex, int lastRowIndex, SheetRangeEvaluator evaluator) {
+        int adjusted = evaluator.adjustRowNumber(lastRowIndex);
+        if (adjusted < firstRowIndex && lastRowIndex >= firstRowIndex) {
+            return firstRowIndex;
+        }
+        return adjusted;
+    }
+
+    @Override
+    public int getReferencedHeight() {
+        return _referencedLastRow - getFirstRow() + 1;
     }
 
     @Override
@@ -59,7 +81,10 @@ final class LazyAreaEval extends AreaEvalBase {
         AreaI area = new OffsetArea(getFirstRow(), getFirstColumn(),
                 relFirstRowIx, relLastRowIx, relFirstColIx, relLastColIx);
 
-        return new LazyAreaEval(area, _evaluator);
+        // as for an area that a formula refers to directly, one that reaches the last row of the
+        // sheet is cut short at the last row in use
+        return new LazyAreaEval(area.getFirstRow(), area.getFirstColumn(),
+                area.getLastRow(), area.getLastColumn(), _evaluator);
     }
 
     @Override
@@ -79,7 +104,7 @@ final class LazyAreaEval extends AreaEvalBase {
                     + ".  Allowable range is (0.." + getWidth() + ").");
         }
         int absColIx = getFirstColumn() + columnIndex;
-        return new LazyAreaEval(getFirstRow(), absColIx, getLastRow(), absColIx, _evaluator);
+        return new LazyAreaEval(getFirstRow(), absColIx, _referencedLastRow, absColIx, _evaluator);
     }
 
     public String toString() {

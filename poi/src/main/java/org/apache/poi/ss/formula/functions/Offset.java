@@ -130,7 +130,8 @@ public final class Offset implements Function, FreeRefFunction {
             _areaEval = ae;
             _firstRowIndex = ae.getFirstRow();
             _firstColumnIndex = ae.getFirstColumn();
-            _height = ae.getLastRow() - ae.getFirstRow() + 1;
+            // not getHeight(), which is less when the area was cut short at the last row in use
+            _height = ae.getReferencedHeight();
             _width = ae.getLastColumn() - ae.getFirstColumn() + 1;
         }
 

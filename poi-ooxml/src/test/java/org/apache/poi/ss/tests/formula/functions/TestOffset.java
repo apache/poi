@@ -85,7 +85,9 @@ class TestOffset {
         "SUM(OFFSET(A1048576,0,0,-983040,1)); 10", "ROWS(OFFSET(A1048576,0,0,-983040,1)); 983040",
         // an area as the base reference
         "SUM(OFFSET(A1:B2,65535,0)); 4", "SUM(OFFSET(A1:B2,0,255)); 3",
-        "SUM(OFFSET(A1:B2,1048574,16382)); 7", "SUM(OFFSET(XFC1048575:XFD1048576,0,0)); 7"
+        "SUM(OFFSET(A1:B2,1048574,16382)); 7", "SUM(OFFSET(XFC1048575:XFD1048576,0,0)); 7",
+        // a whole column
+        "ROWS(OFFSET(A:A,0,1)); 1048576", "SUM(OFFSET(B:B,0,-1)); 11", "SUM(OFFSET(A:A,0,16383)); 12"
     })
     void testOffsetBeyondExcel97Limits(String formula, double expected) throws IOException {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
@@ -120,6 +122,8 @@ class TestOffset {
         "OFFSET(XFD1048576, 0, 0, 1, 2)",
         // an area as the base reference, moved so that only its last row or column is beyond the sheet
         "OFFSET(XFC1048574:XFD1048575, 2, 0)", "OFFSET(XFB1:XFC2, 0, 2)",
+        // an area that reaches the last row, which is cut short at the last row in use
+        "OFFSET(XFC1048575:XFD1048576, 1, 0)", "OFFSET(A5:A1048576, 1, 0)", "OFFSET(B:B, 1, 0)",
         // one column wider and one row taller than the sheet
         "OFFSET(A1, 0, 0, 1, 16385)", "OFFSET(A1, 0, 0, 1048577, 1)",
         "OFFSET(XFD1, 0, 0, 1, -16385)", "OFFSET(A1048576, 0, 0, -1048577, 1)"
