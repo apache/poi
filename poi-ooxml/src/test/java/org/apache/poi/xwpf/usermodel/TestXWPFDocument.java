@@ -66,6 +66,7 @@ import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.officeDocument.x2006.extendedProperties.CTProperties;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTHyperlink;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTP;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTR;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTbl;
 
 public final class TestXWPFDocument {
@@ -420,15 +421,15 @@ public final class TestXWPFDocument {
             assertEquals(1, doc.getAllPictures().size());
             assertEquals(1, doc.getAllPackagePictures().size());
 
-            assertTrue(doc.removeBodyElement(0, true));
-            assertTrue(doc.getAllPictures().isEmpty());
-            assertTrue(doc.getAllPackagePictures().isEmpty());
-            assertTrue(doc.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).isEmpty());
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+            assertTrue(doc.getAllPictures().isEmpty(), "no picture should be left in the document");
+            assertTrue(doc.getAllPackagePictures().isEmpty(), "no picture should be left in the package");
+            assertTrue(doc.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).isEmpty(), "no part matching /word/media/.* should be left in the package");
 
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
-                assertTrue(doc2.getAllPictures().isEmpty());
-                assertTrue(doc2.getAllPackagePictures().isEmpty());
-                assertTrue(doc2.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).isEmpty());
+                assertTrue(doc2.getAllPictures().isEmpty(), "no picture should be left in the document");
+                assertTrue(doc2.getAllPackagePictures().isEmpty(), "no picture should be left in the package");
+                assertTrue(doc2.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).isEmpty(), "no part matching /word/media/.* should be left in the package");
                 assertEquals(1, doc2.getParagraphs().size());
                 assertEquals("keep", doc2.getParagraphs().get(0).getText());
             }
@@ -438,6 +439,36 @@ public final class TestXWPFDocument {
             try (XWPFDocument doc3 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
                 assertEquals(1, doc3.getAllPictures().size());
                 assertArrayEquals(png, doc3.getAllPictures().get(0).getData());
+            }
+        }
+    }
+
+    @Test
+    void testRemoveBodyElementKeepsPictureReferencedByVmlRelid() throws Exception {
+        byte[] png = XWPFTestDataSamples.getImage("nature1.png");
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFRun run = doc.createParagraph().createRun();
+            run.addPicture(new ByteArrayInputStream(png), PictureType.PNG, "nature1.png", 100000, 100000);
+            String relId = run.getEmbeddedPictures().get(0).getCTPicture().getBlipFill().getBlip().getEmbed();
+
+            // a VML shape left in the document refers to the same picture with o:relid
+            XWPFParagraph vml = doc.createParagraph();
+            vml.getCTP().addNewR().set(CTR.Factory.parse(
+                "<w:r xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+                    + " xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">"
+                    + "<w:pict><v:shape style=\"width:10pt;height:10pt\"><v:imagedata o:relid=\"" + relId + "\"/>"
+                    + "</v:shape></w:pict></w:r>"));
+
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+            assertNotNull(doc.getPackagePart().getRelationship(relId),
+                "the picture relation is still used by o:relid and must stay");
+            assertEquals(1, doc.getAllPictures().size(), "the picture used by o:relid must stay");
+
+            try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertNotNull(doc2.getPackagePart().getRelationship(relId),
+                    "the picture relation must still be there after a round trip");
+                assertEquals(1, doc2.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).size(),
+                    "the picture part must still be in the package after a round trip");
             }
         }
     }
@@ -453,7 +484,7 @@ public final class TestXWPFDocument {
             assertEquals(1, doc.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).size());
 
             // Removing the first paragraph keeps the picture for the second paragraph
-            assertTrue(doc.removeBodyElement(0, true));
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
             assertEquals(1, doc.getAllPictures().size());
             assertEquals(1, doc.getAllPackagePictures().size());
 
@@ -463,13 +494,13 @@ public final class TestXWPFDocument {
                 assertArrayEquals(png, doc2.getParagraphs().get(0).getRuns().get(0).getEmbeddedPictures().get(0).getPictureData().getData());
 
                 // Removing the last paragraph using the picture drops the image part
-                assertTrue(doc2.removeBodyElement(0, true));
-                assertTrue(doc2.getAllPictures().isEmpty());
-                assertTrue(doc2.getAllPackagePictures().isEmpty());
+                assertTrue(doc2.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+                assertTrue(doc2.getAllPictures().isEmpty(), "no picture should be left in the document");
+                assertTrue(doc2.getAllPackagePictures().isEmpty(), "no picture should be left in the package");
 
                 try (XWPFDocument doc3 = XWPFTestDataSamples.writeOutAndReadBack(doc2)) {
-                    assertTrue(doc3.getAllPictures().isEmpty());
-                    assertTrue(doc3.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).isEmpty());
+                    assertTrue(doc3.getAllPictures().isEmpty(), "no picture should be left in the document");
+                    assertTrue(doc3.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).isEmpty(), "no part matching /word/media/.* should be left in the package");
                 }
             }
         }
@@ -484,14 +515,14 @@ public final class TestXWPFDocument {
             assertEquals(1, doc.getAllPackagePictures().size());
             assertEquals(1, doc.getHeaderArray(0).getAllPictures().size());
 
-            assertTrue(doc.removeBodyElement(0, true));
-            assertTrue(doc.getAllPictures().isEmpty());
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+            assertTrue(doc.getAllPictures().isEmpty(), "no picture should be left in the document");
             assertEquals(0, doc.getPackagePart().getRelationshipsByType(XWPFRelation.IMAGES.getRelation()).size());
             assertEquals(1, doc.getAllPackagePictures().size());
             assertEquals(1, doc.getHeaderArray(0).getAllPictures().size());
 
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
-                assertTrue(doc2.getAllPictures().isEmpty());
+                assertTrue(doc2.getAllPictures().isEmpty(), "no picture should be left in the document");
                 assertEquals(1, doc2.getAllPackagePictures().size());
                 assertEquals(1, doc2.getHeaderArray(0).getAllPictures().size());
                 assertEquals(1, doc2.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).size());
@@ -506,12 +537,12 @@ public final class TestXWPFDocument {
             XWPFHeader header = doc.createHeader(HeaderFooterType.DEFAULT);
             header.createParagraph().createRun().addPicture(new ByteArrayInputStream(png), PictureType.PNG, "nature1.png", 100000, 100000);
 
-            assertTrue(doc.removeBodyElement(0, true));
-            assertTrue(doc.getAllPictures().isEmpty());
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+            assertTrue(doc.getAllPictures().isEmpty(), "no picture should be left in the document");
             assertEquals(1, doc.getAllPackagePictures().size());
 
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
-                assertTrue(doc2.getAllPictures().isEmpty());
+                assertTrue(doc2.getAllPictures().isEmpty(), "no picture should be left in the document");
                 assertEquals(1, doc2.getHeaderArray(0).getAllPictures().size());
                 assertEquals(1, doc2.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).size());
                 assertArrayEquals(png, doc2.getHeaderArray(0).getAllPictures().get(0).getData());
@@ -537,15 +568,15 @@ public final class TestXWPFDocument {
             assertEquals(2, doc.getAllPictures().size());
             assertEquals(2, doc.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).size());
 
-            assertTrue(doc.removeBodyElement(0, true));
-            assertTrue(doc.getTables().isEmpty());
-            assertTrue(doc.getAllPictures().isEmpty());
-            assertTrue(doc.getAllPackagePictures().isEmpty());
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+            assertTrue(doc.getTables().isEmpty(), "no table should be left");
+            assertTrue(doc.getAllPictures().isEmpty(), "no picture should be left in the document");
+            assertTrue(doc.getAllPackagePictures().isEmpty(), "no picture should be left in the package");
 
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
-                assertTrue(doc2.getTables().isEmpty());
-                assertTrue(doc2.getAllPictures().isEmpty());
-                assertTrue(doc2.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).isEmpty());
+                assertTrue(doc2.getTables().isEmpty(), "no table should be left");
+                assertTrue(doc2.getAllPictures().isEmpty(), "no picture should be left in the document");
+                assertTrue(doc2.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).isEmpty(), "no part matching /word/media/.* should be left in the package");
             }
         }
     }
@@ -558,26 +589,26 @@ public final class TestXWPFDocument {
             assertEquals(2, doc.getPackage().getPartsByName(Pattern.compile("/word/charts/chart\\d+\\.xml")).size());
             assertEquals(2, doc.getPackage().getPartsByName(Pattern.compile("/word/embeddings/.*")).size());
 
-            assertTrue(doc.removeBodyElement(0, true));
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
             assertEquals(1, doc.getCharts().size());
             assertEquals("/word/charts/chart2.xml", doc.getCharts().get(0).getPackagePart().getPartName().getName());
 
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
                 assertEquals(1, doc2.getCharts().size());
-                assertFalse(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/charts/chart1.xml")));
-                assertFalse(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/charts/colors1.xml")));
-                assertFalse(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/charts/style1.xml")));
-                assertFalse(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/embeddings/Microsoft_Excel_Worksheet1.xlsx")));
-                assertTrue(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/charts/chart2.xml")));
-                assertTrue(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/embeddings/Microsoft_Excel_Worksheet2.xlsx")));
+                assertFalse(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/charts/chart1.xml")), "/word/charts/chart1.xml should no longer be in the package");
+                assertFalse(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/charts/colors1.xml")), "/word/charts/colors1.xml should no longer be in the package");
+                assertFalse(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/charts/style1.xml")), "/word/charts/style1.xml should no longer be in the package");
+                assertFalse(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/embeddings/Microsoft_Excel_Worksheet1.xlsx")), "/word/embeddings/Microsoft_Excel_Worksheet1.xlsx should no longer be in the package");
+                assertTrue(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/charts/chart2.xml")), "/word/charts/chart2.xml should still be in the package");
+                assertTrue(doc2.getPackage().containPart(PackagingURIHelper.createPartName("/word/embeddings/Microsoft_Excel_Worksheet2.xlsx")), "/word/embeddings/Microsoft_Excel_Worksheet2.xlsx should still be in the package");
 
                 // Removing the second chart removes the remaining chart and embedded workbook parts
-                assertTrue(doc2.removeBodyElement(0, true));
-                assertTrue(doc2.getCharts().isEmpty());
+                assertTrue(doc2.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+                assertTrue(doc2.getCharts().isEmpty(), "no chart should be left");
 
                 try (XWPFDocument doc3 = XWPFTestDataSamples.writeOutAndReadBack(doc2)) {
-                    assertTrue(doc3.getCharts().isEmpty());
-                    assertTrue(doc3.getPackage().getPartsByName(Pattern.compile("/word/(charts|embeddings)/.*")).isEmpty());
+                    assertTrue(doc3.getCharts().isEmpty(), "no chart should be left");
+                    assertTrue(doc3.getPackage().getPartsByName(Pattern.compile("/word/(charts|embeddings)/.*")).isEmpty(), "no part matching /word/(charts|embeddings)/.* should be left in the package");
                 }
             }
         }
@@ -589,12 +620,12 @@ public final class TestXWPFDocument {
             assertEquals(1, doc.getCharts().size());
             assertEquals(1, doc.getPackage().getPartsByName(Pattern.compile("/word/embeddings/.*")).size());
 
-            assertTrue(doc.removeBodyElement(0, true));
-            assertTrue(doc.getCharts().isEmpty());
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+            assertTrue(doc.getCharts().isEmpty(), "no chart should be left");
 
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
-                assertTrue(doc2.getCharts().isEmpty());
-                assertTrue(doc2.getPackage().getPartsByName(Pattern.compile("/word/(charts|embeddings)/.*")).isEmpty());
+                assertTrue(doc2.getCharts().isEmpty(), "no chart should be left");
+                assertTrue(doc2.getPackage().getPartsByName(Pattern.compile("/word/(charts|embeddings)/.*")).isEmpty(), "no part matching /word/(charts|embeddings)/.* should be left in the package");
             }
         }
     }
@@ -617,19 +648,19 @@ public final class TestXWPFDocument {
                 assertEquals(3, doc2.getHyperlinks().length);
 
                 // Removing paragraph 0 drops idUnique
-                assertTrue(doc2.removeBodyElement(0, true));
+                assertTrue(doc2.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
                 assertNull(doc2.getHyperlinkByID(idUnique));
                 assertNull(doc2.getReferenceRelationship(idUnique));
                 assertNull(doc2.getPackagePart().getRelationship(idUnique));
                 assertEquals(2, doc2.getHyperlinks().length);
 
                 // Removing paragraph 0 (originally 1) keeps idShared because the next paragraph still uses it
-                assertTrue(doc2.removeBodyElement(0, true));
+                assertTrue(doc2.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
                 assertNotNull(doc2.getHyperlinkByID(idShared));
                 assertNotNull(doc2.getPackagePart().getRelationship(idShared));
 
                 // Removing paragraph 1 (idCreatedAfterLoad) drops its external relationship
-                assertTrue(doc2.removeBodyElement(1, true));
+                assertTrue(doc2.removeBodyElement(1, true), "removeBodyElement(1) should find an element at that position");
                 assertNull(doc2.getHyperlinkByID(idCreatedAfterLoad));
                 assertNull(doc2.getPackagePart().getRelationship(idCreatedAfterLoad));
                 assertEquals(1, doc2.getHyperlinks().length);
@@ -653,18 +684,18 @@ public final class TestXWPFDocument {
             pWithContent.createHyperlinkRun("https://poi.apache.org/");
 
             int relCountBefore = doc.getPackagePart().getRelationships().size();
-            assertTrue(doc.removeBodyElement(0, true));
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
             assertEquals(relCountBefore, doc.getPackagePart().getRelationships().size());
             assertEquals(1, doc.getAllPictures().size());
             assertEquals(1, doc.getHyperlinks().length);
 
             // Removing the paragraph with content drops its two relations while keeping document structural relations
-            assertTrue(doc.removeBodyElement(0, true));
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
             assertEquals(relCountBefore - 2, doc.getPackagePart().getRelationships().size());
 
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
                 assertEquals(relCountBefore - 2, doc2.getPackagePart().getRelationships().size());
-                assertTrue(doc2.getAllPictures().isEmpty());
+                assertTrue(doc2.getAllPictures().isEmpty(), "no picture should be left in the document");
                 assertEquals(0, doc2.getHyperlinks().length);
                 assertNotNull(doc2.getSettings());
             }
@@ -678,15 +709,15 @@ public final class TestXWPFDocument {
             assertEquals(1, doc.getAllPictures().size());
 
             // Body element 2 holds the VML imagedata and o:OLEObject
-            assertTrue(doc.removeBodyElement(2, true));
-            assertTrue(doc.getAllEmbeddedParts().isEmpty());
-            assertTrue(doc.getAllPictures().isEmpty());
-            assertTrue(doc.getAllPackagePictures().isEmpty());
+            assertTrue(doc.removeBodyElement(2, true), "removeBodyElement(2) should find an element at that position");
+            assertTrue(doc.getAllEmbeddedParts().isEmpty(), "no embedded part should be left");
+            assertTrue(doc.getAllPictures().isEmpty(), "no picture should be left in the document");
+            assertTrue(doc.getAllPackagePictures().isEmpty(), "no picture should be left in the package");
 
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
-                assertTrue(doc2.getAllEmbeddedParts().isEmpty());
-                assertTrue(doc2.getAllPictures().isEmpty());
-                assertTrue(doc2.getPackage().getPartsByName(Pattern.compile("/word/(embeddings|media)/.*")).isEmpty());
+                assertTrue(doc2.getAllEmbeddedParts().isEmpty(), "no embedded part should be left");
+                assertTrue(doc2.getAllPictures().isEmpty(), "no picture should be left in the document");
+                assertTrue(doc2.getPackage().getPartsByName(Pattern.compile("/word/(embeddings|media)/.*")).isEmpty(), "no part matching /word/(embeddings|media)/.* should be left in the package");
             }
         }
     }
@@ -739,19 +770,19 @@ public final class TestXWPFDocument {
 
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
                 assertEquals(2, doc2.getAllPictures().size());
-                assertTrue(doc2.getPackage().containPart(dmName));
+                assertTrue(doc2.getPackage().containPart(dmName), "dmName should still be in the package");
                 assertNotNull(doc2.getPackagePart().getRelationship(extImgId));
 
-                assertTrue(doc2.removeBodyElement(0, true));
-                assertTrue(doc2.getAllPictures().isEmpty());
-                assertTrue(doc2.getAllPackagePictures().isEmpty());
+                assertTrue(doc2.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+                assertTrue(doc2.getAllPictures().isEmpty(), "no picture should be left in the document");
+                assertTrue(doc2.getAllPackagePictures().isEmpty(), "no picture should be left in the package");
                 assertNull(doc2.getPackagePart().getRelationship(extImgId));
-                assertFalse(doc2.getPackage().containPart(dmName));
+                assertFalse(doc2.getPackage().containPart(dmName), "dmName should no longer be in the package");
 
                 try (XWPFDocument doc3 = XWPFTestDataSamples.writeOutAndReadBack(doc2)) {
-                    assertTrue(doc3.getAllPictures().isEmpty());
+                    assertTrue(doc3.getAllPictures().isEmpty(), "no picture should be left in the document");
                     assertNull(doc3.getPackagePart().getRelationship(extImgId));
-                    assertTrue(doc3.getPackage().getPartsByName(Pattern.compile("/word/(media|diagrams)/.*")).isEmpty());
+                    assertTrue(doc3.getPackage().getPartsByName(Pattern.compile("/word/(media|diagrams)/.*")).isEmpty(), "no part matching /word/(media|diagrams)/.* should be left in the package");
                 }
             }
         }
@@ -774,14 +805,14 @@ public final class TestXWPFDocument {
 
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
                 assertEquals(1, doc2.getAllPictures().size());
-                assertTrue(doc2.removeBodyElement(0, true));
+                assertTrue(doc2.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
                 // Document's image relation is dropped, but the image part stays because the internal hyperlink targets it
-                assertTrue(doc2.getAllPictures().isEmpty());
-                assertTrue(doc2.getPackage().containPart(imageName));
+                assertTrue(doc2.getAllPictures().isEmpty(), "no picture should be left in the document");
+                assertTrue(doc2.getPackage().containPart(imageName), "imageName should still be in the package");
 
                 try (XWPFDocument doc3 = XWPFTestDataSamples.writeOutAndReadBack(doc2)) {
-                    assertTrue(doc3.getAllPictures().isEmpty());
-                    assertTrue(doc3.getPackage().containPart(imageName));
+                    assertTrue(doc3.getAllPictures().isEmpty(), "no picture should be left in the document");
+                    assertTrue(doc3.getPackage().containPart(imageName), "imageName should still be in the package");
                     assertNotNull(doc3.getPackagePart().getRelationship(linkId));
                 }
             }
@@ -797,7 +828,7 @@ public final class TestXWPFDocument {
 
             // move the paragraph with the picture to the end: copy it, remove it, add the copy again
             CTP copy = (CTP) doc.getParagraphArray(0).getCTP().copy();
-            assertTrue(doc.removeBodyElement(0));
+            assertTrue(doc.removeBodyElement(0), "removeBodyElement(0) should find an element at that position");
             XWPFParagraph moved = doc.createParagraph();
             doc.setParagraph(new XWPFParagraph(copy, doc), doc.getParagraphs().indexOf(moved));
 
@@ -820,7 +851,7 @@ public final class TestXWPFDocument {
             // a malformed hyperlink that uses the id of the styles relation
             paragraph.getCTP().addNewHyperlink().setId(stylesId);
 
-            assertTrue(doc.removeBodyElement(0, true));
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
             assertEquals(stylesId, doc.getRelationId(doc.getStyles()));
             assertNotNull(doc.getPackagePart().getRelationship(stylesId));
             try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
@@ -844,16 +875,16 @@ public final class TestXWPFDocument {
             try (OPCPackage pkg = OPCPackage.open(file, PackageAccess.READ);
                  XWPFDocument doc = new XWPFDocument(pkg)) {
                 int relations = doc.getPackagePart().getRelationships().size();
-                assertTrue(doc.removeBodyElement(0, true));
-                assertTrue(doc.removeBodyElement(0, true));
-                assertTrue(doc.getBodyElements().isEmpty());
+                assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+                assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+                assertTrue(doc.getBodyElements().isEmpty(), "no body element should be left");
                 // nothing can be removed from a read-only package, so the relations stay
                 assertEquals(relations, doc.getPackagePart().getRelationships().size());
                 assertEquals(1, doc.getAllPictures().size());
                 pkg.revert();
             }
         } finally {
-            assertTrue(file.delete());
+            assertTrue(file.delete(), "the temporary file should be deleted");
         }
     }
 

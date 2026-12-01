@@ -1256,6 +1256,9 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
         return relIds;
     }
 
+    /** VML refers to a relationship with {@code o:relid} as well as with {@code r:id}. */
+    private static final QName VML_OFFICE_RELID = new QName("urn:schemas-microsoft-com:office:office", "relid");
+
     private static void removeReferencedIds(XmlObject xml, Set<String> candidateIds) {
         try (XmlCursor cursor = xml.newCursor();
              XmlCursor end = xml.newCursor()) {
@@ -1264,7 +1267,8 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
                     && !cursor.isAtSamePositionAs(end)) {
                 if (cursor.isAttr()) {
                     QName name = cursor.getName();
-                    if (name != null && PackageRelationshipTypes.CORE_PROPERTIES_ECMA376_NS.equals(name.getNamespaceURI())) {
+                    if (name != null && (PackageRelationshipTypes.CORE_PROPERTIES_ECMA376_NS.equals(name.getNamespaceURI())
+                            || VML_OFFICE_RELID.equals(name))) {
                         candidateIds.remove(cursor.getTextValue());
                     }
                 }
