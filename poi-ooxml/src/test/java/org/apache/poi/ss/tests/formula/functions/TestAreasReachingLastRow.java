@@ -124,9 +124,21 @@ class TestAreasReachingLastRow {
         "XMATCH(TRUE,S3!A:A>2); 3",
         "XMATCH(TRUE,S3!A:A>2,0,-1); 4",
         // a column that is returned for a match in a row is not cut short
-        "ROWS(XLOOKUP(1,S2!1:1,S2!A:C)); 1048576",
-        "SUM(XLOOKUP(1,S2!1:1,S2!A:C)); 10",
-        "COUNTBLANK(XLOOKUP(1,S2!1:1,S2!A:C)); 1048566",
+        "ROWS(XLOOKUP(1,S2!A1:C1,S2!A:C)); 1048576",
+        "SUM(XLOOKUP(1,S2!A1:C1,S2!A:C)); 10",
+        "COUNTBLANK(XLOOKUP(1,S2!A1:C1,S2!A:C)); 1048566",
+        // arrays of the same size, in different places
+        "XLOOKUP(3,S3!A1:A4,S2!C3:C6); 5",
+        "XLOOKUP(2,S3!A1:B1,S2!C1:D1); 2",
+        "XLOOKUP(2,S3!A1:B1,S2!A1:B10); 2",
+        "SUM(XLOOKUP(2,S3!A1:B1,S2!A1:B10)); 20",
+        "INDEX(XLOOKUP(3,S3!A1:A4,S2!A1:D4),1,4); 6",
+        "SUM(XLOOKUP(3,S3!A1:A4,S2!A1:D4)); 12",
+        // a single cell goes with a row or a column, and a single value
+        "XLOOKUP(1,S3!A1,S3!B1); 2",
+        "XLOOKUP(1,S3!A1,7); 7",
+        "SUM(XLOOKUP(1,S3!A1,S2!A1:D1)); 6",
+        "SUM(XLOOKUP(1,S3!A1,S2!C1:C10)); 55",
         // a search from the last item to the first one starts at the last item
         "XLOOKUP(10,S2!C1:C10,S2!C1:C10,-1,0,-1); 10",
         "XLOOKUP(4,S3!A:A,S3!B:B,-1,0,-1); 8",

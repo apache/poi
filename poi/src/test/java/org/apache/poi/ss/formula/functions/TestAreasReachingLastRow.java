@@ -173,9 +173,21 @@ class TestAreasReachingLastRow {
         "XMATCH(TRUE,S3!A:A>2); 3",
         "XMATCH(TRUE,S3!A:A>2,0,-1); 4",
         // a column that is returned for a match in a row is not cut short
-        "ROWS(XLOOKUP(1,S2!1:1,S2!A:C)); 65536",
-        "SUM(XLOOKUP(1,S2!1:1,S2!A:C)); 10",
-        "COUNTBLANK(XLOOKUP(1,S2!1:1,S2!A:C)); 65526",
+        "ROWS(XLOOKUP(1,S2!A1:C1,S2!A:C)); 65536",
+        "SUM(XLOOKUP(1,S2!A1:C1,S2!A:C)); 10",
+        "COUNTBLANK(XLOOKUP(1,S2!A1:C1,S2!A:C)); 65526",
+        // arrays of the same size, in different places
+        "XLOOKUP(3,S3!A1:A4,S2!C3:C6); 5",
+        "XLOOKUP(2,S3!A1:B1,S2!C1:D1); 2",
+        "XLOOKUP(2,S3!A1:B1,S2!A1:B10); 2",
+        "SUM(XLOOKUP(2,S3!A1:B1,S2!A1:B10)); 20",
+        "INDEX(XLOOKUP(3,S3!A1:A4,S2!A1:D4),1,4); 6",
+        "SUM(XLOOKUP(3,S3!A1:A4,S2!A1:D4)); 12",
+        // a single cell goes with a row or a column, and a single value
+        "XLOOKUP(1,S3!A1,S3!B1); 2",
+        "XLOOKUP(1,S3!A1,7); 7",
+        "SUM(XLOOKUP(1,S3!A1,S2!A1:D1)); 6",
+        "SUM(XLOOKUP(1,S3!A1,S2!C1:C10)); 55",
         // a search from the last item to the first one starts at the last item
         "XLOOKUP(10,S2!C1:C10,S2!C1:C10,-1,0,-1); 10",
         "XLOOKUP(4,S3!A:A,S3!B:B,-1,0,-1); 8",
@@ -252,6 +264,18 @@ class TestAreasReachingLastRow {
         "SUMPRODUCT(S1!A:A,S2!B1:B3); #VALUE!",
         "CORREL(S3!A:A,S2!C1:C4); #N/A",
         "XLOOKUP(99,S3!A:A,S2!C:C); #N/A",
+        // XLOOKUP: the lookup array and the return array have to be the same size
+        "XLOOKUP(3,S3!A1:A4,S2!C1:C3); #VALUE!",
+        "XLOOKUP(3,S3!A1:A4,S2!C1:C5); #VALUE!",
+        "XLOOKUP(3,S3!A:A,S2!C1:C4); #VALUE!",
+        "XLOOKUP(3,S3!A1:A4,S2!C:C); #VALUE!",
+        "XLOOKUP(99,S3!A1:A4,S2!C1:C3,-1); #VALUE!",
+        "XLOOKUP(2,S3!A1:B1,S2!A1:C1); #VALUE!",
+        "XLOOKUP(3,S3!A1:A4,S2!C1); #VALUE!",
+        "XLOOKUP(3,S3!A1:A4,7); #VALUE!",
+        "XLOOKUP(3,S3!A1:A4,S2!A1:D1); #VALUE!",
+        "XLOOKUP(3,S3!A:A,S2!C1:C10); #VALUE!",
+        "XLOOKUP(1,S2!1:1,S2!A:C); #VALUE!",
         "XMATCH(99,S3!A:A); #N/A",
         "XMATCH(5,S3!A:A,1); #N/A",
         "XMATCH(\"x\",S3!A:A,0,-1); #N/A"

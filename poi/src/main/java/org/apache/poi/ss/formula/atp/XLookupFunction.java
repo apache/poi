@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.atp;
 
+import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.*;
@@ -106,15 +107,30 @@ final class XLookupFunction implements FreeRefFunction, ArrayFunction, ArrayMode
         try {
             ValueEval lookupValue = OperandResolver.getSingleValue(lookupEval, srcRowIndex, srcColumnIndex);
             TwoDEval tableArray = LookupUtils.resolveTableArrayArg(indexEval);
+            // the lookup array is searched down its rows, unless it is a single row, or a single
+            // cell that goes with a return array of a single row
+            boolean byRows = tableArray.isColumn();
+            if (returnEval instanceof AreaEval area) {
+                if (byRows && !sameHeight(tableArray, area) && tableArray.isRow() && tableArray.getWidth() == area.getWidth()) {
+                    byRows = false;
+                }
+                if (byRows ? !sameHeight(tableArray, area) : tableArray.getWidth() != area.getWidth()) {
+                    // the lookup array and the return array are not the same size
+                    return ErrorEval.VALUE_INVALID;
+                }
+            } else if (!(tableArray.isColumn() && tableArray.isRow())) {
+                // a single value to return, for a lookup array of several
+                return ErrorEval.VALUE_INVALID;
+            }
             LookupUtils.ValueVector vector;
             // a binary search is of sorted values, which the rows that an area was cut short by,
             // at the last row in use, are not part of
-            boolean withCutOffRows = tableArray.isColumn()
+            boolean withCutOffRows = byRows
                     && searchMode != LookupUtils.SearchMode.BinarySearchForward
                     && searchMode != LookupUtils.SearchMode.BinarySearchBackward;
             if (withCutOffRows) {
                 vector = LookupUtils.createColumnVectorWithCutOffRows(tableArray, 0);
-            } else if (tableArray.isColumn()) {
+            } else if (byRows) {
                 vector = LookupUtils.createColumnVector(tableArray, 0);
             } else {
                 vector = LookupUtils.createRowVector(tableArray, 0);
@@ -145,7 +161,7 @@ final class XLookupFunction implements FreeRefFunction, ArrayFunction, ArrayMode
                         searchMode == LookupUtils.SearchMode.IterateBackward);
             }
             if (returnEval instanceof AreaEval area) {
-                if (tableArray.isColumn()) {
+                if (byRows) {
                     return area.offset(matchedIdx, matchedIdx,0, area.getWidth() - 1);
                 } else {
                     // not getHeight(), which is less when the area was cut short at the last row in use
@@ -157,6 +173,21 @@ final class XLookupFunction implements FreeRefFunction, ArrayFunction, ArrayMode
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
+    }
+
+    /**
+     * @return whether the two arrays have the same number of rows: the rows that they refer to,
+     * as an area that reaches the last row of the sheet is cut short at the last row in use (see
+     * {@link TwoDEval#getReferencedHeight()}), and two areas of the same size at different rows
+     */
+    private static boolean sameHeight(TwoDEval lookupArray, TwoDEval returnArray) {
+        if (lookupArray.getReferencedHeight() == returnArray.getReferencedHeight()) {
+            return true;
+        }
+        // an array that was calculated from an area that was cut short, by a function that does
+        // not keep the rows after that, is only as high as that area was
+        return (lookupArray instanceof CacheAreaEval || returnArray instanceof CacheAreaEval)
+                && lookupArray.getHeight() == returnArray.getHeight();
     }
 
     private AreaEval notFoundAreaEval(ValueEval notFound, int width) {
