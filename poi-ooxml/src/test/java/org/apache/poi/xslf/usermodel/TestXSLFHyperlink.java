@@ -298,4 +298,137 @@ class TestXSLFHyperlink {
             assertFalse(copied.isSetAction(), "a slide jump whose target is missing should lose its action");
         }
     }
+
+    @Test
+    void testImportContentKeepsHoverAndContainerHyperlinks() throws IOException, InvalidFormatException {
+        try (XMLSlideShow src = new XMLSlideShow(); XMLSlideShow dst = new XMLSlideShow()) {
+            XSLFSlide slide1 = src.createSlide();
+            // take some relation ids, so the ids of the links are not the ones a new slide would give them
+            slide1.createPicture(src.addPicture(new byte[]{1, 2, 3}, PictureType.PNG));
+
+            XSLFAutoShape hoverShape = slide1.createAutoShape();
+            hoverShape.getCNvPr().addNewHlinkHover().setId(addLinkRelation(slide1, "https://poi.apache.org/hover"));
+
+            XSLFGroupShape group = slide1.createGroup();
+            group.getCNvPr().addNewHlinkClick().setId(addLinkRelation(slide1, "https://poi.apache.org/group"));
+            group.createAutoShape().createHyperlink().linkToUrl("https://poi.apache.org/child");
+
+            XSLFTable table = slide1.createTable();
+            table.getCNvPr().addNewHlinkClick().setId(addLinkRelation(slide1, "https://poi.apache.org/table"));
+
+            XSLFTextBox textBox = slide1.createTextBox();
+            XSLFTextRun run = textBox.addNewTextParagraph().addNewTextRun();
+            run.setText("hover");
+            run.getRPr(true).addNewHlinkMouseOver().setId(addLinkRelation(slide1, "https://poi.apache.org/run"));
+
+            XSLFSlide copy = dst.createSlide().importContent(slide1);
+            assertHoverAndContainerHyperlinks(copy);
+            try (XMLSlideShow read = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
+                assertHoverAndContainerHyperlinks(read.getSlides().get(0));
+            }
+        }
+    }
+
+    private static String addLinkRelation(XSLFSlide slide, String url) {
+        return slide.getPackagePart().addExternalRelationship(url, XSLFRelation.HYPERLINK.getRelation()).getId();
+    }
+
+    private static String address(CTHyperlink link, XSLFSlide slide) {
+        assertNotNull(link, "the link should be copied");
+        return new XSLFHyperlink(link, slide).getAddress();
+    }
+
+    private static void assertHoverAndContainerHyperlinks(XSLFSlide slide) throws InvalidFormatException {
+        List<XSLFShape> shapes = slide.getShapes();
+        assertEquals("https://poi.apache.org/hover", address(shapes.get(1).getCNvPr().getHlinkHover(), slide));
+
+        XSLFGroupShape group = (XSLFGroupShape) shapes.get(2);
+        assertEquals("https://poi.apache.org/group", address(group.getCNvPr().getHlinkClick(), slide));
+        assertEquals("https://poi.apache.org/child",
+            ((XSLFAutoShape) group.getShapes().get(0)).getHyperlink().getAddress());
+
+        assertEquals("https://poi.apache.org/table", address(shapes.get(3).getCNvPr().getHlinkClick(), slide));
+
+        // a new text box starts with an empty paragraph, the linked run is in the one added after it
+        XSLFTextRun run = ((XSLFTextBox) shapes.get(4)).getTextParagraphs().get(1).getTextRuns().get(0);
+        assertEquals("https://poi.apache.org/run", address(run.getRPr(false).getHlinkMouseOver(), slide));
+
+        // a link per shape and nothing left over from the ids of the source slide
+        assertEquals(5, slide.getPackagePart().getRelationshipsByType(XSLFRelation.HYPERLINK.getRelation()).size());
+    }
+
+    @Test
+    void testCopyGroupWithHyperlinksIntoEmptyGroup() throws IOException {
+        try (XMLSlideShow src = new XMLSlideShow(); XMLSlideShow dst = new XMLSlideShow()) {
+            XSLFSlide slide1 = src.createSlide();
+            XSLFGroupShape group = slide1.createGroup();
+            group.getCNvPr().addNewHlinkClick().setId(addLinkRelation(slide1, "https://poi.apache.org/group"));
+            group.createAutoShape().createHyperlink().linkToUrl("https://poi.apache.org/child");
+
+            // the shapes of the copy are created from scratch, so they have no link yet
+            XSLFSlide target = dst.createSlide();
+            XSLFGroupShape copy = target.createGroup();
+            copy.copy(group);
+
+            assertEquals("https://poi.apache.org/group", address(copy.getCNvPr().getHlinkClick(), target));
+            assertEquals("https://poi.apache.org/child",
+                ((XSLFAutoShape) copy.getShapes().get(0)).getHyperlink().getAddress());
+        }
+    }
+
+    @Test
+    void testImportContentDropsLinkToSlideMissingFromTarget() throws IOException, InvalidFormatException {
+        try (XMLSlideShow src = new XMLSlideShow(); XMLSlideShow dst = new XMLSlideShow()) {
+            XSLFSlide slide1 = src.createSlide();
+            XSLFSlide slide2 = src.createSlide();
+            slide1.createAutoShape().createHyperlink().linkToSlide(slide2);
+            XSLFTextRun run = slide1.createTextBox().addNewTextParagraph().addNewTextRun();
+            run.setText("slide 2");
+            run.createHyperlink().linkToSlide(slide2);
+            slide1.createAutoShape().createHyperlink().linkToUrl("https://poi.apache.org/");
+
+            // the target deck never gets a second slide
+            dst.createSlide().importContent(slide1);
+            try (XMLSlideShow read = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
+                XSLFSlide copy = read.getSlides().get(0);
+                assertEquals(0, copy.getPackagePart().getRelationshipsByType(XSLFRelation.SLIDE.getRelation()).size());
+
+                CTHyperlink shapeLink = ((XSLFAutoShape) copy.getShapes().get(0)).getHyperlink().getXmlObject();
+                assertEquals("", shapeLink.getId());
+                assertFalse(shapeLink.isSetAction(), "a jump to a slide which is not in the deck should lose its action");
+
+                XSLFTextBox textBox = (XSLFTextBox) copy.getShapes().get(1);
+                CTHyperlink runLink = textBox.getTextParagraphs().get(1).getTextRuns().get(0).getHyperlink().getXmlObject();
+                assertEquals("", runLink.getId());
+                assertFalse(runLink.isSetAction(), "a jump to a slide which is not in the deck should lose its action");
+
+                assertEquals("https://poi.apache.org/", ((XSLFAutoShape) copy.getShapes().get(2)).getHyperlink().getAddress());
+            }
+
+            // the source deck still has the slide and its links
+            try (XMLSlideShow read = XSLFTestDataSamples.writeOutAndReadBack(src)) {
+                assertEquals(2, read.getSlides().size());
+                XSLFHyperlink link = ((XSLFAutoShape) read.getSlides().get(0).getShapes().get(0)).getHyperlink();
+                assertEquals("/ppt/slides/slide2.xml", link.getAddress());
+            }
+        }
+    }
+
+    @Test
+    void testImportContentKeepsLinkToSlideImportedLater() throws IOException {
+        try (XMLSlideShow src = new XMLSlideShow(); XMLSlideShow dst = new XMLSlideShow()) {
+            XSLFSlide slide1 = src.createSlide();
+            XSLFSlide slide2 = src.createSlide();
+            slide1.createAutoShape().createHyperlink().linkToSlide(slide2);
+
+            // the linked slide is not in the target deck when the link is copied, only when the deck is written
+            dst.createSlide().importContent(slide1);
+            dst.createSlide().importContent(slide2);
+            try (XMLSlideShow read = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
+                XSLFHyperlink link = ((XSLFAutoShape) read.getSlides().get(0).getShapes().get(0)).getHyperlink();
+                assertEquals(HyperlinkType.DOCUMENT, link.getType());
+                assertEquals("/ppt/slides/slide2.xml", link.getAddress());
+            }
+        }
+    }
 }

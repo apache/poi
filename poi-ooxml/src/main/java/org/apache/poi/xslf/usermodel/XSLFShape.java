@@ -152,7 +152,36 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
             }
         }
 
+        copyHyperlinks(sh);
+    }
 
+    /**
+     * Points the click and hover links of this shape to the targets of the links of the source shape.
+     * The xml of this shape is usually a copy of the source shape, in which case the links still
+     * hold the relation ids of the source sheet.
+     *
+     * @param sh the source shape
+     */
+    void copyHyperlinks(XSLFShape sh) {
+        CTNonVisualDrawingProps nvSrc = sh.getCNvPr();
+        CTNonVisualDrawingProps nvDst = getCNvPr();
+        if (nvSrc == null || nvDst == null) {
+            return;
+        }
+        if (nvSrc.isSetHlinkClick()) {
+            if (!nvDst.isSetHlinkClick()) {
+                nvDst.setHlinkClick(nvSrc.getHlinkClick());
+            }
+            new XSLFHyperlink(nvDst.getHlinkClick(), getSheet())
+                .copy(new XSLFHyperlink(nvSrc.getHlinkClick(), sh.getSheet()));
+        }
+        if (nvSrc.isSetHlinkHover()) {
+            if (!nvDst.isSetHlinkHover()) {
+                nvDst.setHlinkHover(nvSrc.getHlinkHover());
+            }
+            new XSLFHyperlink(nvDst.getHlinkHover(), getSheet())
+                .copy(new XSLFHyperlink(nvSrc.getHlinkHover(), sh.getSheet()));
+        }
     }
 
     public void setParent(XSLFShapeContainer parent) {
