@@ -117,7 +117,12 @@ public final class CacheAreaEval extends AreaEvalBase {
                 /* CacheAreaEval is only temporary value representation, does not equal sheet selection
                  * so any attempts going beyond the selection results in BlankEval
                  */
-                if (startRow + j > getLastRow() || startCol + i > getLastColumn()) {
+                if (_restOfRows != null && startRow + j >= getHeight() && startRow + j < _referencedHeight
+                        && startCol + i >= 0 && startCol + i < getWidth()) {
+                    // one of the rows that the array was cut short by
+                    temp = _restOfRows[startCol + i];
+                }
+                else if (startRow + j > getLastRow() || startCol + i > getLastColumn()) {
                     temp = BlankEval.instance;
                 }
                 else {
