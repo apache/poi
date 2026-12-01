@@ -104,39 +104,18 @@ public interface ArrayFunction {
         int width = Math.max(w1, w2);
         int height = Math.max(h1, h2);
 
-        ValueEval[] vals = new ValueEval[height * width];
+        // an area that reaches the last row of the sheet is cut short at the last row in use: the
+        // rows after that are all the same, so one of them is calculated, to stand for them all
+        int referencedHeight = Math.max(referencedHeight(arg0), referencedHeight(arg1));
+        int rows = referencedHeight > height ? height + 1 : height;
+
+        ValueEval[] vals = new ValueEval[rows * width];
 
         int idx = 0;
-        for(int i = 0; i < height; i++){
+        for(int i = 0; i < rows; i++){
             for(int j = 0; j < width; j++){
-                ValueEval vA;
-                try {
-                    vA = OperandResolver.getSingleValue(arg0, a1FirstRow + i, a1FirstCol + j);
-                } catch (FormulaParseException e) {
-                    vA = ErrorEval.NAME_INVALID;
-                } catch (EvaluationException e) {
-                    vA = e.getErrorEval();
-                } catch (RuntimeException e) {
-                    if(e.getMessage().startsWith("Don't know how to evaluate name")){
-                        vA = ErrorEval.NAME_INVALID;
-                    } else {
-                        throw e;
-                    }
-                }
-                ValueEval vB;
-                try {
-                    vB = OperandResolver.getSingleValue(arg1, a2FirstRow + i, a2FirstCol + j);
-                } catch (FormulaParseException e) {
-                    vB = ErrorEval.NAME_INVALID;
-                } catch (EvaluationException e) {
-                    vB = e.getErrorEval();
-                } catch (RuntimeException e) {
-                    if(e.getMessage().startsWith("Don't know how to evaluate name")){
-                        vB = ErrorEval.NAME_INVALID;
-                    } else {
-                        throw e;
-                    }
-                }
+                ValueEval vA = element(arg0, a1FirstRow, a1FirstCol, i, j);
+                ValueEval vB = element(arg1, a2FirstRow, a2FirstCol, i, j);
                 if(vA instanceof ErrorEval){
                     vals[idx++] = vA;
                 } else if (vB instanceof ErrorEval) {
@@ -148,11 +127,61 @@ public interface ArrayFunction {
             }
         }
 
-        if (vals.length == 1) {
-            return vals[0];
-        }
+        return result(srcRowIndex, srcColumnIndex, height, width, referencedHeight, vals);
+    }
 
-        return new CacheAreaEval(srcRowIndex, srcColumnIndex, srcRowIndex + height - 1, srcColumnIndex + width - 1, vals);
+    /**
+     * @return the number of rows that the argument refers to, which is more than its height
+     * when it is an area that was cut short at the last row in use
+     */
+    private static int referencedHeight(ValueEval arg) {
+        return arg instanceof AreaEval ae ? ae.getReferencedHeight() : 1;
+    }
+
+    /**
+     * @return the value of the argument that goes with the element in row i and column j of
+     * the result, or the error that it comes to
+     */
+    private static ValueEval element(ValueEval arg, int firstRow, int firstCol, int i, int j) {
+        if (arg instanceof AreaEval ae && i >= ae.getHeight() && i < ae.getReferencedHeight()) {
+            // a row that the area was cut short by
+            int width = ae.getWidth();
+            if (width == 1) {
+                return ae.getRelativeValue(i, 0);
+            }
+            return j < width ? ae.getRelativeValue(i, j) : ErrorEval.VALUE_INVALID;
+        }
+        try {
+            return OperandResolver.getSingleValue(arg, firstRow + i, firstCol + j);
+        } catch (FormulaParseException e) {
+            return ErrorEval.NAME_INVALID;
+        } catch (EvaluationException e) {
+            return e.getErrorEval();
+        } catch (RuntimeException e) {
+            if(e.getMessage().startsWith("Don't know how to evaluate name")){
+                return ErrorEval.NAME_INVALID;
+            } else {
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * @param vals the rows of the result, followed by the row that stands for the rows after
+     * them when {@code referencedHeight} is more than {@code height}
+     */
+    private static ValueEval result(int srcRowIndex, int srcColumnIndex, int height, int width,
+            int referencedHeight, ValueEval[] vals) {
+        if (referencedHeight <= height) {
+            if (vals.length == 1) {
+                return vals[0];
+            }
+            return new CacheAreaEval(srcRowIndex, srcColumnIndex, srcRowIndex + height - 1, srcColumnIndex + width - 1, vals);
+        }
+        ValueEval[] body = java.util.Arrays.copyOf(vals, height * width);
+        ValueEval[] rest = java.util.Arrays.copyOfRange(vals, height * width, vals.length);
+        return new CacheAreaEval(srcRowIndex, srcColumnIndex, srcRowIndex + height - 1, srcColumnIndex + width - 1,
+                body, rest, referencedHeight);
     }
 
 
@@ -180,34 +209,21 @@ public interface ArrayFunction {
         int width = Math.max(w1, w2);
         int height = Math.max(h1, h2);
 
-        ValueEval[] vals = new ValueEval[height * width];
+        // as for two arguments, one row stands for the rows that the area was cut short by
+        int referencedHeight = referencedHeight(arg0);
+        int rows = referencedHeight > height ? height + 1 : height;
+
+        ValueEval[] vals = new ValueEval[rows * width];
 
         int idx = 0;
-        for(int i = 0; i < height; i++){
+        for(int i = 0; i < rows; i++){
             for(int j = 0; j < width; j++){
-                ValueEval vA;
-                try {
-                    vA = OperandResolver.getSingleValue(arg0, a1FirstRow + i, a1FirstCol + j);
-                } catch (FormulaParseException e) {
-                    vA = ErrorEval.NAME_INVALID;
-                } catch (EvaluationException e) {
-                    vA = e.getErrorEval();
-                } catch (RuntimeException e) {
-                    if(e.getMessage().startsWith("Don't know how to evaluate name")){
-                        vA = ErrorEval.NAME_INVALID;
-                    } else {
-                        throw e;
-                    }
-                }
+                ValueEval vA = element(arg0, a1FirstRow, a1FirstCol, i, j);
                 vals[idx++] = evalFunc.apply(vA);
             }
         }
 
-        if (vals.length == 1) {
-            return vals[0];
-        }
-
-        return new CacheAreaEval(srcRowIndex, srcColumnIndex, srcRowIndex + height - 1, srcColumnIndex + width - 1, vals);
+        return result(srcRowIndex, srcColumnIndex, height, width, referencedHeight, vals);
     }
 
 }

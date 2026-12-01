@@ -115,6 +115,9 @@ public abstract class XYNumericFunction extends Fixed2ArgFunction {
             int rows = -1;
             if (arg0 instanceof TwoDEval tdX && arg1 instanceof TwoDEval tdY && tdX.getWidth() == tdY.getWidth()) {
                 rows = ClippedAreas.rowsToVisit(tdX, tdY);
+                if (rows < 0) {
+                    return ErrorEval.NA;
+                }
             }
             ValueVector vvX = createValueVector(arg0, rows);
             ValueVector vvY = createValueVector(arg1, rows);

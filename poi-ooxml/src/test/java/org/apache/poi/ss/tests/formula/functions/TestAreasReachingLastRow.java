@@ -46,7 +46,8 @@ class TestAreasReachingLastRow {
 
     /**
      * S1 has 1 in A1 and its last row in use is row 3, the row of the formula. S2 has 1 in
-     * A1:A10 and 2 in B1:B10.
+     * A1:A10, 2 in B1:B10, 1 to 10 in C1:C10 and 2, 4, 6, 8 in D1:D4. S3 has 1 to 4 in A1:A4 and 2, 4,
+     * 6, 8 in B1:B4.
      */
     private static Cell createFormulaCell(Workbook workbook, String formula) {
         Sheet s1 = workbook.createSheet("S1");
@@ -56,6 +57,16 @@ class TestAreasReachingLastRow {
             Row row = s2.createRow(i);
             row.createCell(0).setCellValue(1);
             row.createCell(1).setCellValue(2);
+            row.createCell(2).setCellValue(i + 1);
+            if (i < 4) {
+                row.createCell(3).setCellValue(2 * (i + 1));
+            }
+        }
+        Sheet s3 = workbook.createSheet("S3");
+        for (int i = 0; i < 4; i++) {
+            Row row = s3.createRow(i);
+            row.createCell(0).setCellValue(i + 1);
+            row.createCell(1).setCellValue(2 * (i + 1));
         }
         Cell cell = s1.createRow(2).createCell(10);
         cell.setCellFormula(formula);
@@ -81,6 +92,13 @@ class TestAreasReachingLastRow {
         "AVERAGEIFS(S2!B:B,S1!A:A,\"\"); 2",
         "SUMPRODUCT(S1!A:A,S2!B:B); 2",
         "SUMX2MY2(S1!A:A,S2!B:B); -3",
+        "SUMPRODUCT(--(A:A=\"\")); 1048575",
+        "SUMPRODUCT((S1!A:A=1)*(S2!B:B)); 2",
+        "SUMPRODUCT((S1!A:A=\"\")*(S2!A:A=\"\")); 1048566",
+        "INDEX(A:A+5,100000); 5",
+        "CORREL(S3!A:A,S2!C:C); 1",
+        "SLOPE(S3!B:B,S2!C:C); 2",
+        "LOOKUP(100,S2!C:C,S3!A:A); 0",
         "INDEX(A:A,100); 0",
         "INDEX(A:A,1048576); 0",
         "INDEX(A5:A1048576,70000); 0",
@@ -91,7 +109,7 @@ class TestAreasReachingLastRow {
             Cell cell = createFormulaCell(workbook, formula);
             FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
             assertEquals(CellType.NUMERIC, evaluator.evaluateFormulaCell(cell));
-            assertEquals(expected, cell.getNumericCellValue(), 0);
+            assertEquals(expected, cell.getNumericCellValue(), 1e-9);
         }
     }
 
@@ -99,7 +117,9 @@ class TestAreasReachingLastRow {
     @CsvSource(delimiter = ';', value = {
         "INDEX(A:A,1048577); #REF!",
         "SUMIFS(S2!B:B,S1!A1:A5,1); #VALUE!",
-        "SUMPRODUCT(S1!A:A,S2!B1:B5); #VALUE!"
+        "SUMPRODUCT(S1!A:A,S2!B1:B5); #VALUE!",
+        "SUMIFS(S2!B:B,S1!A1:A10,1); #VALUE!",
+        "SUMPRODUCT(S2!B:B,S1!A1:A10); #VALUE!"
     })
     void testError(String formula, String expected) throws IOException {
         try (Workbook workbook = new XSSFWorkbook()) {

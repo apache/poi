@@ -43,7 +43,8 @@ class TestAreasReachingLastRow {
 
     /**
      * S1 has 1 in A1 and its last row in use is row 3, the row of the formula. S2 has 1 in
-     * A1:A10 and 2 in B1:B10.
+     * A1:A10, 2 in B1:B10, 1 to 10 in C1:C10 and 2, 4, 6, 8 in D1:D4. S3 has 1 to 4 in A1:A4 and 2, 4,
+     * 6, 8 in B1:B4.
      */
     private static Cell createFormulaCell(Workbook workbook, String formula) {
         Sheet s1 = workbook.createSheet("S1");
@@ -53,6 +54,16 @@ class TestAreasReachingLastRow {
             Row row = s2.createRow(i);
             row.createCell(0).setCellValue(1);
             row.createCell(1).setCellValue(2);
+            row.createCell(2).setCellValue(i + 1);
+            if (i < 4) {
+                row.createCell(3).setCellValue(2 * (i + 1));
+            }
+        }
+        Sheet s3 = workbook.createSheet("S3");
+        for (int i = 0; i < 4; i++) {
+            Row row = s3.createRow(i);
+            row.createCell(0).setCellValue(i + 1);
+            row.createCell(1).setCellValue(2 * (i + 1));
         }
         Cell cell = s1.createRow(2).createCell(10);
         cell.setCellFormula(formula);
@@ -101,6 +112,41 @@ class TestAreasReachingLastRow {
         // an area that was cut short and an array that was calculated from it
         "SUMPRODUCT(A:A,--(A:A=1)); 1",
         "SUMPRODUCT(--(S2!A:A=1),S2!B:B); 20",
+        "SUMPRODUCT(--(A:A=\"\")); 65535",
+        "SUMPRODUCT((A:A=\"\")*1); 65535",
+        "SUMPRODUCT(--(A:A<>\"x\")); 65536",
+        "SUMPRODUCT(--(A5:A65536=\"\")); 65532",
+        "SUMPRODUCT(--(S2!A20:A65536=\"\")); 65517",
+        "SUMPRODUCT(S2!A20:A65536+1); 65517",
+        "SUMPRODUCT((A:A=1)*(B:B=\"\")); 1",
+        "SUMPRODUCT(--(A:A=\"\"),--(B:B=\"\")); 65535",
+        "SUMPRODUCT(-(-(A:A=\"\"))); 65535",
+        "SUMPRODUCT((A:A&\"x\"=\"x\")*1); 65535",
+        "SUMPRODUCT(A:A+1); 65537",
+        "INDEX(A:A+5,100); 5",
+        "INDEX(A:A+5,1); 6",
+        // arrays that were calculated from ranges of different sheets
+        "SUMPRODUCT((S1!A:A=1)*(S2!B:B)); 2",
+        "SUMPRODUCT(S1!A:A,--(S2!B:B=2)); 1",
+        "SUMPRODUCT(--(S1!A:A=\"\"),S2!B:B); 18",
+        "SUMPRODUCT((S1!A:A=\"\")*(S2!A:A=\"\")); 65526",
+        "SUMPRODUCT(--(S1!A:A=\"\"),--(S2!A:A=1)); 9",
+        // an array that a function calculated without the rows after the last row in use
+        "SUMPRODUCT(A:A,IF(A:A=1,1,0)); 1",
+        // other functions that pair two ranges
+        "CORREL(S3!A:A,S2!C:C); 1",
+        "COVAR(S3!A:A,S3!B:B); 2.5",
+        "PEARSON(S3!A:A,S3!B:B); 1",
+        "SLOPE(S3!B:B,S2!C:C); 2",
+        "INTERCEPT(S3!B:B,S2!C:C); 0",
+        "SLOPE(S2!C:C,S3!B:B); 0.5",
+        "FORECAST(5,S3!B:B,S2!C:C); 10",
+        "SLOPE(S2!C1:C10,S2!D1:D10); 0.5",
+        "INTERCEPT(S2!C1:C10,S2!D1:D10); 0",
+        "LOOKUP(3,S3!A:A,S2!C:C); 3",
+        "LOOKUP(100,S2!C:C,S3!A:A); 0",
+        "LOOKUP(100,S2!C:C,S3!B:B); 0",
+        "LOOKUP(4,S2!C:C,S3!B:B); 8",
         // a row after the last row in use
         "INDEX(A:A,1); 1",
         "INDEX(A:A,100); 0",
@@ -116,7 +162,7 @@ class TestAreasReachingLastRow {
             Cell cell = createFormulaCell(workbook, formula);
             FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
             assertEquals(CellType.NUMERIC, evaluator.evaluateFormulaCell(cell));
-            assertEquals(expected, cell.getNumericCellValue(), 0);
+            assertEquals(expected, cell.getNumericCellValue(), 1e-9);
         }
     }
 
@@ -126,7 +172,14 @@ class TestAreasReachingLastRow {
         "INDEX(A5:A65536,65533); #REF!",
         "SUMIFS(S2!B:B,S1!A1:A5,1); #VALUE!",
         "COUNTIFS(S1!A:A,1,S2!A1:A5,1); #VALUE!",
-        "SUMPRODUCT(S1!A:A,S2!B1:B5); #VALUE!"
+        "SUMPRODUCT(S1!A:A,S2!B1:B5); #VALUE!",
+        // a range that is as high as the other one happens to be cut short to
+        "SUMIFS(S2!B:B,S1!A1:A10,1); #VALUE!",
+        "COUNTIFS(S2!A:A,1,S1!A1:A10,1); #VALUE!",
+        "SUMPRODUCT(S2!B:B,S1!A1:A10); #VALUE!",
+        "SUMIFS(S1!A:A,S2!A1:A3,1); #VALUE!",
+        "SUMPRODUCT(S1!A:A,S2!B1:B3); #VALUE!",
+        "CORREL(S3!A:A,S2!C1:C4); #N/A"
     })
     void testError(String formula, String expected) throws IOException {
         try (Workbook workbook = new HSSFWorkbook()) {

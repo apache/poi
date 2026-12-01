@@ -169,6 +169,17 @@ public final class Sumproduct implements Function, ArrayMode {
             }
         }
 
+        // the rows that every area was cut short by are all the same: blank in an area of a sheet,
+        // but not in an array that was calculated from one, as in SUMPRODUCT(--(A:A=""))
+        int notVisited = ClippedAreas.rowsNotVisited(height, args);
+        for (int rcIx = 0; notVisited > 0 && rcIx < width; rcIx++) {
+            double term = 1D;
+            for (int n = 0; n < maxN; n++) {
+                term *= getProductTerm(args[n].getValue(height, rcIx), false);
+            }
+            acc += term * notVisited;
+        }
+
         // overflow is #NUM!, as for SUM and PRODUCT
         NumericFunction.checkValue(acc);
         return new NumberEval(acc);

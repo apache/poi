@@ -26,7 +26,6 @@ import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.EvaluationCell;
 import org.apache.poi.ss.formula.EvaluationSheet;
 import org.apache.poi.ss.formula.eval.AreaEval;
-import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.RefEval;
@@ -228,18 +227,18 @@ import org.apache.poi.ss.formula.functions.Countif.ErrorMatcher;
         int width = ranges[0].getWidth();
 
         if (sumRange == null) {
-            // counting: the rows that every range was cut short by are blank, and are not visited
-            long blanks = Long.MAX_VALUE;
-            for (int i = 0; blanks > 0 && i < ranges.length; i++) {
-                // Bugs 60858 and 56420 show predicate can be null
-                if (predicates[i] == null || !predicates[i].matches(BlankEval.instance)) {
-                    blanks = 0;
-                } else {
-                    blanks = Math.min(blanks, ClippedAreas.cellsNotVisited(ranges[i], height));
+            // counting: the rows that every range was cut short by are not visited. They are all
+            // the same, so the first of them stands for them all
+            int notVisited = ClippedAreas.rowsNotVisited(height, ranges);
+            for (int c = 0; notVisited > 0 && c < width; c++) {
+                boolean matches = true;
+                for (int i = 0; matches && i < ranges.length; i++) {
+                    // Bugs 60858 and 56420 show predicate can be null
+                    matches = predicates[i] != null && predicates[i].matches(ranges[i].getRelativeValue(height, c));
                 }
-            }
-            for (long i = 0; i < blanks; i++) {
-                aggregator.addValue(null);
+                for (int i = 0; matches && i < notVisited; i++) {
+                    aggregator.addValue(null);
+                }
             }
         }
 

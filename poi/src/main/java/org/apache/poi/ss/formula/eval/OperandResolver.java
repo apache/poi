@@ -201,6 +201,9 @@ public final class OperandResolver {
                 return ae.getRelativeValue(0, 0);
             }
             if(!ae.containsRow(srcCellRow)) {
+                if (isRowCutOff(ae, srcCellRow)) {
+                    return ae.getRelativeValue(srcCellRow - ae.getFirstRow(), 0);
+                }
                 throw EvaluationException.invalidValue();
             }
             return ae.getAbsoluteValue(srcCellRow, ae.getFirstColumn());
@@ -210,12 +213,23 @@ public final class OperandResolver {
             if(ae.containsRow(srcCellRow) && ae.containsColumn(srcCellCol)) {
                 return ae.getAbsoluteValue(srcCellRow, srcCellCol);
             }
+            if (isRowCutOff(ae, srcCellRow) && ae.containsColumn(srcCellCol)) {
+                return ae.getRelativeValue(srcCellRow - ae.getFirstRow(), srcCellCol - ae.getFirstColumn());
+            }
             throw EvaluationException.invalidValue();
         }
         if(!ae.containsColumn(srcCellCol)) {
             throw EvaluationException.invalidValue();
         }
         return ae.getAbsoluteValue(ae.getFirstRow(), srcCellCol);
+    }
+
+    /**
+     * @return whether the row is one that the area was cut short by, at the last row in use: it
+     * is after the last row of the area, but it is one of the rows that the area refers to
+     */
+    private static boolean isRowCutOff(AreaEval ae, int row) {
+        return row > ae.getLastRow() && row - ae.getFirstRow() < ae.getReferencedHeight();
     }
 
     private static ValueEval chooseSingleElementFromRef(RefEval ref) {
