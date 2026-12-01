@@ -17,8 +17,16 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import java.util.Arrays;
+
 import org.apache.poi.ss.formula.CacheAreaEval;
+import org.apache.poi.ss.formula.FormulaParseException;
 import org.apache.poi.ss.formula.TwoDEval;
+import org.apache.poi.ss.formula.eval.AreaEval;
+import org.apache.poi.ss.formula.eval.ErrorEval;
+import org.apache.poi.ss.formula.eval.EvaluationException;
+import org.apache.poi.ss.formula.eval.OperandResolver;
+import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.formula.functions.CountUtils.I_MatchPredicate;
 
 /**
@@ -105,5 +113,59 @@ final class ClippedAreas {
             }
         }
         return result;
+    }
+
+    /**
+     * @return the number of rows that the argument refers to, which is more than its height
+     * when it is an area that was cut short at the last row in use
+     */
+    static int referencedHeight(ValueEval arg) {
+        return arg instanceof AreaEval ae ? ae.getReferencedHeight() : 1;
+    }
+
+    /**
+     * @return the value of the argument that goes with the element in row i and column j of
+     * the result, or the error that it comes to
+     */
+    static ValueEval element(ValueEval arg, int firstRow, int firstCol, int i, int j) {
+        if (arg instanceof AreaEval ae && i >= ae.getHeight() && i < ae.getReferencedHeight()) {
+            // a row that the area was cut short by
+            int width = ae.getWidth();
+            if (width == 1) {
+                return ae.getRelativeValue(i, 0);
+            }
+            return j < width ? ae.getRelativeValue(i, j) : ErrorEval.VALUE_INVALID;
+        }
+        try {
+            return OperandResolver.getSingleValue(arg, firstRow + i, firstCol + j);
+        } catch (FormulaParseException e) {
+            return ErrorEval.NAME_INVALID;
+        } catch (EvaluationException e) {
+            return e.getErrorEval();
+        } catch (RuntimeException e) {
+            if(e.getMessage().startsWith("Don't know how to evaluate name")){
+                return ErrorEval.NAME_INVALID;
+            } else {
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * @param vals the rows of the result, followed by the row that stands for the rows after
+     * them when {@code referencedHeight} is more than {@code height}
+     */
+    static ValueEval result(int srcRowIndex, int srcColumnIndex, int height, int width,
+            int referencedHeight, ValueEval[] vals) {
+        if (referencedHeight <= height) {
+            if (vals.length == 1) {
+                return vals[0];
+            }
+            return new CacheAreaEval(srcRowIndex, srcColumnIndex, srcRowIndex + height - 1, srcColumnIndex + width - 1, vals);
+        }
+        ValueEval[] body = Arrays.copyOf(vals, height * width);
+        ValueEval[] rest = Arrays.copyOfRange(vals, height * width, vals.length);
+        return new CacheAreaEval(srcRowIndex, srcColumnIndex, srcRowIndex + height - 1, srcColumnIndex + width - 1,
+                body, rest, referencedHeight);
     }
 }

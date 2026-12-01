@@ -29,6 +29,7 @@ import org.apache.poi.ss.usermodel.FormulaEvaluator;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -110,6 +111,41 @@ class TestAreasReachingLastRow {
             FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
             assertEquals(CellType.NUMERIC, evaluator.evaluateFormulaCell(cell));
             assertEquals(expected, cell.getNumericCellValue(), 1e-9);
+        }
+    }
+
+    /**
+     * In an array formula, an array that is calculated from an area that was cut short has the
+     * rows that the area was cut short by
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        "SUM(--(A:A=\"\")); 1048575",
+        "SUM(IF(A:A=\"\",1,0)); 1048575",
+        "COUNT(A:A*1); 1048576",
+        "AVERAGE(A:A*1048576); 1",
+        "MAX(A:A+5); 6",
+        "MIN(A:A+5); 5",
+        "MIN(IF(A:A=\"\",7,3)); 3",
+        "MAX(IF(A:A=\"\",7,3)); 7",
+        "SUM(A:A+1); 1048577",
+        "SUM(A:A*S2!B:B); 2",
+        "SUM(IF(S1!A:A=\"\",S2!B:B,0)); 18",
+        "SUM(IF(S1!A:A=\"\",1,0)*(S2!A:A=\"\")); 1048566",
+        "IF(AND(A2:A1048576=\"\"),1,0); 1",
+        "IF(AND(A:A=\"\"),1,0); 0",
+        "IF(OR(A:A=\"\"),1,0); 1",
+        "IF(OR(A5:A1048576<>\"\"),1,0); 0",
+        "SUM(--ISBLANK(A:A)); 1048575",
+        "SUMPRODUCT(IF(A:A=\"\",1,0)); 1048575"
+    })
+    void testArrayFormula(String formula, double expected) throws IOException {
+        try (Workbook workbook = new XSSFWorkbook()) {
+            Cell cell = createFormulaCell(workbook, "1");
+            cell.getSheet().setArrayFormula(formula, CellRangeAddress.valueOf("K3"));
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            assertEquals(CellType.NUMERIC, evaluator.evaluateFormulaCell(cell));
+            assertEquals(expected, cell.getNumericCellValue(), 1e-12);
         }
     }
 
