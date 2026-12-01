@@ -18,6 +18,7 @@
 package org.apache.poi.ss.formula.functions;
 
 import org.apache.poi.ss.SpreadsheetVersion;
+import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
@@ -39,7 +40,7 @@ import org.apache.poi.ss.formula.eval.ValueEval;
  * <b>height</b> (default same height as base reference) is the row count for the returned area reference.<br>
  * <b>width</b> (default same width as base reference) is the column count for the returned area reference.<br>
  */
-public final class Offset implements Function {
+public final class Offset implements Function, FreeRefFunction {
 
     /**
      * A one dimensional base + offset.  Represents either a row range or a column range.
@@ -155,9 +156,32 @@ public final class Offset implements Function {
         }
     }
 
+    /**
+     * Evaluates OFFSET without knowing the workbook, so the result is only checked against the
+     * limits of {@link SpreadsheetVersion#EXCEL2007}, the largest sheet. Prefer
+     * {@link #evaluate(ValueEval[], OperationEvaluationContext)}, which uses the limits of the
+     * workbook that is being evaluated.
+     */
     @Override
-    @SuppressWarnings("fallthrough")
     public ValueEval evaluate(ValueEval[] args, int srcCellRow, int srcCellCol) {
+        return evaluate(args, srcCellRow, srcCellCol, SpreadsheetVersion.EXCEL2007);
+    }
+
+    /**
+     * Evaluates OFFSET, answering {@code #REF!} when the result is not within a sheet of the
+     * workbook that is being evaluated: a reference past column {@code IV} or row {@code 65536}
+     * is an error in a {@code .xls} workbook.
+     *
+     * @since 6.1.0
+     */
+    @Override
+    public ValueEval evaluate(ValueEval[] args, OperationEvaluationContext ec) {
+        return evaluate(args, ec.getRowIndex(), ec.getColumnIndex(), ec.getWorkbook().getSpreadsheetVersion());
+    }
+
+    @SuppressWarnings("fallthrough")
+    private static ValueEval evaluate(ValueEval[] args, int srcCellRow, int srcCellCol,
+            SpreadsheetVersion ssVersion) {
         if(args.length < 3 || args.length > 5) {
             return ErrorEval.VALUE_INVALID;
         }
@@ -194,21 +218,22 @@ public final class Offset implements Function {
             }
             LinearOffsetRange rowOffsetRange = new LinearOffsetRange(rowOffset, height);
             LinearOffsetRange colOffsetRange = new LinearOffsetRange(columnOffset, width);
-            return createOffset(baseRef, rowOffsetRange, colOffsetRange);
+            return createOffset(baseRef, rowOffsetRange, colOffsetRange, ssVersion);
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
     }
 
     private static AreaEval createOffset(BaseRef baseRef,
-            LinearOffsetRange orRow, LinearOffsetRange orCol) throws EvaluationException {
+            LinearOffsetRange orRow, LinearOffsetRange orCol, SpreadsheetVersion ssVersion)
+            throws EvaluationException {
         LinearOffsetRange absRows = orRow.normaliseAndTranslate(baseRef.getFirstRowIndex());
         LinearOffsetRange absCols = orCol.normaliseAndTranslate(baseRef.getFirstColumnIndex());
 
-        if(absRows.isOutOfBounds(0, SpreadsheetVersion.EXCEL2007.getLastRowIndex())) {
+        if(absRows.isOutOfBounds(0, ssVersion.getLastRowIndex())) {
             throw new EvaluationException(ErrorEval.REF_INVALID);
         }
-        if(absCols.isOutOfBounds(0, SpreadsheetVersion.EXCEL2007.getLastColumnIndex())) {
+        if(absCols.isOutOfBounds(0, ssVersion.getLastColumnIndex())) {
             throw new EvaluationException(ErrorEval.REF_INVALID);
         }
         // the normalised ranges are within the sheet, so they fit an int, and they have the first index

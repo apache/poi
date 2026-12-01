@@ -33,6 +33,7 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.FormulaError;
 import org.apache.poi.ss.usermodel.FormulaEvaluator;
+import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.junit.jupiter.api.Test;
@@ -156,6 +157,50 @@ final class TestOffset {
             FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
             assertEquals(CellType.ERROR, evaluator.evaluateFormulaCell(cell));
             assertEquals(FormulaError.REF.getCode(), cell.getErrorCellValue());
+        }
+    }
+
+    /**
+     * A .xls sheet ends at column IV and row 65536, so an OFFSET past them is a #REF! error
+     * although it would be within a .xlsx sheet
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        "OFFSET(A1,0,256)", "OFFSET(IV1,0,1)", "OFFSET(A1,0,0,1,257)",
+        "OFFSET(A1,65536,0)", "OFFSET(A65536,1,0)", "OFFSET(A1,0,0,65537,1)"
+    })
+    void testOffsetBeyondExcel97Limits(String formula) throws IOException {
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Row row = workbook.createSheet().createRow(0);
+            row.createCell(0).setCellValue(5);
+            Cell cell = row.createCell(5);
+            cell.setCellFormula("SUM(" + formula + ")");
+
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            assertEquals(CellType.ERROR, evaluator.evaluateFormulaCell(cell));
+            assertEquals(FormulaError.REF.getCode(), cell.getErrorCellValue());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        "SUM(OFFSET(A1,0,255)); 7", "SUM(OFFSET(A1,65535,0)); 9",
+        "SUM(OFFSET(A2,0,0,65535,256)); 9", "COLUMNS(OFFSET(A1,0,0,1,256)); 256",
+        "ROWS(OFFSET(A1,0,0,65536,1)); 65536"
+    })
+    void testOffsetAtExcel97Limits(String formula, double expected) throws IOException {
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet();
+            Row row = sheet.createRow(0);
+            row.createCell(0).setCellValue(5);
+            row.createCell(255).setCellValue(7);
+            sheet.createRow(65535).createCell(0).setCellValue(9);
+            Cell cell = row.createCell(5);
+            cell.setCellFormula(formula);
+
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            assertEquals(CellType.NUMERIC, evaluator.evaluateFormulaCell(cell));
+            assertEquals(expected, cell.getNumericCellValue(), 0);
         }
     }
 
