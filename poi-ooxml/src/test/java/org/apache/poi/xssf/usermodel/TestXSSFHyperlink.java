@@ -847,7 +847,8 @@ public final class TestXSSFHyperlink extends BaseTestHyperlink {
                 assertEquals("https://example.com/moved", clone.getHyperlink(2, 1).getAddress());
 
                 try (XSSFWorkbook wb3 = XSSFTestDataSamples.writeOutAndReadBack(wb2)) {
-                    assertTrue(hyperlinkTargets(wb3.getSheet("other")).isEmpty());
+                    assertTrue(hyperlinkTargets(wb3.getSheet("other")).isEmpty(),
+                        "the moved hyperlink must no longer have a relationship on the other sheet");
                     for (String name : new String[]{"src", "clone"}) {
                         XSSFSheet read = wb3.getSheet(name);
                         assertEquals("https://example.com/moved", read.getHyperlink(2, 1).getAddress(), name);
