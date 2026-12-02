@@ -93,6 +93,33 @@ class TestEscherBSERecordMalformedInput {
         assertTrue(e.getMessage().contains("were declared"), e.getMessage());
     }
 
+    @Test
+    void blipOverrunThatIsNotALostCarryIsStillRejected() {
+        final int blipLen = 8 + 17 + 100;
+        byte[] data = new byte[8 + 36 + blipLen + 8 + 36];
+        int pos = putBSE(data, 0, 36 + blipLen - 50, (byte) 6);
+        putHeader(data, pos, 0x6E00, EscherRecordTypes.BLIP_PNG.typeID, blipLen - 8);
+
+        assertRejected(data);
+    }
+
+    @Test
+    void blipLengthNearIntMaxIsRejectedWithoutOverflow() {
+        byte[] data = new byte[8 + 36 + 8 + 50];
+        int pos = putBSE(data, 0, data.length - 8, (byte) 3);
+        putHeader(data, pos, 0x2160, EscherRecordTypes.BLIP_WMF.typeID, 0x7FFFFFF0);
+
+        assertRejected(data);
+    }
+
+    private static void assertRejected(byte[] data) {
+        EscherBSERecord record = new EscherBSERecord();
+        DefaultEscherRecordFactory factory = new DefaultEscherRecordFactory();
+        RecordFormatException e = assertThrows(RecordFormatException.class,
+                () -> record.fillFields(data, 0, factory));
+        assertTrue(e.getMessage().contains("were declared"), e.getMessage());
+    }
+
     private static int putBSE(byte[] data, int pos, int declaredLen, byte blipType) {
         putHeader(data, pos, 0x0002 | (blipType << 4), EscherBSERecord.RECORD_ID, declaredLen);
         data[pos + 8] = blipType;
