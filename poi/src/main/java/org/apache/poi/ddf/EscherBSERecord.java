@@ -139,8 +139,8 @@ public final class EscherBSERecord extends EscherRecord {
             // Some writers store a BSE length a multiple of 0x10000 smaller than the blip it
             // holds, as if the carry into the upper 16 bits was lost; Excel reads the blip
             // anyway. Trust the blip, which still fits the data, and step over all of it.
-            LOG.atWarn().log("EscherBSERecord declares {} bytes for its blip, which uses {}",
-                    box(bytesRemaining), box(bytesRead));
+            LOG.atWarn().log("EscherBSERecord at offset {} declares {} bytes for its blip, which uses {}",
+                    box(offset), box(bytesRemaining), box(bytesRead));
             bytesRemaining = bytesRead;
         }
         pos += 36 + bytesRead;
