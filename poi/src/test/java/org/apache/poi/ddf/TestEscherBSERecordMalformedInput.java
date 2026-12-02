@@ -18,6 +18,8 @@
 package org.apache.poi.ddf;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -41,5 +43,66 @@ class TestEscherBSERecordMalformedInput {
                 () -> record.fillFields(data, 0, factory));
         assertTrue(e.getMessage().contains("needs at least 36"), e.getMessage());
         assertEquals(0, record.getRemainingData().length);
+    }
+
+    /**
+     * Some third-party writers store a BSE length exactly 0x10000 smaller than the blip it
+     * holds, as if a carry into the upper 16 bits was lost. Excel opens such files, so POI
+     * keeps the blip and steps over it by the blip's length, which keeps the next record
+     * in the BStoreContainer aligned.
+     */
+    @Test
+    void blipOverrunningItsBSEIsKeptAndNextSiblingStaysAligned() {
+        final int pictureLen = 0x10000 + 100;
+        final int blipLen = 8 + 17 + pictureLen;
+        final int firstBseLen = 8 + 36 + blipLen;
+        final int secondBseLen = 8 + 36;
+
+        byte[] data = new byte[8 + firstBseLen + secondBseLen];
+        putHeader(data, 0, 0x000F, EscherRecordTypes.BSTORE_CONTAINER.typeID, firstBseLen + secondBseLen);
+        int pos = putBSE(data, 8, 36 + blipLen - 0x10000, (byte) 1);
+        putHeader(data, pos, 0x6E00, EscherRecordTypes.BLIP_PNG.typeID, blipLen - 8);
+        pos += blipLen;
+        putBSE(data, pos, 36, (byte) 2);
+
+        EscherContainerRecord container = new EscherContainerRecord();
+        int consumed = container.fillFields(data, 0, new DefaultEscherRecordFactory());
+
+        assertEquals(data.length, consumed);
+        assertEquals(2, container.getChildCount());
+        EscherBSERecord first = container.getChildById(EscherBSERecord.RECORD_ID);
+        assertNotNull(first);
+        assertEquals(pictureLen, first.getBlipRecord().getPicturedata().length);
+        assertEquals(0, first.getRemainingData().length);
+        EscherBSERecord second = (EscherBSERecord) container.getChild(1);
+        assertEquals((byte) 2, second.getBlipTypeWin32());
+        assertNull(second.getBlipRecord());
+    }
+
+    @Test
+    void blipRunningPastTheDataIsStillRejected() {
+        // A WMF blip with no picture bytes, whose declared length runs 0x10000 past the data
+        byte[] data = new byte[8 + 36 + 8 + 50];
+        int pos = putBSE(data, 0, data.length - 8, (byte) 3);
+        putHeader(data, pos, 0x2160, EscherRecordTypes.BLIP_WMF.typeID, 50 + 0x10000);
+
+        EscherBSERecord record = new EscherBSERecord();
+        DefaultEscherRecordFactory factory = new DefaultEscherRecordFactory();
+        RecordFormatException e = assertThrows(RecordFormatException.class,
+                () -> record.fillFields(data, 0, factory));
+        assertTrue(e.getMessage().contains("were declared"), e.getMessage());
+    }
+
+    private static int putBSE(byte[] data, int pos, int declaredLen, byte blipType) {
+        putHeader(data, pos, 0x0002 | (blipType << 4), EscherBSERecord.RECORD_ID, declaredLen);
+        data[pos + 8] = blipType;
+        data[pos + 9] = blipType;
+        return pos + 8 + 36;
+    }
+
+    private static void putHeader(byte[] data, int pos, int options, int recordId, int len) {
+        LittleEndian.putShort(data, pos, (short) options);
+        LittleEndian.putShort(data, pos + 2, (short) recordId);
+        LittleEndian.putInt(data, pos + 4, len);
     }
 }

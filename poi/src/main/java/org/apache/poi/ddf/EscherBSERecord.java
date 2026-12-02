@@ -22,10 +22,14 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import org.apache.logging.log4j.Logger;
+import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.sl.usermodel.PictureData.PictureType;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.LittleEndian;
 import org.apache.poi.util.RecordFormatException;
+
+import static org.apache.logging.log4j.util.Unbox.box;
 
 /**
  * The BSE record is related closely to the {@code EscherBlipRecord} and stores
@@ -37,6 +41,7 @@ import org.apache.poi.util.RecordFormatException;
 public final class EscherBSERecord extends EscherRecord {
 
     //arbitrarily selected; may need to increase
+    private static final Logger LOG = PoiLogManager.getLogger(EscherBSERecord.class);
     private static final int DEFAULT_MAX_RECORD_LENGTH = 100_000;
     private static int MAX_RECORD_LENGTH = DEFAULT_MAX_RECORD_LENGTH;
 
@@ -127,8 +132,15 @@ public final class EscherBSERecord extends EscherRecord {
         }
         pos += 36 + bytesRead;
         if (bytesRead > bytesRemaining) {
-            throw new RecordFormatException("Embedded blip of EscherBSERecord consumed " + bytesRead
-                    + " bytes but only " + bytesRemaining + " were declared");
+            if (pos > data.length) {
+                throw new RecordFormatException("Embedded blip of EscherBSERecord consumed " + bytesRead
+                        + " bytes but only " + bytesRemaining + " were declared");
+            }
+            // Some writers store a BSE length smaller than the blip it holds; Excel reads the
+            // blip anyway. Trust the blip, which still fits the data, and step over all of it.
+            LOG.atWarn().log("EscherBSERecord declares {} bytes for its blip, which uses {}",
+                    box(bytesRemaining), box(bytesRead));
+            bytesRemaining = bytesRead;
         }
         bytesRemaining -= bytesRead;
 
