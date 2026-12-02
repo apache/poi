@@ -710,6 +710,97 @@ public final class TestXSSFHyperlink extends BaseTestHyperlink {
     }
 
     @Test
+    void testAddRemovedLoadedHyperlinkAgainAfterItsRelationIdWasReused() throws IOException, InvalidFormatException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            XSSFHyperlink link = wb.getCreationHelper().createHyperlink(HyperlinkType.URL);
+            link.setAddress("https://example.com/first");
+            sheet.createRow(0).createCell(0).setHyperlink(link);
+
+            try (XSSFWorkbook wb2 = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                XSSFSheet sheet2 = wb2.getSheetAt(0);
+                XSSFHyperlink loaded = sheet2.getHyperlink(0, 0);
+                String loadedRelId = loaded.getCTHyperlink().getId();
+                sheet2.getRow(0).getCell(0).removeHyperlink();
+
+                // a new hyperlink comes first in the list, and is given the id the removed relationship had
+                XSSFHyperlink other = wb2.getCreationHelper().createHyperlink(HyperlinkType.URL);
+                other.setAddress("https://example.org/second");
+                sheet2.createRow(1).createCell(0).setHyperlink(other);
+                sheet2.createRow(2).createCell(0).setHyperlink(loaded);
+
+                XSSFSheet clone = wb2.cloneSheet(0);
+                assertEquals(loadedRelId, other.getCTHyperlink().getId(),
+                    "the test needs the new hyperlink to reuse the relationship id");
+                assertEquals("https://example.org/second", clone.getHyperlink(1, 0).getAddress());
+                assertEquals("https://example.com/first", clone.getHyperlink(2, 0).getAddress());
+
+                try (XSSFWorkbook wb3 = XSSFTestDataSamples.writeOutAndReadBack(wb2)) {
+                    for (int i = 0; i < 2; i++) {
+                        XSSFSheet sheet3 = wb3.getSheetAt(i);
+                        assertEquals("https://example.org/second", sheet3.getHyperlink(1, 0).getAddress(), "sheet " + i);
+                        assertEquals("https://example.com/first", sheet3.getHyperlink(2, 0).getAddress(), "sheet " + i);
+                        assertEquals(2, hyperlinkTargets(sheet3).size(), "sheet " + i);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void testAddLoadedHyperlinkToAnotherSheetWithoutRemovingIt() throws IOException, InvalidFormatException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet("first");
+            wb.createSheet("second");
+            // the hyperlink to share gets the second relationship id, which the other sheet doesn't have
+            XSSFHyperlink before = wb.getCreationHelper().createHyperlink(HyperlinkType.URL);
+            before.setAddress("https://example.com/before");
+            sheet.createRow(0).createCell(0).setHyperlink(before);
+            XSSFHyperlink link = wb.getCreationHelper().createHyperlink(HyperlinkType.URL);
+            link.setAddress("https://example.com/shared");
+            link.setLocation("section");
+            sheet.createRow(1).createCell(0).setHyperlink(link);
+
+            try (XSSFWorkbook wb2 = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                XSSFSheet first = wb2.getSheet("first");
+                XSSFSheet second = wb2.getSheet("second");
+                XSSFHyperlink loaded = first.getHyperlink(1, 0);
+                second.addHyperlink(loaded);
+
+                // the hyperlink is on the second sheet now, and the first sheet has a copy of it
+                assertSame(loaded, second.getHyperlink(1, 0));
+                XSSFHyperlink kept = first.getHyperlink(1, 0);
+                assertNotSame(loaded, kept);
+                assertEquals("https://example.com/shared#section", kept.getAddress());
+                assertEquals(2, first.getNumHyperlinks());
+
+                // cloning the second sheet gives the hyperlink a relationship there
+                XSSFSheet clone = wb2.cloneSheet(wb2.getSheetIndex(second));
+                assertEquals("https://example.com/shared#section", clone.getHyperlink(1, 0).getAddress());
+
+                try (XSSFWorkbook wb3 = XSSFTestDataSamples.writeOutAndReadBack(wb2)) {
+                    XSSFSheet first3 = wb3.getSheet("first");
+                    assertEquals("https://example.com/before", first3.getHyperlink(0, 0).getAddress());
+                    assertEquals("https://example.com/shared#section", first3.getHyperlink(1, 0).getAddress());
+                    assertEquals(2, hyperlinkTargets(first3).size());
+                    for (int i = 1; i < 3; i++) {
+                        XSSFSheet sheet3 = wb3.getSheetAt(i);
+                        assertEquals("https://example.com/shared#section", sheet3.getHyperlink(1, 0).getAddress(), "sheet " + i);
+                        assertEquals(List.of("https://example.com/shared"), hyperlinkTargets(sheet3), "sheet " + i);
+                    }
+                }
+
+                // changing the address of the hyperlink doesn't change the copy on the first sheet
+                loaded.setAddress("https://example.org/changed");
+                try (XSSFWorkbook wb3 = XSSFTestDataSamples.writeOutAndReadBack(wb2)) {
+                    assertEquals("https://example.com/shared#section", wb3.getSheet("first").getHyperlink(1, 0).getAddress());
+                    assertEquals("https://example.org/changed", wb3.getSheet("second").getHyperlink(1, 0).getAddress());
+                }
+            }
+        }
+    }
+
+    @Test
     void testMoveLoadedHyperlinkToAnotherSheet() throws IOException, InvalidFormatException {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             XSSFSheet sheet = wb.createSheet("first");

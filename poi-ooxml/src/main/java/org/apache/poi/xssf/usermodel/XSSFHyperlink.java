@@ -184,10 +184,12 @@ public class XSSFHyperlink implements Hyperlink, Duplicatable {
     }
 
     /**
-     * @return whether the relationship belongs to the sheet part but has been removed from it
+     * @return whether the relationship belongs to the sheet part but has been removed from it.
+     *  Its id may have been given to another relationship since, so the id alone doesn't tell.
      */
     private boolean isRemovedFrom(PackagePart sheetPart) {
-        return sheetPart.equals(_externalRel.getSource()) && sheetPart.getRelationship(_externalRel.getId()) == null;
+        return sheetPart.equals(_externalRel.getSource())
+            && !_externalRel.equals(sheetPart.getRelationship(_externalRel.getId()));
     }
 
     /**
@@ -238,6 +240,13 @@ public class XSSFHyperlink implements Hyperlink, Duplicatable {
      */
     void setSheet(XSSFSheet sheet) {
         _sheet = sheet;
+    }
+
+    /**
+     * @return the sheet this hyperlink was read from or last added to, {@code null} if it isn't on a sheet
+     */
+    XSSFSheet getSheet() {
+        return _sheet;
     }
 
     /**
