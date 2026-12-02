@@ -128,6 +128,19 @@ class TestEscherBSERecordMalformedInput {
         assertRejected(data);
     }
 
+    @Test
+    void lostCarryBlipEndingTheDataIsKept() {
+        final int pictureLen = 0x10000 + 100;
+        final int blipLen = 8 + 17 + pictureLen;
+        byte[] data = new byte[8 + 36 + blipLen];
+        int pos = putBSE(data, 0, 36 + blipLen - 0x10000, (byte) 6);
+        putHeader(data, pos, 0x6E00, EscherRecordTypes.BLIP_PNG.typeID, blipLen - 8);
+
+        EscherBSERecord record = new EscherBSERecord();
+        assertEquals(data.length, record.fillFields(data, 0, new DefaultEscherRecordFactory()));
+        assertEquals(pictureLen, record.getBlipRecord().getPicturedata().length);
+    }
+
     private static void assertRejected(byte[] data) {
         EscherBSERecord record = new EscherBSERecord();
         DefaultEscherRecordFactory factory = new DefaultEscherRecordFactory();
