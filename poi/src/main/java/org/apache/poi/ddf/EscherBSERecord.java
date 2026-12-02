@@ -132,7 +132,7 @@ public final class EscherBSERecord extends EscherRecord {
             bytesRead = field_12_blipRecord.fillFields( data, pos + 36, recordFactory );
         }
         if (bytesRead > bytesRemaining) {
-            if (!isLostCarry(bytesRemaining, bytesRead, data.length - (pos + 36))) {
+            if (!isLostCarry(data, pos + 36, bytesRemaining, bytesRead)) {
                 throw new RecordFormatException("Embedded blip of EscherBSERecord consumed " + bytesRead
                         + " bytes but only " + bytesRemaining + " were declared");
             }
@@ -156,8 +156,26 @@ public final class EscherBSERecord extends EscherRecord {
 
     }
 
-    private static boolean isLostCarry(int declared, int bytesRead, int available) {
-        return bytesRead <= available && (bytesRead - declared) % 0x10000 == 0;
+    /**
+     * Whether a blip that overruns its BSE is better explained by a BSE length that lost its
+     * upper 16 bits than by a blip length that is wrong: the overrun is a multiple of 0x10000,
+     * the blip fits the data, and only the blip's end (not the BSE's) is where a record starts.
+     */
+    private static boolean isLostCarry(byte[] data, int blipStart, int declared, int bytesRead) {
+        if (bytesRead > data.length - blipStart || (bytesRead - declared) % 0x10000 != 0) {
+            return false;
+        }
+        int blipEnd = blipStart + bytesRead;
+        return !startsRecord(data, blipStart + declared)
+                && (blipEnd == data.length || startsRecord(data, blipEnd));
+    }
+
+    private static boolean startsRecord(byte[] data, int at) {
+        if (at < 0 || at > data.length - 8) {
+            return false;
+        }
+        int recordId = LittleEndian.getUShort(data, at + 2);
+        return recordId >= 0xF000 && recordId <= 0xF1FF;
     }
 
     @Override

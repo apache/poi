@@ -103,6 +103,22 @@ class TestEscherBSERecordMalformedInput {
         assertRejected(data);
     }
 
+    /**
+     * A blip that overruns by exactly 0x10000 but whose BSE ends where a sibling record starts:
+     * here the blip length is the one that's wrong, and trusting it would swallow the sibling.
+     */
+    @Test
+    void blipOverrunThatWouldSwallowASiblingIsStillRejected() {
+        final int blipLen = 8 + 17 + 100;
+        byte[] data = new byte[8 + 36 + blipLen + 0x10000 + 8 + 36];
+        int pos = putBSE(data, 0, 36 + blipLen, (byte) 6);
+        putHeader(data, pos, 0x6E00, EscherRecordTypes.BLIP_PNG.typeID, blipLen - 8 + 0x10000);
+        putBSE(data, pos + blipLen, 0x10000 - 8, (byte) 6);
+        putBSE(data, pos + blipLen + 0x10000, 36, (byte) 6);
+
+        assertRejected(data);
+    }
+
     @Test
     void blipLengthNearIntMaxIsRejectedWithoutOverflow() {
         byte[] data = new byte[8 + 36 + 8 + 50];
