@@ -629,6 +629,84 @@ public final class TestXWPFDocument {
     }
 
     @Test
+    void testRemoveBodyElements() throws Exception {
+        byte[] png = XWPFTestDataSamples.getImage("nature1.png");
+        byte[] jpg = XWPFTestDataSamples.getImage("abstract1.jpg");
+        try (XWPFDocument doc = new XWPFDocument()) {
+            // 0: png, 1: text, 2: table with jpg, 3: png and a link, 4: link, 5: jpg
+            doc.createParagraph().createRun().addPicture(new ByteArrayInputStream(png), PictureType.PNG, "nature1.png", 100000, 100000);
+            doc.createParagraph().createRun().setText("keep");
+            XWPFTable table = doc.createTable(1, 1);
+            table.getRow(0).getCell(0).getParagraphs().get(0).createRun()
+                .addPicture(new ByteArrayInputStream(jpg), PictureType.JPEG, "abstract1.jpg", 100000, 100000);
+            XWPFParagraph pngAndLink = doc.createParagraph();
+            pngAndLink.createRun().addPicture(new ByteArrayInputStream(png), PictureType.PNG, "nature1.png", 100000, 100000);
+            pngAndLink.createHyperlinkRun("https://example.com/removed");
+            doc.createParagraph().createHyperlinkRun("https://example.com/kept");
+            doc.createParagraph().createRun().addPicture(new ByteArrayInputStream(jpg), PictureType.JPEG, "abstract1.jpg", 100000, 100000);
+
+            try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc);
+                 XWPFDocument other = new XWPFDocument()) {
+                assertEquals(6, doc2.getBodyElements().size());
+                assertEquals(2, doc2.getAllPictures().size());
+                assertEquals(2, doc2.getPackagePart().getRelationshipsByType(XWPFRelation.HYPERLINK.getRelation()).size());
+
+                // a list of a subtype of IBodyElement is accepted, and so are elements in any order
+                List<XWPFParagraph> paragraphs = Arrays.asList(
+                    doc2.getParagraphs().get(2), doc2.getParagraphs().get(0), other.createParagraph());
+                assertEquals(2, doc2.removeBodyElements(paragraphs, true),
+                    "the paragraph of another document is not removed");
+                assertEquals(1, other.getBodyElements().size());
+                assertEquals(4, doc2.getBodyElements().size());
+                assertEquals(1, doc2.getAllPictures().size(), "the png was only used by the removed paragraphs");
+                assertEquals(1, doc2.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).size());
+                assertEquals(1, doc2.getPackagePart().getRelationshipsByType(XWPFRelation.HYPERLINK.getRelation()).size());
+
+                // the jpg is still used by the last paragraph when the table goes
+                List<IBodyElement> tableAndText = Arrays.asList(doc2.getTables().get(0), doc2.getParagraphs().get(0));
+                assertEquals(2, doc2.removeBodyElements(tableAndText, true));
+                assertEquals(1, doc2.getAllPictures().size(), "the jpg is still used");
+                assertTrue(doc2.getTables().isEmpty(), "no table should be left");
+                assertEquals(0, doc2.removeBodyElements(tableAndText, true), "the elements were removed already");
+
+                try (XWPFDocument doc3 = XWPFTestDataSamples.writeOutAndReadBack(doc2)) {
+                    assertEquals(2, doc3.getBodyElements().size());
+                    assertEquals(1, doc3.getAllPictures().size());
+                    assertArrayEquals(jpg, doc3.getAllPictures().get(0).getData());
+                    assertEquals(1, doc3.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).size());
+                    assertEquals("https://example.com/kept",
+                        doc3.getPackagePart().getRelationshipsByType(XWPFRelation.HYPERLINK.getRelation())
+                            .getRelationship(0).getTargetURI().toString());
+                }
+
+                // without removeUnusedParts the parts stay
+                assertEquals(2, doc2.removeBodyElements(doc2.getBodyElements(), false));
+                assertTrue(doc2.getBodyElements().isEmpty(), "no element should be left");
+                assertEquals(1, doc2.getAllPictures().size(), "the picture stays by default");
+                assertEquals(1, doc2.getPackagePart().getRelationshipsByType(XWPFRelation.HYPERLINK.getRelation()).size());
+            }
+        }
+    }
+
+    @Test
+    void testRemoveBodyElementsMany() throws Exception {
+        // removing these one by one with removeBodyElement(pos, true) goes through the whole
+        // document for each of them
+        int count = 2000;
+        try (XWPFDocument doc = new XWPFDocument()) {
+            for (int i = 0; i < count; i++) {
+                doc.createParagraph().createHyperlinkRun("https://example.com/" + i);
+            }
+            doc.createParagraph().createHyperlinkRun("https://example.com/kept");
+            List<XWPFParagraph> toRemove = new java.util.ArrayList<>(doc.getParagraphs().subList(0, count));
+
+            assertEquals(count, doc.removeBodyElements(toRemove, true));
+            assertEquals(1, doc.getBodyElements().size());
+            assertEquals(1, doc.getPackagePart().getRelationshipsByType(XWPFRelation.HYPERLINK.getRelation()).size());
+        }
+    }
+
+    @Test
     void testRemoveBodyElementSharedPictureBetweenParagraphs() throws Exception {
         byte[] png = XWPFTestDataSamples.getImage("nature1.png");
         try (XWPFDocument doc = new XWPFDocument()) {

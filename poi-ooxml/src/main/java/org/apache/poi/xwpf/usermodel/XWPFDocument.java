@@ -1210,14 +1210,66 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
      * @since 6.1.0
      */
     public boolean removeBodyElement(int pos, boolean removeUnusedParts) {
+        Set<String> relIds = isCleanUp(removeUnusedParts) ? new LinkedHashSet<>() : null;
+        if (!removeBodyElement(pos, relIds)) {
+            return false;
+        }
+        if (relIds != null && !relIds.isEmpty()) {
+            removeUnusedRelations(relIds);
+        }
+        return true;
+    }
+
+    /**
+     * Removes several body elements at once.
+     * <p>
+     * This does the same as calling {@link #removeBodyElement(int, boolean)} for each of the
+     * elements, but looks only once for the relations that are no longer used. Removing them one
+     * by one with {@code removeUnusedParts} goes through the whole document for every element
+     * that has a relation, which is slow when many elements of a large document are removed.
+     *
+     * @param elements the elements to remove, those that are not body elements of this document are ignored
+     * @param removeUnusedParts whether to remove the relations and parts only the elements used,
+     *                          see {@link #removeBodyElement(int, boolean)}
+     * @return the number of elements that were removed
+     * @since 6.1.0
+     */
+    public int removeBodyElements(Collection<? extends IBodyElement> elements, boolean removeUnusedParts) {
+        Set<IBodyElement> toRemove = Collections.newSetFromMap(new IdentityHashMap<>());
+        toRemove.addAll(elements);
+        Set<String> relIds = isCleanUp(removeUnusedParts) ? new LinkedHashSet<>() : null;
+        int removed = 0;
+        try {
+            // from the end, so that the positions of the elements still to remove don't change
+            for (int pos = bodyElements.size() - 1; pos >= 0 && removed < toRemove.size(); pos--) {
+                if (toRemove.contains(bodyElements.get(pos)) && removeBodyElement(pos, relIds)) {
+                    removed++;
+                }
+            }
+        } finally {
+            if (relIds != null && !relIds.isEmpty()) {
+                removeUnusedRelations(relIds);
+            }
+        }
+        return removed;
+    }
+
+    private boolean isCleanUp(boolean removeUnusedParts) {
+        return removeUnusedParts && getPackage().getPackageAccess() != PackageAccess.READ;
+    }
+
+    /**
+     * @param relIds gets the ids of the relationships the removed element refers to,
+     *               {@code null} if they are not needed
+     */
+    private boolean removeBodyElement(int pos, Set<String> relIds) {
         if (pos >= 0 && pos < bodyElements.size()) {
-            boolean cleanUp = removeUnusedParts && getPackage().getPackageAccess() != PackageAccess.READ;
+            boolean cleanUp = relIds != null;
             BodyElementType type = bodyElements.get(pos).getElementType();
-            Set<String> relIds = Collections.emptySet();
             if (type == BodyElementType.TABLE) {
                 int tablePos = getTablePos(pos);
                 if (cleanUp) {
-                    relIds = collectRelationshipIds(ctDocument.getBody().getTblArray(tablePos));
+                    collectRelationshipIds(ctDocument.getBody().getTblArray(tablePos), relIds);
                 }
                 tables.remove(tablePos);
                 ctDocument.getBody().removeTbl(tablePos);
@@ -1225,7 +1277,7 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
             if (type == BodyElementType.PARAGRAPH) {
                 int paraPos = getParagraphPos(pos);
                 if (cleanUp) {
-                    relIds = collectRelationshipIds(ctDocument.getBody().getPArray(paraPos));
+                    collectRelationshipIds(ctDocument.getBody().getPArray(paraPos), relIds);
                 }
                 paragraphs.remove(paraPos);
                 ctDocument.getBody().removeP(paraPos);
@@ -1237,22 +1289,18 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
                     return false;
                 }
                 if (cleanUp) {
-                    relIds = collectRelationshipIds(ctDocument.getBody().getSdtArray(sdtPos));
+                    collectRelationshipIds(ctDocument.getBody().getSdtArray(sdtPos), relIds);
                 }
                 contentControls.remove(sdtPos);
                 ctDocument.getBody().removeSdt(sdtPos);
             }
             bodyElements.remove(pos);
-            if (!relIds.isEmpty()) {
-                removeUnusedRelations(relIds);
-            }
             return true;
         }
         return false;
     }
 
-    private static Set<String> collectRelationshipIds(XmlObject xml) {
-        Set<String> relIds = new LinkedHashSet<>();
+    private static void collectRelationshipIds(XmlObject xml, Set<String> relIds) {
         try (XmlCursor cursor = xml.newCursor();
              XmlCursor end = xml.newCursor()) {
             end.toEndToken();
@@ -1268,7 +1316,6 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
                 }
             }
         }
-        return relIds;
     }
 
     /** VML refers to a relationship with {@code o:relid} as well as with {@code r:id}. */
