@@ -422,15 +422,21 @@ public class POIXMLDocumentPart {
      * no relationship elsewhere in the package. A package part can be represented by more
      * than one document part, e.g. a picture used in the body and in a header of a document,
      * so the relation counter alone is not enough.
+     * <p>
+     * A relationship of the package part without a document part is removed as well, e.g. one
+     * to a part that was skipped when the document was read. Its target is then removed from
+     * the package together with the parts only it relates to, unless the relationship is a
+     * hyperlink, which doesn't own its target.
      *
      * @param partId the id of the relation to remove
      * @return true, if the relation was removed
      * @since 6.1.0
      */
+    @Internal
     protected final boolean removeRelationAndUnusedPart(String partId) {
         RelationPart rp = relations.get(partId);
         if (rp == null) {
-            return false;
+            return removeRelationshipAndUnusedPackagePart(partId);
         }
         POIXMLDocumentPart part = rp.getDocumentPart();
         removeRelation(partId, false);
@@ -438,6 +444,54 @@ public class POIXMLDocumentPart {
             part.removeFromPackage();
         }
         return true;
+    }
+
+    /**
+     * Remove a relationship that has no document part, and its target from the package
+     * when no relationship targets it any more
+     */
+    private boolean removeRelationshipAndUnusedPackagePart(String relId) {
+        PackagePart source = getPackagePart();
+        PackageRelationship rel = source.getRelationship(relId);
+        if (rel == null) {
+            return false;
+        }
+        PackagePartName target = PackageRelationshipTypes.HYPERLINK_PART.equals(rel.getRelationshipType())
+                ? null : getTargetPartName(rel);
+        referenceRelationships.remove(relId);
+        source.removeRelationship(relId);
+        if (target != null) {
+            removeUnusedPackagePart(source.getPackage(), target);
+        }
+        return true;
+    }
+
+    /**
+     * Remove a part without a document part from the package, together with the parts
+     * only it relates to, unless a relationship still targets it
+     */
+    private static void removeUnusedPackagePart(OPCPackage pkg, PackagePartName name) {
+        if (!pkg.containPart(name) || isRelationshipTarget(pkg, name)) {
+            return;
+        }
+        PackagePart part = pkg.getPart(name);
+        List<PackagePartName> children = new ArrayList<>();
+        try {
+            if (!part.isRelationshipPart()) {
+                for (PackageRelationship rel : part.getRelationships()) {
+                    PackagePartName child = getTargetPartName(rel);
+                    if (child != null && !child.equals(name)) {
+                        children.add(child);
+                    }
+                }
+            }
+        } catch (InvalidFormatException | InvalidOperationException e) {
+            // the parts it relates to are not known, so they stay
+        }
+        pkg.removePart(part);
+        for (PackagePartName child : children) {
+            removeUnusedPackagePart(pkg, child);
+        }
     }
 
     /**
@@ -466,8 +520,10 @@ public class POIXMLDocumentPart {
      * @return true, if a relationship of the package or one of its parts targets this part
      */
     private boolean isRelationshipTarget() {
-        OPCPackage pkg = getPackagePart().getPackage();
-        PackagePartName name = getPackagePart().getPartName();
+        return isRelationshipTarget(getPackagePart().getPackage(), getPackagePart().getPartName());
+    }
+
+    private static boolean isRelationshipTarget(OPCPackage pkg, PackagePartName name) {
         try {
             if (hasTarget(pkg.getRelationships(), name)) {
                 return true;
@@ -486,31 +542,38 @@ public class POIXMLDocumentPart {
 
     private static boolean hasTarget(PackageRelationshipCollection rels, PackagePartName name) {
         for (PackageRelationship rel : rels) {
-            if (rel.getTargetMode() != TargetMode.INTERNAL) {
-                continue;
-            }
-            URI uri = rel.getTargetURI();
-            String path = uri.getRawPath();
-            if (uri.isAbsolute() || path == null || path.isEmpty()) {
-                // not a part name, or a fragment within the source part
-                continue;
-            }
-            try {
-                // internal hyperlinks keep the target as written, so it can still be relative
-                if (!path.startsWith("/")) {
-                    uri = PackagingURIHelper.resolvePartUri(rel.getSourceURI(), uri);
-                }
-                PackagePartName target = (uri.getRawFragment() != null)
-                        ? PackagingURIHelper.createPartName(uri.getPath())
-                        : PackagingURIHelper.createPartName(uri);
-                if (name.equals(target)) {
-                    return true;
-                }
-            } catch (InvalidFormatException e) {
-                // not a part name
+            if (name.equals(getTargetPartName(rel))) {
+                return true;
             }
         }
         return false;
+    }
+
+    /**
+     * @return the name of the part the relationship targets, or {@code null} if it doesn't target a part
+     */
+    private static PackagePartName getTargetPartName(PackageRelationship rel) {
+        if (rel.getTargetMode() != TargetMode.INTERNAL) {
+            return null;
+        }
+        URI uri = rel.getTargetURI();
+        String path = uri.getRawPath();
+        if (uri.isAbsolute() || path == null || path.isEmpty()) {
+            // not a part name, or a fragment within the source part
+            return null;
+        }
+        try {
+            // internal hyperlinks keep the target as written, so it can still be relative
+            if (!path.startsWith("/")) {
+                uri = PackagingURIHelper.resolvePartUri(rel.getSourceURI(), uri);
+            }
+            return (uri.getRawFragment() != null)
+                    ? PackagingURIHelper.createPartName(uri.getPath())
+                    : PackagingURIHelper.createPartName(uri);
+        } catch (InvalidFormatException e) {
+            // not a part name
+            return null;
+        }
     }
 
 

@@ -474,6 +474,161 @@ public final class TestXWPFDocument {
     }
 
     @Test
+    void testRemoveBodyElementPictureReferencedOnlyByVmlRelid() throws Exception {
+        byte[] png = XWPFTestDataSamples.getImage("nature1.png");
+        try (XWPFDocument doc = new XWPFDocument()) {
+            String relId = doc.addPictureData(png, PictureType.PNG);
+            // the only reference to the picture is the o:relid of a VML shape
+            doc.createParagraph().getCTP().addNewR().set(CTR.Factory.parse(
+                "<w:r xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+                    + " xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">"
+                    + "<w:pict><v:shape style=\"width:10pt;height:10pt\"><v:imagedata o:relid=\"" + relId + "\"/>"
+                    + "</v:shape></w:pict></w:r>"));
+            doc.createParagraph().createRun().setText("keep");
+            assertEquals(1, doc.getAllPictures().size());
+
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+            assertNull(doc.getPackagePart().getRelationship(relId),
+                "the picture relation was only used by the removed o:relid and must go");
+            assertTrue(doc.getAllPictures().isEmpty(), "no picture should be left in the document");
+            assertTrue(doc.getAllPackagePictures().isEmpty(), "no picture should be left in the package");
+
+            try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertTrue(doc2.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).isEmpty(),
+                    "no part matching /word/media/.* should be left in the package");
+            }
+        }
+    }
+
+    @Test
+    void testRemoveBodyElementReAddPictureStillUsedInHeader() throws Exception {
+        byte[] png = XWPFTestDataSamples.getImage("nature1.png");
+        try (XWPFDocument doc = new XWPFDocument()) {
+            doc.createParagraph().createRun().addPicture(new ByteArrayInputStream(png), PictureType.PNG, "nature1.png", 100000, 100000);
+            XWPFHeader header = doc.createHeader(HeaderFooterType.DEFAULT);
+            header.createParagraph().createRun().addPicture(new ByteArrayInputStream(png), PictureType.PNG, "nature1.png", 100000, 100000);
+
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+            assertTrue(doc.getAllPictures().isEmpty(), "no picture should be left in the document");
+
+            // the part is still in the package for the header, so the body is related to it again
+            doc.createParagraph().createRun().addPicture(new ByteArrayInputStream(png), PictureType.PNG, "nature1.png", 100000, 100000);
+            assertEquals(1, doc.getAllPictures().size(), "the picture added again should be listed");
+            assertEquals(1, doc.getAllPackagePictures().size());
+            assertEquals(1, doc.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).size());
+
+            // adding it once more must not list it twice
+            doc.createParagraph().createRun().addPicture(new ByteArrayInputStream(png), PictureType.PNG, "nature1.png", 100000, 100000);
+            assertEquals(1, doc.getAllPictures().size(), "the picture should be listed once");
+
+            try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertEquals(1, doc2.getAllPictures().size());
+                assertEquals(1, doc2.getHeaderArray(0).getAllPictures().size());
+                assertEquals(1, doc2.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).size());
+            }
+        }
+    }
+
+    @Test
+    void testRemoveBodyElementPartWithoutDocumentPart() throws Exception {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            OPCPackage pkg = doc.getPackage();
+            // a chart with an embedded workbook, related straight on the package part, as is the
+            // case for a part that was skipped when the document was read
+            PackagePartName chartName = PackagingURIHelper.createPartName("/word/charts/chart9.xml");
+            PackagePartName workbookName = PackagingURIHelper.createPartName("/word/embeddings/workbook9.xlsx");
+            PackagePartName sharedName = PackagingURIHelper.createPartName("/word/media/shared9.png");
+            PackagePart chartPart = pkg.createPart(chartName, XWPFRelation.CHART.getContentType());
+            PackagePart workbookPart = pkg.createPart(workbookName, XWPFRelation.WORKBOOK.getContentType());
+            PackagePart sharedPart = pkg.createPart(sharedName, "image/png");
+            for (PackagePart part : Arrays.asList(chartPart, workbookPart, sharedPart)) {
+                try (OutputStream out = part.getOutputStream()) {
+                    out.write("<x/>".getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            chartPart.addRelationship(workbookName, TargetMode.INTERNAL, XWPFDocument.PACK_OBJECT_REL_TYPE);
+            chartPart.addRelationship(sharedName, TargetMode.INTERNAL, PackageRelationshipTypes.IMAGE_PART);
+            String chartRelId = doc.getPackagePart()
+                .addRelationship(chartName, TargetMode.INTERNAL, XWPFRelation.CHART.getRelation()).getId();
+            // something else in the package still uses one of the parts of the chart
+            String sharedRelId = doc.getPackagePart()
+                .addRelationship(sharedName, TargetMode.INTERNAL, PackageRelationshipTypes.IMAGE_PART).getId();
+
+            doc.createParagraph().getCTP().addNewR().set(CTR.Factory.parse(
+                "<w:r xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+                    + " xmlns:v=\"urn:schemas-microsoft-com:vml\""
+                    + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                    + "<w:pict><v:shape style=\"width:10pt;height:10pt\"><v:imagedata r:id=\"" + chartRelId + "\"/>"
+                    + "</v:shape></w:pict></w:r>"));
+            doc.createParagraph().getCTP().addNewR().set(CTR.Factory.parse(
+                "<w:r xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+                    + " xmlns:v=\"urn:schemas-microsoft-com:vml\""
+                    + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                    + "<w:pict><v:shape style=\"width:10pt;height:10pt\"><v:imagedata r:id=\"" + sharedRelId + "\"/>"
+                    + "</v:shape></w:pict></w:r>"));
+
+            assertTrue(doc.removeBodyElement(0, true), "removeBodyElement(0) should find an element at that position");
+            assertNull(doc.getPackagePart().getRelationship(chartRelId), "the chart relation should be removed");
+            assertFalse(pkg.containPart(chartName), "the chart part should no longer be in the package");
+            assertFalse(pkg.containPart(workbookName), "the workbook only the chart used should no longer be in the package");
+            assertTrue(pkg.containPart(sharedName), "the part the document still relates to must stay");
+            assertNotNull(doc.getPackagePart().getRelationship(sharedRelId), "the relation still in use must stay");
+
+            try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertTrue(doc2.getPackage().getPartsByName(Pattern.compile("/word/(charts|embeddings)/.*")).isEmpty(),
+                    "no part matching /word/(charts|embeddings)/.* should be left in the package");
+                assertTrue(doc2.getPackage().containPart(sharedName), "the part the document still relates to must stay");
+            }
+        }
+    }
+
+    @Test
+    void testRemoveBodyElementContentControl() throws Exception {
+        byte[] png = XWPFTestDataSamples.getImage("nature1.png");
+        try (XWPFDocument doc = new XWPFDocument()) {
+            // a block level content control with a picture, between two paragraphs
+            doc.createParagraph().createRun().setText("first");
+            XWPFParagraph pic = doc.createParagraph();
+            pic.createRun().addPicture(new ByteArrayInputStream(png), PictureType.PNG, "nature1.png", 100000, 100000);
+            doc.createParagraph().createRun().setText("last");
+            try (XmlCursor cursor = pic.getCTP().newCursor()) {
+                cursor.beginElement("sdt", "http://schemas.openxmlformats.org/wordprocessingml/2006/main");
+                cursor.beginElement("sdtContent", "http://schemas.openxmlformats.org/wordprocessingml/2006/main");
+                try (XmlCursor from = pic.getCTP().newCursor()) {
+                    from.moveXml(cursor);
+                }
+            }
+
+            try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertEquals(3, doc2.getBodyElements().size());
+                assertEquals(BodyElementType.CONTENTCONTROL, doc2.getBodyElements().get(1).getElementType());
+                assertEquals(1, doc2.getDocument().getBody().sizeOfSdtArray());
+                assertEquals(1, doc2.getAllPictures().size());
+
+                assertTrue(doc2.removeBodyElement(1, true), "removeBodyElement(1) should find an element at that position");
+                assertEquals(2, doc2.getBodyElements().size());
+                assertEquals(0, doc2.getDocument().getBody().sizeOfSdtArray(), "the content control should be removed from the xml");
+                assertTrue(doc2.getAllPictures().isEmpty(), "no picture should be left in the document");
+
+                try (XWPFDocument doc3 = XWPFTestDataSamples.writeOutAndReadBack(doc2)) {
+                    assertEquals(2, doc3.getBodyElements().size());
+                    assertEquals("first", doc3.getParagraphs().get(0).getText());
+                    assertEquals("last", doc3.getParagraphs().get(1).getText());
+                    assertTrue(doc3.getPackage().getPartsByName(Pattern.compile("/word/media/.*")).isEmpty(),
+                        "no part matching /word/media/.* should be left in the package");
+                }
+            }
+
+            // without removeUnusedParts the content control is removed and its picture stays
+            try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertTrue(doc2.removeBodyElement(1), "removeBodyElement(1) should find an element at that position");
+                assertEquals(0, doc2.getDocument().getBody().sizeOfSdtArray(), "the content control should be removed from the xml");
+                assertEquals(1, doc2.getAllPictures().size(), "the picture stays by default");
+            }
+        }
+    }
+
+    @Test
     void testRemoveBodyElementSharedPictureBetweenParagraphs() throws Exception {
         byte[] png = XWPFTestDataSamples.getImage("nature1.png");
         try (XWPFDocument doc = new XWPFDocument()) {

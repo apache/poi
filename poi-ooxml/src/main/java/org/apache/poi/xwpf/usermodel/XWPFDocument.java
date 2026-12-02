@@ -1200,6 +1200,9 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
      * <p>
      * Don't use {@code removeUnusedParts} when the element is put back into the document
      * afterwards, e.g. to move it, as its pictures and links would then be gone.
+     * <p>
+     * The element is removed before its parts are. If removing a part fails with an exception,
+     * the element stays removed, and some of its relations and parts may be left in the package.
      *
      * @param pos the position of the element in {@link #getBodyElements()}
      * @param removeUnusedParts whether to remove the relations and parts only the element used
@@ -1227,6 +1230,18 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
                 paragraphs.remove(paraPos);
                 ctDocument.getBody().removeP(paraPos);
             }
+            if (type == BodyElementType.CONTENTCONTROL) {
+                // a content control made with createTOC is not in the list, and comes last in the body
+                int sdtPos = getBodyElementSpecificPos(pos, contentControls);
+                if (sdtPos < 0 || sdtPos >= ctDocument.getBody().sizeOfSdtArray()) {
+                    return false;
+                }
+                if (cleanUp) {
+                    relIds = collectRelationshipIds(ctDocument.getBody().getSdtArray(sdtPos));
+                }
+                contentControls.remove(sdtPos);
+                ctDocument.getBody().removeSdt(sdtPos);
+            }
             bodyElements.remove(pos);
             if (!relIds.isEmpty()) {
                 removeUnusedRelations(relIds);
@@ -1244,7 +1259,7 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
             while (cursor.toNextToken() != XmlCursor.TokenType.NONE && !cursor.isAtSamePositionAs(end)) {
                 if (cursor.isAttr()) {
                     QName name = cursor.getName();
-                    if (name != null && PackageRelationshipTypes.CORE_PROPERTIES_ECMA376_NS.equals(name.getNamespaceURI())) {
+                    if (isRelationshipIdAttribute(name)) {
                         String id = cursor.getTextValue();
                         if (id != null && !id.isEmpty()) {
                             relIds.add(id);
@@ -1259,6 +1274,11 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
     /** VML refers to a relationship with {@code o:relid} as well as with {@code r:id}. */
     private static final QName VML_OFFICE_RELID = new QName("urn:schemas-microsoft-com:office:office", "relid");
 
+    private static boolean isRelationshipIdAttribute(QName name) {
+        return name != null && (PackageRelationshipTypes.CORE_PROPERTIES_ECMA376_NS.equals(name.getNamespaceURI())
+                || VML_OFFICE_RELID.equals(name));
+    }
+
     private static void removeReferencedIds(XmlObject xml, Set<String> candidateIds) {
         try (XmlCursor cursor = xml.newCursor();
              XmlCursor end = xml.newCursor()) {
@@ -1267,8 +1287,7 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
                     && !cursor.isAtSamePositionAs(end)) {
                 if (cursor.isAttr()) {
                     QName name = cursor.getName();
-                    if (name != null && (PackageRelationshipTypes.CORE_PROPERTIES_ECMA376_NS.equals(name.getNamespaceURI())
-                            || VML_OFFICE_RELID.equals(name))) {
+                    if (isRelationshipIdAttribute(name)) {
                         candidateIds.remove(cursor.getTextValue());
                     }
                 }
@@ -1291,6 +1310,12 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
                 partRelIds.add(id);
                 continue;
             }
+            if (rel.getTargetMode() == TargetMode.INTERNAL
+                    && !PackageRelationshipTypes.HYPERLINK_PART.equals(rel.getRelationshipType())) {
+                // a part without a document part, e.g. a chart that was skipped when the document was read
+                partRelIds.add(id);
+                continue;
+            }
             if (!removeReferenceRelationship(id)) {
                 docPart.removeRelationship(id);
             }
@@ -1308,7 +1333,7 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
             POIXMLDocumentPart part = getRelationById(id);
             removeRelationAndUnusedPart(id);
             removedPart = true;
-            if (getRelationId(part) == null) {
+            if (part != null && getRelationId(part) == null) {
                 if (part instanceof XWPFPictureData) {
                     pictures.removeIf(p -> p == part);
                 } else if (part instanceof XWPFChart) {
@@ -1861,6 +1886,10 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
              */
             // TODO add support for TargetMode.EXTERNAL relations.
             RelationPart rp = addRelation(null, XWPFRelation.IMAGES, xwpfPicData);
+            final XWPFPictureData related = xwpfPicData;
+            if (pictures.stream().noneMatch(p -> p == related)) {
+                pictures.add(related);
+            }
             return rp.getRelationship().getId();
         } else {
             /* Part already existed, get relation id and return it */
