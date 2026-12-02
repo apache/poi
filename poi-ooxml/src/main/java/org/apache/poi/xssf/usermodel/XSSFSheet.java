@@ -3725,9 +3725,28 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      * this method, you will need to call {@link XSSFHyperlink#setCellReference(String)} to
      * explicitly cell the value, eg B2 or B2:C3 (the 4 cells with B2 at top left and C3 at bottom right)
      *
+     * <p>
+     * A hyperlink belongs to one sheet. If it is still on another sheet, that sheet keeps a copy
+     * of it, with the same cells and address, and the hyperlink itself moves to this sheet.
+     *
      * @param hyperlink the link to add
      */
     public void addHyperlink(XSSFHyperlink hyperlink) {
+        XSSFSheet previous = hyperlink.getSheet();
+        if (previous != null && previous != this && previous.hyperlinks != null) {
+            // the hyperlink has one XML bean and one relationship, which can only refer to the
+            // relationships of one sheet, so the other sheet can't go on writing the same object
+            List<XSSFHyperlink> links = previous.hyperlinks;
+            for (int i = 0; i < links.size(); i++) {
+                if (links.get(i) == hyperlink) {
+                    XSSFHyperlink copy = new XSSFHyperlink(hyperlink);
+                    copy.setSheet(previous);
+                    links.set(i, copy);
+                }
+            }
+            // its XML can belong to the worksheet XML of the other sheet, which replaces it when written
+            hyperlink.detachFromSheetXml();
+        }
         hyperlink.setSheet(this);
         hyperlinks.add(hyperlink);
     }
