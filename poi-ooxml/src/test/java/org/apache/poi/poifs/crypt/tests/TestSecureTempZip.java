@@ -20,6 +20,7 @@ package org.apache.poi.poifs.crypt.tests;
 import static org.apache.poi.POITestCase.assertContains;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -31,11 +32,15 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.GeneralSecurityException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 import javax.crypto.Cipher;
 
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
+import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.poi.openxml4j.exceptions.OpenXML4JException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.util.ZipEntrySource;
@@ -44,7 +49,10 @@ import org.apache.poi.poifs.crypt.Decryptor;
 import org.apache.poi.poifs.crypt.EncryptionInfo;
 import org.apache.poi.poifs.crypt.temp.AesZipFileZipEntrySource;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
+import org.apache.poi.util.DefaultTempFileCreationStrategy;
 import org.apache.poi.util.IOUtils;
+import org.apache.poi.util.TempFile;
+import org.apache.poi.util.TempFileCreationStrategy;
 import org.apache.poi.xssf.XSSFTestDataSamples;
 import org.apache.poi.xssf.extractor.XSSFBEventBasedExcelExtractor;
 import org.apache.poi.xssf.extractor.XSSFEventBasedExcelExtractor;
@@ -76,6 +84,38 @@ class TestSecureTempZip {
                 firstBytes.write(IOUtils.toByteArray(first));
                 assertArrayEquals(payload, firstBytes.toByteArray());
             }
+        }
+    }
+
+    @Test
+    void encryptedTempZipEntriesDoNotShareACipherStream() throws IOException {
+        byte[] payload = new byte[64];
+        for (int i = 0; i < payload.length; i++) {
+            payload[i] = (byte)(i & 0xff);
+        }
+
+        RecordingTempFileCreationStrategy strategy = new RecordingTempFileCreationStrategy();
+        TempFile.setThreadLocalTempFileCreationStrategy(strategy);
+        try (AesZipFileZipEntrySource source = AesZipFileZipEntrySource.createZipEntrySource(
+                zipInputStream(new ZipPayload("first.bin", payload), new ZipPayload("second.bin", payload)))) {
+            assertEquals(1, strategy.files.size(), "the encrypted zip is the only temp file here");
+
+            try (ZipFile raw = ZipFile.builder().setFile(strategy.files.get(0)).get();
+                 InputStream firstStored = raw.getInputStream(raw.getEntry("first.bin"));
+                 InputStream secondStored = raw.getInputStream(raw.getEntry("second.bin"))) {
+                assertFalse(Arrays.equals(IOUtils.toByteArray(firstStored), IOUtils.toByteArray(secondStored)),
+                        "entries with equal content must not be stored as equal ciphertext");
+            }
+
+            // and both still decrypt to what was written
+            try (InputStream is = source.getInputStream(source.getEntry("first.bin"))) {
+                assertArrayEquals(payload, IOUtils.toByteArray(is));
+            }
+            try (InputStream is = source.getInputStream(source.getEntry("second.bin"))) {
+                assertArrayEquals(payload, IOUtils.toByteArray(is));
+            }
+        } finally {
+            TempFile.setThreadLocalTempFileCreationStrategy(null);
         }
     }
 
@@ -244,6 +284,24 @@ class TestSecureTempZip {
         private ZipPayload(String name, byte[] bytes) {
             this.name = name;
             this.bytes = bytes;
+        }
+    }
+
+    /** Keeps the temp files POI creates, so a test can look at the encrypted zip itself. */
+    private static final class RecordingTempFileCreationStrategy implements TempFileCreationStrategy {
+        private final TempFileCreationStrategy delegate = new DefaultTempFileCreationStrategy();
+        private final List<File> files = new ArrayList<>();
+
+        @Override
+        public File createTempFile(String prefix, String suffix) throws IOException {
+            File file = delegate.createTempFile(prefix, suffix);
+            files.add(file);
+            return file;
+        }
+
+        @Override
+        public File createTempDirectory(String prefix) throws IOException {
+            return delegate.createTempDirectory(prefix);
         }
     }
 

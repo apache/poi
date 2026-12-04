@@ -59,23 +59,25 @@ public final class AesZipFileZipEntrySource implements ZipEntrySource {
 
     private static final String PADDING = "PKCS5Padding";
 
+    /** length of the initialization vector each entry carries in front of its data */
+    private static final int IV_LENGTH = CipherAlgorithm.aes128.blockSize;
+
     private final File tmpFile;
     private final ZipFile zipFile;
     private final SecretKeySpec skeySpec;
-    private final byte[] ivBytes;
     private boolean closed;
 
-    private AesZipFileZipEntrySource(File tmpFile, SecretKeySpec skeySpec, byte[] ivBytes) throws IOException {
+    private AesZipFileZipEntrySource(File tmpFile, SecretKeySpec skeySpec) throws IOException {
         this.tmpFile = tmpFile;
         this.zipFile = ZipFile.builder().setFile(tmpFile).get();
         this.skeySpec = skeySpec;
-        this.ivBytes = ivBytes.clone();
         this.closed = false;
     }
 
     /**
-     * Note: the file sizes are rounded up to the next cipher block size,
-     * so don't rely on file sizes of these custom encrypted zip file entries!
+     * Note: every entry holds its initialization vector in front of its data and its size is
+     * rounded up to the next cipher block size, so don't rely on file sizes of these custom
+     * encrypted zip file entries!
      */
     @Override
     public Enumeration<? extends ZipArchiveEntry> getEntries() {
@@ -89,11 +91,20 @@ public final class AesZipFileZipEntrySource implements ZipEntrySource {
 
     @Override
     public InputStream getInputStream(ZipArchiveEntry entry) throws IOException {
-        // build the cipher before opening the entry - getCipher can throw
-        // EncryptedDocumentException, which would otherwise leak the open stream
-        Cipher ciDec = getCipher(Cipher.DECRYPT_MODE);
         InputStream is = zipFile.getInputStream(entry);
-        return new CipherInputStream(is, ciDec);
+        try {
+            byte[] ivBytes = new byte[IV_LENGTH];
+            if (IOUtils.readFully(is, ivBytes) != IV_LENGTH) {
+                throw new IOException("Zip entry " + entry.getName()
+                        + " is too short to hold an initialization vector");
+            }
+            // getCipher can throw EncryptedDocumentException, so keep it inside the try
+            // to not leak the open stream
+            return new CipherInputStream(is, getCipher(skeySpec, ivBytes, Cipher.DECRYPT_MODE));
+        } catch (IOException | RuntimeException e) {
+            is.close();
+            throw e;
+        }
     }
 
     @Override
@@ -115,13 +126,12 @@ public final class AesZipFileZipEntrySource implements ZipEntrySource {
     public static AesZipFileZipEntrySource createZipEntrySource(InputStream is) throws IOException {
         try {
             // generate session key
-            byte[] ivBytes = new byte[16], keyBytes = new byte[16];
-            RandomSingleton.getInstance().nextBytes(ivBytes);
+            byte[] keyBytes = new byte[16];
             RandomSingleton.getInstance().nextBytes(keyBytes);
             final File tmpFile = TempFile.createTempFile("protectedXlsx", ".zip");
             try {
-                copyToFile(is, tmpFile, keyBytes, ivBytes);
-                return fileToSource(tmpFile, keyBytes, ivBytes);
+                copyToFile(is, tmpFile, keyBytes);
+                return fileToSource(tmpFile, keyBytes);
             } catch (IOException|RuntimeException e) {
                 if (!tmpFile.delete()) {
                     LOG.atInfo().log("Temp file was not deleted, may already have been deleted by another method.");
@@ -133,7 +143,7 @@ public final class AesZipFileZipEntrySource implements ZipEntrySource {
         }
     }
 
-    private static void copyToFile(InputStream is, File tmpFile, byte[] keyBytes, byte[] ivBytes) throws IOException {
+    private static void copyToFile(InputStream is, File tmpFile, byte[] keyBytes) throws IOException {
         SecretKeySpec skeySpec = new SecretKeySpec(keyBytes, CipherAlgorithm.aes128.jceId);
 
         try (ZipArchiveInputStream zipStream = new ZipArchiveInputStream(is);
@@ -154,8 +164,14 @@ public final class AesZipFileZipEntrySource implements ZipEntrySource {
                 // zeNew.setMethod(ze.getMethod());
                 zos.putArchiveEntry(zeNew);
 
+                // a fresh IV per entry, stored in front of the entry's data: with one IV for
+                // the whole file, two entries with the same content encrypt to the same bytes
+                byte[] ivBytes = new byte[IV_LENGTH];
+                RandomSingleton.getInstance().nextBytes(ivBytes);
+                zos.write(ivBytes);
+
                 // create an independent cipher per-entry to avoid sharing mutable Cipher instances
-                Cipher ciEncEntry = CryptoFunctions.getCipher(skeySpec, CipherAlgorithm.aes128, ChainingMode.cbc, ivBytes, Cipher.ENCRYPT_MODE, PADDING);
+                Cipher ciEncEntry = getCipher(skeySpec, ivBytes, Cipher.ENCRYPT_MODE);
 
                 // don't close underlying ZipOutputStream
                 try (CipherOutputStream cos = new CipherOutputStream(CloseShieldOutputStream.wrap(zos), ciEncEntry)) {
@@ -166,12 +182,12 @@ public final class AesZipFileZipEntrySource implements ZipEntrySource {
         }
     }
 
-    private static AesZipFileZipEntrySource fileToSource(File tmpFile, byte[] keyBytes, byte[] ivBytes) throws IOException {
+    private static AesZipFileZipEntrySource fileToSource(File tmpFile, byte[] keyBytes) throws IOException {
         SecretKeySpec skeySpec = new SecretKeySpec(keyBytes, CipherAlgorithm.aes128.jceId);
-        return new AesZipFileZipEntrySource(tmpFile, skeySpec, ivBytes);
+        return new AesZipFileZipEntrySource(tmpFile, skeySpec);
     }
 
-    private Cipher getCipher(int cipherMode) {
+    private static Cipher getCipher(SecretKeySpec skeySpec, byte[] ivBytes, int cipherMode) {
         return CryptoFunctions.getCipher(skeySpec, CipherAlgorithm.aes128, ChainingMode.cbc, ivBytes, cipherMode, PADDING);
     }
 
