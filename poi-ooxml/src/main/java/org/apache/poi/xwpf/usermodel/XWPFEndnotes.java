@@ -88,19 +88,14 @@ public class XWPFEndnotes extends XWPFAbstractFootnotesEndnotes {
     }
 
     /**
-     * Remove the specified footnote if present.
+     * Remove the specified endnote if present.
      *
-     * @return True if the footnote was removed.
+     * @return True if the endnote was removed.
      * @since 4.0.0
+     * @see #removeEndnote(int)
      */
     public boolean removeFootnote(int pos) {
-        if (ctEndnotes.sizeOfEndnoteArray() >= pos - 1) {
-            ctEndnotes.removeEndnote(pos);
-            listFootnote.remove(pos);
-            return true;
-        } else {
-            return false;
-        }
+        return removeEndnote(pos);
     }
 
     /**
@@ -188,15 +183,49 @@ public class XWPFEndnotes extends XWPFAbstractFootnotesEndnotes {
      * @param pos Array position of the endnote to be removed
      * @return True if the end note was removed.
      * @since 4.0.0
+     * @see #removeEndnote(int, boolean)
      */
     public boolean removeEndnote(int pos) {
-        if (ctEndnotes.sizeOfEndnoteArray() >= pos - 1) {
+        return removeEndnote(pos, false);
+    }
+
+    /**
+     * Removes the specified end note if present.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures and hyperlink targets that only the removed
+     * endnote referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}. The references to the endnote in the
+     * document are left alone.
+     *
+     * @param pos Array position of the endnote to be removed
+     * @param removeUnusedParts whether to remove the relations and parts only the endnote used
+     * @return True if the end note was removed.
+     * @since 6.1.0
+     */
+    public boolean removeEndnote(int pos, boolean removeUnusedParts) {
+        if (pos >= 0 && pos < ctEndnotes.sizeOfEndnoteArray()) {
+            XWPFRemovedContent removed = XWPFRemovedContent.of(listFootnote.get(pos), removeUnusedParts);
+            if (removed != null) {
+                removed.collect(ctEndnotes.getEndnoteArray(pos));
+            }
             ctEndnotes.removeEndnote(pos);
             listFootnote.remove(pos);
+            if (removed != null) {
+                removed.release();
+            }
             return true;
         } else {
             return false;
         }
+    }
+
+    /**
+     * Removes the relations removed content used and nothing left in the endnotes does, with their parts
+     *
+     * @see XWPFRemovedContent#release()
+     */
+    void removeUnusedRelations(XWPFRemovedContent removed) {
+        removed.removeUnusedRelations(ctEndnotes, this::removeRelationAndUnusedPart);
     }
 
 
