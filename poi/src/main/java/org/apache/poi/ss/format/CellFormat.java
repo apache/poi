@@ -38,6 +38,7 @@ import org.apache.poi.ss.usermodel.ConditionalFormattingRule;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.util.DateFormatConverter;
+import org.apache.poi.util.Internal;
 import org.apache.poi.util.LocaleUtil;
 
 /**
@@ -333,7 +334,8 @@ public class CellFormat {
     /**
      * Returns whether a format section has a text placeholder (@) that is not quoted, escaped or in brackets.
      */
-    private static boolean hasTextPlaceholder(String section) {
+    @Internal
+    public static boolean hasTextPlaceholder(String section) {
         boolean quoted = false;
         boolean bracketed = false;
         for (int i = 0; i < section.length(); i++) {
