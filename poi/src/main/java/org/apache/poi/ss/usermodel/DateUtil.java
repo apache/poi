@@ -689,15 +689,9 @@ public class DateUtil {
                 } else if (c == '"') {
                     int end = fs.indexOf('"', i + 1);
                     if (end > 0) {
-                        // quoted text is literal: keep the quotes and any date letters (so that
-                        // "mm"/"dd"/"yy" still counts as a date format), but not the other characters
-                        sb.append('"');
-                        for (int k = i + 1; k < end; k++) {
-                            if ("yYmMdDhHsS".indexOf(fs.charAt(k)) >= 0) {
-                                sb.append(fs.charAt(k));
-                            }
-                        }
-                        sb.append('"');
+                        // quoted text is literal: keep the quotes but not the text, as a letter in it
+                        // is not a date letter ("Kd "0 and "ID-"0000 are number formats)
+                        sb.append("\"\"");
                         i = end;
                         continue;
                     }
