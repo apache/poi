@@ -1797,4 +1797,26 @@ class TestDataFormatter {
         assertEquals("custom 3.0", formatter.formatRawCellContents(3, -1, "0.0;"));
         assertEquals("", formatter.formatRawCellContents(-3, -1, "0.0;"));
     }
+
+    /**
+     * Quoted text with one of the letters y m d h s in it, before a number format with only 0s,
+     * was taken for a date format (github-1625). The expected text is what Excel shows.
+     */
+    @Test
+    void testQuotedTextWithDateLettersBeforeNumber() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, 200, "\"Kd \"0"));
+        assertEquals("Kd 13", formatter.formatRawCellContents(12.5, 200, "\"Kd \"0"));
+        assertEquals("Datum: 4711", formatter.formatRawCellContents(4711, 200, "\"Datum: \"0"));
+        assertEquals("ID-4711", formatter.formatRawCellContents(4711, 200, "\"ID-\"0000"));
+        assertEquals("ID-0042", formatter.formatRawCellContents(42, 200, "\"ID-\"0000"));
+        assertEquals("Kd -4711", formatter.formatRawCellContents(-4711, 200, "\"Kd \"0;\"Kd \"-0"));
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, 200, "[Red]\"Kd \"0"));
+        assertEquals("s4711.000", formatter.formatRawCellContents(4711, 200, "\"s\".000"));
+        assertEquals("s,4711", formatter.formatRawCellContents(4711, 200, "\"s\",0"));
+
+        // quoted text in a date format is still text
+        assertEquals("Kd 23", formatter.formatRawCellContents(4711, 200, "\"Kd \"d"));
+        assertEquals("23d", formatter.formatRawCellContents(4711, 200, "d\"d\""));
+    }
 }

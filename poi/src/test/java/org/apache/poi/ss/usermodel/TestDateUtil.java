@@ -447,7 +447,7 @@ class TestDateUtil {
                 "dd.mm.yyyy", "dd\\.mm\\.yyyy",
                 "dd\\ mm\\.yyyy AM", "dd\\ mm\\.yyyy pm",
                 "dd\\ mm\\.yyyy\\-dd", "[h]:mm:ss",
-                "mm/dd/yy", "\"mm\"/\"dd\"/\"yy\"",
+                "mm/dd/yy",
                 "m\\/d\\/yyyy",
 
                 // These crazy ones are valid
@@ -487,6 +487,11 @@ class TestDateUtil {
                 "0%", "0.0%",
                 "[]Foo", "[BLACK]0.00%",
                 "[ms]", "[Mh]",
+                // a letter in quoted text is not a date letter (github-1625)
+                "\"mm\"/\"dd\"/\"yy\"",
+                "\"Kd \"0", "\"Datum: \"0", "\"ID-\"0000", "\"h \"00", "\"d\" 0",
+                "[Red]\"Kd \"0", "\"Kd \"0;\"Kd \"-0",
+                "\"s\".000", "\"s\",0",
                 "", null
         };
         for (String format : formats) {
