@@ -29,6 +29,7 @@ import java.util.function.Predicate;
 import org.apache.commons.collections4.iterators.IteratorIterable;
 import org.apache.commons.collections4.iterators.ReverseListIterator;
 import org.apache.poi.ooxml.util.POIXMLUnits;
+import org.apache.poi.sl.usermodel.TextRun;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.LocaleUtil;
@@ -50,10 +51,10 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacing;
  */
 @Beta
 public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
-    private XDDFTextBody _parent;
+    protected final XDDFTextBody _parent;
     private XDDFParagraphProperties _properties;
-    private final CTTextParagraph _p;
-    private final ArrayList<XDDFTextRun> _runs;
+    protected final CTTextParagraph _p;
+    protected final ArrayList<XDDFTextRun> _runs;
 
     @Internal
     protected XDDFTextParagraph(CTTextParagraph paragraph, XDDFTextBody parent) {
@@ -112,12 +113,12 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         return _parent;
     }
 
-    public List<XDDFTextRun> getTextRuns() {
+    public List<? extends XDDFTextRun> getTextRuns() {
         return Collections.unmodifiableList(_runs);
     }
 
     @Override
-    public Iterator<XDDFTextRun> iterator() {
+    public Iterator<? extends XDDFTextRun> iterator() {
         return _runs.iterator();
     }
 
@@ -443,6 +444,63 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
     }
 
     /**
+     * This element specifies the vertical line spacing that is to be used within a paragraph.
+     * This may be specified in two different ways, percentage spacing and font point spacing:
+     * <p>
+     * If linespacing &gt;= 0, then linespacing is a percentage of normal line height
+     * If linespacing &lt; 0, the absolute value of linespacing is the spacing in points
+     * </p>
+     * Examples:
+     * <pre><code>
+     *      // spacing will be 120% of the size of the largest text on each line
+     *      paragraph.setLineSpacing(120);
+     *
+     *      // spacing will be 200% of the size of the largest text on each line
+     *      paragraph.setLineSpacing(200);
+     *
+     *      // spacing will be 48 points
+     *      paragraph.setLineSpacing(-48.0);
+     * </code></pre>
+     *
+     * @param linespacing the vertical line spacing or null, to unset.
+     */
+    public void setLineSpacingValue(Double linespacing){
+        if (linespacing == null) setLineSpacing(null);
+        else if (linespacing >= 0)
+            setLineSpacing(new XDDFSpacingPercent(linespacing));
+        else
+            setLineSpacing(new XDDFSpacingPoints(-linespacing));
+    }
+
+    /**
+     * Returns the vertical line spacing that is to be used within a paragraph.
+     * This may be specified in two different ways, percentage spacing and font point spacing:
+     * <p>
+     * If linespacing &gt;= 0, then linespacing is a percentage of normal line height.
+     * If linespacing &lt; 0, the absolute value of linespacing is the spacing in points
+     * </p>
+     *
+     * @return the vertical line spacing or null, if unset.
+     */
+    public Double getLineSpacingValue(){
+        XDDFSpacing spacing = getLineSpacing();
+        double lnSpc = 100.0;
+        if (spacing != null) {
+            switch (spacing.getType()) {
+                case PERCENT:
+                    lnSpc = ((XDDFSpacingPercent) spacing).getPercent();
+                    double lnSpcRed = _parent.getBodyProperties().getAutoFit().getLineSpaceReduction();
+                    lnSpc *= 1 - (lnSpcRed / 100_000);
+                    break;
+                case POINTS:
+                    lnSpc = - ((XDDFSpacingPoints) spacing).getPoints();
+                    break;
+            }
+        }
+        return lnSpc;
+    }
+
+    /**
      * The amount of vertical white space before the paragraph. This may be
      * specified in two different ways, percentage spacing or font points
      * spacing:
@@ -575,7 +633,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
     /**
      *
      * @return the font of bullet characters within a given paragraph. A
-     *         <code>null</code> value means to use the text font.
+     *         {@code null} value means to use the text font.
      */
     public XDDFFont getBulletFont() {
         return findDefinedParagraphProperty(props -> props.isSetBuFont() || props.isSetBuFontTx(),
@@ -706,21 +764,21 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         }
     }
 
-    public XDDFTabStop addTabStop() {
+    public XDDFTabStop addStop() {
         return getOrCreateProperties().addTabStop();
     }
 
-    public XDDFTabStop insertTabStop(int index) {
+    public XDDFTabStop insertStop(int index) {
         return getOrCreateProperties().insertTabStop(index);
     }
 
-    public void removeTabStop(int index) {
+    public void removeStop(int index) {
         if (_p.isSetPPr()) {
             getProperties().removeTabStop(index);
         }
     }
 
-    public XDDFTabStop getTabStop(int index) {
+    public XDDFTabStop getStop(int index) {
         if (_p.isSetPPr()) {
             return getProperties().getTabStop(index);
         } else {
@@ -728,7 +786,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         }
     }
 
-    public List<XDDFTabStop> getTabStops() {
+    public List<XDDFTabStop> getStops() {
         if (_p.isSetPPr()) {
             return getProperties().getTabStops();
         } else {
@@ -736,7 +794,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         }
     }
 
-    public int countTabStops() {
+    public int countStops() {
         if (_p.isSetPPr()) {
             return getProperties().countTabStops();
         } else {

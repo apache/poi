@@ -18,17 +18,17 @@ package org.apache.poi.xssf.usermodel;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.awt.Color;
+import java.io.IOException;
+import java.util.List;
+
+import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
+import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextAutonumberScheme;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextAutonumberBullet;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextAutonumberScheme;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
-
-import java.awt.Color;
-import java.io.IOException;
-import java.util.List;
-
-import org.junit.jupiter.api.Test;
 
 class TestXSSFTextParagraph {
     @Test
@@ -41,7 +41,7 @@ class TestXSSFTextParagraph {
             XSSFRichTextString rt = new XSSFRichTextString("Test String");
 
             XSSFFont font = wb.createFont();
-            Color color = new Color(0, 255, 255);
+            final Color color = new Color(0, 255, 255);
             font.setColor(new XSSFColor(color, wb.getStylesSource().getIndexedColors()));
             font.setFontName("Arial");
             rt.applyFont(font);
@@ -96,9 +96,9 @@ class TestXSSFTextParagraph {
             text.setBulletFontColor(color);
             assertEquals(color, text.getBulletFontColor());
 
-            final byte[] colorBytes = new byte[]{(byte) 255, 127, 0};
-            text.setBulletFontColor(colorBytes);
-            assertArrayEquals(colorBytes, text.getBulletFontColorAsBytes());
+            final Color color2 = new Color(255, 127, 0, 42};
+            text.setBulletFontColor(color2);
+            assertEquals(color2, text.getBulletFontColor());
 
             assertEquals(100.0, text.getBulletFontSize(), 0.01);
             text.setBulletFontSize(1.0);
@@ -210,10 +210,9 @@ class TestXSSFTextParagraph {
             XSSFDrawing drawing = sheet.createDrawingPatriarch();
 
             XSSFTextBox shape = drawing.createTextbox(new XSSFClientAnchor(0, 0, 0, 0, 2, 2, 3, 4));
-            XSSFTextRun run = shape.getTextParagraphs().get(0).getTextRuns().get(0);
-            final byte[] colorBytes = new byte[]{0, (byte) 255, (byte) 255};
+            XDDFTextRun run = shape.getTextParagraphs().get(0).getTextRuns().get(0);
             run.setFont("Arial");
-            run.setFontColor(colorBytes);
+            run.setFontColor(color);
             run.setText("Test String");
 
             List<XSSFTextParagraph> paras = shape.getTextParagraphs();
@@ -222,12 +221,12 @@ class TestXSSFTextParagraph {
             XSSFTextParagraph text = paras.get(0);
             assertEquals("Test String", text.getText());
 
-            List<XSSFTextRun> runs = text.getTextRuns();
+            List<XDDFTextRun> runs = text.getTextRuns();
             assertEquals(1, runs.size());
-            XSSFTextRun run2 = runs.get(0);
+            XDDFTextRun run2 = runs.get(0);
             assertEquals(run.getText(), run2.getText());
             assertEquals(run.getFontFamily(), run2.getFontFamily());
-            assertArrayEquals(run.getFontColorAsBytes(), run2.getFontColorAsBytes());
+            assertEquals(run.getFontColor(), run2.getFontColor());
         }
     }
 

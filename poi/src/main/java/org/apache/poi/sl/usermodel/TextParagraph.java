@@ -277,7 +277,7 @@ public interface TextParagraph<
      *
      * @return the vertical line spacing or null, if unset
      */
-    Double getLineSpacing();
+    Double getLineSpacingValue();
 
     /**
      * This element specifies the vertical line spacing that is to be used within a paragraph.
@@ -298,9 +298,9 @@ public interface TextParagraph<
      *      paragraph.setLineSpacing(-48.0);
      * </code></pre>
      *
-     * @param lineSpacing the vertical line spacing
+     * @param lineSpacing the vertical line spacing or null, to unset.
      */
-    void setLineSpacing(Double lineSpacing);
+    void setLineSpacingValue(Double lineSpacing);
 
     String getDefaultFontFamily();
 
@@ -347,6 +347,8 @@ public interface TextParagraph<
      * Sets the bullet styles. If no styles are given, the bullets are omitted.
      * Possible attributes are integer/double (bullet size), Color (bullet color),
      * character (bullet character), string (bullet font), AutoNumberingScheme
+     *
+     * @param styles
      */
     void setBulletStyle(Object... styles);
 
@@ -390,6 +392,8 @@ public interface TextParagraph<
     /**
      * Set the {@link TabStop} collection
      *
+     * @param tabStops the {@link TabStop} collection
+     * 
      * @since 4.0.0
      */
     void addTabStops(double positionInPoints, TabStop.TabStopType tabStopType);

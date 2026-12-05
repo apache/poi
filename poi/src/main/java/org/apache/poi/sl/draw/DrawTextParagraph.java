@@ -159,7 +159,7 @@ public class DrawTextParagraph implements Drawable {
 //        }
 
         //The vertical line spacing
-        Double spacing = paragraph.getLineSpacing();
+        Double spacing = paragraph.getLineSpacingValue();
         if (spacing == null) {
             spacing = 100d;
         }
@@ -442,7 +442,7 @@ public class DrawTextParagraph implements Drawable {
         txtSpace = txtSpace.replace('\u000b', '\n');
         final Locale loc = LocaleUtil.getUserLocale();
 
-        return switch (tr.getTextCap()) {
+        return switch (tr.getTextCapitals()) {
             case ALL -> txtSpace.toUpperCase(loc);
             case SMALL -> txtSpace.toLowerCase(loc);
             default -> txtSpace;
@@ -562,6 +562,7 @@ public class DrawTextParagraph implements Drawable {
     /**
      * Helper method for paint style relative to bounds, e.g. gradient paint
      */
+    @SuppressWarnings("rawtypes")
     private PlaceableShape<?,?> getParagraphShape() {
         return paragraph.getParentShape();
     }
@@ -624,7 +625,7 @@ public class DrawTextParagraph implements Drawable {
                 att.put(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON);
                 att.put(TextAttribute.INPUT_METHOD_UNDERLINE, TextAttribute.UNDERLINE_LOW_TWO_PIXEL);
             }
-            if(run.isStrikethrough()) {
+            if(run.isStrikeThrough()) {
                 att.put(TextAttribute.STRIKETHROUGH, TextAttribute.STRIKETHROUGH_ON);
             }
             if(run.isSubscript()) {

@@ -27,7 +27,16 @@ import org.apache.poi.ooxml.util.NumberHelper;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
+import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.text.TextAlignment;
+import org.apache.poi.xddf.usermodel.text.TextContainer;
+import org.apache.poi.xddf.usermodel.text.XDDFSpacing;
+import org.apache.poi.xddf.usermodel.text.XDDFSpacingPercent;
+import org.apache.poi.xddf.usermodel.text.XDDFSpacingPoints;
+import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
+import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
+import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xssf.model.ParagraphPropertyFetcher;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.*;
@@ -37,69 +46,53 @@ import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShape;
  * Represents a paragraph of text within the containing text body.
  * The paragraph is the highest level text separation mechanism.
  */
-public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
-    private final CTTextParagraph _p;
-    private final CTShape _shape;
-    private final List<XSSFTextRun> _runs;
+public class XSSFTextParagraph extends XDDFTextParagraph implements TextContainer, Iterable<XSSFTextRun>{
 
-    XSSFTextParagraph(CTTextParagraph p, CTShape ctShape){
-        _p = p;
-        _shape = ctShape;
-        _runs = new ArrayList<>();
+    XSSFTextParagraph(CTTextParagraph p, XDDFTextBody parent) {
+        super(p, parent);
 
-        for(XmlObject ch : _p.selectPath("*")){
-            if(ch instanceof CTRegularTextRun r){
-                _runs.add(new XSSFTextRun(r, this));
-            } else if (ch instanceof CTTextLineBreak br){
-                CTRegularTextRun r = CTRegularTextRun.Factory.newInstance();
-                r.setRPr(br.getRPr());
-                r.setT("\n");
-                _runs.add(new XSSFTextRun(r, this));
-            } else if (ch instanceof CTTextField f){
-                CTRegularTextRun r = CTRegularTextRun.Factory.newInstance();
-                r.setRPr(f.getRPr());
-                r.setT(f.getT());
-                _runs.add(new XSSFTextRun(r, this));
+        _runs.clear();
+        for(XmlObject r : _p.selectPath("*")) {
+            if (r instanceof CTTextLineBreak tlb) {
+                _runs.add(new XSSFTextRun(tlb, this));
+            } else if (r instanceof CTTextField tf) {
+                _runs.add(new XSSFTextRun(tf, this));
+            } else if (r instanceof CTRegularTextRun rtr) {
+                _runs.add(new XSSFTextRun(rtr, this));
             }
         }
     }
 
-    public String getText() {
-        StringBuilder out = new StringBuilder();
-        for (XSSFTextRun r : _runs) {
-            out.append(r.getText());
-        }
-        return out.toString();
-    }
-
     @Internal
-    public CTTextParagraph getXmlObject(){
+    public CTTextParagraph getXmlObject() {
         return _p;
     }
 
-    @Internal
-    public CTShape getParentShape(){
-        return _shape;
-    }
-
-    public List<XSSFTextRun> getTextRuns(){
+    public List<XSSFTextRun> getTextRuns() {
         return Collections.unmodifiableList(_runs);
     }
 
-    public Iterator<XSSFTextRun> iterator(){
-        return _runs.iterator();
+    public Iterator<XSSFTextRun> iterator() {
+        return getTextRuns().iterator();
     }
 
     /**
      * Add a new run of text
      *
      * @return a new run of text
+     *
+     * @deprecated prefer {@link #addRegularRun(String)}
      */
-    public XSSFTextRun addNewTextRun(){
-        CTRegularTextRun r = _p.addNewR();
-        CTTextCharacterProperties rPr = r.addNewRPr();
-        rPr.setLang("en-US");
-        XSSFTextRun run = new XSSFTextRun(r, this);
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public XSSFTextRun addNewTextRun() {
+        return addRegularRun("");
+    }
+
+    public XSSFTextRun addRegularRun(String text) {
+        XDDFTextRun xddfTextRun = super.appendRegularRun(text);
+        _runs.remove(xddfTextRun);
+        XSSFTextRun run = new XSSFTextRun((CTRegularTextRun)xddfTextRun.getXmlObject(), this);
         _runs.add(run);
         return run;
     }
@@ -109,18 +102,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @return text run representing this line break ('\n')
      */
-    public XSSFTextRun addLineBreak(){
-        CTTextLineBreak br = _p.addNewBr();
-        CTTextCharacterProperties brProps = br.addNewRPr();
-        if (!_runs.isEmpty()) {
-            // by default line break has the font size of the last text run
-            CTTextCharacterProperties prevRun = _runs.get(_runs.size() - 1).getRPr();
-            brProps.set(prevRun);
-        }
-        CTRegularTextRun r = CTRegularTextRun.Factory.newInstance();
-        r.setRPr(brProps);
-        r.setT("\n");
-        XSSFTextRun run = new XSSFLineBreak(r, this, brProps);
+    public XSSFTextRun addLineBreak() {
+        XDDFTextRun xddfTextRun = super.appendLineBreak();
+        _runs.remove(xddfTextRun);
+        XSSFTextRun run = new XSSFTextRun((CTTextLineBreak)xddfTextRun.getXmlObject(), this);
         _runs.add(run);
         return run;
     }
@@ -130,20 +115,12 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * If this attribute is omitted, then a value of left is implied.
      * @return alignment that is applied to the paragraph
+     * @deprecated prefer {@link #getTextAlignment()}
      */
-    public TextAlign getTextAlign(){
-        ParagraphPropertyFetcher<TextAlign> fetcher = new ParagraphPropertyFetcher<TextAlign>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetAlgn()){
-                    TextAlign val = TextAlign.values()[props.getAlgn().intValue() - 1];
-                    setValue(val);
-                    return true;
-                }
-                return false;
-            }
-        };
-        fetchParagraphProperty(fetcher);
-        return fetcher.getValue() == null ? TextAlign.LEFT : fetcher.getValue();
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public TextAlign getTextAlign() {
+        return TextAlign.legacy(getTextAlignment());
     }
 
     /**
@@ -152,14 +129,12 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      * see {@link org.apache.poi.xssf.usermodel.TextAlign}.
      *
      * @param align text align
+     * @deprecated prefer {@link #setTextAlignment(TextAlignment)}
      */
-    public void setTextAlign(TextAlign align){
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        if(align == null) {
-            if(pr.isSetAlgn()) pr.unsetAlgn();
-        } else {
-            pr.setAlgn(STTextAlignType.Enum.forInt(align.ordinal() + 1));
-        }
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public void setTextAlign(TextAlign align) {
+        setTextAlignment(TextAlign.modernize(align));
     }
 
     /**
@@ -169,10 +144,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      * If this attribute is omitted, then a value of baseline is implied.
      * @return alignment that is applied to the paragraph
      */
-    public TextFontAlign getTextFontAlign(){
-        ParagraphPropertyFetcher<TextFontAlign> fetcher = new ParagraphPropertyFetcher<TextFontAlign>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetFontAlgn()){
+    public TextFontAlign getTextFontAlign() {
+        ParagraphPropertyFetcher<TextFontAlign> fetcher = new ParagraphPropertyFetcher<TextFontAlign>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetFontAlgn()) {
                     TextFontAlign val = TextFontAlign.values()[props.getFontAlgn().intValue() - 1];
                     setValue(val);
                     return true;
@@ -192,10 +167,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @param align text font align
      */
-    public void setTextFontAlign(TextFontAlign align){
+    public void setTextFontAlign(TextFontAlign align) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        if(align == null) {
-            if(pr.isSetFontAlgn()) pr.unsetFontAlgn();
+        if (align == null) {
+            if (pr.isSetFontAlgn()) pr.unsetFontAlgn();
         } else {
             pr.setFontAlgn(STTextFontAlignType.Enum.forInt(align.ordinal() + 1));
         }
@@ -204,10 +179,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
     /**
      * @return the font to be used on bullet characters within a given paragraph
      */
-    public String getBulletFont(){
-        ParagraphPropertyFetcher<String> fetcher = new ParagraphPropertyFetcher<String>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetBuFont()){
+    public String getBulletFontName() {
+        ParagraphPropertyFetcher<String> fetcher = new ParagraphPropertyFetcher<String>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetBuFont()) {
                     setValue(props.getBuFont().getTypeface());
                     return true;
                 }
@@ -218,7 +193,7 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
         return fetcher.getValue();
     }
 
-    public void setBulletFont(String typeface){
+    public void setBulletFont(String typeface) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         CTTextFont font = pr.isSetBuFont() ? pr.getBuFont() : pr.addNewBuFont();
         font.setTypeface(typeface);
@@ -227,10 +202,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
     /**
      * @return the character to be used in place of the standard bullet point
      */
-    public String getBulletCharacter(){
-        ParagraphPropertyFetcher<String> fetcher = new ParagraphPropertyFetcher<String>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetBuChar()){
+    public String getBulletCharacter() {
+        ParagraphPropertyFetcher<String> fetcher = new ParagraphPropertyFetcher<String>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetBuChar()) {
                     setValue(props.getBuChar().getChar());
                     return true;
                 }
@@ -241,7 +216,7 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
         return fetcher.getValue();
     }
 
-    public void setBulletCharacter(String str){
+    public void setBulletCharacter(String str) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         CTTextCharBullet c = pr.isSetBuChar() ? pr.getBuChar() : pr.addNewBuChar();
         c.setChar(str);
@@ -253,29 +228,19 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      * A <code>null</code> value means to use the text font color.
      */
     public Color getBulletFontColor() {
-        byte[] bytes = getBulletFontColorAsBytes();
-        if (bytes == null) {
-            return null;
-        } else if (bytes.length == 3) {
-            return new Color(bytes[0] & 0xFF, bytes[1] & 0xFF, bytes[2] & 0xFF);
-        } else {
-            return new Color(0xFF & bytes[1], 0xFF & bytes[2], 0xFF & bytes[3], 0xFF & bytes[0]);
-        }
-    }
-
-    /**
-     *
-     * @return the color of bullet characters within a given paragraph.
-     * A <code>null</code> value means to use the text font color.
-     * @since 5.5.0
-     */
-    public byte[] getBulletFontColorAsBytes() {
-        ParagraphPropertyFetcher<byte[]> fetcher = new ParagraphPropertyFetcher<byte[]>(getLevel()) {
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetBuClr()){
-                    if(props.getBuClr().isSetSrgbClr()){
+        ParagraphPropertyFetcher<Color> fetcher = new ParagraphPropertyFetcher<Color>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetBuClr()) {
+                    if (props.getBuClr().isSetSrgbClr()) {
                         CTSRgbColor clr = props.getBuClr().getSrgbClr();
-                        setValue(clr.getVal());
+                        byte[] rgb = clr.getVal();
+                        if (rgb == null) {
+                            setValue(null);
+                        } else if (rgb.length == 3) {
+                            setValue(new Color(0xFF & rgb[0], 0xFF & rgb[1], 0xFF & rgb[2]));
+                        } else {
+                            setValue(new Color(0xFF & rgb[1], 0xFF & rgb[2], 0xFF & rgb[3], 0xFF & rgb[0]));
+                        }
                         return true;
                     }
                 }
@@ -292,20 +257,14 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      * @param color the bullet color
      */
     public void setBulletFontColor(Color color) {
-        setBulletFontColor(new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()});
-    }
-
-    /**
-     * Set the color to be used on bullet characters within a given paragraph.
-     *
-     * @param colorArray the bullet color (as byte array)
-     * @since 5.5.0
-     */
-    public void setBulletFontColor(byte[] colorArray) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         CTColor c = pr.isSetBuClr() ? pr.getBuClr() : pr.addNewBuClr();
         CTSRgbColor clr = c.isSetSrgbClr() ? c.getSrgbClr() : c.addNewSrgbClr();
-        clr.setVal(colorArray);
+        if (color.getAlpha() == 255) {
+            clr.setVal(new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()});
+        } else {
+            clr.setVal(new byte[]{(byte) color.getAlpha(), (byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()});
+        }
     }
 
     /**
@@ -318,14 +277,14 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @return the bullet size
      */
-    public double getBulletFontSize(){
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetBuSzPct()){
+    public double getBulletFontSize() {
+        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetBuSzPct()) {
                     setValue(POIXMLUnits.parsePercent(props.getBuSzPct().xgetVal()) * 0.001);
                     return true;
                 }
-                if(props.isSetBuSzPts()){
+                if (props.isSetBuSzPts()) {
                     setValue( - props.getBuSzPts().getVal() * 0.01);
                     return true;
                 }
@@ -344,21 +303,21 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      * If bulletSize &lt; 0, then it specifies the size in points
      * </p>
      */
-    public void setBulletFontSize(double bulletSize){
+    public void setBulletFontSize(double bulletSize) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
 
-        if(bulletSize >= 0) {
+        if (bulletSize >= 0) {
             // percentage
             CTTextBulletSizePercent pt = pr.isSetBuSzPct() ? pr.getBuSzPct() : pr.addNewBuSzPct();
             pt.setVal(Integer.toString(MathUtil.safeDoubleToInt(bulletSize*1000)));
             // unset points if percentage is now set
-            if(pr.isSetBuSzPts()) pr.unsetBuSzPts();
+            if (pr.isSetBuSzPts()) pr.unsetBuSzPts();
         } else {
             // points
             CTTextBulletSizePoint pt = pr.isSetBuSzPts() ? pr.getBuSzPts() : pr.addNewBuSzPts();
             pt.setVal(MathUtil.safeDoubleToInt(-bulletSize*100));
             // unset percentage if points is now set
-            if(pr.isSetBuSzPct()) pr.unsetBuSzPct();
+            if (pr.isSetBuSzPct()) pr.unsetBuSzPct();
         }
     }
 
@@ -367,10 +326,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @param value the indent in points, -1 to unset indent and use the default of 0.
      */
-    public void setIndent(double value){
+    public void setIndent(double value) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        if(value == -1) {
-            if(pr.isSetIndent()) pr.unsetIndent();
+        if (value == -1) {
+            if (pr.isSetIndent()) pr.unsetIndent();
         } else {
             pr.setIndent(Units.toEMU(value));
         }
@@ -380,10 +339,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @return the indent applied to the first line of text in the paragraph.
      */
-    public double getIndent(){
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetIndent()){
+    public double getIndent() {
+        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetIndent()) {
                     setValue(Units.toPoints(props.getIndent()));
                     return true;
                 }
@@ -404,10 +363,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @param value the left margin of the paragraph, -1 to clear the margin and use the default of 0.
      */
-    public void setLeftMargin(double value){
+    public void setLeftMargin(double value) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        if(value == -1) {
-            if(pr.isSetMarL()) pr.unsetMarL();
+        if (value == -1) {
+            if (pr.isSetMarL()) pr.unsetMarL();
         } else {
             pr.setMarL(Units.toEMU(value));
         }
@@ -418,10 +377,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @return the left margin of the paragraph
      */
-    public double getLeftMargin(){
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetMarL()){
+    public double getLeftMargin() {
+        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetMarL()) {
                     double val = Units.toPoints(props.getMarL());
                     setValue(val);
                     return true;
@@ -441,10 +400,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @param value the right margin of the paragraph, -1 to clear the margin and use the default of 0.
      */
-    public void setRightMargin(double value){
+    public void setRightMargin(double value) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        if(value == -1) {
-            if(pr.isSetMarR()) pr.unsetMarR();
+        if (value == -1) {
+            if (pr.isSetMarR()) pr.unsetMarR();
         } else {
             pr.setMarR(Units.toEMU(value));
         }
@@ -455,10 +414,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @return the right margin of the paragraph
      */
-    public double getRightMargin(){
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetMarR()){
+    public double getRightMargin() {
+        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetMarR()) {
                     double val = Units.toPoints(props.getMarR());
                     setValue(val);
                     return true;
@@ -490,12 +449,12 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
         return fetcher.getValue() == null ? 0 : fetcher.getValue();
     }
 
-    public double getTabStop(final int idx){
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetTabLst()){
+    public double getTabStop(final int idx) {
+        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetTabLst()) {
                     CTTextTabStopList tabStops = props.getTabLst();
-                    if(idx < tabStops.sizeOfTabArray() ) {
+                    if (idx < tabStops.sizeOfTabArray() ) {
                         CTTextTabStop ts = tabStops.getTabArray(idx);
                         double val = Units.toPoints(POIXMLUnits.parseLength(ts.xgetPos()));
                         setValue(val);
@@ -514,77 +473,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @param value the position of the tab stop relative to the left margin
      */
-    public void addTabStop(double value){
+    public void addTabStop(double value) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         CTTextTabStopList tabStops = pr.isSetTabLst() ? pr.getTabLst() : pr.addNewTabLst();
         tabStops.addNewTab().setPos(Units.toEMU(value));
-    }
-
-    /**
-     * This element specifies the vertical line spacing that is to be used within a paragraph.
-     * This may be specified in two different ways, percentage spacing and font point spacing:
-     * <p>
-     * If linespacing &gt;= 0, then linespacing is a percentage of normal line height
-     * If linespacing &lt; 0, the absolute value of linespacing is the spacing in points
-     * </p>
-     * Examples:
-     * <pre><code>
-     *      // spacing will be 120% of the size of the largest text on each line
-     *      paragraph.setLineSpacing(120);
-     *
-     *      // spacing will be 200% of the size of the largest text on each line
-     *      paragraph.setLineSpacing(200);
-     *
-     *      // spacing will be 48 points
-     *      paragraph.setLineSpacing(-48.0);
-     * </code></pre>
-     *
-     * @param linespacing the vertical line spacing
-     */
-    public void setLineSpacing(double linespacing){
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextSpacing spc = CTTextSpacing.Factory.newInstance();
-        if(linespacing >= 0) spc.addNewSpcPct().setVal(MathUtil.safeDoubleToInt(linespacing*1000));
-        else spc.addNewSpcPts().setVal(MathUtil.safeDoubleToInt(-linespacing*100));
-        pr.setLnSpc(spc);
-    }
-
-    /**
-     * Returns the vertical line spacing that is to be used within a paragraph.
-     * This may be specified in two different ways, percentage spacing and font point spacing:
-     * <p>
-     * If linespacing &gt;= 0, then linespacing is a percentage of normal line height.
-     * If linespacing &lt; 0, the absolute value of linespacing is the spacing in points
-     * </p>
-     *
-     * @return the vertical line spacing.
-     */
-    public double getLineSpacing(){
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetLnSpc()){
-                    CTTextSpacing spc = props.getLnSpc();
-
-                    if(spc.isSetSpcPct()) setValue( POIXMLUnits.parsePercent(spc.getSpcPct().xgetVal())*0.001 );
-                    else if (spc.isSetSpcPts()) setValue( -spc.getSpcPts().getVal()*0.01 );
-                    return true;
-                }
-                return false;
-            }
-        };
-        fetchParagraphProperty(fetcher);
-
-        double lnSpc = fetcher.getValue() == null ? 100 : fetcher.getValue();
-        if(lnSpc > 0) {
-            // check if the percentage value is scaled
-            CTTextNormalAutofit normAutofit = _shape.getTxBody().getBodyPr().getNormAutofit();
-            if(normAutofit != null && normAutofit.isSetLnSpcReduction()) {
-                double scale = 1 - NumberHelper.toDouble(normAutofit.getLnSpcReduction()) / 100000;
-                lnSpc *= scale;
-            }
-        }
-
-        return lnSpc;
     }
 
     /**
@@ -606,10 +498,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @param spaceBefore the vertical white space before the paragraph.
      */
-    public void setSpaceBefore(double spaceBefore){
+    public void setSpaceBefore(double spaceBefore) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         CTTextSpacing spc = CTTextSpacing.Factory.newInstance();
-        if(spaceBefore >= 0) spc.addNewSpcPct().setVal(MathUtil.safeDoubleToInt(spaceBefore*1000));
+        if (spaceBefore >= 0) spc.addNewSpcPct().setVal(MathUtil.safeDoubleToInt(spaceBefore*1000));
         else spc.addNewSpcPts().setVal(MathUtil.safeDoubleToInt(-spaceBefore*100));
         pr.setSpcBef(spc);
     }
@@ -624,13 +516,13 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @return the vertical white space before the paragraph
      */
-    public double getSpaceBefore(){
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetSpcBef()){
+    public double getSpaceBefore() {
+        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetSpcBef()) {
                     CTTextSpacing spc = props.getSpcBef();
 
-                    if(spc.isSetSpcPct()) setValue( POIXMLUnits.parsePercent(spc.getSpcPct().xgetVal())*0.001 );
+                    if (spc.isSetSpcPct()) setValue( POIXMLUnits.parsePercent(spc.getSpcPct().xgetVal())*0.001 );
                     else if (spc.isSetSpcPts()) setValue( -spc.getSpcPts().getVal()*0.01 );
                     return true;
                 }
@@ -661,10 +553,10 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @param spaceAfter the vertical white space after the paragraph.
      */
-    public void setSpaceAfter(double spaceAfter){
+    public void setSpaceAfter(double spaceAfter) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         CTTextSpacing spc = CTTextSpacing.Factory.newInstance();
-        if(spaceAfter >= 0) spc.addNewSpcPct().setVal(MathUtil.safeDoubleToInt(spaceAfter*1000));
+        if (spaceAfter >= 0) spc.addNewSpcPct().setVal(MathUtil.safeDoubleToInt(spaceAfter*1000));
         else spc.addNewSpcPts().setVal(MathUtil.safeDoubleToInt(-spaceAfter*100));
         pr.setSpcAft(spc);
     }
@@ -679,13 +571,13 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @return the vertical white space after the paragraph
      */
-    public double getSpaceAfter(){
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetSpcAft()){
+    public double getSpaceAfter() {
+        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetSpcAft()) {
                     CTTextSpacing spc = props.getSpcAft();
 
-                    if(spc.isSetSpcPct()) setValue( POIXMLUnits.parsePercent(spc.getSpcPct().xgetVal())*0.001 );
+                    if (spc.isSetSpcPct()) setValue( POIXMLUnits.parsePercent(spc.getSpcPct().xgetVal())*0.001 );
                     else if (spc.isSetSpcPts()) setValue( -spc.getSpcPts().getVal()*0.01 );
                     return true;
                 }
@@ -709,7 +601,7 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @param level the level (0 ... 4)
      */
-    public void setLevel(int level){
+    public void setLevel(int level) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
 
         pr.setLvl(level);
@@ -720,9 +612,9 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *
      * @return the text level of this paragraph (0-based). Default is 0.
      */
-    public int getLevel(){
+    public int getLevel() {
         CTTextParagraphProperties pr = _p.getPPr();
-        if(pr == null) return 0;
+        if (pr == null) return 0;
 
         return pr.getLvl();
     }
@@ -732,8 +624,8 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      * Returns whether this paragraph has bullets
      */
     public boolean isBullet() {
-        ParagraphPropertyFetcher<Boolean> fetcher = new ParagraphPropertyFetcher<Boolean>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
+        ParagraphPropertyFetcher<Boolean> fetcher = new ParagraphPropertyFetcher<Boolean>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
                 if (props.isSetBuNone()) {
                     setValue(false);
                     return true;
@@ -761,26 +653,26 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      * @param flag whether text in this paragraph has bullets
      */
     public void setBullet(boolean flag) {
-        if(isBullet() == flag) return;
+        if (isBullet() == flag) return;
 
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        if(!flag) {
+        if (!flag) {
             pr.addNewBuNone();
 
-            if(pr.isSetBuAutoNum()) pr.unsetBuAutoNum();
-            if(pr.isSetBuBlip()) pr.unsetBuBlip();
-            if(pr.isSetBuChar()) pr.unsetBuChar();
-            if(pr.isSetBuClr()) pr.unsetBuClr();
-            if(pr.isSetBuClrTx()) pr.unsetBuClrTx();
-            if(pr.isSetBuFont()) pr.unsetBuFont();
-            if(pr.isSetBuFontTx()) pr.unsetBuFontTx();
-            if(pr.isSetBuSzPct()) pr.unsetBuSzPct();
-            if(pr.isSetBuSzPts()) pr.unsetBuSzPts();
-            if(pr.isSetBuSzTx()) pr.unsetBuSzTx();
+            if (pr.isSetBuAutoNum()) pr.unsetBuAutoNum();
+            if (pr.isSetBuBlip()) pr.unsetBuBlip();
+            if (pr.isSetBuChar()) pr.unsetBuChar();
+            if (pr.isSetBuClr()) pr.unsetBuClr();
+            if (pr.isSetBuClrTx()) pr.unsetBuClrTx();
+            if (pr.isSetBuFont()) pr.unsetBuFont();
+            if (pr.isSetBuFontTx()) pr.unsetBuFontTx();
+            if (pr.isSetBuSzPct()) pr.unsetBuSzPct();
+            if (pr.isSetBuSzPts()) pr.unsetBuSzPts();
+            if (pr.isSetBuSzTx()) pr.unsetBuSzTx();
         } else {
-            if(pr.isSetBuNone()) pr.unsetBuNone();
-            if(!pr.isSetBuFont()) pr.addNewBuFont().setTypeface("Arial");
-            if(!pr.isSetBuAutoNum()) pr.addNewBuChar().setChar("\u2022");
+            if (pr.isSetBuNone()) pr.unsetBuNone();
+            if (!pr.isSetBuFont()) pr.addNewBuFont().setTypeface("Arial");
+            if (!pr.isSetBuAutoNum()) pr.addNewBuChar().setChar("\u2022");
         }
     }
 
@@ -792,17 +684,17 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      *        numbered bullets (1-based).
      */
     public void setBullet(ListAutoNumber scheme, int startAt) {
-        if(startAt < 1) throw new IllegalArgumentException("Start Number must be greater or equal that 1") ;
+        if (startAt < 1) throw new IllegalArgumentException("Start Number must be greater or equal that 1") ;
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         CTTextAutonumberBullet lst = pr.isSetBuAutoNum() ? pr.getBuAutoNum() : pr.addNewBuAutoNum();
         lst.setType(STTextAutonumberScheme.Enum.forInt(scheme.ordinal() + 1));
         lst.setStartAt(startAt);
 
-        if(!pr.isSetBuFont()) pr.addNewBuFont().setTypeface("Arial");
-        if(pr.isSetBuNone()) pr.unsetBuNone();
+        if (!pr.isSetBuFont()) pr.addNewBuFont().setTypeface("Arial");
+        if (pr.isSetBuNone()) pr.unsetBuNone();
         // remove these elements if present as it results in invalid content when opening in Excel.
-        if(pr.isSetBuBlip()) pr.unsetBuBlip();
-        if(pr.isSetBuChar()) pr.unsetBuChar();
+        if (pr.isSetBuBlip()) pr.unsetBuBlip();
+        if (pr.isSetBuChar()) pr.unsetBuChar();
     }
 
     /**
@@ -815,20 +707,20 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
         CTTextAutonumberBullet lst = pr.isSetBuAutoNum() ? pr.getBuAutoNum() : pr.addNewBuAutoNum();
         lst.setType(STTextAutonumberScheme.Enum.forInt(scheme.ordinal() + 1));
 
-        if(!pr.isSetBuFont()) pr.addNewBuFont().setTypeface("Arial");
-        if(pr.isSetBuNone()) pr.unsetBuNone();
+        if (!pr.isSetBuFont()) pr.addNewBuFont().setTypeface("Arial");
+        if (pr.isSetBuNone()) pr.unsetBuNone();
         // remove these elements if present as it results in invalid content when opening in Excel.
-        if(pr.isSetBuBlip()) pr.unsetBuBlip();
-        if(pr.isSetBuChar()) pr.unsetBuChar();
+        if (pr.isSetBuBlip()) pr.unsetBuBlip();
+        if (pr.isSetBuChar()) pr.unsetBuChar();
     }
 
     /**
      * Returns whether this paragraph has automatic numbered bullets
      */
     public boolean isBulletAutoNumber() {
-        ParagraphPropertyFetcher<Boolean> fetcher = new ParagraphPropertyFetcher<Boolean>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetBuAutoNum()) {
+        ParagraphPropertyFetcher<Boolean> fetcher = new ParagraphPropertyFetcher<Boolean>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetBuAutoNum()) {
                     setValue(true);
                     return true;
                 }
@@ -843,9 +735,9 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      * Returns the starting number if this paragraph has automatic numbered bullets, otherwise returns 0
      */
     public int getBulletAutoNumberStart() {
-        ParagraphPropertyFetcher<Integer> fetcher = new ParagraphPropertyFetcher<Integer>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetBuAutoNum() && props.getBuAutoNum().isSetStartAt()) {
+        ParagraphPropertyFetcher<Integer> fetcher = new ParagraphPropertyFetcher<Integer>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetBuAutoNum() && props.getBuAutoNum().isSetStartAt()) {
                     setValue(props.getBuAutoNum().getStartAt());
                     return true;
                 }
@@ -860,9 +752,9 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
      * Returns the auto number scheme if this paragraph has automatic numbered bullets, otherwise returns ListAutoNumber.ARABIC_PLAIN
      */
     public ListAutoNumber getBulletAutoNumberScheme() {
-        ParagraphPropertyFetcher<ListAutoNumber> fetcher = new ParagraphPropertyFetcher<ListAutoNumber>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetBuAutoNum() && props.getBuAutoNum().getType() != null) {
+        ParagraphPropertyFetcher<ListAutoNumber> fetcher = new ParagraphPropertyFetcher<ListAutoNumber>(getLevel()) {
+            public boolean fetch(CTTextParagraphProperties props) {
+                if (props.isSetBuAutoNum() && props.getBuAutoNum().getType() != null) {
                     int typeIdx = props.getBuAutoNum().getType().intValue() - 1;
                     ListAutoNumber[] values = ListAutoNumber.values();
                     if (typeIdx >= 0 && typeIdx < values.length) {
@@ -884,12 +776,12 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
 
 
     @SuppressWarnings("rawtypes")
-    private boolean fetchParagraphProperty(ParagraphPropertyFetcher visitor){
+    private boolean fetchParagraphProperty(ParagraphPropertyFetcher visitor) {
         boolean ok = false;
 
-        if(_p.isSetPPr()) ok = visitor.fetch(_p.getPPr());
+        if (_p.isSetPPr()) ok = visitor.fetch(_p.getPPr());
 
-        if(!ok) {
+        if (!ok) {
             ok = visitor.fetch(_shape);
         }
 
@@ -897,7 +789,19 @@ public class XSSFTextParagraph implements Iterable<XSSFTextRun>{
     }
 
     @Override
-    public String toString(){
+    public String toString() {
         return "[" + getClass() + "]" + getText();
+    }
+
+    @Override
+    public <R> Optional<R> findDefinedParagraphProperty(Predicate<CTTextParagraphProperties> isSet, Function<CTTextParagraphProperties, R> getter) {
+        // only required for the compiler not to fail
+        return super.findDefinedParagraphProperty(isSet,getter);
+    }
+
+    @Override
+    public <R> Optional<R> findDefinedRunProperty(Predicate<CTTextCharacterProperties> isSet, Function<CTTextCharacterProperties, R> getter) {
+        // only required for the compiler not to fail
+        return super.findDefinedRunProperty(isSet, getter);
     }
 }

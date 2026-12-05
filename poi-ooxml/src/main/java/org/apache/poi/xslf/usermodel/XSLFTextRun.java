@@ -37,11 +37,15 @@ import org.apache.poi.sl.usermodel.TextRun;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
+import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.text.CapitalsType;
+import org.apache.poi.xddf.usermodel.text.StrikeType;
+import org.apache.poi.xddf.usermodel.text.UnderlineType;
+import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xslf.model.CharacterPropertyFetcher;
 import org.apache.poi.xslf.model.CharacterPropertyFetcher.CharPropFetcher;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
-import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontCollection;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontScheme;
@@ -65,49 +69,24 @@ import org.openxmlformats.schemas.drawingml.x2006.main.STTextUnderlineType;
  * lowest level text separation mechanism within a text body.
  */
 @Beta
-public class XSLFTextRun implements TextRun, HighlightColorSupport {
+public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorSupport {
     private static final Logger LOG = PoiLogManager.getLogger(XSLFTextRun.class);
 
-    private final XmlObject _r;
-    private final XSLFTextParagraph _p;
+    protected XSLFTextRun(CTTextLineBreak run, XSLFTextParagraph parent) {
+        super(run, parent);
+    }
 
-    protected XSLFTextRun(XmlObject r, XSLFTextParagraph p){
-        _r = r;
-        _p = p;
-        if (!(r instanceof CTRegularTextRun || r instanceof CTTextLineBreak || r instanceof CTTextField)) {
-            throw new OpenXML4JRuntimeException("unsupported text run of type "+r.getClass());
-        }
+    protected XSLFTextRun(CTTextField run, XSLFTextParagraph parent) {
+        super(run, parent);
+    }
+
+    protected XSLFTextRun(CTRegularTextRun run, XSLFTextParagraph parent) {
+        super(run, parent);
     }
 
     @Override
     public String getRawText(){
-        if (_r instanceof CTTextField tf) {
-            return tf.getT();
-        } else if (_r instanceof CTTextLineBreak) {
-            return "\n";
-        }
-        return ((CTRegularTextRun)_r).getT();
-    }
-
-    @Override
-    public void setText(String text){
-        if (_r instanceof CTTextField tf) {
-            tf.setT(text);
-        } else if (!(_r instanceof CTTextLineBreak)) {
-            ((CTRegularTextRun)_r).setT(text);
-        }
-    }
-
-    /**
-     * Return the text run xmlbeans object.
-     * Depending on the type of text run, this can be {@link CTTextField},
-     * {@link CTTextLineBreak} or usually a {@link CTRegularTextRun}
-     *
-     * @return the xmlbeans object
-     */
-    @Internal
-    public XmlObject getXmlObject(){
-        return _r;
+        return super.getText();
     }
 
     @Override
@@ -367,132 +346,69 @@ public class XSLFTextRun implements TextRun, HighlightColorSupport {
         return FontPitch.getNativeId(pitch, family);
     }
 
-    @Override
-    public void setStrikethrough(boolean strike) {
-        getRPr(true).setStrike(strike ? STTextStrikeType.SNG_STRIKE : STTextStrikeType.NO_STRIKE);
-    }
-
-    @Override
-    public boolean isStrikethrough() {
-        Boolean b = fetchCharacterProperty((props, val) -> {
-            if (props.isSetStrike()) {
-                val.accept(props.getStrike() != STTextStrikeType.NO_STRIKE);
-            }
-        });
-        return b != null && b;
-    }
-
-    @Override
-    public boolean isSuperscript() {
-        Boolean b = fetchCharacterProperty((props, val) -> {
-            if (props.isSetBaseline()) {
-                val.accept(POIXMLUnits.parsePercent(props.xgetBaseline()) > 0);
-            }
-        });
-        return b != null && b;
-    }
-
     /**
-     *  Set the baseline for both the superscript and subscript fonts.
-     *  <p>
-     *     The size is specified using a percentage.
-     *     Positive values indicate superscript, negative values indicate subscript.
-     *  </p>
+     * @deprecated use {@link #setStrikeThrough(StrikeType)} instead in order to use {@link StrikeType#DOUBLE_STRIKE}
+     * @param strike whether the text run has a single strike or no strike.
      */
-    @SuppressWarnings("WeakerAccess")
-    public void setBaselineOffset(double baselineOffset){
-       getRPr(true).setBaseline(MathUtil.safeDoubleToInt(baselineOffset * 1000));
+    @Override
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public void setStrikeThrough(boolean strike) {
+        super.setStrikeThrough(strike ? StrikeType.SINGLE_STRIKE : StrikeType.NO_STRIKE);
     }
 
     /**
      * Set whether the text in this run is formatted as superscript.
      * Default base line offset is 30%
      *
-     * @see #setBaselineOffset(double)
+     * @see #setBaseline(Double)
      */
     @SuppressWarnings("WeakerAccess")
     public void setSuperscript(boolean flag){
-        setBaselineOffset(flag ? 30. : 0.);
+        setBaseline(flag ? 30. : 0.);
     }
 
     /**
      * Set whether the text in this run is formatted as subscript.
      * Default base line offset is -25%.
      *
-     * @see #setBaselineOffset(double)
+     * @see #setBaseline(Double)
      */
     @SuppressWarnings("WeakerAccess")
     public void setSubscript(boolean flag){
-        setBaselineOffset(flag ? -25.0 : 0.);
-    }
-
-    @Override
-    public boolean isSubscript() {
-        Boolean b = fetchCharacterProperty((props, val) -> {
-            if (props.isSetBaseline()) {
-                val.accept(POIXMLUnits.parsePercent(props.xgetBaseline()) < 0);
-            }
-        });
-        return b != null && b;
+        setBaseline(flag ? -25.0 : 0.);
     }
 
     /**
-     * @return whether a run of text will be formatted as a superscript text. Default is false.
+     * @return whether a run of text will be formatted as capitals text.
      */
     @Override
-    public TextCap getTextCap() {
-        TextCap textCap = fetchCharacterProperty((props, val) -> {
-            if (props.isSetCap()) {
-                val.accept(TextCap.values()[props.getCap().intValue() - 1]);
-            }
-        });
-        return textCap == null ? TextCap.NONE : textCap;
+    public TextCapitals getTextCapitals() {
+        return switch (getCapitals()) {
+            case ALL -> TextCapitals.ALL;
+            case SMALL -> TextCapitals.SMALL;
+            default -> TextCapitals.NONE;
+        };
     }
 
     @Override
     public void setBold(boolean bold){
-        getRPr(true).setB(bold);
+        super.setBold(bold);
     }
-
-    @Override
-    public boolean isBold() {
-        Boolean b = fetchCharacterProperty((props, val) -> {
-            if (props.isSetB()) {
-                val.accept(props.getB());
-            }
-        });
-        return b != null && b;
-    }
-
 
     @Override
     public void setItalic(boolean italic){
-        getRPr(true).setI(italic);
+        super.setItalic(italic);
     }
 
-    @Override
-    public boolean isItalic() {
-        Boolean b = fetchCharacterProperty((props, val) -> {
-            if (props.isSetI()) {
-                val.accept(props.getI());
-            }
-        });
-        return b != null && b;
-    }
-
+    /**
+     * @deprecated use {@link #setUnderline(UnderlineType)} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
     @Override
     public void setUnderlined(boolean underline) {
-        getRPr(true).setU(underline ? STTextUnderlineType.SNG : STTextUnderlineType.NONE);
-    }
-
-    @Override
-    public boolean isUnderlined(){
-        Boolean b = fetchCharacterProperty((props, val) -> {
-            if (props.isSetU()) {
-                val.accept(props.getU() != STTextUnderlineType.NONE);
-            }
-        });
-        return b != null && b;
+        super.setUnderline(underline ? UnderlineType.SINGLE : UnderlineType.NONE);
     }
 
     /**
@@ -502,31 +418,12 @@ public class XSLFTextRun implements TextRun, HighlightColorSupport {
      * @return the character properties or null if create was false and the properties haven't exist
      */
     @Internal
-    public CTTextCharacterProperties getRPr(boolean create) {
-        if (_r instanceof CTTextField tf) {
-            if (tf.isSetRPr()) {
-                return tf.getRPr();
-            } else if (create) {
-                return tf.addNewRPr();
-            }
-        } else if (_r instanceof CTTextLineBreak tlb) {
-            if (tlb.isSetRPr()) {
-                return tlb.getRPr();
-            } else if (create) {
-                return tlb.addNewRPr();
-            }
+    CTTextCharacterProperties getRPr(boolean create) {
+        if (create) {
+            return getOrCreateProps();
         } else {
-            CTRegularTextRun tr = (CTRegularTextRun)_r;
-            if (tr.isSetRPr()) {
-                return tr.getRPr();
-            } else if (create) {
-                return tr.addNewRPr();
-            }
+            return getProperties();
         }
-        if (_p.getXmlObject().isSetPPr() && _p.getXmlObject().getPPr().isSetDefRPr()) {
-            return _p.getXmlObject().getPPr().getDefRPr();
-        }
-        return null;
     }
 
     @Override
@@ -542,7 +439,7 @@ public class XSLFTextRun implements TextRun, HighlightColorSupport {
         }
 
         CTTextCharacterProperties rPr = getRPr(true);
-        return new XSLFHyperlink(rPr.addNewHlinkClick(), _p.getParentShape().getSheet());
+        return new XSLFHyperlink(rPr.addNewHlinkClick(), getParagraph().getParentShape().getSheet());
     }
 
     @Override
@@ -555,11 +452,11 @@ public class XSLFTextRun implements TextRun, HighlightColorSupport {
         if (hl == null) {
             return null;
         }
-        return new XSLFHyperlink(hl, _p.getParentShape().getSheet());
+        return new XSLFHyperlink(hl, getParagraph().getParentShape().getSheet());
     }
 
     private <T> T fetchCharacterProperty(CharPropFetcher<T> fetcher){
-        final XSLFTextShape shape = _p.getParentShape();
+        final XSLFTextShape shape = getParagraph().getParentShape();
         return new CharacterPropertyFetcher<>(this, fetcher).fetchProperty(shape);
     }
 
@@ -593,14 +490,19 @@ public class XSLFTextRun implements TextRun, HighlightColorSupport {
             setItalic(italic);
         }
 
-        boolean underline = r.isUnderlined();
-        if(underline != isUnderlined()) {
-            setUnderlined(underline);
+        UnderlineType underline = r.getUnderline();
+        if (!underline.equals(getUnderline())) {
+            setUnderline(underline);
         }
 
-        boolean strike = r.isStrikethrough();
-        if(strike != isStrikethrough()) {
-            setStrikethrough(strike);
+        StrikeType strike = r.getStrikeThrough();
+        if (!strike.equals(getStrikeThrough())) {
+            setStrikeThrough(strike);
+        }
+
+        CapitalsType capitals = r.getCapitals();
+        if (!capitals.equals(getCapitals())) {
+            setCapitals(capitals);
         }
 
         XSLFHyperlink hyperSrc = r.getHyperlink();
@@ -620,7 +522,8 @@ public class XSLFTextRun implements TextRun, HighlightColorSupport {
 
     @Override
     public FieldType getFieldType() {
-        if (_r instanceof CTTextField tf) {
+        if (isField()) {
+            CTTextField tf = (CTTextField) getXmlObject();
             if ("slidenum".equals(tf.getType())) {
                 return FieldType.SLIDE_NUMBER;
             }
@@ -817,7 +720,7 @@ public class XSLFTextRun implements TextRun, HighlightColorSupport {
             }
             if (typeface.startsWith("+mj-") || typeface.startsWith("+mn-")) {
                 //  "+mj-lt".equals(typeface) || "+mn-lt".equals(typeface)
-                final XSLFTheme theme = _p.getParentShape().getSheet().getTheme();
+                final XSLFTheme theme = getParagraph().getParentShape().getSheet().getTheme();
                 if (theme == null) {
                     return null;
                 }
@@ -839,7 +742,6 @@ public class XSLFTextRun implements TextRun, HighlightColorSupport {
                 if (font == null || font.getTypeface() == null || "".equals(font.getTypeface())) {
                     // don't fallback to latin but bubble up in the style hierarchy (slide -> layout -> master -> theme)
                     return null;
-//                    font = coll.getLatin();
                 }
             }
 
@@ -849,6 +751,6 @@ public class XSLFTextRun implements TextRun, HighlightColorSupport {
 
     @Override
     public XSLFTextParagraph getParagraph() {
-        return _p;
+        return (XSLFTextParagraph)_parent;
     }
 }
