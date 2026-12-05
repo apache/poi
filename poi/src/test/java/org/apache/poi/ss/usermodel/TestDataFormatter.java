@@ -1819,4 +1819,56 @@ class TestDataFormatter {
         assertEquals("Kd 23", formatter.formatRawCellContents(4711, 200, "\"Kd \"d"));
         assertEquals("23d", formatter.formatRawCellContents(4711, 200, "d\"d\""));
     }
+
+    /**
+     * General with text around it showed the number as String.valueOf(double), e.g. "4711.0",
+     * without the text (github-1625).
+     */
+    @Test
+    void testGeneralWithText() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, -1, "\"Kd \"General"));
+        assertEquals("Kd 12.5", formatter.formatRawCellContents(12.5, -1, "\"Kd \"General"));
+        assertEquals("Kd 0", formatter.formatRawCellContents(0, -1, "\"Kd \"General"));
+        assertEquals("Kd 0.3", formatter.formatRawCellContents(0.1 + 0.2, -1, "\"Kd \"General"));
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, -1, "\"Kd \"GENERAL"));
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, -1, "[Red]\"Kd \"General"));
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, -1, "\\K\\d General"));
+        assertEquals("12.5 units", formatter.formatRawCellContents(12.5, -1, "General\" units\""));
+        assertEquals("a 4711 b", formatter.formatRawCellContents(4711, -1, "\"a \"General\" b\""));
+        // the number is shown as for General
+        assertEquals("a 1.23457E+12 b", formatter.formatRawCellContents(1234567890123.0, -1, "\"a \"General\" b\""));
+        assertEquals("Kd 1E-12", formatter.formatRawCellContents(1e-12, -1, "\"Kd \"General"));
+        assertEquals("Kd 12345.67891", formatter.formatRawCellContents(12345.678912345, -1, "\"Kd \"General"));
+        // an E in the text is not an exponent
+        assertEquals("Euro 4711", formatter.formatRawCellContents(4711, -1, "\"Euro \"General"));
+        assertEquals("Euro 1.23457E+12", formatter.formatRawCellContents(1234567890123.0, -1, "\"Euro \"General"));
+        // the sign comes first, as for "Kd "0
+        assertEquals("-Kd 3", formatter.formatRawCellContents(-3, -1, "\"Kd \"General"));
+
+        // General in one of two sections
+        assertEquals("3", formatter.formatRawCellContents(3, -1, "General;-General"));
+        assertEquals("-3", formatter.formatRawCellContents(-3, -1, "General;-General"));
+        assertEquals("1.23457E+12", formatter.formatRawCellContents(1234567890123.0, -1, "General;-General"));
+        assertEquals("Kd 3", formatter.formatRawCellContents(3, -1, "\"Kd \"General;\"neg \"General"));
+        assertEquals("neg 3", formatter.formatRawCellContents(-3, -1, "\"Kd \"General;\"neg \"General"));
+        assertEquals("3.00", formatter.formatRawCellContents(3, -1, "0.00;\"neg \"General"));
+        assertEquals("neg 3", formatter.formatRawCellContents(-3, -1, "0.00;\"neg \"General"));
+        assertEquals("Euro 4711", formatter.formatRawCellContents(4711, -1, "\"Euro \"General;\"Euro -\"General"));
+        // and of more sections, or with a condition
+        assertEquals("zero 0", formatter.formatRawCellContents(0, -1, "\"Kd \"General;\"neg \"General;\"zero \"General"));
+        assertEquals("Kd 1.23457E+12",
+                formatter.formatRawCellContents(1234567890123.0, -1, "\"Kd \"General;\"neg \"General;\"zero \"General"));
+        assertEquals("big 4711", formatter.formatRawCellContents(4711, -1, "[>100]\"big \"General;\"small \"General"));
+        assertEquals("small 12.5", formatter.formatRawCellContents(12.5, -1, "[>100]\"big \"General;\"small \"General"));
+
+        // a quoted General is text, and General is still General
+        assertEquals("General 3", formatter.formatRawCellContents(3, -1, "\"General \"0"));
+        assertEquals("4711", formatter.formatRawCellContents(4711, -1, "General"));
+        assertEquals("1.23457E+12", formatter.formatRawCellContents(1234567890123.0, -1, "General"));
+
+        // spacing at either end is kept for CSV only
+        assertEquals("4711", formatter.formatRawCellContents(4711, -1, "_(General_)"));
+        assertEquals(" 4711 ", new DataFormatter(Locale.US, true).formatRawCellContents(4711, -1, "_(General_)"));
+    }
 }

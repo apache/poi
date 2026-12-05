@@ -44,6 +44,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ss.format.CellFormat;
 import org.apache.poi.ss.format.CellFormatResult;
+import org.apache.poi.ss.format.CellGeneralFormatter;
 import org.apache.poi.ss.format.SimpleFraction;
 import org.apache.poi.ss.formula.ConditionalFormattingEvaluator;
 import org.apache.poi.ss.util.DateFormatConverter;
@@ -181,8 +182,6 @@ public class DataFormatter {
 
     /** A positive exponent, which Excel shows with an explicit '+' */
     private static final Pattern exponentWithoutSign = Pattern.compile("E(\\d)");
-
-    private static final Pattern exponent = Pattern.compile("E", Pattern.LITERAL);
 
     /**
       * Cells formatted with a date or time format and which contain invalid date or time values
@@ -574,6 +573,24 @@ public class DataFormatter {
             return null;
         }
 
+        // General with text around it, e.g. "Kd "General, which shows 4711 as "Kd 4711"
+        if (formatStr.indexOf(';') < 0) {
+            String textAroundValue = CellGeneralFormatter.parseGeneralWithText(formatStr);
+            if (textAroundValue != null) {
+                return new GeneralWithTextFormat(textAroundValue);
+            }
+        } else if (hasGeneralSection(formatStr)) {
+            // General in one of two sections, e.g. General;-General or 0.00;"neg "General
+            try {
+                final String sectionsFormatStr = formatStr;
+                final double sectionsCellValue = cellValue;
+                return new CellFormatWrapper(CellFormat.getInstance(locale, formatStr), formatStr,
+                        () -> createNonCellFormat(sectionsFormatStr, sectionsCellValue));
+            } catch (Exception e) {
+                LOG.atWarn().withThrowable(e).log("Formatting failed for format {}, falling back", formatStr);
+            }
+        }
+
         if(DateUtil.isADateFormat(formatIndex, formatStr) &&
                 DateUtil.isValidExcelDate(cellValue)) {
             return createDateFormat(formatStr, cellValue);
@@ -619,6 +636,40 @@ public class DataFormatter {
             }
         }
         return createNonCellFormat(formatStr, cellValue);
+    }
+
+    /**
+     * Returns whether a section of the format is General, with or without text around it.
+     */
+    private static boolean hasGeneralSection(String formatStr) {
+        int start = 0;
+        boolean inQuotes = false;
+        for (int i = 0; i <= formatStr.length(); i++) {
+            char c = i < formatStr.length() ? formatStr.charAt(i) : ';';
+            if (inQuotes) {
+                inQuotes = c != '"' || i == formatStr.length();
+                if (i < formatStr.length()) {
+                    continue;
+                }
+            } else if (c == '"') {
+                inQuotes = true;
+            } else if (c == '\\' || c == '_' || c == '*') {
+                // takes the next character
+                i++;
+                if (i < formatStr.length()) {
+                    continue;
+                }
+            }
+            if (i >= formatStr.length() || c == ';') {
+                String section = formatStr.substring(start, Math.min(i, formatStr.length()));
+                if (StringUtil.equalsIgnoreCase("General", section.trim())
+                        || CellGeneralFormatter.parseGeneralWithText(section) != null) {
+                    return true;
+                }
+                start = i + 1;
+            }
+        }
+        return false;
     }
 
     /** the format for a number format that is not a date or a fraction, without CellFormat */
@@ -1875,9 +1926,11 @@ public class DataFormatter {
         // If they requested a non-abbreviated Scientific format,
         //  and there's an E## (but not E-##), add the missing '+' for E+##
         String fslc = formatString.toLowerCase(Locale.ROOT);
+        // Only an E before a digit: the text of a format can have an E too, e.g. "Euro "General,
+        //  and CellFormat adds the '+' itself
         if ((fslc.contains("general") || fslc.contains("e+0") || numberFormat == generalNumberFormat)
                 && result.contains("E") && !result.contains("E-")) {
-            result = exponent.matcher(result).replaceFirst("E+");
+            result = exponentWithoutSign.matcher(result).replaceFirst("E+$1");
         }
         return result;
     }
@@ -2391,6 +2444,43 @@ public class DataFormatter {
             } else {
                 return toAppendTo.append(result.text.trim());
             }
+        }
+        @Override
+        public Object parseObject(String source, ParsePosition pos) {
+            return null; // Not supported
+        }
+    }
+
+    /**
+     * General with text around it, e.g. {@code "Kd "General}: the value is shown as for General.
+     */
+    @SuppressWarnings("serial")
+    private final class GeneralWithTextFormat extends Format {
+        /** the text, with a {@link CellGeneralFormatter#VALUE_PLACEHOLDER} for the value */
+        private final String textAroundValue;
+        private GeneralWithTextFormat(String textAroundValue) {
+            this.textAroundValue = textAroundValue;
+        }
+        @Override
+        public StringBuffer format(Object obj, StringBuffer toAppendTo, FieldPosition pos) {
+            Object shown = obj;
+            StringBuilder text = new StringBuilder();
+            if (obj instanceof Number num && num.doubleValue() < 0) {
+                // the sign comes before the text, as for "Kd "0
+                text.append('-');
+                shown = obj instanceof BigDecimal bd ? bd.negate() : (Object) (-num.doubleValue());
+            }
+            for (int i = 0; i < textAroundValue.length(); i++) {
+                char c = textAroundValue.charAt(i);
+                if (c == CellGeneralFormatter.VALUE_PLACEHOLDER) {
+                    // looked up for each value, as a change of locale replaces it
+                    text.append(generalNumberFormat.format(shown));
+                } else {
+                    text.append(c);
+                }
+            }
+            // spacing at either end is only kept for CSV, as for other number formats
+            return toAppendTo.append(emulateCSV ? text.toString() : text.toString().trim());
         }
         @Override
         public Object parseObject(String source, ParsePosition pos) {
