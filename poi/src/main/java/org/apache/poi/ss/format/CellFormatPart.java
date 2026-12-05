@@ -400,6 +400,9 @@ public class CellFormatPart {
         fdesc = fdesc.trim();
         if (fdesc.isEmpty() || equalsIgnoreCase(fdesc, "General"))
             return CellFormatType.GENERAL;
+        // General with text around it, such as "Kd "General
+        if (CellGeneralFormatter.parseGeneralWithText(fdesc) != null)
+            return CellFormatType.GENERAL;
 
         Matcher m = SPECIFICATION_PAT.matcher(fdesc);
         boolean couldBeDate = false;

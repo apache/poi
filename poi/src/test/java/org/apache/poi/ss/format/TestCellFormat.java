@@ -1750,4 +1750,42 @@ class TestCellFormat {
         assertEquals("12.5", CellFormat.getInstance("[>5];0").apply(12.5).text);
         assertEquals("abc", CellFormat.getInstance("0;-0;0;[Red]").apply("abc").text);
     }
+
+    /** General with text around it showed the word General instead of the number (github-1625). */
+    @Test
+    void testGeneralWithText() {
+        assertEquals("Kd 4711", CellFormat.getInstance(Locale.US, "\"Kd \"General").apply(4711.0).text);
+        assertEquals("Kd 12.5", CellFormat.getInstance(Locale.US, "\"Kd \"General").apply(12.5).text);
+        assertEquals("Kd 4711", CellFormat.getInstance(Locale.US, "\"Kd \"GENERAL").apply(4711.0).text);
+        assertEquals("Kd 4711", CellFormat.getInstance(Locale.US, "\\K\\d General").apply(4711.0).text);
+        assertEquals("12.5 units", CellFormat.getInstance(Locale.US, "General\" units\"").apply(12.5).text);
+        assertEquals("a 1.23457E+12 b",
+                CellFormat.getInstance(Locale.US, "\"a \"General\" b\"").apply(1234567890123.0).text);
+        assertEquals(" 4711 ", CellFormat.getInstance(Locale.US, "_(General_)").apply(4711.0).text);
+        // the sign comes first, as for "Kd "0
+        assertEquals("-Kd 3", CellFormat.getInstance(Locale.US, "\"Kd \"General").apply(-3.0).text);
+        assertEquals("-(3)", CellFormat.getInstance(Locale.US, "(General)").apply(-3.0).text);
+        assertEquals("0.5%", CellFormat.getInstance(Locale.US, "General%").apply(0.5).text);
+
+        CellFormatResult red = CellFormat.getInstance(Locale.US, "[Red]\"Kd \"General").apply(4711.0);
+        assertEquals("Kd 4711", red.text);
+        assertEquals(CellFormatPart.NAMED_COLORS.get("red"), red.textColor);
+
+        // in sections
+        CellFormat sections = CellFormat.getInstance(Locale.US, "\"Kd \"General;\"neg \"General;\"zero \"General;\"text \"@");
+        assertEquals("Kd 3", sections.apply(3.0).text);
+        assertEquals("neg 3", sections.apply(-3.0).text);
+        assertEquals("zero 0", sections.apply(0.0).text);
+        assertEquals("text abc", sections.apply("abc").text);
+        assertEquals("-3", CellFormat.getInstance(Locale.US, "General;-General").apply(-3.0).text);
+        assertEquals("neg 3", CellFormat.getInstance(Locale.US, "0.00;\"neg \"General").apply(-3.0).text);
+        assertEquals("big 4711",
+                CellFormat.getInstance(Locale.US, "[>100]\"big \"General;\"small \"General").apply(4711.0).text);
+
+        // text is shown as it is
+        assertEquals("abc", CellFormat.getInstance(Locale.US, "\"Kd \"General").apply("abc").text);
+        // a quoted General is text, and one with a digit placeholder is as it was
+        assertEquals("General", CellFormat.getInstance(Locale.US, "\"General\"").apply(3.0).text);
+        assertEquals("General 3", CellFormat.getInstance(Locale.US, "\"General \"0").apply(3.0).text);
+    }
 }
