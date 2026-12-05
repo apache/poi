@@ -93,15 +93,49 @@ public class XWPFFootnotes extends XWPFAbstractFootnotesEndnotes {
      * @param pos Array position of the footnote to be removed
      * @return True if the footnote was removed.
      * @since 4.0.0
+     * @see #removeFootnote(int, boolean)
      */
     public boolean removeFootnote(int pos) {
-        if (ctFootnotes.sizeOfFootnoteArray() >= pos - 1) {
+        return removeFootnote(pos, false);
+    }
+
+    /**
+     * Removes the specified footnote if present.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures and hyperlink targets that only the removed
+     * footnote referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}. The references to the footnote in the
+     * document are left alone.
+     *
+     * @param pos Array position of the footnote to be removed
+     * @param removeUnusedParts whether to remove the relations and parts only the footnote used
+     * @return True if the footnote was removed.
+     * @since 6.1.0
+     */
+    public boolean removeFootnote(int pos, boolean removeUnusedParts) {
+        if (pos >= 0 && pos < ctFootnotes.sizeOfFootnoteArray()) {
+            XWPFRemovedContent removed = XWPFRemovedContent.of(listFootnote.get(pos), removeUnusedParts);
+            if (removed != null) {
+                removed.collect(ctFootnotes.getFootnoteArray(pos));
+            }
             ctFootnotes.removeFootnote(pos);
             listFootnote.remove(pos);
+            if (removed != null) {
+                removed.release();
+            }
             return true;
         } else {
             return false;
         }
+    }
+
+    /**
+     * Removes the relations removed content used and nothing left in the footnotes does, with their parts
+     *
+     * @see XWPFRemovedContent#release()
+     */
+    void removeUnusedRelations(XWPFRemovedContent removed) {
+        removed.removeUnusedRelations(ctFootnotes, this::removeRelationAndUnusedPart);
     }
 
     /**

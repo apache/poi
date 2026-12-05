@@ -296,14 +296,51 @@ public class XWPFComments extends POIXMLDocumentPart {
      *
      * @param pos Array position of the comment to be removed
      * @return True if the comment was removed.
+     * @see #removeComment(int, boolean)
      */
     public boolean removeComment(int pos) {
+        return removeComment(pos, false);
+    }
+
+    /**
+     * Removes the specified comment if present.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures and hyperlink targets that only the removed
+     * comment referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}. The references to the comment in the
+     * document are left alone.
+     *
+     * @param pos Array position of the comment to be removed
+     * @param removeUnusedParts whether to remove the relations and parts only the comment used
+     * @return True if the comment was removed.
+     * @since 6.1.0
+     */
+    public boolean removeComment(int pos, boolean removeUnusedParts) {
         if (pos >= 0 && pos < ctComments.sizeOfCommentArray()) {
+            XWPFRemovedContent removed = XWPFRemovedContent.of(comments.get(pos), removeUnusedParts);
+            if (removed != null) {
+                removed.collect(ctComments.getCommentArray(pos));
+            }
             comments.remove(pos);
             ctComments.removeComment(pos);
+            if (removed != null) {
+                removed.release();
+            }
             return true;
         }
         return false;
+    }
+
+    /**
+     * Removes the relations removed content used and nothing left in the comments does,
+     * with their parts, and keeps the list of pictures in step
+     *
+     * @see XWPFRemovedContent#release()
+     */
+    void removeUnusedRelations(XWPFRemovedContent removed) {
+        for (POIXMLDocumentPart part : removed.removeUnusedRelations(ctComments, this::removeRelationAndUnusedPart)) {
+            pictures.removeIf(p -> p == part);
+        }
     }
 
     public XWPFDocument getXWPFDocument() {
