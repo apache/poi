@@ -579,6 +579,18 @@ public class DataFormatter {
             if (textAroundValue != null) {
                 return new GeneralWithTextFormat(textAroundValue);
             }
+            if (!emulateCSV) {
+                // only text, e.g. "n/a", is shown for any number
+                String textOnly = CellGeneralFormatter.parseTextOnly(formatStr);
+                if (textOnly != null) {
+                    return new GeneralWithTextFormat(textOnly);
+                }
+            }
+            // a text section only, e.g. "x"@: a number is shown as General
+            if (CellFormat.hasTextPlaceholder(formatStr)
+                    && !numPattern.matcher(formatStr).find() && !hasUnquotedQuestionMark(formatStr)) {
+                return generalNumberFormat;
+            }
         } else if (hasGeneralSection(formatStr)) {
             // General in one of two sections, e.g. General;-General or 0.00;"neg "General
             try {
@@ -2453,6 +2465,7 @@ public class DataFormatter {
 
     /**
      * General with text around it, e.g. {@code "Kd "General}: the value is shown as for General.
+     * Also used for a format that only has text, where no value is shown.
      */
     @SuppressWarnings("serial")
     private final class GeneralWithTextFormat extends Format {

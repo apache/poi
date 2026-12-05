@@ -61,18 +61,43 @@ public class CellGeneralFormatter extends CellFormatter {
      * {@code General" units"} or {@code -General}.
      *
      * @param section the format section, without a color or a condition
-     * @return the text to show, with a {@link #VALUE_PLACEHOLDER} for each General, or {@code null}
-     *  if the section is not General with text: it has no General that is not quoted or escaped,
-     *  or it has a placeholder for a digit, text or a date
+     * @return the text to show, with a {@link #VALUE_PLACEHOLDER} for the General, or {@code null}
+     *  if the section is not General with text: it does not have one General that is not quoted or
+     *  escaped (Excel rejects a format with two), or it has a placeholder for a digit, text or a date
      */
     @Internal
     public static String parseGeneralWithText(String section) {
+        String text = parseText(section);
+        if (text == null) {
+            return null;
+        }
+        int value = text.indexOf(VALUE_PLACEHOLDER);
+        return value >= 0 && value == text.lastIndexOf(VALUE_PLACEHOLDER) ? text : null;
+    }
+
+    /**
+     * Parses a format section that only has text, such as {@code "n/a"} or {@code \\-}.
+     *
+     * @param section the format section, without a color or a condition
+     * @return the text to show, or {@code null} if the section has a General that is not quoted or escaped,
+     *  or a placeholder for a digit, text or a date
+     */
+    @Internal
+    public static String parseTextOnly(String section) {
+        String text = parseText(section);
+        return text == null || text.indexOf(VALUE_PLACEHOLDER) >= 0 ? null : text;
+    }
+
+    /**
+     * @return the text of the section, with a {@link #VALUE_PLACEHOLDER} for each General, or {@code null}
+     *  if it has a placeholder for a digit, text or a date
+     */
+    private static String parseText(String section) {
         if (section == null) {
             return null;
         }
         final int length = section.length();
         StringBuilder sb = new StringBuilder(length);
-        boolean hasGeneral = false;
         for (int i = 0; i < length; i++) {
             char c = section.charAt(i);
             if (c == '"') {
@@ -95,7 +120,6 @@ public class CellGeneralFormatter extends CellFormatter {
                 }
             } else if (section.regionMatches(true, i, "General", 0, 7)) {
                 sb.append(VALUE_PLACEHOLDER);
-                hasGeneral = true;
                 i += 6;
             } else if (NOT_TEXT.indexOf(c) >= 0) {
                 return null;
@@ -103,7 +127,7 @@ public class CellGeneralFormatter extends CellFormatter {
                 sb.append(c);
             }
         }
-        return hasGeneral ? sb.toString() : null;
+        return sb.toString();
     }
 
     /**

@@ -1862,8 +1862,17 @@ class TestDataFormatter {
         assertEquals("big 4711", formatter.formatRawCellContents(4711, -1, "[>100]\"big \"General;\"small \"General"));
         assertEquals("small 12.5", formatter.formatRawCellContents(12.5, -1, "[>100]\"big \"General;\"small \"General"));
 
-        // a quoted General is text, and General is still General
+        // other text around General
+        assertEquals("-(3)", formatter.formatRawCellContents(-3, -1, "(General)"));
+        assertEquals("0.5%", formatter.formatRawCellContents(0.5, -1, "General%"));
+
+        // a quoted General is text
         assertEquals("General 3", formatter.formatRawCellContents(3, -1, "\"General \"0"));
+        assertEquals("General", formatter.formatRawCellContents(4711, -1, "\"General\""));
+        // a number in a format for text only is shown as General
+        assertEquals("4711", formatter.formatRawCellContents(4711, -1, "\"x\"@"));
+        assertEquals("1.23457E+12", formatter.formatRawCellContents(1234567890123.0, -1, "\"x\"@"));
+        // and General is still General
         assertEquals("4711", formatter.formatRawCellContents(4711, -1, "General"));
         assertEquals("1.23457E+12", formatter.formatRawCellContents(1234567890123.0, -1, "General"));
 

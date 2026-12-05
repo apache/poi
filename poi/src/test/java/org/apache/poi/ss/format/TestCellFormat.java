@@ -1764,6 +1764,8 @@ class TestCellFormat {
         assertEquals(" 4711 ", CellFormat.getInstance(Locale.US, "_(General_)").apply(4711.0).text);
         // the sign comes first, as for "Kd "0
         assertEquals("-Kd 3", CellFormat.getInstance(Locale.US, "\"Kd \"General").apply(-3.0).text);
+        assertEquals("-(3)", CellFormat.getInstance(Locale.US, "(General)").apply(-3.0).text);
+        assertEquals("0.5%", CellFormat.getInstance(Locale.US, "General%").apply(0.5).text);
 
         CellFormatResult red = CellFormat.getInstance(Locale.US, "[Red]\"Kd \"General").apply(4711.0);
         assertEquals("Kd 4711", red.text);
