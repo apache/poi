@@ -34,6 +34,7 @@ import org.apache.poi.util.HexDump;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.LittleEndian;
 import org.apache.poi.util.StringUtil;
+import org.apache.poi.util.SuppressForbidden;
 
 /**
  * A pure-MAPI attribute which applies to a {@link HMEFMessage}
@@ -237,6 +238,7 @@ public class MAPIAttribute {
     *  against what is left of the data before anything is allocated - a value cut
     *  short is not kept, zero filled, at the length it declares.
     */
+   @SuppressForbidden("available() is exact for an in-memory UnsynchronizedByteArrayInputStream")
    private static byte[] readBytes(UnsynchronizedByteArrayInputStream inp, int len, String what) throws IOException {
       IOUtils.safelyAllocateCheck(len, MAX_RECORD_LENGTH, "MAPIAttribute.setMaxRecordLength()");
       int available = inp.available();
