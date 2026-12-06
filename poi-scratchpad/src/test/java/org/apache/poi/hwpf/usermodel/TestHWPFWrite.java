@@ -18,6 +18,7 @@
 package org.apache.poi.hwpf.usermodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.File;
@@ -25,6 +26,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
 
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.poi.POIDataSamples;
@@ -36,6 +38,8 @@ import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.TempFile;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Test various write situations
@@ -181,4 +185,29 @@ public final class TestHWPFWrite extends HWPFTestCase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "password_password_cryptoapi.doc, password",
+        "password_tika_binaryrc4.doc, tika"
+    })
+    void testResaveUsesFreshSalt(String file, String password) throws IOException {
+        final char[] pwd = password.toCharArray();
+        String text;
+        byte[] salt1;
+        UnsynchronizedByteArrayOutputStream baos = UnsynchronizedByteArrayOutputStream.builder().get();
+        try (InputStream is = SAMPLES.openResourceAsStream(file);
+             HWPFDocument doc = new HWPFDocument(is, pwd)) {
+            text = doc.getRange().text();
+            salt1 = doc.getEncryptionInfo().getVerifier().getSalt().clone();
+            doc.setOutputPassword(pwd);
+            doc.write(baos);
+        }
+
+        // re-saving with the same password must not re-use the key stream of the loaded file
+        try (HWPFDocument doc = new HWPFDocument(baos.toInputStream(), pwd)) {
+            byte[] salt2 = doc.getEncryptionInfo().getVerifier().getSalt();
+            assertFalse(Arrays.equals(salt1, salt2), "each save must use a new salt");
+            assertEquals(text, doc.getRange().text());
+        }
+    }
 }

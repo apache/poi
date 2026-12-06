@@ -425,15 +425,10 @@ public class HSLFSlideShowEncrypted implements Closeable {
             if (dea == null) {
                 dea = new DocumentEncryptionAtom();
             }
-            EncryptionInfo ei = dea.getEncryptionInfo();
-            byte[] salt = ei.getVerifier().getSalt();
-            Encryptor enc = getEncryptionInfo().getEncryptor();
-            if (salt == null) {
-                enc.confirmPassword(password);
-            } else {
-                byte[] verifier = ei.getDecryptor().getVerifier();
-                enc.confirmPassword(password, null, null, verifier, salt, null);
-            }
+            // always derive the key from a fresh salt and verifier: re-using the ones of the
+            // loaded file would encrypt the changed content with the same RC4 key stream as
+            // the original, and the two files would xor to the difference of their plaintext
+            dea.getEncryptionInfo().getEncryptor().confirmPassword(password);
 
             // move EncryptionRecord to last slide position
             records = normalizeRecords(records);

@@ -42,7 +42,6 @@ import org.apache.poi.poifs.crypt.ChunkedCipherInputStream;
 import org.apache.poi.poifs.crypt.Decryptor;
 import org.apache.poi.poifs.crypt.EncryptionInfo;
 import org.apache.poi.poifs.crypt.EncryptionMode;
-import org.apache.poi.poifs.crypt.Encryptor;
 import org.apache.poi.poifs.filesystem.DirectoryEntry;
 import org.apache.poi.poifs.filesystem.DirectoryNode;
 import org.apache.poi.poifs.filesystem.DocumentEntry;
@@ -395,14 +394,10 @@ public abstract class HWPFDocumentCore extends POIDocument {
                 fBase.setFEncrypted(true);
                 fBase.setFObfuscated(false);
             }
-            Encryptor enc = _encryptionInfo.getEncryptor();
-            byte[] salt = _encryptionInfo.getVerifier().getSalt();
-            if (salt == null) {
-                enc.confirmPassword(password);
-            } else {
-                byte[] verifier = _encryptionInfo.getDecryptor().getVerifier();
-                enc.confirmPassword(password, null, null, verifier, salt, null);
-            }
+            // always derive the key from a fresh salt and verifier: re-using the ones of the
+            // loaded file would encrypt the changed content with the same RC4 key stream as
+            // the original, and the two files would xor to the difference of their plaintext
+            _encryptionInfo.getEncryptor().confirmPassword(password);
         }
     }
 
