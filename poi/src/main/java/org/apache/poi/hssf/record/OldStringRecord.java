@@ -27,6 +27,8 @@ import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.util.CodePageUtil;
 import org.apache.poi.util.GenericRecordJsonWriter;
 import org.apache.poi.util.GenericRecordUtil;
+import org.apache.poi.util.IOUtils;
+import org.apache.poi.util.RecordFormatException;
 
 /**
  * Biff2 - Biff 4 Label Record (0x0007 / 0x0207) - read only support for
@@ -55,8 +57,24 @@ public final class OldStringRecord implements GenericRecord {
         }
 
         // Can only decode properly later when you know the codepage
-        field_2_bytes = HSSFWorkbook.safelyAllocate(field_1_string_len);
-        in.read(field_2_bytes, 0, field_1_string_len);
+        field_2_bytes = readBytes(in, field_1_string_len);
+    }
+
+    /**
+     * Reads the bytes of a string which is the last thing in its record. A string that
+     *  declares more bytes than are left in the record is cut short to those that are there,
+     *  rather than being padded out with zeros to the length it declares.
+     *
+     * @param in the stream to read from
+     * @param declaredLength the length of the string, as given in the record
+     * @return the bytes of the string
+     * @throws RecordFormatException if the declared length is negative or too long
+     */
+    static byte[] readBytes(RecordInputStream in, int declaredLength) {
+        IOUtils.safelyAllocateCheck(declaredLength, HSSFWorkbook.getMaxRecordLength());
+        byte[] bytes = new byte[Math.min(declaredLength, in.remaining())];
+        in.readFully(bytes);
+        return bytes;
     }
 
     public boolean isBiff2() {

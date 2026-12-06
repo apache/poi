@@ -22,7 +22,6 @@ import java.util.function.Supplier;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
-import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.util.GenericRecordUtil;
 import org.apache.poi.util.RecordFormatException;
 
@@ -58,8 +57,7 @@ public final class OldLabelRecord extends OldCellRecord {
         }
 
         // Can only decode properly later when you know the codepage
-        field_5_bytes = HSSFWorkbook.safelyAllocate(field_4_string_len);
-        in.read(field_5_bytes, 0, field_4_string_len);
+        field_5_bytes = OldStringRecord.readBytes(in, field_4_string_len);
 
         if (in.remaining() > 0) {
             LOG.atInfo().log("LabelRecord data remains: {} : {}", box(in.remaining()), toHex(in.readRemainder()));
