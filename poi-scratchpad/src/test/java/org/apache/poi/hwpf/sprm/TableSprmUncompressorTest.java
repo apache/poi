@@ -19,6 +19,7 @@
 package org.apache.poi.hwpf.sprm;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.poi.hwpf.usermodel.TableProperties;
 import org.junit.jupiter.api.Test;
@@ -57,5 +58,35 @@ public class TableSprmUncompressorTest {
         assertEquals( 2, tableProperties.getRgtc().length );
         assertEquals( (short) 0x03bf, tableProperties.getRgtc()[0].getWWidth() );
         assertEquals( (short) 0x100d, tableProperties.getRgtc()[1].getWWidth() );
+    }
+
+    @Test
+    void testSprmTDefTableHighItcMac() {
+        // same sprmTDefTable as above, but with itcMac (the cell count, one byte at
+        // index 4) set to 0x80. Read as a signed byte that is -128, so the cell arrays
+        // were allocated with a negative length and uncompressTAP threw a raw
+        // NegativeArraySizeException out of HWPF table parsing on a crafted .doc.
+        final byte[] sprm = { (byte) 0x08, (byte) 0xD6, (byte) 0x2F,
+                (byte) 0x00, (byte) 0x80, (byte) 0x94, (byte) 0xFF,
+                (byte) 0x53, (byte) 0x03, (byte) 0x60, (byte) 0x13,
+                (byte) 0x00, (byte) 0x06, (byte) 0xBF, (byte) 0x03,
+                (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00,
+                (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00,
+                (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00,
+                (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00,
+                (byte) 0x00, (byte) 0x06, (byte) 0x0D, (byte) 0x10,
+                (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00,
+                (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00,
+                (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00,
+                (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00 };
+
+        // the sprms of a PAPX start after a 2-byte istd
+        final byte[] buf = new byte[2 + sprm.length];
+        System.arraycopy( sprm, 0, buf, 2, sprm.length );
+        SprmBuffer sprmBuffer = new SprmBuffer( buf, 2 );
+
+        TableProperties tableProperties = TableSprmUncompressor.uncompressTAP( sprmBuffer );
+        assertEquals( 128, tableProperties.getItcMac() );
+        assertTrue( tableProperties.getRgtc().length >= 0 );
     }
 }

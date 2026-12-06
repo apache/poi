@@ -43,7 +43,9 @@ public final class TableSprmUncompressor extends SprmUncompressor {
         SprmOperation sprmOperation = sprmBuffer.findSprm( (short) 0xd608 );
         byte[] grpprl = sprmOperation == null ? null : sprmOperation.getGrpprl();
         if ( grpprl != null && sprmOperation.getGrpprlOffset() < grpprl.length ) {
-            short itcMac = grpprl[sprmOperation.getGrpprlOffset()];
+            // itcMac is an unsigned cell count; reading it as a signed byte made a
+            // crafted value of 0x80 or more negative and allocated a negative-length array
+            short itcMac = (short) (grpprl[sprmOperation.getGrpprlOffset()] & 0xFF);
             tableProperties = new TableProperties( itcMac );
         } else {
             LOG.atWarn().log("Some table rows didn't specify number of columns in SPRMs");
@@ -131,7 +133,8 @@ public final class TableSprmUncompressor extends SprmUncompressor {
       case 0x08: {
         byte[] grpprl = sprm.getGrpprl();
         int offset = sprm.getGrpprlOffset();
-        short itcMac = grpprl[offset];
+        // itcMac is an unsigned cell count; see uncompressTAP
+        short itcMac = (short) (grpprl[offset] & 0xFF);
         short[] rgdxaCenter = new short[itcMac + 1];
         TableCellDescriptor[] rgtc = new TableCellDescriptor[itcMac];
         //I use varParam[0] and newTAP._itcMac interchangably
