@@ -34,6 +34,7 @@ import org.apache.poi.util.HexDump;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.LittleEndian;
 import org.apache.poi.util.StringUtil;
+import org.apache.poi.util.SuppressForbidden;
 
 /**
  * A pure-MAPI attribute which applies to a {@link HMEFMessage}
@@ -150,10 +151,8 @@ public class MAPIAttribute {
             //  MAPI property, grab the details of it
             MAPIProperty prop = MAPIProperty.get(id);
             if(id >= 0x8000 && id <= 0xFFFF) {
-               byte[] guid = new byte[16];
-               if (IOUtils.readFully(inp, guid) < 0) {
-                  throw new IOException("Not enough data to read guid");
-               }
+               // The guid itself isn't used, but it must all be there
+               readBytes(inp, 16, "guid");
                int mptype = LittleEndian.readInt(inp);
 
                // Get the name of it
@@ -166,10 +165,7 @@ public class MAPIAttribute {
                } else {
                   // Custom name was stored
                   int mplen = LittleEndian.readInt(inp);
-                  byte[] mpdata = IOUtils.safelyAllocate(mplen, MAX_RECORD_LENGTH, "MAPIAttribute.setMaxRecordLength()");
-                  if (IOUtils.readFully(inp, mpdata) < 0) {
-                     throw new IOException("Not enough data to read " + mplen + " bytes for attribute name");
-                  }
+                  byte[] mpdata = readBytes(inp, mplen, "attribute name");
                   name = StringUtil.getFromUnicodeLE(mpdata, 0, (mplen/2)-1);
                   skipToBoundary(mplen, inp);
                }
@@ -194,10 +190,7 @@ public class MAPIAttribute {
 
             for(int j=0; j<values; j++) {
                int len = getLength(type, inp);
-               byte[] data = IOUtils.safelyAllocate(len, MAX_RECORD_LENGTH, "MAPIAttribute.setMaxRecordLength()");
-               if (IOUtils.readFully(inp, data) < 0) {
-                  throw new IOException("Not enough data to read " + len + " bytes of attribute value");
-               }
+               byte[] data = readBytes(inp, len, "attribute value");
                skipToBoundary(len, inp);
 
                // Create
@@ -234,6 +227,28 @@ public class MAPIAttribute {
             throw new IllegalArgumentException("Unknown type " + type);
       }
    }
+
+   /**
+    * Reads exactly the given number of bytes of the MAPI properties data.
+    * The length often comes from the file, so it is checked against the limit and
+    *  against what is left of the data before anything is allocated - a value cut
+    *  short is not kept, zero filled, at the length it declares.
+    */
+   @SuppressForbidden("available() is exact for an in-memory UnsynchronizedByteArrayInputStream")
+   private static byte[] readBytes(UnsynchronizedByteArrayInputStream inp, int len, String what) throws IOException {
+      IOUtils.safelyAllocateCheck(len, MAX_RECORD_LENGTH, "MAPIAttribute.setMaxRecordLength()");
+      int available = inp.available();
+      if (len > available) {
+         throw new IOException("Not enough data to read " + len + " bytes of " + what +
+               ", only " + available + " left");
+      }
+      byte[] data = new byte[len];
+      if (len > 0 && IOUtils.readFully(inp, data) != len) {
+         throw new IOException("Not enough data to read " + len + " bytes of " + what);
+      }
+      return data;
+   }
+
    private static void skipToBoundary(int length, InputStream inp) throws IOException {
       // Data is always padded out to a 4 byte boundary
       if(length % 4 != 0) {
