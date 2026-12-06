@@ -56,7 +56,16 @@ public class XSLFTabStop implements TabStop {
     }
 
     public TabStopType getType() {
-        return xddfTabStop.getStopType();
+        TabAlignment align = xddfTabStop.getAlignment();
+        if (align == null) {
+            return TabStopType.LEFT;
+        }
+        return switch (align) {
+            case CENTER -> TabStopType.CENTER;
+            case DECIMAL -> TabStopType.DECIMAL;
+            case RIGHT -> TabStopType.RIGHT;
+            default -> TabStopType.LEFT;
+        };
     }
 
     public void setType(final TabStopType tabStopType) {

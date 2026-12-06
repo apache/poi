@@ -98,17 +98,17 @@ class TestXDDFTextRun {
 
             XDDFTextBody body = shape.getTextBody();
             XDDFTextParagraph para = body.getParagraph(1);
-            List<XDDFTextRun> runs = para.getTextRuns();
+            List<? extends XDDFTextRun> runs = para.getTextRuns();
             assertEquals(1, runs.size());
 
             XDDFTextRun run = runs.get(0);
             assertEquals("Line 1", run.getText());
 
-            assertFalse(run.isStrikeThrough());
-            run.setStrikeThrough(StrikeType.SINGLE_STRIKE);
-            assertTrue(run.isStrikeThrough());
-            run.setStrikeThrough(StrikeType.NO_STRIKE);
-            assertFalse(run.isStrikeThrough());
+            assertFalse(run.isStrikethrough());
+            run.setStrikethrough(StrikeType.SINGLE_STRIKE);
+            assertTrue(run.isStrikethrough());
+            run.setStrikethrough(StrikeType.NO_STRIKE);
+            assertFalse(run.isStrikethrough());
 
             assertFalse(run.isCapitals());
             run.setCapitals(CapitalsType.SMALL);
@@ -157,7 +157,7 @@ class TestXDDFTextRun {
                     assertEquals(defaultRun.getFontSize(), explicitRun.getFontSize());
                     assertEquals(defaultRun.getLanguage(), explicitRun.getLanguage());
                     assertEquals(defaultRun.getSpellError(), explicitRun.getSpellError());
-                    assertNotEquals(defaultRun.getFontColor(), explicitRun.getFontColor());
+                    assertNotEquals(defaultRun.getFontColoring(), explicitRun.getFontColoring());
                 }
             }
         }

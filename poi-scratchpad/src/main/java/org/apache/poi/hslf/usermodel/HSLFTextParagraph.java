@@ -718,6 +718,15 @@ public final class HSLFTextParagraph implements TextParagraph<HSLFShape,HSLFText
     }
 
     @Override
+    public void setLineSpacingValue(Double lineSpacing) {
+        setLineSpacing(lineSpacing);
+    }
+
+    @Override
+    public Double getLineSpacingValue() {
+        return getLineSpacing();
+    }
+
     public void setLineSpacing(Double lineSpacing) {
         setPctOrPoints("linespacing", lineSpacing);
     }

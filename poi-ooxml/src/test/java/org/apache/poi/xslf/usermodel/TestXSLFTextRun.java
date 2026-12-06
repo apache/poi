@@ -191,9 +191,9 @@ class TestXSLFTextRun {
                 if (shape instanceof  XSLFTextShape) {
                     XSLFTextShape text = (XSLFTextShape) shape;
                     XSLFTextParagraph paragraph = text.getTextParagraphs().get(0);
-                    XDDFTextRun defaultRun = paragraph.getTextRuns().get(0);
+                    XSLFTextRun defaultRun = paragraph.getTextRuns().get(0);
                     assertEquals("DefaultRunProperties", defaultRun.getRawText().trim());
-                    XDDFTextRun explicitRun = paragraph.getTextRuns().get(1);
+                    XSLFTextRun explicitRun = paragraph.getTextRuns().get(1);
                     assertEquals("ExplicitRunProperties", explicitRun.getRawText().trim());
                     assertEquals(defaultRun.getFontSize(), explicitRun.getFontSize());
                     assertNotEquals(defaultRun.getFontColor(), explicitRun.getFontColor());

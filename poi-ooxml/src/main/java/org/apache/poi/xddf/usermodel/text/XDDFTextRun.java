@@ -17,6 +17,7 @@
 
 package org.apache.poi.xddf.usermodel.text;
 
+import java.awt.Color;
 import java.util.LinkedList;
 import java.util.Locale;
 import java.util.Optional;
@@ -42,6 +43,8 @@ import org.apache.poi.xddf.usermodel.text.CapitalsType;
 import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
@@ -97,6 +100,39 @@ public class XDDFTextRun {
         } else {
             return _rtr;
         }
+    }
+
+    /**
+     * @return the text of this run
+     * @deprecated use {@link #getText()} instead
+     */
+    @Deprecated
+    public String getRawText() {
+        return getText();
+    }
+
+    /**
+     * @return the containing paragraph
+     * @deprecated use {@link #getParentParagraph()} instead
+     */
+    @Deprecated
+    public XDDFTextParagraph getParagraph() {
+        return getParentParagraph();
+    }
+
+    /**
+     * @return the font family of the first font, or null
+     */
+    public String getFontFamily() {
+        XDDFFont[] fonts = getFonts();
+        return (fonts != null && fonts.length > 0 && fonts[0] != null) ? fonts[0].getTypeface() : null;
+    }
+
+    /**
+     * @return whether this run is underlined
+     */
+    public boolean isUnderline() {
+        return isUnderlined();
     }
 
     public XDDFTextParagraph getParentParagraph() {
@@ -232,14 +268,14 @@ public class XDDFTextRun {
      * @param strike
      *            which strike style this run of text is formatted with.
      */
-    public void setStrikeThrough(StrikeType strike) {
-        getOrCreateProperties().setStrikeThrough(strike);
+    public void setStrikethrough(StrikeType strike) {
+        getOrCreateProperties().setStrikethrough(strike);
     }
 
     /**
      * @return whether this run of text is formatted as striked text.
      */
-    public boolean isStrikeThrough() {
+    public boolean isStrikethrough() {
         return findDefinedProperty(
                 CTTextCharacterProperties::isSetStrike,
                 CTTextCharacterProperties::getStrike)
@@ -250,12 +286,12 @@ public class XDDFTextRun {
     /**
      * @return which strike style this run of text is formatted with.
      */
-    public StrikeType getStrikeThrough() {
+    public StrikeType getStrikethrough() {
         return findDefinedProperty(
                 CTTextCharacterProperties::isSetStrike,
                 CTTextCharacterProperties::getStrike)
             .map(StrikeType::valueOf)
-            .orElse(null);
+            .orElse(StrikeType.NO_STRIKE);
     }
 
     /**
@@ -285,7 +321,7 @@ public class XDDFTextRun {
                 CTTextCharacterProperties::isSetU,
                 CTTextCharacterProperties::getU)
             .map(UnderlineType::valueOf)
-            .orElse(null);
+            .orElse(UnderlineType.NONE);
     }
 
     /**
@@ -315,7 +351,7 @@ public class XDDFTextRun {
                 CTTextCharacterProperties::isSetCap,
                 CTTextCharacterProperties::getCap)
             .map(CapitalsType::valueOf)
-            .orElse(null);
+            .orElse(CapitalsType.NONE);
     }
 
     /**
@@ -638,12 +674,29 @@ public class XDDFTextRun {
             .orElse(null);
     }
 
+    /**
+     * @param typeface the font to apply to this run
+     */
+    public void setFont(String typeface) {
+        setFonts(new XDDFFont[]{ typeface == null ? null : new XDDFFont(null, typeface, null, null, null) });
+    }
+
+    /**
+     * @param create whether the character properties should be created if not present
+     * @return the character properties of this run
+     */
+    public CTTextCharacterProperties getRPr(boolean create) {
+        return create ? getOrCreateProps() : getProperties();
+    }
+
     private <R> Optional<R> findDefinedProperty(Predicate<CTTextCharacterProperties> isSet, Function<CTTextCharacterProperties, R> getter) {
         CTTextCharacterProperties props = getProperties();
         if (props != null && isSet.test(props)) {
             return Optional.ofNullable(getter.apply(props));
-        } else {
+        } else if (_parent != null) {
             return _parent.findDefinedRunProperty(isSet, getter);
+        } else {
+            return Optional.empty();
         }
     }
 
@@ -673,6 +726,52 @@ public class XDDFTextRun {
         }
     }
 
+
+    /**
+     * @return the solid font color as an XDDFColor, or null if not set or not a solid fill
+     */
+    public XDDFColor getFontColoring() {
+        CTTextCharacterProperties rPr = getProperties();
+        if (rPr == null || !rPr.isSetSolidFill()) {
+            return null;
+        }
+        XDDFSolidFillProperties solid = new XDDFSolidFillProperties(rPr.getSolidFill());
+        return solid.getColor();
+    }
+
+    /**
+     * Sets the font color from an XDDFColor (solid fill).
+     *
+     * @param color the color
+     */
+    public void setFontColoring(XDDFColor color) {
+        if (color == null) {
+            return;
+        }
+        XDDFSolidFillProperties props = new XDDFSolidFillProperties();
+        props.setColor(color);
+        setFillProperties(props);
+    }
+
+    /**
+     * Sets the font color from an AWT Color (solid RGB fill).
+     *
+     * @param color the color
+     */
+    public void setFontColoring(Color color) {
+        if (color == null) {
+            return;
+        }
+        setFontColoring(XDDFColor.from(new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()}));
+    }
+
+    public void setFontColor(XDDFColor color) {
+        setFontColoring(color);
+    }
+
+    public void setFontColor(Color color) {
+        setFontColoring(color);
+    }
     private XDDFRunProperties getOrCreateProperties() {
         if (_properties == null) {
             _properties = new XDDFRunProperties(getOrCreateProps());

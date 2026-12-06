@@ -287,7 +287,7 @@ public class XSSFDataValidation implements DataValidation {
         String formula1 = ctDataValidation.getFormula1();
         String formula2 = ctDataValidation.getFormula2();
         Enum operator = ctDataValidation.getOperator();
-        org.openxmlformats.schemas.spreadsheetml.x2006.main.STDataValidationType.Enum type = ctDataValidation.getType();
+        STDataValidationType.Enum type = ctDataValidation.getType();
         Integer validationType = XSSFDataValidation.validationTypeReverseMappings.get(type);
         Integer operatorType = XSSFDataValidation.operatorTypeReverseMappings.get(operator);
         return new XSSFDataValidationConstraint(validationType,operatorType, formula1,formula2);

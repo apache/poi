@@ -45,13 +45,13 @@ public class XSSFFontFormatting implements FontFormatting {
      * get the type of super or subscript for the font
      *
      * @return super or subscript option
-     * @see org.apache.poi.ss.usermodel.Font#SS_NONE
-     * @see org.apache.poi.ss.usermodel.Font#SS_SUPER
-     * @see org.apache.poi.ss.usermodel.Font#SS_SUB
+     * @see Font#SS_NONE
+     * @see Font#SS_SUPER
+     * @see Font#SS_SUB
      */
     @Override
     public short getEscapementType(){
-        if(_font.sizeOfVertAlignArray() == 0) return org.apache.poi.ss.usermodel.Font.SS_NONE;
+        if(_font.sizeOfVertAlignArray() == 0) return Font.SS_NONE;
 
         CTVerticalAlignFontProperty prop = _font.getVertAlignArray(0);
         return (short)(prop.getVal().intValue() - 1);
@@ -61,14 +61,14 @@ public class XSSFFontFormatting implements FontFormatting {
      * set the escapement type for the font
      *
      * @param escapementType  super or subscript option
-     * @see org.apache.poi.ss.usermodel.Font#SS_NONE
-     * @see org.apache.poi.ss.usermodel.Font#SS_SUPER
-     * @see org.apache.poi.ss.usermodel.Font#SS_SUB
+     * @see Font#SS_NONE
+     * @see Font#SS_SUPER
+     * @see Font#SS_SUB
      */
     @Override
     public void setEscapementType(short escapementType){
         _font.setVertAlignArray(null);
-        if(escapementType != org.apache.poi.ss.usermodel.Font.SS_NONE){
+        if(escapementType != Font.SS_NONE){
             _font.addNewVertAlign().setVal(STVerticalAlignRun.Enum.forInt(escapementType + 1));
         }
     }
@@ -77,7 +77,7 @@ public class XSSFFontFormatting implements FontFormatting {
      * XMLBeans and the XSD make this look like it can have multiple values, but it is maxOccurs=1.
      * Use get*Array(), it is much faster than get*List().
      *
-     * @see org.apache.poi.ss.usermodel.FontFormatting#isStruckout()
+     * @see FontFormatting#isStruckout()
      */
     @Override
     public boolean isStruckout() {

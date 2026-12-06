@@ -37,13 +37,34 @@ import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.text.XDDFTabStop;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xslf.model.ParagraphPropertyFetcher;
 import org.apache.poi.xslf.model.ParagraphPropertyFetcher.ParaPropFetcher;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.*;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextAutonumberBullet;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBulletSizePercent;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBulletSizePoint;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharBullet;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacing;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacingPercent;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacingPoint;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStop;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStopList;
+import org.openxmlformats.schemas.drawingml.x2006.main.STTextAlignType;
+import org.openxmlformats.schemas.drawingml.x2006.main.STTextAutonumberScheme;
+import org.openxmlformats.schemas.drawingml.x2006.main.STTextFontAlignType;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPlaceholder;
 import org.openxmlformats.schemas.presentationml.x2006.main.STPlaceholderType;
 
@@ -103,8 +124,9 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<XSLFTextRun> getTextRuns() {
-        return Collections.unmodifiableList(_runs);
+        return Collections.unmodifiableList((List<XSLFTextRun>)(List<?>) _runs);
     }
 
     @Override
@@ -171,7 +193,6 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      *
      * @return text run representing this line break ('\n')
      */
-    @Override
     @SuppressWarnings("WeakerAccess")
     public XSLFTextRun addLineBreak() {
         XSLFLineBreak run = new XSLFLineBreak(_p.addNewBr(), this);
@@ -247,7 +268,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      * @return the font to be used on bullet characters within a given paragraph
      */
     @SuppressWarnings("WeakerAccess")
-    public String getBulletFontName() {
+    public String getBulletFont() {
         return fetchParagraphProperty((props, val) -> {
             if (props.isSetBuFont()) {
                 val.accept(props.getBuFont().getTypeface());
@@ -256,7 +277,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
     }
 
     @SuppressWarnings("WeakerAccess")
-    public void setBulletFontName(String typeface) {
+    public void setBulletFont(String typeface) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         CTTextFont font = pr.isSetBuFont() ? pr.getBuFont() : pr.addNewBuFont();
         font.setTypeface(typeface);
@@ -935,6 +956,15 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         }
     }
 
+    /**
+     * @param index the index of the tab stop
+     * @return the position in points of the tab stop, or null if unset
+     */
+    public Double getTabStop(int index) {
+        XDDFTabStop stop = getStop(index);
+        return stop == null ? null : stop.getPosition();
+    }
+
     @Override
     public List<XSLFTabStop> getTabStops() {
         return fetchParagraphProperty(XSLFTextParagraph::fetchTabStops);
@@ -1022,6 +1052,11 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
     public boolean isHeaderOrFooter() {
         CTPlaceholder ph = getParentShape().getPlaceholderDetails().getCTPlaceholder(false);
         int phId = (ph == null ? -1 : ph.getType().intValue());
+        return switch (phId) {
+            case STPlaceholderType.INT_SLD_NUM, STPlaceholderType.INT_DT, STPlaceholderType.INT_FTR,
+                 STPlaceholderType.INT_HDR -> true;
+            default -> false;
+        };
     }
 
     /**

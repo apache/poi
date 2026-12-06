@@ -23,6 +23,7 @@ import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.common.usermodel.fonts.FontInfo;
 import org.apache.poi.sl.usermodel.PaintStyle.SolidPaint;
 import org.apache.poi.util.Internal;
+import org.apache.poi.util.Removal;
 
 /**
  * Some text.
@@ -38,11 +39,24 @@ public interface TextRun {
         SMALL,
         ALL
     }
-    
+
+    /**
+     * Type of text capitals
+     *
+     * @deprecated use {@link TextCapitals} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    enum TextCap {
+        NONE,
+        SMALL,
+        ALL
+    }
+
     /**
      * Type of text strike through
      */
-    enum StrikeThrough {
+    enum Strikethrough {
         NONE,
         SINGLE,
         DOUBLE
@@ -59,6 +73,22 @@ public interface TextRun {
     void setText(String text);
 
     TextCapitals getTextCapitals();
+
+    /**
+     * Returns the type of text capitals.
+     *
+     * @return the type of text capitals
+     * @deprecated use {@link #getTextCapitals()} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    default TextCap getTextCap() {
+        return switch (getTextCapitals()) {
+            case ALL -> TextCap.ALL;
+            case SMALL -> TextCap.SMALL;
+            default -> TextCap.NONE;
+        };
+    }
 
     /**
      * Returns the font color.
@@ -202,14 +232,14 @@ public interface TextRun {
     /**
      * @return true, if text is stroked
      */
-    boolean isStrikeThrough();
+    boolean isStrikethrough();
 
     /**
      * Sets the strikethrough state
      *
      * @param stroked set to true for single stroked text, false for no stroking
      */
-    void setStrikeThrough(boolean stroked);
+    void setStrikethrough(boolean stroked);
 
     /**
      * @return true, if text is sub scripted

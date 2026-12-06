@@ -147,12 +147,12 @@ public class XSSFTextRun extends XDDFTextRun {
      *
      * @param strike whether a run of text will be formatted as single strikethrough text.
      *
-     * @deprecated prefer {@link #setStrikeThrough(StrikeType)}
+     * @deprecated prefer {@link #setStrikethrough(StrikeType)}
      */
     @Deprecated
     @Removal(version = "7.0.0")
     public void setStrikethrough(boolean strike) {
-        setStrikeThrough(strike ? StrikeType.SINGLE_STRIKE : StrikeType.NO_STRIKE);
+        setStrikethrough(strike ? StrikeType.SINGLE_STRIKE : StrikeType.NO_STRIKE);
     }
 
     /**
@@ -224,15 +224,51 @@ public class XSSFTextRun extends XDDFTextRun {
     }
 
     private CTTextCharacterProperties getRPrOrNull() {
-        return _r.isSetRPr() ? _r.getRPr() : null;
+        if (getXmlObject() instanceof CTRegularTextRun rtr && rtr.isSetRPr()) {
+            return rtr.getRPr();
+        }
+        return null;
     }
     
     protected CTTextCharacterProperties getRPr(){
         return getOrCreateProps();
     }
 
+
+    /**
+     * @return the raw text of this run
+     * @deprecated use {@link #getText()} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public String getRawText() {
+        return getText();
+    }
+
+    /**
+     * @return whether the text is underlined
+     * @deprecated use {@link #isUnderlined()} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public boolean isUnderline() {
+        return isUnderlined();
+    }
+
+    /**
+     * @return the containing paragraph
+     * @deprecated use {@link #getParentParagraph()} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public XSSFTextParagraph getParagraph() {
+        return (XSSFTextParagraph) getParentParagraph();
+    }
+
+
     @Override
     public String toString(){
+
         return "[" + getClass() + "]" + getText();
     }
 }

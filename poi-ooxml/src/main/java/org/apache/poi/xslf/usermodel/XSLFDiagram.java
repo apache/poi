@@ -17,16 +17,17 @@
 
 package org.apache.poi.xslf.usermodel;
 
-import com.microsoft.schemas.office.drawing.x2008.diagram.CTGroupShape;
-import com.microsoft.schemas.office.drawing.x2008.diagram.CTShape;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.util.Beta;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.diagram.CTRelIds;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTApplicationNonVisualDrawingProps;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShapeNonVisual;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTShapeNonVisual;
 
 import javax.xml.namespace.QName;
@@ -85,7 +86,7 @@ public class XSLFDiagram extends XSLFGraphicFrame {
         _groupShape = initGroupShape();
     }
 
-    private static boolean hasTextContent(CTShape msShapeCt) {
+    private static boolean hasTextContent(com.microsoft.schemas.office.drawing.x2008.diagram.CTShape msShapeCt) {
         if (msShapeCt.getTxBody() == null || msShapeCt.getTxXfrm() == null) {
             return false;
         }
@@ -148,9 +149,9 @@ public class XSLFDiagram extends XSLFGraphicFrame {
     }
 
     // If the shape has text, two XSLFShapes are created. One shape element and one textbox element.
-    private List<org.openxmlformats.schemas.presentationml.x2006.main.CTShape> convertShape(CTShape msShapeCt) {
-        org.openxmlformats.schemas.presentationml.x2006.main.CTShape shapeCt
-                = org.openxmlformats.schemas.presentationml.x2006.main.CTShape.Factory.newInstance();
+    private List<CTShape> convertShape(com.microsoft.schemas.office.drawing.x2008.diagram.CTShape msShapeCt) {
+        CTShape shapeCt
+                = CTShape.Factory.newInstance();
 
         // The fields on MS CTShape largely re-use the underlying openxml classes.
         // We just copy the fields from the MS CTShape to the openxml CTShape
@@ -167,25 +168,25 @@ public class XSLFDiagram extends XSLFGraphicFrame {
         nonVisualCt.setNvPr(CTApplicationNonVisualDrawingProps.Factory.newInstance());
         shapeCt.setNvSpPr(nonVisualCt);
 
-        ArrayList<org.openxmlformats.schemas.presentationml.x2006.main.CTShape> shapes = new ArrayList<>();
+        ArrayList<CTShape> shapes = new ArrayList<>();
         shapes.add(shapeCt);
 
         if (hasTextContent(msShapeCt)) {
-            org.openxmlformats.schemas.presentationml.x2006.main.CTShape textShapeCT = convertText(msShapeCt, nonVisualCt);
+            CTShape textShapeCT = convertText(msShapeCt, nonVisualCt);
             shapes.add(textShapeCT);
         }
 
         return shapes;
     }
 
-    private org.openxmlformats.schemas.presentationml.x2006.main.CTShape convertText(CTShape msShapeCt, CTShapeNonVisual nonVisualCt) {
-        org.openxmlformats.schemas.presentationml.x2006.main.CTShape textShapeCT
-                = org.openxmlformats.schemas.presentationml.x2006.main.CTShape.Factory.newInstance();
+    private CTShape convertText(com.microsoft.schemas.office.drawing.x2008.diagram.CTShape msShapeCt, CTShapeNonVisual nonVisualCt) {
+        CTShape textShapeCT
+                = CTShape.Factory.newInstance();
 
         // SmartArt shapes define a separate `txXfrm` property for the placement of text inside the shape
         // We can't easily (is it even possible?) set a separate xfrm for the text on the openxml CTShape.
         // Instead, we create a separate textbox shape with the same xfrm.
-        org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties textShapeProps = textShapeCT.addNewSpPr();
+        CTShapeProperties textShapeProps = textShapeCT.addNewSpPr();
 
         textShapeCT.setTxBody(msShapeCt.getTxBody());
         textShapeCT.setStyle(msShapeCt.getStyle());
@@ -218,16 +219,16 @@ public class XSLFDiagram extends XSLFGraphicFrame {
             return null;
         }
 
-        CTGroupShape msGroupShapeCt = drawing.getDrawingDocument().getDrawing().getSpTree();
+        com.microsoft.schemas.office.drawing.x2008.diagram.CTGroupShape msGroupShapeCt = drawing.getDrawingDocument().getDrawing().getSpTree();
         if (msGroupShapeCt == null || msGroupShapeCt.getSpList().isEmpty()) {
             return null;
         }
         return convertMsGroupToGroupShape(msGroupShapeCt, drawing);
     }
 
-    private XSLFDiagramGroupShape convertMsGroupToGroupShape(CTGroupShape msGroupShapeCt, XSLFDiagramDrawing drawing) {
-        org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape groupShapeCt
-                = org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape.Factory.newInstance();
+    private XSLFDiagramGroupShape convertMsGroupToGroupShape(com.microsoft.schemas.office.drawing.x2008.diagram.CTGroupShape msGroupShapeCt, XSLFDiagramDrawing drawing) {
+        CTGroupShape groupShapeCt
+                = CTGroupShape.Factory.newInstance();
 
         groupShapeCt.addNewGrpSpPr();
 
@@ -240,8 +241,8 @@ public class XSLFDiagram extends XSLFGraphicFrame {
         }
         groupShapeNonVisualCt.setNvPr(CTApplicationNonVisualDrawingProps.Factory.newInstance());
 
-        for (CTShape msShapeCt : msGroupShapeCt.getSpArray()) {
-            List<org.openxmlformats.schemas.presentationml.x2006.main.CTShape> shapes = convertShape(msShapeCt);
+        for (com.microsoft.schemas.office.drawing.x2008.diagram.CTShape msShapeCt : msGroupShapeCt.getSpArray()) {
+            List<CTShape> shapes = convertShape(msShapeCt);
             groupShapeCt.getSpList().addAll(shapes);
         }
 
@@ -265,12 +266,12 @@ public class XSLFDiagram extends XSLFGraphicFrame {
 
         private XSLFDiagramDrawing diagramDrawing;
 
-        protected XSLFDiagramGroupShape(org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape shape,
+        protected XSLFDiagramGroupShape(CTGroupShape shape,
                                         XSLFSheet sheet) {
             super(shape, sheet);
         }
 
-        private XSLFDiagramGroupShape(org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape shape,
+        private XSLFDiagramGroupShape(CTGroupShape shape,
                                       XSLFSheet sheet,
                                       XSLFDiagramDrawing diagramDrawing) {
             super(shape, sheet);

@@ -98,13 +98,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
             return;
         }
         Color c = DrawPaint.applyColorTransform(sp.getSolidColor());
-
-        CTTextCharacterProperties rPr = getRPr(true);
-        CTSolidColorFillProperties fill = rPr.isSetSolidFill() ? rPr.getSolidFill() : rPr.addNewSolidFill();
-
-        XSLFSheet sheet = getParagraph().getParentShape().getSheet();
-        XSLFColor col = new XSLFColor(fill, sheet.getTheme(), fill.getSchemeClr(), sheet);
-        col.setColor(c);
+        super.setFontColoring(c);
     }
 
     @Override
@@ -265,7 +259,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
      * If this attribute is omitted than a value of 0 or no adjustment is assumed.
      */
     @SuppressWarnings("WeakerAccess")
-    public double getCharacterSpacing(){
+    public Double getCharacterSpacing(){
         Double d = fetchCharacterProperty((props, val) -> {
             if (props.isSetSpc()) {
                 val.accept(Units.toPoints(POIXMLUnits.parseLength(props.xgetSpc())));
@@ -344,14 +338,14 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
     }
 
     /**
-     * @deprecated use {@link #setStrikeThrough(StrikeType)} instead in order to use {@link StrikeType#DOUBLE_STRIKE}
+     * @deprecated use {@link #setStrikethrough(StrikeType)} instead in order to use {@link StrikeType#DOUBLE_STRIKE}
      * @param strike whether the text run has a single strike or no strike.
      */
     @Override
     @Deprecated
     @Removal(version = "7.0.0")
-    public void setStrikeThrough(boolean strike) {
-        super.setStrikeThrough(strike ? StrikeType.SINGLE_STRIKE : StrikeType.NO_STRIKE);
+    public void setStrikethrough(boolean strike) {
+        super.setStrikethrough(strike ? StrikeType.SINGLE_STRIKE : StrikeType.NO_STRIKE);
     }
 
     /**
@@ -381,7 +375,11 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
      */
     @Override
     public TextCapitals getTextCapitals() {
-        return switch (getCapitals()) {
+        CapitalsType capitals = getCapitals();
+        if (capitals == null) {
+            return TextCapitals.NONE;
+        }
+        return switch (capitals) {
             case ALL -> TextCapitals.ALL;
             case SMALL -> TextCapitals.SMALL;
             default -> TextCapitals.NONE;
@@ -415,7 +413,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
      * @return the character properties or null if create was false and the properties haven't exist
      */
     @Internal
-    CTTextCharacterProperties getRPr(boolean create) {
+    public CTTextCharacterProperties getRPr(boolean create) {
         if (create) {
             return getOrCreateProps();
         } else {
@@ -492,9 +490,9 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
             setUnderline(underline);
         }
 
-        StrikeType strike = r.getStrikeThrough();
-        if (!strike.equals(getStrikeThrough())) {
-            setStrikeThrough(strike);
+        StrikeType strike = r.getStrikethrough();
+        if (!strike.equals(getStrikethrough())) {
+            setStrikethrough(strike);
         }
 
         CapitalsType capitals = r.getCapitals();
@@ -511,8 +509,8 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
         CTTextCharacterProperties rPrSrc = r.getRPr(false);
         CTTextCharacterProperties rPrDst = getRPr(false);
         if (rPrSrc != null && rPrSrc.isSetHlinkMouseOver() && rPrDst != null && rPrDst.isSetHlinkMouseOver()) {
-            new XSLFHyperlink(rPrDst.getHlinkMouseOver(), _p.getParentShape().getSheet())
-                .copy(new XSLFHyperlink(rPrSrc.getHlinkMouseOver(), r._p.getParentShape().getSheet()));
+            new XSLFHyperlink(rPrDst.getHlinkMouseOver(), ((XSLFTextParagraph) getParentParagraph()).getParentShape().getSheet())
+                .copy(new XSLFHyperlink(rPrSrc.getHlinkMouseOver(), ((XSLFTextParagraph) r.getParentParagraph()).getParentShape().getSheet()));
         }
     }
 

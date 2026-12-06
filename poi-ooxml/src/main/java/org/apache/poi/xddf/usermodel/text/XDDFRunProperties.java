@@ -175,7 +175,7 @@ public class XDDFRunProperties {
         update(props::isSetU, props::unsetU, props::setU, underline == null ? null : underline.underlying);
     }
 
-    public void setStrikeThrough(StrikeType strike) {
+    public void setStrikethrough(StrikeType strike) {
         update(props::isSetStrike, props::unsetStrike, props::setStrike, strike == null ? null : strike.underlying);
     }
 

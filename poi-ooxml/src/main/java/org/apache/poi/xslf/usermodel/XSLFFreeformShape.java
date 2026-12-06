@@ -36,7 +36,6 @@ import org.apache.poi.xddf.usermodel.XDDFCustomGeometry2D;
 import org.apache.poi.xddf.usermodel.XDDFPath;
 import org.apache.poi.xddf.usermodel.XDDFPathCommand;
 import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
-import org.apache.poi.xddf.usermodel.geom.XDDFGeometryConverter;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTCustomGeometry2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGeomRect;
@@ -118,7 +117,7 @@ public class XSLFFreeformShape extends XSLFAutoShape
             return null;
         }
 
-        return XDDFGeometryConverter.convert(XDDFCustomGeometry2D.of(spr.getCustGeom()));
+        return XSLFGeometryConverter.convert(XDDFCustomGeometry2D.of(spr.getCustGeom()));
     }
 
     @Override

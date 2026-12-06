@@ -375,20 +375,9 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
     }
 
     /**
-     * Removes the specified shape from this sheet, if it is present
-     * (optional operation).  If this sheet does not contain the element,
-     * it is unchanged.
-     *
-     * @param xShape shape to be removed from this sheet, if present
-     * @return {@code true} if this sheet contained the specified element
-     * @throws IllegalArgumentException if the type of the specified shape
-     *         is incompatible with this sheet (optional)
-     */
-    /**
      * Removes {@code obj} via {@code remover}, looking up its index in {@code elements}.
      * This avoids {@code List.remove(Object)} on an xmlbeans list, which looks up each element by index.
-     */
-    /**
+     *
      * @return true, if {@code obj} was one of the elements and has been removed
      */
     static boolean removeElement(XmlObject[] elements, XmlObject obj, IntConsumer remover) {
@@ -401,6 +390,16 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         return false;
     }
 
+    /**
+     * Removes the specified shape from this sheet, if it is present
+     * (optional operation).  If this sheet does not contain the element,
+     * it is unchanged.
+     *
+     * @param xShape shape to be removed from this sheet, if present
+     * @return {@code true} if this sheet contained the specified element
+     * @throws IllegalArgumentException if the type of the specified shape
+     *         is incompatible with this sheet (optional)
+     */
     @Override
     public boolean removeShape(XSLFShape xShape) {
         XmlObject obj = xShape.getXmlObject();

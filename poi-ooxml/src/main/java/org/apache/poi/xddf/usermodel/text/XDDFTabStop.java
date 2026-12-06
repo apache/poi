@@ -18,7 +18,6 @@
 package org.apache.poi.xddf.usermodel.text;
 
 import org.apache.poi.ooxml.util.POIXMLUnits;
-import org.apache.poi.sl.usermodel.TabStop.TabStopType;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.Units;
@@ -80,7 +79,7 @@ public class XDDFTabStop {
         }
     }
 
-    public TabStopType getStopType() {
-        return TabStopType.fromOoxmlId(stop.isSetAlgn() ? stop.getAlgn().intValue() : STTextTabAlignType.L.intValue());
+    public TabAlignment getTabAlignment() {
+        return getAlignment();
     }
 }

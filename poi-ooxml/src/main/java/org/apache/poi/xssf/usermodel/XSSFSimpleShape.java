@@ -63,6 +63,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.STTextVerticalType;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextWrappingType;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShape;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShapeNonVisual;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTColor;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTRElt;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTRPrElt;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.STUnderlineValues;
@@ -953,7 +954,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
 
     /**
      * org.openxmlformats.schemas.spreadsheetml.x2006.main.CTRPrElt to
-     * org.openxmlformats.schemas.drawingml.x2006.main.CTFont adapter
+     * CTFont adapter
      */
     private static void applyAttributes(CTRPrElt pr, CTTextCharacterProperties rPr) {
 
@@ -986,7 +987,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
 
         if (pr.sizeOfColorArray() > 0) {
             CTSolidColorFillProperties fill = rPr.isSetSolidFill() ? rPr.getSolidFill() : rPr.addNewSolidFill();
-            org.openxmlformats.schemas.spreadsheetml.x2006.main.CTColor xlsColor = pr.getColorArray(0);
+            CTColor xlsColor = pr.getColorArray(0);
             if (xlsColor.isSetRgb()) {
                 CTSRgbColor clr = fill.isSetSrgbClr() ? fill.getSrgbClr() : fill.addNewSrgbClr();
                 clr.setVal(xlsColor.getRgb());

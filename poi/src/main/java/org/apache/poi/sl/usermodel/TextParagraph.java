@@ -20,6 +20,8 @@ package org.apache.poi.sl.usermodel;
 import java.awt.Color;
 import java.util.List;
 
+import org.apache.poi.util.Removal;
+
 
 
 public interface TextParagraph<
@@ -302,6 +304,30 @@ public interface TextParagraph<
      */
     void setLineSpacingValue(Double lineSpacing);
 
+    /**
+     * This element specifies the vertical line spacing that is to be used within a paragraph.
+     *
+     * @return the vertical line spacing or null, if unset
+     * @deprecated use {@link #getLineSpacingValue()} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    default Double getLineSpacing() {
+        return getLineSpacingValue();
+    }
+
+    /**
+     * This element specifies the vertical line spacing that is to be used within a paragraph.
+     *
+     * @param lineSpacing the vertical line spacing or null, to unset.
+     * @deprecated use {@link #setLineSpacingValue(Double)} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    default void setLineSpacing(Double lineSpacing) {
+        setLineSpacingValue(lineSpacing);
+    }
+
     String getDefaultFontFamily();
 
     /**
@@ -392,7 +418,8 @@ public interface TextParagraph<
     /**
      * Set the {@link TabStop} collection
      *
-     * @param tabStops the {@link TabStop} collection
+     * @param positionInPoints the position in points of the tab stop
+     * @param tabStopType the type of the tab stop
      * 
      * @since 4.0.0
      */

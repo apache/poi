@@ -71,7 +71,7 @@ class TestXSLFTheme {
         assertEquals("Office Theme", theme.getName());
 
         XSLFTextShape sh1 = (XSLFTextShape)getShape(slide, "Rectangle 3");
-        XDDFTextRun run1 = sh1.getTextParagraphs().get(0).getTextRuns().get(0);
+        XSLFTextRun run1 = sh1.getTextParagraphs().get(0).getTextRuns().get(0);
         assertEquals(Color.white, getColor(run1.getFontColor()));
         assertEquals(new Color(79, 129, 189), sh1.getFillColor());
         assertInstanceOf(SolidPaint.class, sh1.getFillStyle().getPaint()) ;   // solid fill
@@ -94,13 +94,13 @@ class TestXSLFTheme {
         assertInstanceOf(GradientPaint.class, fs);
 
         XSLFTextShape sh1 = (XSLFTextShape)getShape(slide, "Rectangle 4");
-        XDDFTextRun run1 = sh1.getTextParagraphs().get(0).getTextRuns().get(0);
+        XSLFTextRun run1 = sh1.getTextParagraphs().get(0).getTextRuns().get(0);
         assertEquals(Color.white, getColor(run1.getFontColor()));
         assertEquals(new Color(148, 198, 0), sh1.getFillColor());
         assertInstanceOf(SolidPaint.class, sh1.getFillStyle().getPaint()) ;   // solid fill
 
         XSLFTextShape sh2 = (XSLFTextShape)getShape(slide, "Title 3");
-        XDDFTextRun run2 = sh2.getTextParagraphs().get(0).getTextRuns().get(0);
+        XSLFTextRun run2 = sh2.getTextParagraphs().get(0).getTextRuns().get(0);
         assertEquals(new Color(148, 198, 0), getColor(run2.getFontColor()));
         assertNull(sh2.getFillColor());  // no fill
 
@@ -112,7 +112,7 @@ class TestXSLFTheme {
         assertInstanceOf(TexturePaint.class, fs);
 
         XSLFTextShape sh2 = (XSLFTextShape)getShape(slide, "Title 1");
-        XDDFTextRun run2 = sh2.getTextParagraphs().get(0).getTextRuns().get(0);
+        XSLFTextRun run2 = sh2.getTextParagraphs().get(0).getTextRuns().get(0);
         assertEquals(new Color(148, 198, 0), getColor(run2.getFontColor()));
         assertNull(sh2.getFillColor());  // no fill
         // font size is 40pt and scale factor is 90%
@@ -124,12 +124,12 @@ class TestXSLFTheme {
     void slide6(XSLFSlide slide){
 
         XSLFTextShape sh1 = (XSLFTextShape)getShape(slide, "Subtitle 3");
-        XDDFTextRun run1 = sh1.getTextParagraphs().get(0).getTextRuns().get(0);
+        XSLFTextRun run1 = sh1.getTextParagraphs().get(0).getTextRuns().get(0);
         assertEquals(new Color(66, 66, 66), getColor(run1.getFontColor()));
         assertNull(sh1.getFillColor());  // no fill
 
         XSLFTextShape sh2 = (XSLFTextShape)getShape(slide, "Title 2");
-        XDDFTextRun run2 = sh2.getTextParagraphs().get(0).getTextRuns().get(0);
+        XSLFTextRun run2 = sh2.getTextParagraphs().get(0).getTextRuns().get(0);
         assertEquals(new Color(148, 198, 0), getColor(run2.getFontColor()));
         assertNull(sh2.getFillColor());  // no fill
 
@@ -159,12 +159,12 @@ class TestXSLFTheme {
         assertInstanceOf(GradientPaint.class, fs);
 
         XSLFTextShape sh1 = (XSLFTextShape)getShape(slide, "Title 3");
-        XDDFTextRun run1 = sh1.getTextParagraphs().get(0).getTextRuns().get(0);
+        XSLFTextRun run1 = sh1.getTextParagraphs().get(0).getTextRuns().get(0);
         assertEquals(Color.white, getColor(run1.getFontColor()));
         assertNull(sh1.getFillColor());  // no fill
 
         XSLFTextShape sh2 = (XSLFTextShape)getShape(slide, "Subtitle 4");
-        XDDFTextRun run2 = sh2.getTextParagraphs().get(0).getTextRuns().get(0);
+        XSLFTextRun run2 = sh2.getTextParagraphs().get(0).getTextRuns().get(0);
         assertEquals(Color.white, getColor(run2.getFontColor()));
         assertNull(sh2.getFillColor());  // no fill
     }

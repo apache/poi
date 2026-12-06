@@ -53,13 +53,31 @@ import org.apache.poi.xddf.usermodel.XDDFPoint2D;
 import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
 import org.apache.poi.xddf.usermodel.XDDFPresetGeometry2D;
 import org.apache.poi.xddf.usermodel.XDDFTransform2D;
-import org.apache.poi.xddf.usermodel.geom.XDDFGeometryConverter;
 import org.apache.poi.xslf.model.PropertyFetcher;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFEffectProperties;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFGeometryProperties;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.*;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTBaseStyles;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectStyleItem;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTLineEndProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTLineStyleList;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetLineDashProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrix;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrixReference;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
+import org.openxmlformats.schemas.drawingml.x2006.main.STCompoundLine;
+import org.openxmlformats.schemas.drawingml.x2006.main.STLineCap;
+import org.openxmlformats.schemas.drawingml.x2006.main.STLineEndLength;
+import org.openxmlformats.schemas.drawingml.x2006.main.STLineEndType;
+import org.openxmlformats.schemas.drawingml.x2006.main.STLineEndWidth;
+import org.openxmlformats.schemas.drawingml.x2006.main.STPresetLineDashVal;
 
 /**
  * Represents a single (non-group) shape in a .pptx slide show
@@ -82,7 +100,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
         if (gp.isSetCustGeom()) {
             gp.unsetCustGeom();
         }
-        PresetGeometry preset = PresetGeometry.fromShapeType(type);
+        PresetGeometry preset = (type == null) ? null : PresetGeometry.fromOoxmlId(type.ooxmlId);
         if (preset != null) {
             gp.getOrCreatePresetGeometry().setGeometry(preset);
         }
@@ -92,7 +110,19 @@ public abstract class XSLFSimpleShape extends XSLFShape
     public ShapeType getShapeType(){
         XSLFGeometryProperties gp = XSLFPropertiesDelegate.getGeometryDelegate(getShapeProperties());
         XDDFPresetGeometry2D presetGeom = gp == null ? null : gp.getPresetGeometry();
-        return presetGeom == null ? null : presetGeom.getGeometry().toShapeType();
+        if (presetGeom == null || presetGeom.getGeometry() == null) {
+            return null;
+        }
+        return shapeTypeFromOoxmlId(presetGeom.getGeometry().getOoxmlId());
+    }
+
+    private static ShapeType shapeTypeFromOoxmlId(int ooxmlId) {
+        for (ShapeType st : ShapeType.values()) {
+            if (st.ooxmlId == ooxmlId) {
+                return st;
+            }
+        }
+        return ShapeType.NOT_PRIMITIVE;
     }
 
     protected CTTransform2D getXfrm(boolean create) {
@@ -695,7 +725,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 throw new IllegalStateException("Unknown shape geometry: " + name + ", available geometries are: " + dict.keySet());
             }
         } else if (gp.isSetCustGeom()){
-            geom = XDDFGeometryConverter.convert(XDDFCustomGeometry2D.of(gp.getCustGeom()));
+            geom = XSLFGeometryConverter.convert(XDDFCustomGeometry2D.of(gp.getCustGeom()));
         } else {
             geom = dict.get("rect");
         }

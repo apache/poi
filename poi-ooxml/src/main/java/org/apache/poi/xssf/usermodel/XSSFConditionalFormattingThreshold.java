@@ -19,6 +19,7 @@
 
 package org.apache.poi.xssf.usermodel;
 
+import org.apache.poi.ss.usermodel.ConditionalFormattingThreshold;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCfvo;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCfvoType;
 
@@ -26,7 +27,7 @@ import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCfvoType;
  * High level representation for Icon / Multi-State / Databar /
  *  Colour Scale change thresholds
  */
-public class XSSFConditionalFormattingThreshold implements org.apache.poi.ss.usermodel.ConditionalFormattingThreshold {
+public class XSSFConditionalFormattingThreshold implements ConditionalFormattingThreshold {
     private final CTCfvo cfvo;
 
     protected XSSFConditionalFormattingThreshold(CTCfvo cfvo) {

@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.apache.poi.sl.usermodel.ShapeType;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
@@ -152,18 +151,12 @@ class TestXDDFShapeProperties {
 
     @Test
     void testPresetGeometryConversion() {
-        assertEquals(PresetGeometry.RECTANGLE, PresetGeometry.fromShapeType(ShapeType.RECT));
-        assertEquals(PresetGeometry.LINE, PresetGeometry.fromShapeType(ShapeType.LINE));
-        assertEquals(PresetGeometry.ROUND_RECTANGLE, PresetGeometry.fromShapeType(ShapeType.ROUND_RECT));
-        assertNull(PresetGeometry.fromShapeType(ShapeType.NOT_PRIMITIVE));
-        assertNull(PresetGeometry.fromShapeType(null));
-
-        assertEquals(ShapeType.RECT, PresetGeometry.RECTANGLE.toShapeType());
-        assertEquals(ShapeType.LINE, PresetGeometry.LINE.toShapeType());
-        assertEquals(ShapeType.SMILEY_FACE, PresetGeometry.SMILEY_FACE.toShapeType());
-
-        assertEquals(ShapeType.RECT.ooxmlId, PresetGeometry.RECTANGLE.getOoxmlId());
-        assertEquals(PresetGeometry.LINE, PresetGeometry.fromOoxmlId(ShapeType.LINE.ooxmlId));
+        assertEquals(PresetGeometry.RECTANGLE, PresetGeometry.fromOoxmlId(PresetGeometry.RECTANGLE.getOoxmlId()));
+        assertEquals(PresetGeometry.LINE, PresetGeometry.fromOoxmlId(PresetGeometry.LINE.getOoxmlId()));
+        assertEquals(PresetGeometry.ROUND_RECTANGLE, PresetGeometry.fromOoxmlId(PresetGeometry.ROUND_RECTANGLE.getOoxmlId()));
         assertNull(PresetGeometry.fromOoxmlId(-1));
+        assertEquals("rect", PresetGeometry.RECTANGLE.getOoxmlName());
+        assertEquals("line", PresetGeometry.LINE.getOoxmlName());
+        assertEquals("smileyFace", PresetGeometry.SMILEY_FACE.getOoxmlName());
     }
 }

@@ -49,7 +49,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacing;
  * is the highest level text separation mechanism.
  */
 @Beta
-public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
+public class XDDFTextParagraph {
     protected final XDDFTextBody _parent;
     private XDDFParagraphProperties _properties;
     protected final CTTextParagraph _p;
@@ -77,8 +77,8 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         addAfterLastRunProperties();
     }
 
-    @org.apache.poi.util.Internal
-    public org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph getXmlObject() {
+    @Internal
+    public CTTextParagraph getXmlObject() {
         return _p;
     }
 
@@ -119,19 +119,6 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
 
     public List<? extends XDDFTextRun> getTextRuns() {
         return Collections.unmodifiableList(_runs);
-    }
-
-    @Override
-    public Iterator<XDDFTextRun> iterator() {
-        return _runs.iterator();
-    }
-
-    /**
-     * @since 5.2.0
-     */
-    @Override
-    public Spliterator<XDDFTextRun> spliterator() {
-        return _runs.spliterator();
     }
 
     /**
@@ -408,7 +395,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *
      * @return the vertical line spacing.
      */
-    public XDDFSpacing getLineSpacing() {
+    public XDDFSpacing getLineSpacingSpacing() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetLnSpc,
                 CTTextParagraphProperties::getLnSpc)
@@ -443,7 +430,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      * @param linespacing
      *            the vertical line spacing
      */
-    public void setLineSpacing(XDDFSpacing linespacing) {
+    public void setLineSpacingXddf(XDDFSpacing linespacing) {
         if (linespacing != null || _p.isSetPPr()) {
             getOrCreateProperties().setLineSpacing(linespacing);
         }
@@ -471,11 +458,11 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      * @param linespacing the vertical line spacing or null, to unset.
      */
     public void setLineSpacingValue(Double linespacing){
-        if (linespacing == null) setLineSpacing(null);
+        if (linespacing == null) setLineSpacingXddf(null);
         else if (linespacing >= 0)
-            setLineSpacing(new XDDFSpacingPercent(linespacing));
+            setLineSpacingXddf(new XDDFSpacingPercent(linespacing));
         else
-            setLineSpacing(new XDDFSpacingPoints(-linespacing));
+            setLineSpacingXddf(new XDDFSpacingPoints(-linespacing));
     }
 
     /**
@@ -489,12 +476,12 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      * @return the vertical line spacing or null, if unset.
      */
     public Double getLineSpacingValue(){
-        XDDFSpacing spacing = getLineSpacing();
-        double lnSpc = 100.0;
+        XDDFSpacing spacing = getLineSpacingSpacing();
+        Double lnSpc = null;
         if (spacing != null) {
             switch (spacing.getType()) {
                 case PERCENT:
-                    lnSpc = ((XDDFSpacingPercent) spacing).getPercent();
+                    lnSpc = (double) ((XDDFSpacingPercent) spacing).getPercent();
                     double lnSpcRed = _parent.getBodyProperties().getAutoFit().getLineSpaceReduction();
                     lnSpc *= 1 - (lnSpcRed / 100_000);
                     break;
@@ -518,7 +505,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *
      * @return the vertical white space before the paragraph.
      */
-    public XDDFSpacing getSpaceBefore() {
+    public XDDFSpacing getSpaceBeforeSpacing() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetSpcBef,
                 CTTextParagraphProperties::getSpcBef)
@@ -550,18 +537,18 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      * @param spaceBefore
      *            the vertical white space before the paragraph.
      */
+    public void setSpaceBeforeXddf(XDDFSpacing spaceBefore) {
+        if (spaceBefore != null || _p.isSetPPr()) {
+            getOrCreateProperties().setSpaceBefore(spaceBefore);
+        }
+    }
+
     /**
      * @return spacing before in points, or null if unset/not point-based
      */
     public Double getSpaceBeforePoints() {
-        XDDFSpacing spacing = getSpaceBefore();
+        XDDFSpacing spacing = getSpaceBeforeSpacing();
         return spacing instanceof XDDFSpacingPoints points ? points.getPoints() : null;
-    }
-
-    public void setSpaceBefore(XDDFSpacing spaceBefore) {
-        if (spaceBefore != null || _p.isSetPPr()) {
-            getOrCreateProperties().setSpaceBefore(spaceBefore);
-        }
     }
 
     /**
@@ -576,7 +563,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *
      * @return the vertical white space after the paragraph.
      */
-    public XDDFSpacing getSpaceAfter() {
+    public XDDFSpacing getSpaceAfterSpacing() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetSpcAft,
                 CTTextParagraphProperties::getSpcAft)
@@ -608,18 +595,40 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      * @param spaceAfter
      *            the vertical white space after the paragraph.
      */
+    public void setSpaceAfterXddf(XDDFSpacing spaceAfter) {
+        if (spaceAfter != null || _p.isSetPPr()) {
+            getOrCreateProperties().setSpaceAfter(spaceAfter);
+        }
+    }
+
     /**
      * @return spacing after in points, or null if unset/not point-based
      */
     public Double getSpaceAfterPoints() {
-        XDDFSpacing spacing = getSpaceAfter();
+        XDDFSpacing spacing = getSpaceAfterSpacing();
         return spacing instanceof XDDFSpacingPoints points ? points.getPoints() : null;
     }
 
-    public void setSpaceAfter(XDDFSpacing spaceAfter) {
-        if (spaceAfter != null || _p.isSetPPr()) {
-            getOrCreateProperties().setSpaceAfter(spaceAfter);
-        }
+    /**
+     * @return the paragraph indentation level
+     */
+    public int getIndentLevel() {
+        return getIndentationLevel();
+    }
+
+    /**
+     * @return the left margin (in points) of the paragraph or null, if unset
+     */
+    public Double getLeftMargin() {
+        return getMarginLeft();
+    }
+
+    /**
+     * @return the font of bullet characters within a given paragraph, or null
+     */
+    public String getBulletFont() {
+        XDDFFont bulletFont = getBulletFontXddf();
+        return bulletFont == null ? null : bulletFont.getTypeface();
     }
 
     /**
@@ -653,11 +662,20 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
     }
 
     /**
+     * @return the bullet character, or null
+     */
+    public String getBulletCharacter() {
+        return findDefinedParagraphProperty(
+            props -> props.isSetBuChar(),
+            props -> props.getBuChar().getChar()).orElse(null);
+    }
+
+    /**
      *
      * @return the font of bullet characters within a given paragraph. A
      *         {@code null} value means to use the text font.
      */
-    public XDDFFont getBulletFont() {
+    public XDDFFont getBulletFontXddf() {
         return findDefinedParagraphProperty(props -> props.isSetBuFont() || props.isSetBuFontTx(),
             props -> new XDDFParagraphBulletProperties(props).getBulletFont()).orElse(null);
     }
@@ -668,7 +686,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      * @param font
      *            the bullet font
      */
-    public void setBulletFont(XDDFFont font) {
+    public void setBulletFontXddf(XDDFFont font) {
         if (font != null || _p.isSetPPr()) {
             getOrCreateBulletProperties().setBulletFont(font);
         }
@@ -722,7 +740,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         }
     }
 
-    public XDDFBulletStyle getBulletStyle() {
+    public XDDFBulletStyle getBulletStyleXddf() {
         return findDefinedParagraphProperty(
             props -> props.isSetBuAutoNum() || props.isSetBuBlip() || props.isSetBuChar() || props.isSetBuNone(),
             props -> new XDDFParagraphBulletProperties(props).getBulletStyle()).orElse(null);

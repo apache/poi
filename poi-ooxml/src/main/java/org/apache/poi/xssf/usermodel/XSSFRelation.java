@@ -22,7 +22,6 @@ import java.util.Map;
 import org.apache.poi.ooxml.POIXMLDocument;
 import org.apache.poi.ooxml.POIXMLRelation;
 import org.apache.poi.openxml4j.opc.PackageRelationshipTypes;
-import org.apache.poi.sl.usermodel.PictureData;
 import org.apache.poi.xssf.model.CalculationChain;
 import org.apache.poi.xssf.model.CommentsTable;
 import org.apache.poi.xssf.model.ExternalLinksTable;
@@ -163,84 +162,84 @@ public final class XSSFRelation extends POIXMLRelation {
     );
 
     public static final XSSFRelation IMAGE_EMF = new XSSFRelation(
-            PictureData.PictureType.EMF.contentType,
+            "image/x-emf",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.emf",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation IMAGE_WMF = new XSSFRelation(
-            PictureData.PictureType.WMF.contentType,
+            "image/x-wmf",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.wmf",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation IMAGE_PICT = new XSSFRelation(
-            PictureData.PictureType.PICT.contentType,
+            "image/pict",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.pict",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation IMAGE_JPEG = new XSSFRelation(
-            PictureData.PictureType.JPEG.contentType,
+            "image/jpeg",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.jpeg",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation IMAGE_PNG = new XSSFRelation(
-            PictureData.PictureType.PNG.contentType,
+            "image/png",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.png",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation IMAGE_DIB = new XSSFRelation(
-            PictureData.PictureType.DIB.contentType,
+            "image/dib",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.dib",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation IMAGE_GIF = new XSSFRelation(
-            PictureData.PictureType.GIF.contentType,
+            "image/gif",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.gif",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation IMAGE_TIFF = new XSSFRelation(
-            PictureData.PictureType.TIFF.contentType,
+            "image/tiff",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.tiff",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation IMAGE_EPS = new XSSFRelation(
-            PictureData.PictureType.EPS.contentType,
+            "image/x-eps",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.eps",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation IMAGE_BMP = new XSSFRelation(
-            PictureData.PictureType.BMP.contentType,
+            "image/x-ms-bmp",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.bmp",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation IMAGE_WPG = new XSSFRelation(
-            PictureData.PictureType.WPG.contentType,
+            "image/x-wpg",
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.wpg",
             XSSFPictureData::new, XSSFPictureData::new
     );
 
     public static final XSSFRelation HDPHOTO_WDP = new XSSFRelation(
-            PictureData.PictureType.WDP.contentType,
+            "image/vnd.ms-photo",
             PackageRelationshipTypes.HDPHOTO_PART,
             "/xl/media/hdphoto#.wdp",
             XSSFPictureData::new, XSSFPictureData::new

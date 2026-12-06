@@ -19,7 +19,6 @@ package org.apache.poi.xddf.usermodel;
 
 import java.util.HashMap;
 
-import org.apache.poi.sl.usermodel.ShapeType;
 import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
 
 public enum PresetGeometry {
@@ -219,15 +218,9 @@ public enum PresetGeometry {
     }
 
     private static final HashMap<STShapeType.Enum, PresetGeometry> reverse = new HashMap<>();
-    private static final HashMap<Integer, ShapeType> shapeTypeByOoxmlId = new HashMap<>();
     static {
         for (PresetGeometry value : values()) {
             reverse.put(value.underlying, value);
-        }
-        for (ShapeType shapeType : ShapeType.values()) {
-            if (shapeType.ooxmlId >= 0) {
-                shapeTypeByOoxmlId.putIfAbsent(shapeType.ooxmlId, shapeType);
-            }
         }
     }
 
@@ -251,11 +244,5 @@ public enum PresetGeometry {
         return shape == null ? null : valueOf(shape);
     }
 
-    public static PresetGeometry fromShapeType(ShapeType shapeType) {
-        return shapeType == null ? null : fromOoxmlId(shapeType.ooxmlId);
-    }
-
-    public ShapeType toShapeType() {
-        return shapeTypeByOoxmlId.getOrDefault(underlying.intValue(), ShapeType.NOT_PRIMITIVE);
-    }
 }
+

@@ -625,7 +625,7 @@ public class DrawTextParagraph implements Drawable {
                 att.put(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON);
                 att.put(TextAttribute.INPUT_METHOD_UNDERLINE, TextAttribute.UNDERLINE_LOW_TWO_PIXEL);
             }
-            if(run.isStrikeThrough()) {
+            if(run.isStrikethrough()) {
                 att.put(TextAttribute.STRIKETHROUGH, TextAttribute.STRIKETHROUGH_ON);
             }
             if(run.isSubscript()) {

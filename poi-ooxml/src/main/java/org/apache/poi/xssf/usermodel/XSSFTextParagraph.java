@@ -21,6 +21,9 @@ import java.awt.Color;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
@@ -33,16 +36,42 @@ import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xssf.model.ParagraphPropertyFetcher;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.*;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextAutonumberBullet;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBulletSizePercent;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBulletSizePoint;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharBullet;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacing;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStop;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStopList;
+import org.openxmlformats.schemas.drawingml.x2006.main.STTextAutonumberScheme;
+import org.openxmlformats.schemas.drawingml.x2006.main.STTextFontAlignType;
+import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShape;
 
 /**
  * Represents a paragraph of text within the containing text body.
  * The paragraph is the highest level text separation mechanism.
  */
 public class XSSFTextParagraph extends XDDFTextParagraph implements TextContainer, Iterable<XSSFTextRun>{
+    private final CTShape _shape;
+    private XSSFSimpleShape _xssfParentShape;
 
-    XSSFTextParagraph(CTTextParagraph p, XDDFTextBody parent) {
-        super(p, parent);
+    XSSFTextParagraph(CTTextParagraph p, XSSFSimpleShape shape) {
+        this(p, shape.getCTShape());
+        _xssfParentShape = shape;
+    }
+
+    XSSFTextParagraph(CTTextParagraph p, CTShape ctShape) {
+        super(p, new XDDFTextBody(null, ctShape.isSetTxBody() ? ctShape.getTxBody() : ctShape.addNewTxBody()));
+        _shape = ctShape;
 
         _runs.clear();
         for(XmlObject r : _p.selectPath("*")) {
@@ -61,8 +90,9 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
         return _p;
     }
 
+    @SuppressWarnings("unchecked")
     public List<XSSFTextRun> getTextRuns() {
-        return Collections.unmodifiableList(_runs);
+        return Collections.unmodifiableList((List<XSSFTextRun>)(List<?>) _runs);
     }
 
     public Iterator<XSSFTextRun> iterator() {
@@ -80,6 +110,13 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     @Removal(version = "7.0.0")
     public XSSFTextRun addNewTextRun() {
         return addRegularRun("");
+    }
+
+    /**
+     * @return the shape containing this paragraph
+     */
+    public XSSFSimpleShape getParentShape() {
+        return _xssfParentShape;
     }
 
     public XSSFTextRun addRegularRun(String text) {
@@ -370,7 +407,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      *
      * @return the left margin of the paragraph
      */
-    public double getLeftMargin() {
+    public Double getLeftMargin() {
         ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
             public boolean fetch(CTTextParagraphProperties props) {
                 if (props.isSetMarL()) {
@@ -427,7 +464,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      *
      * @return the default size for a tab character within this paragraph in points
      */
-    public double getDefaultTabSize(){
+    public Double getDefaultTabSize(){
         ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()){
             public boolean fetch(CTTextParagraphProperties props){
                 if(props.isSetDefTabSz()){
@@ -509,7 +546,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      *
      * @return the vertical white space before the paragraph
      */
-    public double getSpaceBefore() {
+    public Double getSpaceBefore() {
         ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
             public boolean fetch(CTTextParagraphProperties props) {
                 if (props.isSetSpcBef()) {
@@ -564,7 +601,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      *
      * @return the vertical white space after the paragraph
      */
-    public double getSpaceAfter() {
+    public Double getSpaceAfter() {
         ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
             public boolean fetch(CTTextParagraphProperties props) {
                 if (props.isSetSpcAft()) {
@@ -780,6 +817,27 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
 
         return ok;
     }
+
+
+    /** @deprecated use {@link #getBulletFontName()} or {@link #getBulletFontXddf()} */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public String getBulletFont() { return getBulletFontName(); }
+
+    /** @deprecated use {@link #getIndentationLevel()} */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public int getIndentLevel() { return getIndentationLevel(); }
+
+    /** @deprecated use {@link #setLineSpacingValue(Double)} */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public void setLineSpacing(Double lineSpacing) { setLineSpacingValue(lineSpacing); }
+
+    /** @deprecated use {@link #getLineSpacingValue()} */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public double getLineSpacing() { return getLineSpacingValue() == null ? 100.0 : getLineSpacingValue(); }
 
     @Override
     public String toString() {

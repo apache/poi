@@ -96,7 +96,7 @@ class TestXSSFTextParagraph {
             text.setBulletFontColor(color);
             assertEquals(color, text.getBulletFontColor());
 
-            final Color color2 = new Color(255, 127, 0, 42};
+            final Color color2 = new Color(255, 127, 0, 42);
             text.setBulletFontColor(color2);
             assertEquals(color2, text.getBulletFontColor());
 
@@ -210,7 +210,8 @@ class TestXSSFTextParagraph {
             XSSFDrawing drawing = sheet.createDrawingPatriarch();
 
             XSSFTextBox shape = drawing.createTextbox(new XSSFClientAnchor(0, 0, 0, 0, 2, 2, 3, 4));
-            XDDFTextRun run = shape.getTextParagraphs().get(0).getTextRuns().get(0);
+            XSSFTextRun run = shape.getTextParagraphs().get(0).getTextRuns().get(0);
+            Color color = new Color(0, 255, 255);
             run.setFont("Arial");
             run.setFontColor(color);
             run.setText("Test String");
@@ -221,9 +222,9 @@ class TestXSSFTextParagraph {
             XSSFTextParagraph text = paras.get(0);
             assertEquals("Test String", text.getText());
 
-            List<XDDFTextRun> runs = text.getTextRuns();
+            List<XSSFTextRun> runs = text.getTextRuns();
             assertEquals(1, runs.size());
-            XDDFTextRun run2 = runs.get(0);
+            XSSFTextRun run2 = runs.get(0);
             assertEquals(run.getText(), run2.getText());
             assertEquals(run.getFontFamily(), run2.getFontFamily());
             assertEquals(run.getFontColor(), run2.getFontColor());

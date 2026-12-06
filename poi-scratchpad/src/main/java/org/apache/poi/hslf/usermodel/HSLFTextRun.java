@@ -39,6 +39,7 @@ import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.TextParagraph;
 import org.apache.poi.sl.usermodel.TextRun;
+import org.apache.poi.util.Removal;
 import org.apache.poi.sl.usermodel.TextShape;
 
 
@@ -431,8 +432,8 @@ public final class HSLFTextRun implements TextRun {
     }
 
     @Override
-    public TextCap getTextCap() {
-        return TextCap.NONE;
+    public TextCapitals getTextCapitals() {
+        return TextCapitals.NONE;
     }
 
     @Override
