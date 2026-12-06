@@ -289,4 +289,9 @@ public class XDDFShapeProperties {
         }
         return new XDDFTransform2D(props.getXfrm());
     }
+
+    @Override
+    public String toString() {
+        return props.toString();
+    }
 }

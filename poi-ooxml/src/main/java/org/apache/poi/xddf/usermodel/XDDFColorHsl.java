@@ -33,6 +33,7 @@ public class XDDFColorHsl extends XDDFColor {
         setHue(hue);
         setSaturation(saturation);
         setLuminance(luminance);
+        container.setHslClr(this.color);
     }
 
     @Internal

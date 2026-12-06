@@ -26,6 +26,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.sl.draw.DrawPaint;
 import org.apache.poi.sl.usermodel.AutoNumberingScheme;
@@ -37,6 +38,11 @@ import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePercent;
+import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePoints;
+import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleCharacter;
+import org.apache.poi.xddf.usermodel.text.XDDFFont;
 import org.apache.poi.xddf.usermodel.text.XDDFTabStop;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
@@ -44,16 +50,10 @@ import org.apache.poi.xslf.model.ParagraphPropertyFetcher;
 import org.apache.poi.xslf.model.ParagraphPropertyFetcher.ParaPropFetcher;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextAutonumberBullet;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBulletSizePercent;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBulletSizePoint;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharBullet;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
@@ -278,9 +278,8 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
 
     @SuppressWarnings("WeakerAccess")
     public void setBulletFont(String typeface) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextFont font = pr.isSetBuFont() ? pr.getBuFont() : pr.addNewBuFont();
-        font.setTypeface(typeface);
+        getOrCreateBulletProperties().setBulletFont(
+            new XDDFFont(FontGroup.SYMBOL, typeface, null, null, null));
     }
 
     /**
@@ -297,9 +296,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
 
     @SuppressWarnings("WeakerAccess")
     public void setBulletCharacter(String str) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextCharBullet c = pr.isSetBuChar() ? pr.getBuChar() : pr.addNewBuChar();
-        c.setChar(str);
+        getOrCreateBulletProperties().setBulletStyle(new XDDFBulletStyleCharacter(str));
     }
 
     /**
@@ -342,10 +339,8 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         // TODO: implement setting bullet color to null
         Color col = DrawPaint.applyColorTransform(sp.getSolidColor());
 
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTColor c = pr.isSetBuClr() ? pr.getBuClr() : pr.addNewBuClr();
-        CTSRgbColor clr = c.isSetSrgbClr() ? c.getSrgbClr() : c.addNewSrgbClr();
-        clr.setVal(new byte[]{(byte) col.getRed(), (byte) col.getGreen(), (byte) col.getBlue()});
+        getOrCreateBulletProperties().setBulletColor(
+            XDDFColor.from(new byte[]{(byte) col.getRed(), (byte) col.getGreen(), (byte) col.getBlue()}));
     }
 
     /**
@@ -383,20 +378,10 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      */
     @SuppressWarnings("WeakerAccess")
     public void setBulletFontSize(double bulletSize) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-
         if (bulletSize >= 0) {
-            CTTextBulletSizePercent pt = pr.isSetBuSzPct() ? pr.getBuSzPct() : pr.addNewBuSzPct();
-            pt.setVal(Integer.toString(MathUtil.safeDoubleToInt(bulletSize*1000)));
-            if (pr.isSetBuSzPts()) {
-                pr.unsetBuSzPts();
-            }
+            getOrCreateBulletProperties().setBulletSize(new XDDFBulletSizePercent(bulletSize));
         } else {
-            CTTextBulletSizePoint pt = pr.isSetBuSzPts() ? pr.getBuSzPts() : pr.addNewBuSzPts();
-            pt.setVal(MathUtil.safeDoubleToInt(-bulletSize*100));
-            if (pr.isSetBuSzPct()) {
-                pr.unsetBuSzPct();
-            }
+            getOrCreateBulletProperties().setBulletSize(new XDDFBulletSizePoints(-bulletSize));
         }
    }
 

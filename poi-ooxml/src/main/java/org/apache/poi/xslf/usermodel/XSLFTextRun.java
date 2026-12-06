@@ -38,6 +38,7 @@ import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.text.CapitalsType;
 import org.apache.poi.xddf.usermodel.text.StrikeType;
 import org.apache.poi.xddf.usermodel.text.UnderlineType;
@@ -45,12 +46,10 @@ import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xslf.model.CharacterPropertyFetcher;
 import org.apache.poi.xslf.model.CharacterPropertyFetcher.CharPropFetcher;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontCollection;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontScheme;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTHyperlink;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
@@ -154,7 +153,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
             return;
         }
 
-        final CTColor col = props.getHighlight();
+        final var col = props.getHighlight();
         if (col == null) {
             return;
         }
@@ -193,10 +192,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
     @Override
     public void setHighlightColor(final PaintStyle color) {
         if (color == null) {
-            final CTTextCharacterProperties rPr = getRPr(true);
-            if (rPr.isSetHighlight()) {
-                rPr.unsetHighlight();
-            }
+            setHighlight(null);
             return;
         }
 
@@ -205,14 +201,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
         }
 
         final Color c = DrawPaint.applyColorTransform(sp.getSolidColor());
-
-        final CTTextCharacterProperties rPr = getRPr(true);
-        final CTColor highlight = rPr.isSetHighlight() ? rPr.getHighlight() : rPr.addNewHighlight();
-
-        final CTSRgbColor col = CTSRgbColor.Factory.newInstance();
-        col.setVal(new byte[] {(byte)c.getRed(), (byte)c.getGreen(), (byte)c.getBlue()});
-
-        highlight.setSrgbClr(col);
+        setHighlight(XDDFColor.from(new byte[] {(byte)c.getRed(), (byte)c.getGreen(), (byte)c.getBlue()}));
     }
 
 

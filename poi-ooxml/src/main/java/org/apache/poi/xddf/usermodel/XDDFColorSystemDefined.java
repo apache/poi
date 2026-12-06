@@ -30,6 +30,7 @@ public class XDDFColorSystemDefined extends XDDFColor {
     public XDDFColorSystemDefined(SystemColor color) {
         this(CTSystemColor.Factory.newInstance(), CTColor.Factory.newInstance());
         setValue(color);
+        container.setSysClr(this.color);
     }
 
     @Internal

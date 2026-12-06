@@ -25,6 +25,11 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharBullet;
 public class XDDFBulletStyleCharacter implements XDDFBulletStyle {
     private CTTextCharBullet style;
 
+    public XDDFBulletStyleCharacter(String character) {
+        this(CTTextCharBullet.Factory.newInstance());
+        setCharacter(character);
+    }
+
     @Internal
     protected XDDFBulletStyleCharacter(CTTextCharBullet style) {
         this.style = style;

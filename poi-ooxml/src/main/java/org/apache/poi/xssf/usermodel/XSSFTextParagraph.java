@@ -24,28 +24,29 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.text.TextAlignment;
 import org.apache.poi.xddf.usermodel.text.TextContainer;
+import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePercent;
+import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePoints;
+import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleCharacter;
+import org.apache.poi.xddf.usermodel.text.XDDFFont;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xssf.model.ParagraphPropertyFetcher;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextAutonumberBullet;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBulletSizePercent;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBulletSizePoint;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharBullet;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
@@ -224,9 +225,8 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     }
 
     public void setBulletFont(String typeface) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextFont font = pr.isSetBuFont() ? pr.getBuFont() : pr.addNewBuFont();
-        font.setTypeface(typeface);
+        getOrCreateBulletProperties().setBulletFont(
+            new XDDFFont(FontGroup.SYMBOL, typeface, null, null, null));
     }
 
     /**
@@ -247,9 +247,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     }
 
     public void setBulletCharacter(String str) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextCharBullet c = pr.isSetBuChar() ? pr.getBuChar() : pr.addNewBuChar();
-        c.setChar(str);
+        getOrCreateBulletProperties().setBulletStyle(new XDDFBulletStyleCharacter(str));
     }
 
     /**
@@ -287,14 +285,10 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @param color the bullet color
      */
     public void setBulletFontColor(Color color) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTColor c = pr.isSetBuClr() ? pr.getBuClr() : pr.addNewBuClr();
-        CTSRgbColor clr = c.isSetSrgbClr() ? c.getSrgbClr() : c.addNewSrgbClr();
-        if (color.getAlpha() == 255) {
-            clr.setVal(new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()});
-        } else {
-            clr.setVal(new byte[]{(byte) color.getAlpha(), (byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()});
-        }
+        byte[] rgb = (color.getAlpha() == 255)
+            ? new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()}
+            : new byte[]{(byte) color.getAlpha(), (byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()};
+        getOrCreateBulletProperties().setBulletColor(XDDFColor.from(rgb));
     }
 
     /**
@@ -334,20 +328,12 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * </p>
      */
     public void setBulletFontSize(double bulletSize) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-
         if (bulletSize >= 0) {
             // percentage
-            CTTextBulletSizePercent pt = pr.isSetBuSzPct() ? pr.getBuSzPct() : pr.addNewBuSzPct();
-            pt.setVal(Integer.toString(MathUtil.safeDoubleToInt(bulletSize*1000)));
-            // unset points if percentage is now set
-            if (pr.isSetBuSzPts()) pr.unsetBuSzPts();
+            getOrCreateBulletProperties().setBulletSize(new XDDFBulletSizePercent(bulletSize));
         } else {
             // points
-            CTTextBulletSizePoint pt = pr.isSetBuSzPts() ? pr.getBuSzPts() : pr.addNewBuSzPts();
-            pt.setVal(MathUtil.safeDoubleToInt(-bulletSize*100));
-            // unset percentage if points is now set
-            if (pr.isSetBuSzPct()) pr.unsetBuSzPct();
+            getOrCreateBulletProperties().setBulletSize(new XDDFBulletSizePoints(-bulletSize));
         }
     }
 

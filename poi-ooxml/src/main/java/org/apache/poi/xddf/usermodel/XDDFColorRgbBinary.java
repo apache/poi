@@ -32,6 +32,7 @@ public class XDDFColorRgbBinary extends XDDFColor {
     public XDDFColorRgbBinary(byte[] color) {
         this(CTSRgbColor.Factory.newInstance(), CTColor.Factory.newInstance());
         setValue(color);
+        container.setSrgbClr(this.color);
     }
 
     @Internal

@@ -24,8 +24,10 @@ import java.awt.geom.Rectangle2D;
 import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.sl.usermodel.Background;
 import org.apache.poi.sl.usermodel.Placeholder;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFColorSchemeBased;
+import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackground;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperties;
@@ -105,9 +107,12 @@ public class XSLFBackground extends XSLFSimpleShape
                 bgPr.unsetNoFill();
             }
 
-            CTSolidColorFillProperties fill = bgPr.isSetSolidFill() ? bgPr.getSolidFill() : bgPr.addNewSolidFill();
+            XDDFSolidFillProperties fill = new XDDFSolidFillProperties(
+                bgPr.isSetSolidFill() ? bgPr.getSolidFill() : bgPr.addNewSolidFill());
 
-            XSLFColor col = new XSLFColor(fill, getSheet().getTheme(), fill.getSchemeClr(), getSheet());
+            XDDFColor fillColor = fill.getColor();
+            XSLFColor col = new XSLFColor(fill.getXmlObject(), getSheet().getTheme(),
+                fillColor instanceof XDDFColorSchemeBased scheme ? scheme.getSchemeColor() : null, getSheet());
             col.setColor(color);
         }
     }

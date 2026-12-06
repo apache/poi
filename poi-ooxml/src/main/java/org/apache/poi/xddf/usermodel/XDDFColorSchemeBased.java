@@ -30,6 +30,7 @@ public class XDDFColorSchemeBased extends XDDFColor {
     public XDDFColorSchemeBased(SchemeColor color) {
         this(CTSchemeColor.Factory.newInstance(), CTColor.Factory.newInstance());
         setValue(color);
+        container.setSchemeClr(this.color);
     }
 
     @Internal

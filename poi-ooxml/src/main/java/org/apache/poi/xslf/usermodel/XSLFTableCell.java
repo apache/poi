@@ -38,7 +38,10 @@ import org.apache.poi.xddf.usermodel.XDDFFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFGradientFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFLineProperties;
 import org.apache.poi.xddf.usermodel.XDDFPatternFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
 import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
 import org.apache.poi.xslf.usermodel.XSLFTableStyle.TablePartStyle;
@@ -46,8 +49,6 @@ import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontReference;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTLineEndProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
@@ -784,12 +785,9 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
     protected CTTransform2D getXfrm() {
         Rectangle2D anc = getAnchor();
         CTTransform2D xfrm = CTTransform2D.Factory.newInstance();
-        CTPoint2D off = xfrm.addNewOff();
-        off.setX(Units.toEMU(anc.getX()));
-        off.setY(Units.toEMU(anc.getY()));
-        CTPositiveSize2D size = xfrm.addNewExt();
-        size.setCx(Units.toEMU(anc.getWidth()));
-        size.setCy(Units.toEMU(anc.getHeight()));
+        XDDFTransform2D xfrm2d = XDDFTransform2D.of(xfrm);
+        xfrm2d.setOffset(new XDDFPoint2D(Units.toEMU(anc.getX()), Units.toEMU(anc.getY())));
+        xfrm2d.setExtension(new XDDFPositiveSize2D(Units.toEMU(anc.getWidth()), Units.toEMU(anc.getHeight())));
         return xfrm;
     }
 

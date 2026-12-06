@@ -30,6 +30,7 @@ public class XDDFColorPreset extends XDDFColor {
     public XDDFColorPreset(PresetColor color) {
         this(CTPresetColor.Factory.newInstance(), CTColor.Factory.newInstance());
         setValue(color);
+        container.setPrstClr(this.color);
     }
 
     @Internal
