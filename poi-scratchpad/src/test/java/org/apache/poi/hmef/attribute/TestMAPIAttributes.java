@@ -17,15 +17,20 @@
 
 package org.apache.poi.hmef.attribute;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 import org.apache.poi.POIDataSamples;
@@ -214,5 +219,91 @@ public final class TestMAPIAttributes {
         System.arraycopy(mapiData, 0, data, 8, mapiData.length);
 
         assertThrows(IOException.class, () -> TNEFAttribute.create(new ByteArrayInputStream(data)));
+    }
+
+    /**
+     * A value that declares more bytes than its attribute holds is rejected,
+     *  rather than kept, zero filled, at its declared length
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {5, 8, 1000, 1_000_000})
+    void testTruncatedBinaryValue(int declaredLength) {
+        byte[] data = mapiPropertiesAttribute(binaryProperty(declaredLength, new byte[]{1, 2, 3, 4}));
+
+        IOException e = assertThrows(IOException.class,
+                () -> TNEFAttribute.create(new ByteArrayInputStream(data)));
+        assertTrue(e.getMessage().contains(declaredLength + " bytes"), e.getMessage());
+    }
+
+    /**
+     * A value which is the last thing in its attribute, and is all there, is read
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 4})
+    void testBinaryValueAtEndOfAttribute(int length) throws IOException {
+        byte[] value = new byte[length];
+        Arrays.fill(value, (byte) 0x42);
+        byte[] data = mapiPropertiesAttribute(binaryProperty(length, value));
+
+        TNEFAttribute attr = TNEFAttribute.create(new ByteArrayInputStream(data));
+        List<MAPIAttribute> mapi = assertInstanceOf(TNEFMAPIAttribute.class, attr).getMAPIAttributes();
+        assertEquals(1, mapi.size());
+        assertEquals(MAPIProperty.ATTACH_DATA, mapi.get(0).getProperty());
+        assertArrayEquals(value, mapi.get(0).getData());
+    }
+
+    /**
+     * A named property whose guid or custom name is cut short is rejected
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {10, 16 + 4 + 4 + 2})
+    void testTruncatedNamedProperty(int bytesKept) {
+        byte[] full = new byte[]{
+                // One attribute
+                0x01, 0x00, 0x00, 0x00,
+                // Boolean, id 0x8000
+                0x0B, 0x00, 0x00, (byte) 0x80,
+                // GUID
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                // Custom name
+                0x01, 0x00, 0x00, 0x00,
+                // Name length: 8 bytes, of which fewer follow
+                0x08, 0x00, 0x00, 0x00,
+                0x41, 0x00, 0x42, 0x00, 0x43, 0x00, 0x00, 0x00
+        };
+        byte[] data = mapiPropertiesAttribute(Arrays.copyOf(full, 8 + bytesKept));
+
+        assertThrows(IOException.class, () -> TNEFAttribute.create(new ByteArrayInputStream(data)));
+    }
+
+    /**
+     * @return the MAPI properties data for a single binary property, {@link MAPIProperty#ATTACH_DATA},
+     *  which declares the given length and is followed by the given bytes
+     */
+    private static byte[] binaryProperty(int declaredLength, byte[] value) {
+        byte[] mapiData = new byte[16 + value.length];
+        // One attribute
+        LittleEndian.putInt(mapiData, 0, 1);
+        // Binary, id 0x3701
+        LittleEndian.putUShort(mapiData, 4, 0x0102);
+        LittleEndian.putUShort(mapiData, 6, 0x3701);
+        // One value
+        LittleEndian.putInt(mapiData, 8, 1);
+        LittleEndian.putInt(mapiData, 12, declaredLength);
+        System.arraycopy(value, 0, mapiData, 16, value.length);
+        return mapiData;
+    }
+
+    /**
+     * @return a complete MAPI properties TNEF attribute, with the given data
+     */
+    private static byte[] mapiPropertiesAttribute(byte[] mapiData) {
+        byte[] data = new byte[8 + mapiData.length + 2];
+        // Id 36867 (MAPI properties), type 6
+        LittleEndian.putUShort(data, 0, 0x9003);
+        LittleEndian.putUShort(data, 2, 0x0006);
+        LittleEndian.putInt(data, 4, mapiData.length);
+        System.arraycopy(mapiData, 0, data, 8, mapiData.length);
+        return data;
     }
 }
