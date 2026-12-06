@@ -1798,8 +1798,12 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
         }
         byte[] out;
         try {
-            out = decryptRecords(data);
-            encryptBytes(out);
+            // what follows the records is kept as it is
+            final int end = getEndOfRecords(data);
+            byte[] records = decryptRecords(data, end);
+            encryptBytes(records);
+            out = data.clone();
+            System.arraycopy(records, 0, out, 0, end);
         } catch (RuntimeException e) {
             // not the records that are expected - keep the stream as it is, rather than fail the save
             LOGGER.atWarn().withThrowable(e).log(
@@ -1811,31 +1815,53 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
     }
 
     /**
-     * @return a copy of the given stream of BIFF records, decrypted with the key of the loaded file
+     * The ids and sizes of the records are never encrypted, so they tell where the records end.
+     * A stream can be filled up with zeros after its last record, as the revision stream is.
+     *
+     * @return the position after the last record of the stream
+     * @throws RecordFormatException if the stream isn't made up of records and zeros after them
      */
-    private byte[] decryptRecords(byte[] data) throws IOException {
-        if (sourceEncryptionInfo == null || data.length == 0) {
-            return data.clone();
-        }
-        byte[] plain = new byte[data.length];
+    private static int getEndOfRecords(byte[] data) {
         int pos = 0;
-        // the stream of the decryptor doesn't know where the data ends, so that is checked here
-        Biff8DecryptingStream bds = new Biff8DecryptingStream(
-                UnsynchronizedByteArrayInputStream.builder().setByteArray(data).get(), 0, sourceEncryptionInfo);
         while (data.length - pos >= 4) {
-            int sid = bds.readRecordSID();
-            int len = bds.readDataSize();
+            int sid = LittleEndian.getUShort(data, pos);
+            int len = LittleEndian.getUShort(data, pos + 2);
+            if (sid == 0 && len == 0) {
+                break;
+            }
             if (len > data.length - pos - 4) {
                 throw new RecordFormatException("The record with sid " + sid + " at " + pos +
                         " has " + len + " bytes, which is more than what is left of the stream");
             }
+            pos += 4 + len;
+        }
+        for (int i = pos; i < data.length; i++) {
+            if (data[i] != 0) {
+                throw new RecordFormatException("Found data after the last record, at " + i);
+            }
+        }
+        return pos;
+    }
+
+    /**
+     * @return a copy of the records at the start of the given stream, up to the given end,
+     *  decrypted with the key of the loaded file
+     */
+    private byte[] decryptRecords(byte[] data, int end) throws IOException {
+        if (sourceEncryptionInfo == null || end == 0) {
+            return Arrays.copyOf(data, end);
+        }
+        byte[] plain = new byte[end];
+        int pos = 0;
+        Biff8DecryptingStream bds = new Biff8DecryptingStream(
+                UnsynchronizedByteArrayInputStream.builder().setByteArray(data).get(), 0, sourceEncryptionInfo);
+        while (pos < end) {
+            int sid = bds.readRecordSID();
+            int len = bds.readDataSize();
             LittleEndian.putUShort(plain, pos, sid);
             LittleEndian.putUShort(plain, pos + 2, len);
             bds.readFully(plain, pos + 4, len);
             pos += 4 + len;
-        }
-        if (pos != data.length) {
-            throw new RecordFormatException("Found " + (data.length - pos) + " bytes after the last record");
         }
         return plain;
     }

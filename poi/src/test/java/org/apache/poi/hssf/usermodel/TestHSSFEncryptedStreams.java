@@ -30,6 +30,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
@@ -58,6 +59,8 @@ class TestHSSFEncryptedStreams {
     private static final String REVISION_LOG = "Revision Log";
     private static final String[] STREAMS = {PIVOT_CACHE + "/0001", PIVOT_CACHE + "/0002", REVISION_LOG};
     private static final char[] PASSWORD = "secret".toCharArray();
+    // BOF, RRDHead, UsrExcl, FileLock and RRDInfo
+    private static final List<Integer> NEVER_ENCRYPTED = Arrays.asList(0x0809, 0x0138, 0x0194, 0x0195, 0x0196);
 
     /**
      * A workbook that isn't encrypted is saved with a password, saved again with the same password
@@ -165,6 +168,33 @@ class TestHSSFEncryptedStreams {
     }
 
     /**
+     * The revision stream of a shared workbook from Excel: records which are never encrypted,
+     * and zeros after them. It is the same in the encrypted file.
+     */
+    @Test
+    void revisionStreamFromExcel() throws IOException {
+        byte[] file;
+        try (InputStream is = POIDataSamples.getSpreadSheetInstance().openResourceAsStream("48026.xls")) {
+            file = IOUtils.toByteArray(is);
+        }
+        byte[] revisionLog = readStream(file, REVISION_LOG);
+        assertEquals(4096, revisionLog.length);
+
+        byte[] encrypted = save(file, null, PASSWORD);
+        assertArrayEquals(revisionLog, readStream(encrypted, REVISION_LOG));
+        byte[] resaved = save(encrypted, PASSWORD, PASSWORD);
+        assertArrayEquals(revisionLog, readStream(resaved, REVISION_LOG));
+        assertArrayEquals(revisionLog, readStream(save(resaved, PASSWORD, null), REVISION_LOG));
+    }
+
+    private static byte[] readStream(byte[] file, String name) throws IOException {
+        try (POIFSFileSystem fs = new POIFSFileSystem(new ByteArrayInputStream(file));
+             DocumentInputStream dis = fs.getRoot().createDocumentInputStream(name)) {
+            return IOUtils.toByteArray(dis);
+        }
+    }
+
+    /**
      * The streams are copied as they are, when the workbook isn't encrypted
      */
     @Test
@@ -192,22 +222,34 @@ class TestHSSFEncryptedStreams {
             byte[] exp = plain.get(name);
             byte[] act = encrypted.get(name);
             assertEquals(exp.length, act.length, name);
-            int differing = 0;
-            for (int pos = 0; pos < exp.length; ) {
+            int differing = 0, total = 0;
+            int pos = 0;
+            while (pos < exp.length) {
                 int sid = LittleEndian.getUShort(exp, pos);
                 int len = LittleEndian.getUShort(exp, pos + 2);
+                if (sid == 0 && len == 0) {
+                    // the zeros after the last record
+                    break;
+                }
                 assertEquals(sid, LittleEndian.getUShort(act, pos), name);
                 assertEquals(len, LittleEndian.getUShort(act, pos + 2), name);
                 pos += 4;
+                boolean neverEncrypted = NEVER_ENCRYPTED.contains(sid);
                 for (int i = 0; i < len; i++, pos++) {
-                    if (sid == 0x0809) {
-                        assertEquals(exp[pos], act[pos], name + ": the BOF record is never encrypted");
-                    } else if (exp[pos] != act[pos]) {
-                        differing++;
+                    if (neverEncrypted) {
+                        assertEquals(exp[pos], act[pos],
+                                name + ": the record " + Integer.toHexString(sid) + " is never encrypted");
+                    } else {
+                        total++;
+                        if (exp[pos] != act[pos]) {
+                            differing++;
+                        }
                     }
                 }
             }
-            assertEquals(1.0, differing / (exp.length - 16.0), 0.1, name + " is not encrypted");
+            assertArrayEquals(Arrays.copyOfRange(exp, pos, exp.length), Arrays.copyOfRange(act, pos, act.length),
+                    name + ": what follows the records is kept");
+            assertEquals(1.0, differing / (double) total, 0.1, name + " is not encrypted");
         }
     }
 
@@ -269,14 +311,16 @@ class TestHSSFEncryptedStreams {
 
     /**
      * @return streams of BIFF records: a BOF record, records which are shorter and longer than the
-     *  1024 bytes after which RC4 gets a new key, and an EOF record
+     *  1024 bytes after which RC4 gets a new key, the records of the revision stream which are never
+     *  encrypted, and an EOF record
      */
     private static Map<String, byte[]> recordStreams() {
         Random random = new Random(1631);
         Map<String, byte[]> streams = new LinkedHashMap<>();
         for (String name : STREAMS) {
-            int[] sizes = {16, 20, 3000, 0, 1, 1023, 1024, 1025, 700 + random.nextInt(100), 0};
-            int[] sids = {0x0809, 0x00C6, 0x00C7, 0x00C8, 0x00C6, 0x003C, 0x00C7, 0x00C6, 0x00C8, 0x000A};
+            int[] sizes = {16, 20, 3000, 0, 50, 1, 1023, 162, 1024, 1025, 30, 700 + random.nextInt(100), 162, 0};
+            int[] sids = {0x0809, 0x00C6, 0x00C7, 0x00C8, 0x0196, 0x00C6, 0x003C, 0x0195, 0x00C7, 0x00C6, 0x0138,
+                    0x00C8, 0x0194, 0x000A};
             int total = 0;
             for (int size : sizes) {
                 total += 4 + size;
@@ -288,6 +332,10 @@ class TestHSSFEncryptedStreams {
                 LittleEndian.putUShort(data, pos, sids[i]);
                 LittleEndian.putUShort(data, pos + 2, sizes[i]);
                 pos += 4 + sizes[i];
+            }
+            if (name.equals(REVISION_LOG)) {
+                // the revision stream is filled up with zeros, and not to a multiple of a record header
+                data = Arrays.copyOf(data, total + 1001);
             }
             streams.put(name, data);
         }
