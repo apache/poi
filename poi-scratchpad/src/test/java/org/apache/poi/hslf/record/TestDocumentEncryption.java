@@ -19,6 +19,7 @@ package org.apache.poi.hslf.record;
 
 import java.io.InputStream;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 
@@ -107,6 +108,29 @@ public class TestDocumentEncryption {
                     assertArrayEquals(picsExpected.get(i).getRawData(), picsActual.get(i).getRawData());
                 }
             }
+        }
+    }
+
+    @Test
+    void cryptoAPIResaveUsesFreshSalt() throws Exception {
+        String pptFile = "Password_Protected-hello.ppt";
+        char[] password = "hello".toCharArray();
+        byte[] salt1;
+        UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get();
+        try (POIFSFileSystem fs = new POIFSFileSystem(slTests.getFile(pptFile), true);
+             HSLFSlideShowImpl hss = new HSLFSlideShowImpl(fs, password)) {
+            salt1 = hss.getDocumentEncryptionAtom().getEncryptionInfo().getVerifier().getSalt().clone();
+            hss.setOutputPassword(password);
+            hss.write(bos);
+        }
+
+        // re-saving with the same password must not re-use the key stream of the loaded file
+        try (POIFSFileSystem fs = new POIFSFileSystem(bos.toInputStream());
+             HSLFSlideShowImpl hss = new HSLFSlideShowImpl(fs, password);
+             HSLFSlideShow ppt = new HSLFSlideShow(hss)) {
+            byte[] salt2 = hss.getDocumentEncryptionAtom().getEncryptionInfo().getVerifier().getSalt();
+            assertFalse(Arrays.equals(salt1, salt2), "each save must use a new salt");
+            assertFalse(ppt.getSlides().isEmpty());
         }
     }
 

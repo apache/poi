@@ -32,7 +32,6 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
-import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -80,7 +79,6 @@ import org.apache.poi.poifs.crypt.ChunkedCipherOutputStream;
 import org.apache.poi.poifs.crypt.Decryptor;
 import org.apache.poi.poifs.crypt.EncryptionInfo;
 import org.apache.poi.poifs.crypt.EncryptionMode;
-import org.apache.poi.poifs.crypt.EncryptionVerifier;
 import org.apache.poi.poifs.crypt.Encryptor;
 import org.apache.poi.poifs.filesystem.DirectoryEntry;
 import org.apache.poi.poifs.filesystem.DirectoryNode;
@@ -2444,23 +2442,10 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
                 wrl.add(1, fpr);
             }
 
-            // check if the password has been changed
-            EncryptionInfo ei = fpr.getEncryptionInfo();
-            EncryptionVerifier ver = ei.getVerifier();
-            byte[] encVer = ver.getEncryptedVerifier();
-            Decryptor dec = ei.getDecryptor();
-            Encryptor enc = ei.getEncryptor();
-            try {
-                if (encVer == null || !dec.verifyPassword(password)) {
-                    enc.confirmPassword(password);
-                } else {
-                    byte[] verifier = dec.getVerifier();
-                    byte[] salt = ver.getSalt();
-                    enc.confirmPassword(password, null, null, verifier, salt, null);
-                }
-            } catch (GeneralSecurityException e) {
-                throw new EncryptedDocumentException("can't validate/update encryption setting", e);
-            }
+            // always derive the key from a fresh salt and verifier: re-using the ones of the
+            // loaded file would encrypt the changed content with the same RC4 key stream as
+            // the original, and the two files would xor to the difference of their plaintext
+            fpr.getEncryptionInfo().getEncryptor().confirmPassword(password);
         }
     }
 
