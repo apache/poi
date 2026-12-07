@@ -35,6 +35,18 @@ public abstract class XDDFSpacing {
         this.spacing = spacing;
     }
 
+    public static XDDFSpacing of(CTTextSpacing spacing) {
+        if (spacing == null) {
+            return null;
+        } else if (spacing.isSetSpcPct()) {
+            return new XDDFSpacingPercent(spacing, spacing.getSpcPct(), null);
+        } else if (spacing.isSetSpcPts()) {
+            return new XDDFSpacingPoints(spacing, spacing.getSpcPts());
+        } else {
+            return null;
+        }
+    }
+
     public abstract Kind getType();
 
     @Internal

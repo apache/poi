@@ -42,6 +42,8 @@ import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.text.CapitalsType;
 import org.apache.poi.xddf.usermodel.text.StrikeType;
 import org.apache.poi.xddf.usermodel.text.UnderlineType;
+import org.apache.poi.xddf.usermodel.text.XDDFBodyProperties;
+import org.apache.poi.xddf.usermodel.text.XDDFNormalAutoFit;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xslf.model.CharacterPropertyFetcher;
 import org.apache.poi.xslf.model.CharacterPropertyFetcher.CharPropFetcher;
@@ -53,12 +55,10 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBodyProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextNormalAutofit;
 
 /**
  * Represents a run of text within the containing text body. The run element is the
@@ -226,12 +226,9 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
         double scale = 1;
         final XSLFTextShape ps = getParagraph().getParentShape();
         if (ps != null) {
-            final CTTextBodyProperties tbp = ps.getTextBodyPr();
-            if (tbp != null) {
-                CTTextNormalAutofit afit = tbp.getNormAutofit();
-                if (afit != null && afit.isSetFontScale()) {
-                    scale = POIXMLUnits.parsePercent(afit.xgetFontScale()) / 100000.;
-                }
+            XDDFBodyProperties bodyProps = XDDFBodyProperties.of(ps.getTextBodyPr());
+            if (bodyProps != null && bodyProps.getAutoFit() instanceof XDDFNormalAutoFit afit) {
+                scale = afit.getFontScale() / 100000.;
             }
         }
 

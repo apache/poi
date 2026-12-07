@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.apache.poi.xddf.usermodel.text.AnchorType;
+import org.apache.poi.xddf.usermodel.text.TextVerticalType;
 import org.apache.xmlbeans.XmlObject;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTable;
@@ -34,8 +36,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTablePartStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyleCellStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBody;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextAnchoringType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextVerticalType;
 
 class TestXDDFTableModel {
 
@@ -203,13 +203,13 @@ class TestXDDFTableModel {
         props.unsetLeftMargin();
         assertNull(props.getLeftMargin());
 
-        props.setAnchor(STTextAnchoringType.CTR);
-        assertEquals(STTextAnchoringType.CTR, props.getAnchor());
+        props.setAnchor(AnchorType.CENTER);
+        assertEquals(AnchorType.CENTER, props.getAnchor());
         props.setAnchor(null);
         assertNull(props.getAnchor());
 
-        props.setTextDirection(STTextVerticalType.VERT);
-        assertEquals(STTextVerticalType.VERT, props.getTextDirection());
+        props.setTextDirection(TextVerticalType.VERTICAL);
+        assertEquals(TextVerticalType.VERTICAL, props.getTextDirection());
         props.setTextDirection(null);
         assertNull(props.getTextDirection());
 

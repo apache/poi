@@ -48,7 +48,11 @@ public enum ColorSchemeIndex {
         }
     }
 
-    static ColorSchemeIndex valueOf(STColorSchemeIndex.Enum ooxml) {
+    public static ColorSchemeIndex valueOf(STColorSchemeIndex.Enum ooxml) {
         return reverse.get(ooxml);
+    }
+
+    public String getOoxmlName() {
+        return underlying.toString();
     }
 }

@@ -31,12 +31,20 @@ import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.text.AutonumberScheme;
+import org.apache.poi.xddf.usermodel.text.FontAlignment;
 import org.apache.poi.xddf.usermodel.text.TextAlignment;
 import org.apache.poi.xddf.usermodel.text.TextContainer;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePercent;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePoints;
+import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleAutoNumbered;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleCharacter;
 import org.apache.poi.xddf.usermodel.text.XDDFFont;
+import org.apache.poi.xddf.usermodel.text.XDDFParagraphProperties;
+import org.apache.poi.xddf.usermodel.text.XDDFSpacing;
+import org.apache.poi.xddf.usermodel.text.XDDFSpacingPercent;
+import org.apache.poi.xddf.usermodel.text.XDDFSpacingPoints;
+import org.apache.poi.xddf.usermodel.text.XDDFTabStop;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
@@ -44,17 +52,11 @@ import org.apache.poi.xssf.model.ParagraphPropertyFetcher;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextAutonumberBullet;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacing;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStop;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStopList;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextAutonumberScheme;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextFontAlignType;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShape;
 
 /**
@@ -203,7 +205,13 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
         if (align == null) {
             if (pr.isSetFontAlgn()) pr.unsetFontAlgn();
         } else {
-            pr.setFontAlgn(STTextFontAlignType.Enum.forInt(align.ordinal() + 1));
+            pr.setFontAlgn((switch (align) {
+                case AUTO -> FontAlignment.AUTOMATIC;
+                case TOP -> FontAlignment.TOP;
+                case CENTER -> FontAlignment.CENTER;
+                case BASELINE -> FontAlignment.BASELINE;
+                case BOTTOM -> FontAlignment.BOTTOM;
+            }).toOoxml());
         }
     }
 
@@ -469,11 +477,10 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
         ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
             public boolean fetch(CTTextParagraphProperties props) {
                 if (props.isSetTabLst()) {
-                    CTTextTabStopList tabStops = props.getTabLst();
+                    var tabStops = props.getTabLst();
                     if (idx < tabStops.sizeOfTabArray() ) {
-                        CTTextTabStop ts = tabStops.getTabArray(idx);
-                        double val = Units.toPoints(POIXMLUnits.parseLength(ts.xgetPos()));
-                        setValue(val);
+                        Double pos = XDDFTabStop.of(tabStops.getTabArray(idx)).getPosition();
+                        setValue(pos == null ? 0d : pos);
                         return true;
                     }
                 }
@@ -491,8 +498,8 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      */
     public void addTabStop(double value) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextTabStopList tabStops = pr.isSetTabLst() ? pr.getTabLst() : pr.addNewTabLst();
-        tabStops.addNewTab().setPos(Units.toEMU(value));
+        var tabStops = pr.isSetTabLst() ? pr.getTabLst() : pr.addNewTabLst();
+        XDDFTabStop.of(tabStops.addNewTab()).setPosition(value);
     }
 
     /**
@@ -516,10 +523,9 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      */
     public void setSpaceBefore(double spaceBefore) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextSpacing spc = CTTextSpacing.Factory.newInstance();
-        if (spaceBefore >= 0) spc.addNewSpcPct().setVal(MathUtil.safeDoubleToInt(spaceBefore*1000));
-        else spc.addNewSpcPts().setVal(MathUtil.safeDoubleToInt(-spaceBefore*100));
-        pr.setSpcBef(spc);
+        XDDFParagraphProperties.of(pr).setSpaceBefore(spaceBefore >= 0
+            ? new XDDFSpacingPercent(spaceBefore)
+            : new XDDFSpacingPoints(-spaceBefore));
     }
 
     /**
@@ -536,10 +542,10 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
         ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
             public boolean fetch(CTTextParagraphProperties props) {
                 if (props.isSetSpcBef()) {
-                    CTTextSpacing spc = props.getSpcBef();
+                    XDDFSpacing spc = XDDFSpacing.of(props.getSpcBef());
 
-                    if (spc.isSetSpcPct()) setValue( POIXMLUnits.parsePercent(spc.getSpcPct().xgetVal())*0.001 );
-                    else if (spc.isSetSpcPts()) setValue( -spc.getSpcPts().getVal()*0.01 );
+                    if (spc instanceof XDDFSpacingPercent pct) setValue(pct.getPercent());
+                    else if (spc instanceof XDDFSpacingPoints pts) setValue(-pts.getPoints());
                     return true;
                 }
                 return false;
@@ -571,10 +577,9 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      */
     public void setSpaceAfter(double spaceAfter) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextSpacing spc = CTTextSpacing.Factory.newInstance();
-        if (spaceAfter >= 0) spc.addNewSpcPct().setVal(MathUtil.safeDoubleToInt(spaceAfter*1000));
-        else spc.addNewSpcPts().setVal(MathUtil.safeDoubleToInt(-spaceAfter*100));
-        pr.setSpcAft(spc);
+        XDDFParagraphProperties.of(pr).setSpaceAfter(spaceAfter >= 0
+            ? new XDDFSpacingPercent(spaceAfter)
+            : new XDDFSpacingPoints(-spaceAfter));
     }
 
     /**
@@ -591,10 +596,10 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
         ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
             public boolean fetch(CTTextParagraphProperties props) {
                 if (props.isSetSpcAft()) {
-                    CTTextSpacing spc = props.getSpcAft();
+                    XDDFSpacing spc = XDDFSpacing.of(props.getSpcAft());
 
-                    if (spc.isSetSpcPct()) setValue( POIXMLUnits.parsePercent(spc.getSpcPct().xgetVal())*0.001 );
-                    else if (spc.isSetSpcPts()) setValue( -spc.getSpcPts().getVal()*0.01 );
+                    if (spc instanceof XDDFSpacingPercent pct) setValue(pct.getPercent());
+                    else if (spc instanceof XDDFSpacingPoints pts) setValue(-pts.getPoints());
                     return true;
                 }
                 return false;
@@ -702,8 +707,8 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     public void setBullet(ListAutoNumber scheme, int startAt) {
         if (startAt < 1) throw new IllegalArgumentException("Start Number must be greater or equal that 1") ;
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextAutonumberBullet lst = pr.isSetBuAutoNum() ? pr.getBuAutoNum() : pr.addNewBuAutoNum();
-        lst.setType(STTextAutonumberScheme.Enum.forInt(scheme.ordinal() + 1));
+        XDDFBulletStyleAutoNumbered lst = getOrCreateBulletProperties().getOrCreateAutoNumbered();
+        lst.setType(AutonumberScheme.fromOoxmlId(scheme.ordinal() + 1));
         lst.setStartAt(startAt);
 
         if (!pr.isSetBuFont()) pr.addNewBuFont().setTypeface("Arial");
@@ -720,8 +725,8 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      */
     public void setBullet(ListAutoNumber scheme) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextAutonumberBullet lst = pr.isSetBuAutoNum() ? pr.getBuAutoNum() : pr.addNewBuAutoNum();
-        lst.setType(STTextAutonumberScheme.Enum.forInt(scheme.ordinal() + 1));
+        XDDFBulletStyleAutoNumbered lst = getOrCreateBulletProperties().getOrCreateAutoNumbered();
+        lst.setType(AutonumberScheme.fromOoxmlId(scheme.ordinal() + 1));
 
         if (!pr.isSetBuFont()) pr.addNewBuFont().setTypeface("Arial");
         if (pr.isSetBuNone()) pr.unsetBuNone();

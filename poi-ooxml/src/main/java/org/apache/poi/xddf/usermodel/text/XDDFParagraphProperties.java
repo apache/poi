@@ -39,6 +39,11 @@ public class XDDFParagraphProperties {
     }
 
     @Internal
+    public static XDDFParagraphProperties of(CTTextParagraphProperties properties) {
+        return properties == null ? null : new XDDFParagraphProperties(properties);
+    }
+
+    @Internal
     protected CTTextParagraphProperties getXmlObject() {
         return props;
     }

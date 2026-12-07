@@ -40,13 +40,16 @@ import org.apache.poi.xddf.usermodel.XDDFPoint2D;
 import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
 import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
+import org.apache.poi.xddf.usermodel.text.AnchorType;
 import org.apache.poi.xddf.usermodel.text.TextContainer;
+import org.apache.poi.xddf.usermodel.text.TextVerticalType;
+import org.apache.poi.xddf.usermodel.text.TextWrappingType;
+import org.apache.poi.xddf.usermodel.text.UnderlineType;
+import org.apache.poi.xddf.usermodel.text.XDDFBodyProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFRunProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBody;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBodyProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
@@ -54,12 +57,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextAnchoringType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextHorzOverflowType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextUnderlineType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextVertOverflowType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextVerticalType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextWrappingType;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShape;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShapeNonVisual;
@@ -581,7 +578,8 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
                     bodyPr.unsetHorzOverflow();
                 }
             } else {
-                bodyPr.setHorzOverflow(STTextHorzOverflowType.Enum.forInt(overflow.ordinal() + 1));
+                XDDFBodyProperties.of(bodyPr).setHorizontalOverflow(
+                    org.apache.poi.xddf.usermodel.text.TextHorizontalOverflow.valueOf(overflow.name()));
             }
         }
     }
@@ -616,7 +614,8 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
                     bodyPr.unsetVertOverflow();
                 }
             } else {
-                bodyPr.setVertOverflow(STTextVertOverflowType.Enum.forInt(overflow.ordinal() + 1));
+                XDDFBodyProperties.of(bodyPr).setVerticalOverflow(
+                    org.apache.poi.xddf.usermodel.text.TextVerticalOverflow.valueOf(overflow.name()));
             }
         }
     }
@@ -651,7 +650,13 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
                     bodyPr.unsetAnchor();
                 }
             } else {
-                bodyPr.setAnchor(STTextAnchoringType.Enum.forInt(anchor.ordinal() + 1));
+                XDDFBodyProperties.of(bodyPr).setAnchoring(switch (anchor) {
+                    case TOP -> AnchorType.TOP;
+                    case CENTER -> AnchorType.CENTER;
+                    case BOTTOM -> AnchorType.BOTTOM;
+                    case JUSTIFY -> AnchorType.JUSTIFIED;
+                    case DISTRIBUTED -> AnchorType.DISTRIBUTED;
+                });
             }
         }
     }
@@ -686,7 +691,12 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
                     bodyPr.unsetVert();
                 }
             } else {
-                bodyPr.setVert(STTextVerticalType.Enum.forInt(orientation.ordinal() + 1));
+                XDDFBodyProperties.of(bodyPr).setVerticalType(switch (orientation) {
+                    case HORIZONTAL -> TextVerticalType.HORIZONTAL;
+                    case VERTICAL -> TextVerticalType.VERTICAL;
+                    case VERTICAL_270 -> TextVerticalType.VERTICAL_270;
+                    case STACKED -> TextVerticalType.WORD_ART_VERTICAL;
+                });
             }
         }
     }
@@ -699,9 +709,14 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
     public TextDirection getTextDirection() {
         CTTextBodyProperties bodyPr = ctShape.getTxBody().getBodyPr();
         if (bodyPr != null) {
-            STTextVerticalType.Enum val = bodyPr.getVert();
+            TextVerticalType val = XDDFBodyProperties.of(bodyPr).getVerticalType();
             if (val != null) {
-                return TextDirection.values()[val.intValue() - 1];
+                return switch (val) {
+                    case VERTICAL, EAST_ASIAN_VERTICAL, MONGOLIAN_VERTICAL -> TextDirection.VERTICAL;
+                    case VERTICAL_270 -> TextDirection.VERTICAL_270;
+                    case WORD_ART_VERTICAL, WORD_ART_VERTICAL_RTL -> TextDirection.STACKED;
+                    default -> TextDirection.HORIZONTAL;
+                };
             }
         }
         return TextDirection.HORIZONTAL;
@@ -849,7 +864,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
         CTTextBodyProperties bodyPr = ctShape.getTxBody().getBodyPr();
         if (bodyPr != null) {
             if (bodyPr.isSetWrap()) {
-                return bodyPr.getWrap() == STTextWrappingType.SQUARE;
+                return XDDFBodyProperties.of(bodyPr).getTextWrapping() == TextWrappingType.SQUARE;
             }
         }
         return true;
@@ -863,7 +878,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
     public void setWordWrap(boolean wrap) {
         CTTextBodyProperties bodyPr = ctShape.getTxBody().getBodyPr();
         if (bodyPr != null) {
-            bodyPr.setWrap(wrap ? STTextWrappingType.SQUARE : STTextWrappingType.NONE);
+            XDDFBodyProperties.of(bodyPr).setTextWrapping(wrap ? TextWrappingType.SQUARE : TextWrappingType.NONE);
         }
     }
 
@@ -964,11 +979,11 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
         if (pr.sizeOfUArray() > 0) {
             STUnderlineValues.Enum u1 = pr.getUArray(0).getVal();
             if (u1 == STUnderlineValues.SINGLE) {
-                rPr.setU(STTextUnderlineType.SNG);
+                new XDDFRunProperties(rPr).setUnderline(UnderlineType.SINGLE);
             } else if (u1 == STUnderlineValues.DOUBLE) {
-                rPr.setU(STTextUnderlineType.DBL);
+                new XDDFRunProperties(rPr).setUnderline(UnderlineType.DOUBLE);
             } else if (u1 == STUnderlineValues.NONE) {
-                rPr.setU(STTextUnderlineType.NONE);
+                new XDDFRunProperties(rPr).setUnderline(UnderlineType.NONE);
             }
         }
         if (pr.sizeOfIArray() > 0) {
@@ -986,21 +1001,22 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
         }
 
         if (pr.sizeOfColorArray() > 0) {
-            CTSolidColorFillProperties fill = rPr.isSetSolidFill() ? rPr.getSolidFill() : rPr.addNewSolidFill();
             CTColor xlsColor = pr.getColorArray(0);
+            byte[] rgb = null;
             if (xlsColor.isSetRgb()) {
-                CTSRgbColor clr = fill.isSetSrgbClr() ? fill.getSrgbClr() : fill.addNewSrgbClr();
-                clr.setVal(xlsColor.getRgb());
+                rgb = xlsColor.getRgb();
             } else if (xlsColor.isSetIndexed()) {
                 HSSFColor indexed = HSSFColor.getIndexHash().get(Math.toIntExact(xlsColor.getIndexed()));
                 if (indexed != null) {
-                    byte[] rgb = new byte[3];
-                    rgb[0] = (byte) indexed.getTriplet()[0];
-                    rgb[1] = (byte) indexed.getTriplet()[1];
-                    rgb[2] = (byte) indexed.getTriplet()[2];
-                    CTSRgbColor clr = fill.isSetSrgbClr() ? fill.getSrgbClr() : fill.addNewSrgbClr();
-                    clr.setVal(rgb);
+                    rgb = new byte[] {
+                        (byte) indexed.getTriplet()[0],
+                        (byte) indexed.getTriplet()[1],
+                        (byte) indexed.getTriplet()[2]
+                    };
                 }
+            }
+            if (rgb != null) {
+                new XDDFRunProperties(rPr).setFillProperties(new XDDFSolidFillProperties(XDDFColor.from(rgb)));
             }
         }
     }

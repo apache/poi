@@ -38,6 +38,7 @@ import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.SimpleShape;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.SchemeColor;
 import org.apache.poi.xddf.usermodel.XDDFFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFGradientFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFNoFillProperties;
@@ -56,7 +57,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrix;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrixReference;
-import org.openxmlformats.schemas.drawingml.x2006.main.STSchemeColorVal;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperties;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPicture;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPlaceholder;
@@ -452,7 +452,8 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
     @SuppressWarnings("WeakerAccess")
     protected PaintStyle selectPaint(XDDFSolidFillProperties solidFill, CTSchemeColor phClr, final XSLFTheme theme) {
         var nestedPhClr = solidFill.getXmlObject().getSchemeClr();
-        boolean useNested = nestedPhClr != null && nestedPhClr.getVal() != null && !STSchemeColorVal.PH_CLR.equals(nestedPhClr.getVal());
+        boolean useNested = nestedPhClr != null && nestedPhClr.getVal() != null
+            && SchemeColor.valueOf(nestedPhClr.getVal()) != SchemeColor.PLACEHOLDER;
         final XSLFColor c = new XSLFColor(solidFill.getXmlObject(), theme, useNested ? nestedPhClr : phClr, _sheet);
         return DrawPaint.createSolidPaint(c.getColorStyle());
     }

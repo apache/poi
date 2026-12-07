@@ -44,14 +44,21 @@ import org.apache.poi.sl.usermodel.StrokeStyle.LineCompound;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.CompoundLine;
+import org.apache.poi.xddf.usermodel.LineEndLength;
+import org.apache.poi.xddf.usermodel.LineEndType;
+import org.apache.poi.xddf.usermodel.LineEndWidth;
 import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.PresetLineDash;
 import org.apache.poi.xddf.usermodel.XDDFCustomGeometry2D;
 import org.apache.poi.xddf.usermodel.XDDFEffectList;
 import org.apache.poi.xddf.usermodel.XDDFGeometryGuide;
+import org.apache.poi.xddf.usermodel.XDDFLineProperties;
 import org.apache.poi.xddf.usermodel.XDDFOuterShadowEffect;
 import org.apache.poi.xddf.usermodel.XDDFPoint2D;
 import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
 import org.apache.poi.xddf.usermodel.XDDFPresetGeometry2D;
+import org.apache.poi.xddf.usermodel.XDDFPresetLineDash;
 import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.apache.poi.xslf.model.PropertyFetcher;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFEffectProperties;
@@ -64,7 +71,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectStyleItem;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTLineEndProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTLineStyleList;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetLineDashProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
@@ -72,12 +78,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillPropertie
 import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrix;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrixReference;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.STCompoundLine;
-import org.openxmlformats.schemas.drawingml.x2006.main.STLineCap;
-import org.openxmlformats.schemas.drawingml.x2006.main.STLineEndLength;
-import org.openxmlformats.schemas.drawingml.x2006.main.STLineEndType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STLineEndWidth;
-import org.openxmlformats.schemas.drawingml.x2006.main.STPresetLineDashVal;
 
 /**
  * Represents a single (non-group) shape in a .pptx slide show
@@ -467,14 +467,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 ln.unsetCmpd();
             }
         } else {
-            STCompoundLine.Enum xCmpd = switch (compound) {
-                case DOUBLE -> STCompoundLine.DBL;
-                case THICK_THIN -> STCompoundLine.THICK_THIN;
-                case THIN_THICK -> STCompoundLine.THIN_THICK;
-                case TRIPLE -> STCompoundLine.TRI;
-                default -> STCompoundLine.SNG;
-            };
-            ln.setCmpd(xCmpd);
+            new XDDFLineProperties(ln).setCompoundLine(CompoundLine.valueOf(compound.name()));
         }
     }
 
@@ -483,14 +476,14 @@ public abstract class XSLFSimpleShape extends XSLFShape
      */
     @SuppressWarnings("WeakerAccess")
     public LineCompound getLineCompound() {
-        PropertyFetcher<Integer> fetcher = new PropertyFetcher<Integer>() {
+        PropertyFetcher<LineCompound> fetcher = new PropertyFetcher<LineCompound>() {
             @Override
             public boolean fetch(XSLFShape shape) {
                 CTLineProperties ln = getLn(shape, false);
                 if (ln != null) {
-                    STCompoundLine.Enum stCmpd = ln.getCmpd();
+                    CompoundLine stCmpd = new XDDFLineProperties(ln).getCompoundLine();
                     if (stCmpd != null) {
-                        setValue(stCmpd.intValue());
+                        setValue(LineCompound.valueOf(stCmpd.name()));
                         return true;
                     }
                 }
@@ -499,21 +492,16 @@ public abstract class XSLFSimpleShape extends XSLFShape
         };
         fetchShapeProperty(fetcher);
 
-        Integer cmpd = fetcher.getValue();
+        LineCompound cmpd = fetcher.getValue();
         if (cmpd == null) {
             CTLineProperties defaultLn = getDefaultLineProperties();
             if (defaultLn != null && defaultLn.isSetCmpd()) {
-                return switch (defaultLn.getCmpd().intValue()) {
-                    case STCompoundLine.INT_DBL -> LineCompound.DOUBLE;
-                    case STCompoundLine.INT_THICK_THIN -> LineCompound.THICK_THIN;
-                    case STCompoundLine.INT_THIN_THICK -> LineCompound.THIN_THICK;
-                    case STCompoundLine.INT_TRI -> LineCompound.TRIPLE;
-                    default -> LineCompound.SINGLE;
-                };
+                CompoundLine defCmpd = new XDDFLineProperties(defaultLn).getCompoundLine();
+                return (defCmpd == null) ? LineCompound.SINGLE : LineCompound.valueOf(defCmpd.name());
             }
         }
 
-        return null;
+        return cmpd;
     }
 
     /**
@@ -531,8 +519,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 ln.unsetPrstDash();
             }
         } else {
-            CTPresetLineDashProperties ldp = ln.isSetPrstDash() ? ln.getPrstDash() : ln.addNewPrstDash();
-            ldp.setVal(STPresetLineDashVal.Enum.forInt(dash.ooxmlId));
+            new XDDFLineProperties(ln).setPresetDash(new XDDFPresetLineDash(PresetLineDash.fromOoxmlId(dash.ooxmlId)));
         }
     }
 
@@ -582,7 +569,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 ln.unsetCap();
             }
         } else {
-            ln.setCap(STLineCap.Enum.forInt(cap.ooxmlId));
+            new XDDFLineProperties(ln).setLineCap(org.apache.poi.xddf.usermodel.LineCap.valueOf(cap.name()));
         }
     }
 
@@ -796,7 +783,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetType();
             }
         } else {
-            lnEnd.setType(STLineEndType.Enum.forInt(style.ooxmlId));
+            lnEnd.setType(LineEndType.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -830,7 +817,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetW();
             }
         } else {
-            lnEnd.setW(STLineEndWidth.Enum.forInt(style.ooxmlId));
+            lnEnd.setW(LineEndWidth.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -863,7 +850,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetLen();
             }
         } else {
-            lnEnd.setLen(STLineEndLength.Enum.forInt(style.ooxmlId));
+            lnEnd.setLen(LineEndLength.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -897,7 +884,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetType();
             }
         } else {
-            lnEnd.setType(STLineEndType.Enum.forInt(style.ooxmlId));
+            lnEnd.setType(LineEndType.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -931,7 +918,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetW();
             }
         } else {
-            lnEnd.setW(STLineEndWidth.Enum.forInt(style.ooxmlId));
+            lnEnd.setW(LineEndWidth.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -964,7 +951,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetLen();
             }
         } else {
-            lnEnd.setLen(STLineEndLength.Enum.forInt(style.ooxmlId));
+            lnEnd.setLen(LineEndLength.valueOf(style.name()).toOoxml());
         }
     }
 

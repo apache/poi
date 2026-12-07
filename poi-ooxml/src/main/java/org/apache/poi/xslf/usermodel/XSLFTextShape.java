@@ -41,7 +41,11 @@ import org.apache.poi.sl.usermodel.VerticalAlignment;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.text.AnchorType;
 import org.apache.poi.xddf.usermodel.text.TextContainer;
+import org.apache.poi.xddf.usermodel.text.TextVerticalType;
+import org.apache.poi.xddf.usermodel.text.TextWrappingType;
+import org.apache.poi.xddf.usermodel.text.XDDFBodyProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xslf.model.PropertyFetcher;
 import org.apache.poi.xslf.model.TextBodyPropertyFetcher;
@@ -52,9 +56,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextListStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextAnchoringType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextVerticalType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextWrappingType;
 
 /**
  * Represents a shape that can hold text.
@@ -279,13 +280,13 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
     public void setVerticalAlignment(VerticalAlignment anchor) {
         CTTextBodyProperties bodyPr = getTextBodyPr(true);
         if (bodyPr != null) {
-            if (anchor == null) {
-                if (bodyPr.isSetAnchor()) {
-                    bodyPr.unsetAnchor();
-                }
-            } else {
-                bodyPr.setAnchor(STTextAnchoringType.Enum.forInt(anchor.ordinal() + 1));
-            }
+            XDDFBodyProperties.of(bodyPr).setAnchoring(anchor == null ? null : switch (anchor) {
+                case TOP -> AnchorType.TOP;
+                case MIDDLE -> AnchorType.CENTER;
+                case BOTTOM -> AnchorType.BOTTOM;
+                case JUSTIFIED -> AnchorType.JUSTIFIED;
+                case DISTRIBUTED -> AnchorType.DISTRIBUTED;
+            });
         }
     }
 
@@ -340,13 +341,12 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
     public void setTextDirection(TextDirection orientation) {
         CTTextBodyProperties bodyPr = getTextBodyPr(true);
         if (bodyPr != null) {
-            if (orientation == null) {
-                if (bodyPr.isSetVert()) {
-                    bodyPr.unsetVert();
-                }
-            } else {
-                bodyPr.setVert(STTextVerticalType.Enum.forInt(orientation.ordinal() + 1));
-            }
+            XDDFBodyProperties.of(bodyPr).setVerticalType(orientation == null ? null : switch (orientation) {
+                case HORIZONTAL -> TextVerticalType.HORIZONTAL;
+                case VERTICAL -> TextVerticalType.VERTICAL;
+                case VERTICAL_270 -> TextVerticalType.VERTICAL_270;
+                case STACKED -> TextVerticalType.WORD_ART_VERTICAL;
+            });
         }
     }
 
@@ -354,13 +354,13 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
     public TextDirection getTextDirection() {
         CTTextBodyProperties bodyPr = getTextBodyPr();
         if (bodyPr != null) {
-            STTextVerticalType.Enum val = bodyPr.getVert();
+            TextVerticalType val = XDDFBodyProperties.of(bodyPr).getVerticalType();
             if (val != null) {
-                return switch (val.intValue()) {
-                    case STTextVerticalType.INT_EA_VERT, STTextVerticalType.INT_MONGOLIAN_VERT,
-                         STTextVerticalType.INT_VERT -> TextDirection.VERTICAL;
-                    case STTextVerticalType.INT_VERT_270 -> TextDirection.VERTICAL_270;
-                    case STTextVerticalType.INT_WORD_ART_VERT_RTL, STTextVerticalType.INT_WORD_ART_VERT ->
+                return switch (val) {
+                    case EAST_ASIAN_VERTICAL, MONGOLIAN_VERTICAL,
+                         VERTICAL -> TextDirection.VERTICAL;
+                    case VERTICAL_270 -> TextDirection.VERTICAL_270;
+                    case WORD_ART_VERTICAL_RTL, WORD_ART_VERTICAL ->
                             TextDirection.STACKED;
                     default -> TextDirection.HORIZONTAL;
                 };
@@ -576,7 +576,7 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
             @Override
             public boolean fetch(CTTextBodyProperties props) {
                 if (props.isSetWrap()) {
-                    setValue(props.getWrap() == STTextWrappingType.SQUARE);
+                    setValue(XDDFBodyProperties.of(props).getTextWrapping() == TextWrappingType.SQUARE);
                     return true;
                 }
                 return false;
@@ -590,7 +590,7 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
     public void setWordWrap(boolean wrap) {
         CTTextBodyProperties bodyPr = getTextBodyPr(true);
         if (bodyPr != null) {
-            bodyPr.setWrap(wrap ? STTextWrappingType.SQUARE : STTextWrappingType.NONE);
+            XDDFBodyProperties.of(bodyPr).setTextWrapping(wrap ? TextWrappingType.SQUARE : TextWrappingType.NONE);
         }
     }
 

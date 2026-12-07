@@ -19,6 +19,7 @@ package org.apache.poi.xddf.usermodel;
 
 import java.util.HashMap;
 
+import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.STSchemeColorVal;
 
 public enum SchemeColor {
@@ -53,7 +54,12 @@ public enum SchemeColor {
         }
     }
 
-    static SchemeColor valueOf(STSchemeColorVal.Enum color) {
+    public static SchemeColor valueOf(STSchemeColorVal.Enum color) {
         return reverse.get(color);
+    }
+
+    @Internal
+    public STSchemeColorVal.Enum toOoxml() {
+        return underlying;
     }
 }

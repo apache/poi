@@ -19,6 +19,7 @@ package org.apache.poi.xssf.usermodel;
 
 import org.apache.poi.xddf.usermodel.FontCollectionIndex;
 import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.SchemeColor;
 import org.apache.poi.xddf.usermodel.XDDFFontReference;
 import org.apache.poi.xddf.usermodel.XDDFPoint2D;
 import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
@@ -27,7 +28,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrixReference;
-import org.openxmlformats.schemas.drawingml.x2006.main.STSchemeColorVal;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTConnector;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTConnectorNonVisual;
 import org.apache.poi.util.Internal;
@@ -76,20 +76,20 @@ public final class XSSFConnector extends XSSFShape {
 
             CTShapeStyle style = shape.addNewStyle();
             CTSchemeColor scheme = style.addNewLnRef().addNewSchemeClr();
-            scheme.setVal(STSchemeColorVal.ACCENT_1);
+            scheme.setVal(SchemeColor.ACCENT_1.toOoxml());
             style.getLnRef().setIdx(1);
 
             CTStyleMatrixReference fillref = style.addNewFillRef();
             fillref.setIdx(0);
-            fillref.addNewSchemeClr().setVal(STSchemeColorVal.ACCENT_1);
+            fillref.addNewSchemeClr().setVal(SchemeColor.ACCENT_1.toOoxml());
 
             CTStyleMatrixReference effectRef = style.addNewEffectRef();
             effectRef.setIdx(0);
-            effectRef.addNewSchemeClr().setVal(STSchemeColorVal.ACCENT_1);
+            effectRef.addNewSchemeClr().setVal(SchemeColor.ACCENT_1.toOoxml());
 
             var fontRef = style.addNewFontRef();
             new XDDFFontReference(fontRef).setIndex(FontCollectionIndex.MINOR);
-            fontRef.addNewSchemeClr().setVal(STSchemeColorVal.TX_1);
+            fontRef.addNewSchemeClr().setVal(SchemeColor.TEXT_1.toOoxml());
 
             prototype = shape;
         }

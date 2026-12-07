@@ -19,6 +19,7 @@ package org.apache.poi.xddf.usermodel.text;
 
 import java.util.HashMap;
 
+import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextAutonumberScheme;
 
 public enum AutonumberScheme {
@@ -79,5 +80,14 @@ public enum AutonumberScheme {
 
     static AutonumberScheme valueOf(STTextAutonumberScheme.Enum scheme) {
         return reverse.get(scheme);
+    }
+
+    public static AutonumberScheme fromOoxmlId(int ooxmlId) {
+        return valueOf(STTextAutonumberScheme.Enum.forInt(ooxmlId));
+    }
+
+    @Internal
+    public STTextAutonumberScheme.Enum toOoxml() {
+        return underlying;
     }
 }

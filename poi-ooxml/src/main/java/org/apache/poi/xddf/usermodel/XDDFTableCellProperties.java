@@ -20,9 +20,9 @@ package org.apache.poi.xddf.usermodel;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.text.AnchorType;
+import org.apache.poi.xddf.usermodel.text.TextVerticalType;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableCellProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextAnchoringType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextVerticalType;
 
 /**
  * The properties of a DrawingML table cell, i.e. margins, text alignment,
@@ -117,31 +117,31 @@ public class XDDFTableCellProperties {
         }
     }
 
-    public STTextAnchoringType.Enum getAnchor() {
-        return props.isSetAnchor() ? props.getAnchor() : null;
+    public AnchorType getAnchor() {
+        return props.isSetAnchor() ? AnchorType.valueOf(props.getAnchor()) : null;
     }
 
-    public void setAnchor(STTextAnchoringType.Enum anchor) {
+    public void setAnchor(AnchorType anchor) {
         if (anchor == null) {
             if (props.isSetAnchor()) {
                 props.unsetAnchor();
             }
         } else {
-            props.setAnchor(anchor);
+            props.setAnchor(anchor.toOoxml());
         }
     }
 
-    public STTextVerticalType.Enum getTextDirection() {
-        return props.isSetVert() ? props.getVert() : null;
+    public TextVerticalType getTextDirection() {
+        return props.isSetVert() ? TextVerticalType.valueOf(props.getVert()) : null;
     }
 
-    public void setTextDirection(STTextVerticalType.Enum direction) {
+    public void setTextDirection(TextVerticalType direction) {
         if (direction == null) {
             if (props.isSetVert()) {
                 props.unsetVert();
             }
         } else {
-            props.setVert(direction);
+            props.setVert(direction.toOoxml());
         }
     }
 

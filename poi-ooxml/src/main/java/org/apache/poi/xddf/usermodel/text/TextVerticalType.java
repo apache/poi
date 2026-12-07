@@ -19,6 +19,7 @@ package org.apache.poi.xddf.usermodel.text;
 
 import java.util.HashMap;
 
+import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextVerticalType;
 
 public enum TextVerticalType {
@@ -43,7 +44,12 @@ public enum TextVerticalType {
         }
     }
 
-    static TextVerticalType valueOf(STTextVerticalType.Enum ooxml) {
+    public static TextVerticalType valueOf(STTextVerticalType.Enum ooxml) {
         return reverse.get(ooxml);
+    }
+
+    @Internal
+    public STTextVerticalType.Enum toOoxml() {
+        return underlying;
     }
 }

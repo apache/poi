@@ -41,20 +41,19 @@ import org.apache.poi.xddf.usermodel.XDDFAdjustHandleXY;
 import org.apache.poi.xddf.usermodel.XDDFConnectionSite;
 import org.apache.poi.xddf.usermodel.XDDFCustomGeometry2D;
 import org.apache.poi.xddf.usermodel.XDDFGeometryGuide;
+import org.apache.poi.xddf.usermodel.PathFillMode;
 import org.apache.poi.xddf.usermodel.XDDFGeometryRectangle;
 import org.apache.poi.xddf.usermodel.XDDFPath;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGeomRect;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DArcTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DClose;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DCubicBezierTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DLineTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DMoveTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DQuadBezierTo;
-import org.openxmlformats.schemas.drawingml.x2006.main.STPathFillMode;
 
 @Beta
 public final class XSLFGeometryConverter {
@@ -220,10 +219,10 @@ public final class XSLFGeometryConverter {
     }
 
     private static final class Path2DAdapter implements PathIf {
-        private final CTPath2D pathXml;
+        private final XDDFPath path;
 
         Path2DAdapter(XDDFPath path) {
-            this.pathXml = path.getXmlObject();
+            this.path = path;
         }
 
         @Override
@@ -234,7 +233,7 @@ public final class XSLFGeometryConverter {
         @Override
         public Path2D.Double getPath(Context ctx) {
             Path2D.Double path2D = new Path2D.Double();
-            try (XmlCursor cur = pathXml.newCursor()) {
+            try (XmlCursor cur = path.getXmlObject().newCursor()) {
                 for (boolean hasNext = cur.toFirstChild(); hasNext; hasNext = cur.toNextSibling()) {
                     XmlObject xo = cur.getObject();
                     PathCommand pc;
@@ -261,72 +260,75 @@ public final class XSLFGeometryConverter {
 
         @Override
         public boolean isStroked() {
-            return pathXml.getStroke();
+            return path.getXmlObject().getStroke();
         }
 
         @Override
         public void setStroke(boolean stroke) {
-            pathXml.setStroke(stroke);
+            path.getXmlObject().setStroke(stroke);
         }
 
         @Override
         public boolean isFilled() {
-            return pathXml.getFill() != STPathFillMode.NONE;
+            return path.getFill() != PathFillMode.NONE;
         }
 
         @Override
         public PaintStyle.PaintModifier getFill() {
-            return switch (pathXml.getFill().intValue()) {
-                case STPathFillMode.INT_NORM -> PaintStyle.PaintModifier.NORM;
-                case STPathFillMode.INT_LIGHTEN -> PaintStyle.PaintModifier.LIGHTEN;
-                case STPathFillMode.INT_LIGHTEN_LESS -> PaintStyle.PaintModifier.LIGHTEN_LESS;
-                case STPathFillMode.INT_DARKEN -> PaintStyle.PaintModifier.DARKEN;
-                case STPathFillMode.INT_DARKEN_LESS -> PaintStyle.PaintModifier.DARKEN_LESS;
+            PathFillMode fill = path.getFill();
+            if (fill == null) {
+                return PaintStyle.PaintModifier.NONE;
+            }
+            return switch (fill) {
+                case NORMAL -> PaintStyle.PaintModifier.NORM;
+                case LIGHTEN -> PaintStyle.PaintModifier.LIGHTEN;
+                case LIGHTEN_LESS -> PaintStyle.PaintModifier.LIGHTEN_LESS;
+                case DARKEN -> PaintStyle.PaintModifier.DARKEN;
+                case DARKEN_LESS -> PaintStyle.PaintModifier.DARKEN_LESS;
                 default -> PaintStyle.PaintModifier.NONE;
             };
         }
 
         @Override
         public void setFill(PaintStyle.PaintModifier fill) {
-            STPathFillMode.Enum f = switch (fill) {
-                case NORM -> STPathFillMode.NORM;
-                case LIGHTEN -> STPathFillMode.LIGHTEN;
-                case LIGHTEN_LESS -> STPathFillMode.LIGHTEN_LESS;
-                case DARKEN -> STPathFillMode.DARKEN;
-                case DARKEN_LESS -> STPathFillMode.DARKEN_LESS;
-                default -> STPathFillMode.NONE;
-            };
-            pathXml.setFill(f);
+            path.setFill(switch (fill) {
+                case NORM -> PathFillMode.NORMAL;
+                case LIGHTEN -> PathFillMode.LIGHTEN;
+                case LIGHTEN_LESS -> PathFillMode.LIGHTEN_LESS;
+                case DARKEN -> PathFillMode.DARKEN;
+                case DARKEN_LESS -> PathFillMode.DARKEN_LESS;
+                default -> PathFillMode.NONE;
+            });
         }
 
         @Override
         public long getW() {
-            return pathXml.getW();
+            return path.getXmlObject().getW();
         }
 
         @Override
         public void setW(long w) {
-            pathXml.setW(w);
+            path.getXmlObject().setW(w);
         }
 
         @Override
         public long getH() {
-            return pathXml.getH();
+            return path.getXmlObject().getH();
         }
 
         @Override
         public void setH(long h) {
-            pathXml.setH(h);
+            path.getXmlObject().setH(h);
         }
 
         @Override
         public boolean isExtrusionOk() {
-            return pathXml.getExtrusionOk();
+            return path.getXmlObject().getExtrusionOk();
         }
 
         @Override
         public void setExtrusionOk(boolean extrusionOk) {
-            pathXml.setExtrusionOk(extrusionOk);
+            path.getXmlObject().setExtrusionOk(extrusionOk);
         }
 
         private static final class MoveTo implements MoveToCommandIf {

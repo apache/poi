@@ -60,6 +60,7 @@ import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.ColorSchemeIndex;
 import org.apache.poi.xddf.usermodel.XDDFColorMapping;
 import org.apache.poi.xddf.usermodel.XDDFExtensionList;
 import org.apache.poi.xddf.usermodel.chart.XDDFChart;
@@ -71,7 +72,6 @@ import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMapping;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMappingOverride;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTHyperlink;
-import org.openxmlformats.schemas.drawingml.x2006.main.STColorSchemeIndex;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTConnector;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
@@ -971,25 +971,25 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
     }
 
     protected String mapSchemeColor(CTColorMapping cmap, String schemeColor) {
-        STColorSchemeIndex.Enum schemeMap = null;
+        ColorSchemeIndex schemeMap = null;
         if (cmap != null && schemeColor != null) {
             schemeMap = switch (schemeColor) {
-                case "accent1" -> cmap.getAccent1();
-                case "accent2" -> cmap.getAccent2();
-                case "accent3" -> cmap.getAccent3();
-                case "accent4" -> cmap.getAccent4();
-                case "accent5" -> cmap.getAccent5();
-                case "accent6" -> cmap.getAccent6();
-                case "bg1" -> cmap.getBg1();
-                case "bg2" -> cmap.getBg2();
-                case "folHlink" -> cmap.getFolHlink();
-                case "hlink" -> cmap.getHlink();
-                case "tx1" -> cmap.getTx1();
-                case "tx2" -> cmap.getTx2();
+                case "accent1" -> ColorSchemeIndex.valueOf(cmap.getAccent1());
+                case "accent2" -> ColorSchemeIndex.valueOf(cmap.getAccent2());
+                case "accent3" -> ColorSchemeIndex.valueOf(cmap.getAccent3());
+                case "accent4" -> ColorSchemeIndex.valueOf(cmap.getAccent4());
+                case "accent5" -> ColorSchemeIndex.valueOf(cmap.getAccent5());
+                case "accent6" -> ColorSchemeIndex.valueOf(cmap.getAccent6());
+                case "bg1" -> ColorSchemeIndex.valueOf(cmap.getBg1());
+                case "bg2" -> ColorSchemeIndex.valueOf(cmap.getBg2());
+                case "folHlink" -> ColorSchemeIndex.valueOf(cmap.getFolHlink());
+                case "hlink" -> ColorSchemeIndex.valueOf(cmap.getHlink());
+                case "tx1" -> ColorSchemeIndex.valueOf(cmap.getTx1());
+                case "tx2" -> ColorSchemeIndex.valueOf(cmap.getTx2());
                 default -> null;
             };
         }
-        return (schemeMap == null) ? null : schemeMap.toString();
+        return (schemeMap == null) ? null : schemeMap.getOoxmlName();
     }
 
     protected XDDFColorMapping getColorMapping(CTColorMapping cmap) {

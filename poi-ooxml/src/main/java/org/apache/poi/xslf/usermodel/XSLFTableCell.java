@@ -34,7 +34,13 @@ import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
 import org.apache.poi.sl.usermodel.TableCell;
 import org.apache.poi.sl.usermodel.VerticalAlignment;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.CompoundLine;
+import org.apache.poi.xddf.usermodel.LineEndLength;
+import org.apache.poi.xddf.usermodel.LineEndType;
+import org.apache.poi.xddf.usermodel.LineEndWidth;
 import org.apache.poi.xddf.usermodel.OnOffStyleType;
+import org.apache.poi.xddf.usermodel.PenAlignment;
+import org.apache.poi.xddf.usermodel.PresetLineDash;
 import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.XDDFColorSchemeBased;
 import org.apache.poi.xddf.usermodel.XDDFFillProperties;
@@ -45,6 +51,7 @@ import org.apache.poi.xddf.usermodel.XDDFNoFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFPatternFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFPoint2D;
 import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFPresetLineDash;
 import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFTableCell;
 import org.apache.poi.xddf.usermodel.XDDFTableCellProperties;
@@ -53,6 +60,8 @@ import org.apache.poi.xddf.usermodel.XDDFTableProperties;
 import org.apache.poi.xddf.usermodel.XDDFTableStyleCellStyle;
 import org.apache.poi.xddf.usermodel.XDDFTableStyleTextStyle;
 import org.apache.poi.xddf.usermodel.XDDFTransform2D;
+import org.apache.poi.xddf.usermodel.text.AnchorType;
+import org.apache.poi.xddf.usermodel.text.TextVerticalType;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
 import org.apache.poi.xslf.usermodel.XSLFTableStyle.TablePartStyle;
@@ -69,15 +78,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.STCompoundLine;
-import org.openxmlformats.schemas.drawingml.x2006.main.STLineCap;
-import org.openxmlformats.schemas.drawingml.x2006.main.STLineEndLength;
-import org.openxmlformats.schemas.drawingml.x2006.main.STLineEndType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STLineEndWidth;
-import org.openxmlformats.schemas.drawingml.x2006.main.STPenAlignment;
-import org.openxmlformats.schemas.drawingml.x2006.main.STPresetLineDashVal;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextAnchoringType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextVerticalType;
 
 /**
  * Represents a cell of a table in a .pptx presentation
@@ -406,17 +406,18 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
             ln.unsetNoFill();
         }
 
+        XDDFLineProperties xln = new XDDFLineProperties(ln);
         if (!ln.isSetPrstDash()) {
-            ln.addNewPrstDash().setVal(STPresetLineDashVal.SOLID);
+            xln.setPresetDash(new XDDFPresetLineDash(PresetLineDash.SOLID));
         }
         if (!ln.isSetCmpd()) {
-            ln.setCmpd(STCompoundLine.SNG);
+            xln.setCompoundLine(CompoundLine.SINGLE);
         }
         if (!ln.isSetAlgn()) {
-            ln.setAlgn(STPenAlignment.CTR);
+            xln.setPenAlignment(PenAlignment.CENTER);
         }
         if (!ln.isSetCap()) {
-            ln.setCap(STLineCap.FLAT);
+            xln.setLineCap(org.apache.poi.xddf.usermodel.LineCap.FLAT);
         }
         if (!ln.isSetRound()) {
             ln.addNewRound();
@@ -424,16 +425,16 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
         if (!ln.isSetHeadEnd()) {
             CTLineEndProperties hd = ln.addNewHeadEnd();
-            hd.setType(STLineEndType.NONE);
-            hd.setW(STLineEndWidth.MED);
-            hd.setLen(STLineEndLength.MED);
+            hd.setType(LineEndType.NONE.toOoxml());
+            hd.setW(LineEndWidth.MEDIUM.toOoxml());
+            hd.setLen(LineEndLength.MEDIUM.toOoxml());
         }
 
         if (!ln.isSetTailEnd()) {
             CTLineEndProperties tl = ln.addNewTailEnd();
-            tl.setType(STLineEndType.NONE);
-            tl.setW(STLineEndWidth.MED);
-            tl.setLen(STLineEndLength.MED);
+            tl.setType(LineEndType.NONE.toOoxml());
+            tl.setW(LineEndWidth.MEDIUM.toOoxml());
+            tl.setLen(LineEndLength.MEDIUM.toOoxml());
         }
 
         return ln;
@@ -484,7 +485,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
         }
 
         CTLineProperties ln = setBorderDefaults(edge);
-        ln.setCmpd(STCompoundLine.Enum.forInt(compound.ooxmlId));
+        new XDDFLineProperties(ln).setCompoundLine(CompoundLine.valueOf(compound.name()));
         syncBorder(edge);
     }
 
@@ -505,10 +506,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
         }
 
         CTLineProperties ln = setBorderDefaults(edge);
-        if (!ln.isSetPrstDash()) {
-            ln.addNewPrstDash();
-        }
-        ln.getPrstDash().setVal(STPresetLineDashVal.Enum.forInt(dash.ooxmlId));
+        new XDDFLineProperties(ln).setPresetDash(new XDDFPresetLineDash(PresetLineDash.fromOoxmlId(dash.ooxmlId)));
         syncBorder(edge);
     }
 
@@ -529,7 +527,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
         }
 
         CTLineProperties ln = setBorderDefaults(edge);
-        ln.setCap(STLineCap.Enum.forInt(cap.ooxmlId));
+        new XDDFLineProperties(ln).setLineCap(org.apache.poi.xddf.usermodel.LineCap.valueOf(cap.name()));
         syncBorder(edge);
     }
 
@@ -711,7 +709,13 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
         if (anchor == null) {
             cellProps.setAnchor(null);
         } else {
-            cellProps.setAnchor(STTextAnchoringType.Enum.forInt(anchor.ordinal() + 1));
+            cellProps.setAnchor(switch (anchor) {
+                case TOP -> AnchorType.TOP;
+                case MIDDLE -> AnchorType.CENTER;
+                case BOTTOM -> AnchorType.BOTTOM;
+                case JUSTIFIED -> AnchorType.JUSTIFIED;
+                case DISTRIBUTED -> AnchorType.DISTRIBUTED;
+            });
         }
     }
 
@@ -721,8 +725,13 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
         VerticalAlignment align = VerticalAlignment.TOP;
         if (cellProps != null && cellProps.getAnchor() != null) {
-            int ival = cellProps.getAnchor().intValue();
-            align = VerticalAlignment.values()[ival - 1];
+            align = switch (cellProps.getAnchor()) {
+                case TOP -> VerticalAlignment.TOP;
+                case CENTER -> VerticalAlignment.MIDDLE;
+                case BOTTOM -> VerticalAlignment.BOTTOM;
+                case JUSTIFIED -> VerticalAlignment.JUSTIFIED;
+                case DISTRIBUTED -> VerticalAlignment.DISTRIBUTED;
+            };
         }
         return align;
     }
@@ -736,14 +745,12 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
         if (orientation == null) {
             cellProps.setTextDirection(null);
         } else {
-            STTextVerticalType.Enum vt = switch (orientation) {
-                case VERTICAL -> STTextVerticalType.VERT;
-                case VERTICAL_270 -> STTextVerticalType.VERT_270;
-                case STACKED -> STTextVerticalType.WORD_ART_VERT;
-                default -> STTextVerticalType.HORZ;
-            };
-
-            cellProps.setTextDirection(vt);
+            cellProps.setTextDirection(switch (orientation) {
+                case VERTICAL -> TextVerticalType.VERTICAL;
+                case VERTICAL_270 -> TextVerticalType.VERTICAL_270;
+                case STACKED -> TextVerticalType.WORD_ART_VERTICAL;
+                default -> TextVerticalType.HORIZONTAL;
+            });
         }
     }
 
@@ -754,18 +761,18 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
     public TextDirection getTextDirection() {
         XDDFTableCellProperties cellProps = getXDDFCellProperties(false);
 
-        STTextVerticalType.Enum orientation;
+        TextVerticalType orientation;
         if (cellProps != null && cellProps.getTextDirection() != null) {
             orientation = cellProps.getTextDirection();
         } else {
-            orientation = STTextVerticalType.HORZ;
+            orientation = TextVerticalType.HORIZONTAL;
         }
 
-        return switch (orientation.intValue()) {
-            case STTextVerticalType.INT_VERT, STTextVerticalType.INT_EA_VERT, STTextVerticalType.INT_MONGOLIAN_VERT ->
+        return switch (orientation) {
+            case VERTICAL, EAST_ASIAN_VERTICAL, MONGOLIAN_VERTICAL ->
                     TextDirection.VERTICAL;
-            case STTextVerticalType.INT_VERT_270 -> TextDirection.VERTICAL_270;
-            case STTextVerticalType.INT_WORD_ART_VERT, STTextVerticalType.INT_WORD_ART_VERT_RTL ->
+            case VERTICAL_270 -> TextDirection.VERTICAL_270;
+            case WORD_ART_VERTICAL, WORD_ART_VERTICAL_RTL ->
                     TextDirection.STACKED;
             default -> TextDirection.HORIZONTAL;
         };

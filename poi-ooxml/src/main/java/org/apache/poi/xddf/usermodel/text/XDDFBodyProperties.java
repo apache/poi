@@ -34,6 +34,11 @@ public class XDDFBodyProperties {
     }
 
     @Internal
+    public static XDDFBodyProperties of(CTTextBodyProperties properties) {
+        return properties == null ? null : new XDDFBodyProperties(properties);
+    }
+
+    @Internal
     protected CTTextBodyProperties getXmlObject() {
         return props;
     }

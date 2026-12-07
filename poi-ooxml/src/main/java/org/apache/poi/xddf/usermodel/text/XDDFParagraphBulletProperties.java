@@ -32,6 +32,10 @@ public class XDDFParagraphBulletProperties {
         this.props = properties;
     }
 
+    public XDDFBulletStyleAutoNumbered getOrCreateAutoNumbered() {
+        return new XDDFBulletStyleAutoNumbered(props.isSetBuAutoNum() ? props.getBuAutoNum() : props.addNewBuAutoNum());
+    }
+
     public XDDFBulletStyle getBulletStyle() {
       if (props.isSetBuAutoNum()) {
           return new XDDFBulletStyleAutoNumbered(props.getBuAutoNum());

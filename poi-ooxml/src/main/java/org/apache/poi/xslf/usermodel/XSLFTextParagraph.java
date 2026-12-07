@@ -39,7 +39,11 @@ import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.text.AutonumberScheme;
+import org.apache.poi.xddf.usermodel.text.FontAlignment;
+import org.apache.poi.xddf.usermodel.text.TextAlignment;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePercent;
+import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleAutoNumbered;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePoints;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleCharacter;
 import org.apache.poi.xddf.usermodel.text.XDDFFont;
@@ -51,7 +55,6 @@ import org.apache.poi.xslf.model.ParagraphPropertyFetcher.ParaPropFetcher;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextAutonumberBullet;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
@@ -60,11 +63,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacing;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacingPercent;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacingPoint;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStop;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStopList;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextAlignType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextAutonumberScheme;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextFontAlignType;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPlaceholder;
 import org.openxmlformats.schemas.presentationml.x2006.main.STPlaceholderType;
 
@@ -230,7 +228,15 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
                 pr.unsetAlgn();
             }
         } else {
-            pr.setAlgn(STTextAlignType.Enum.forInt(align.ordinal() + 1));
+            pr.setAlgn((switch (align) {
+                case LEFT -> TextAlignment.LEFT;
+                case CENTER -> TextAlignment.CENTER;
+                case RIGHT -> TextAlignment.RIGHT;
+                case JUSTIFY -> TextAlignment.JUSTIFIED;
+                case JUSTIFY_LOW -> TextAlignment.JUSTIFIED_LOW;
+                case DIST -> TextAlignment.DISTRIBUTED;
+                case THAI_DIST -> TextAlignment.THAI_DISTRIBUTED;
+            }).toOoxml());
         }
     }
 
@@ -258,7 +264,13 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
                 pr.unsetFontAlgn();
             }
         } else {
-            pr.setFontAlgn(STTextFontAlignType.Enum.forInt(align.ordinal() + 1));
+            pr.setFontAlgn((switch (align) {
+                case AUTO -> FontAlignment.AUTOMATIC;
+                case TOP -> FontAlignment.TOP;
+                case CENTER -> FontAlignment.CENTER;
+                case BASELINE -> FontAlignment.BASELINE;
+                case BOTTOM -> FontAlignment.BOTTOM;
+            }).toOoxml());
         }
     }
 
@@ -513,10 +525,10 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
 
     private static void fetchTabStop(final int idx, CTTextParagraphProperties props, Consumer<Double> val) {
         if (props.isSetTabLst()) {
-            CTTextTabStopList tabStops = props.getTabLst();
+            var tabStops = props.getTabLst();
             if (idx < tabStops.sizeOfTabArray() ) {
-                CTTextTabStop ts = tabStops.getTabArray(idx);
-                val.accept(Units.toPoints(POIXMLUnits.parseLength(ts.xgetPos())));
+                Double pos = XDDFTabStop.of(tabStops.getTabArray(idx)).getPosition();
+                val.accept(pos == null ? 0d : pos);
             }
         }
     }
@@ -524,8 +536,8 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
     @SuppressWarnings("WeakerAccess")
     public void addTabStop(double value) {
         CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextTabStopList tabStops = pr.isSetTabLst() ? pr.getTabLst() : pr.addNewTabLst();
-        tabStops.addNewTab().setPos(Units.toEMU(value));
+        var tabStops = pr.isSetTabLst() ? pr.getTabLst() : pr.addNewTabLst();
+        XDDFTabStop.of(tabStops.addNewTab()).setPosition(value);
     }
 
     @Override
@@ -696,9 +708,8 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         if (startAt < 1) {
             throw new IllegalArgumentException("Start Number must be greater or equal that 1") ;
         }
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        CTTextAutonumberBullet lst = pr.isSetBuAutoNum() ? pr.getBuAutoNum() : pr.addNewBuAutoNum();
-        lst.setType(STTextAutonumberScheme.Enum.forInt(scheme.ooxmlId));
+        XDDFBulletStyleAutoNumbered lst = getOrCreateBulletProperties().getOrCreateAutoNumbered();
+        lst.setType(AutonumberScheme.fromOoxmlId(scheme.ooxmlId));
         lst.setStartAt(startAt);
     }
 
@@ -959,7 +970,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         if (props.isSetTabLst()) {
             final List<XSLFTabStop> list = new ArrayList<>();
             //noinspection deprecation
-            for (final CTTextTabStop ta : props.getTabLst().getTabArray()) {
+            for (final var ta : props.getTabLst().getTabArray()) {
                 list.add(new XSLFTabStop(ta));
             }
             val.accept(list);
@@ -982,7 +993,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         if (tpp == null) {
             return;
         }
-        final CTTextTabStopList stl = (tpp.isSetTabLst()) ? tpp.getTabLst() : tpp.addNewTabLst();
+        final var stl = (tpp.isSetTabLst()) ? tpp.getTabLst() : tpp.addNewTabLst();
         XSLFTabStop tab = new XSLFTabStop(stl.addNewTab());
         tab.setPositionInPoints(positionInPoints);
         tab.setType(tabStopType);
