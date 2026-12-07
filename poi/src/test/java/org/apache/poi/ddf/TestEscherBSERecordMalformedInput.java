@@ -17,11 +17,14 @@
 
 package org.apache.poi.ddf;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 import org.apache.poi.util.LittleEndian;
 import org.apache.poi.util.RecordFormatException;
@@ -160,5 +163,127 @@ class TestEscherBSERecordMalformedInput {
         LittleEndian.putShort(data, pos, (short) options);
         LittleEndian.putShort(data, pos + 2, (short) recordId);
         LittleEndian.putInt(data, pos + 4, len);
+    }
+    // BStoreContainer header (8), then per BSE: header (8), fixed fields (36), blip header (8)
+    private static final int FIRST_BLIP_LENGTH = 8 + 8 + 36 + 4;
+
+    @Test
+    void negativeBlipLengthIsReadWithinTheBSE() {
+        byte[] first = {1, 2, 3, 4, 5};
+        byte[] second = {6, 7, 8};
+        byte[] data = bstore(bse(first), bse(second));
+        LittleEndian.putInt(data, FIRST_BLIP_LENGTH, -65536);
+
+        List<EscherRecord> bses = read(data).getChildRecords();
+        assertEquals(2, bses.size());
+        EscherBSERecord bad = (EscherBSERecord) bses.get(0);
+        assertNotNull(bad.getBlipError());
+        assertTrue(bad.getBlipError().getMessage().contains("-65536"), bad.getBlipError().getMessage());
+        assertArrayEquals(first, bad.getBlipRecord().getPicturedata());
+        EscherBSERecord good = (EscherBSERecord) bses.get(1);
+        assertNull(good.getBlipError());
+        assertArrayEquals(second, good.getBlipRecord().getPicturedata());
+    }
+
+    @Test
+    void unreadableBlipKeepsItsBytesAndTheRecordsAfterIt() {
+        // 12 bytes: a blip header and too little after it for a bitmap blip's uid
+        EscherBSERecord stub = new EscherBSERecord();
+        byte[] blipBytes = new byte[12];
+        LittleEndian.putShort(blipBytes, 2, EscherBitmapBlip.RECORD_ID_PNG);
+        LittleEndian.putInt(blipBytes, 4, -1);
+        blipBytes[8] = 42;
+        stub.setRemainingData(blipBytes);
+        byte[] second = {6, 7, 8};
+        byte[] data = bstore(stub, bse(second));
+
+        EscherContainerRecord bstore = read(data);
+        List<EscherRecord> bses = bstore.getChildRecords();
+        assertEquals(2, bses.size());
+        EscherBSERecord bad = (EscherBSERecord) bses.get(0);
+        assertNotNull(bad.getBlipError());
+        assertNull(bad.getBlipRecord());
+        assertArrayEquals(blipBytes, bad.getRemainingData());
+        assertArrayEquals(second, ((EscherBSERecord) bses.get(1)).getBlipRecord().getPicturedata());
+
+        assertArrayEquals(data, bstore.serialize());
+        EscherBSERecord copy = bad.copy();
+        assertNull(copy.getBlipRecord());
+        assertNotNull(copy.getBlipError());
+    }
+
+    @Test
+    void blipThatFailsWithinItsLengthIsReportedOnItsBSE() {
+        // a bitmap blip that declares 4 bytes, fewer than its uid and marker need
+        EscherBSERecord stub = new EscherBSERecord();
+        byte[] blipBytes = new byte[12];
+        LittleEndian.putShort(blipBytes, 2, EscherBitmapBlip.RECORD_ID_PNG);
+        LittleEndian.putInt(blipBytes, 4, 4);
+        stub.setRemainingData(blipBytes);
+        byte[] second = {6, 7, 8};
+        byte[] data = bstore(stub, bse(second));
+
+        List<EscherRecord> bses = read(data).getChildRecords();
+        assertEquals(2, bses.size());
+        EscherBSERecord bad = (EscherBSERecord) bses.get(0);
+        assertNotNull(bad.getBlipError());
+        assertNotNull(bad.getBlipError().getCause());
+        assertNull(bad.getBlipRecord());
+        assertArrayEquals(blipBytes, bad.getRemainingData());
+        assertArrayEquals(second, ((EscherBSERecord) bses.get(1)).getBlipRecord().getPicturedata());
+    }
+
+    @Test
+    void blipLengthPastTheDataIsReadWithinTheBSE() {
+        byte[] first = {1, 2, 3, 4, 5};
+        byte[] second = {6, 7, 8};
+        byte[] data = bstore(bse(first), bse(second));
+        LittleEndian.putInt(data, FIRST_BLIP_LENGTH, 17 + first.length + 0x10000);
+
+        List<EscherRecord> bses = read(data).getChildRecords();
+        assertEquals(2, bses.size());
+        EscherBSERecord bad = (EscherBSERecord) bses.get(0);
+        assertNotNull(bad.getBlipError());
+        assertArrayEquals(first, bad.getBlipRecord().getPicturedata());
+        assertArrayEquals(second, ((EscherBSERecord) bses.get(1)).getBlipRecord().getPicturedata());
+    }
+
+    @Test
+    void readableBlipThatOverrunsItsBSEStillThrows() {
+        byte[] data = bstore(bse(new byte[]{1, 2, 3, 4, 5}), bse(new byte[]{6, 7, 8}));
+        // the BSE declares 4 bytes fewer than its blip uses, and the blip's bytes are all there
+        int bseLength = 8 + 4;
+        LittleEndian.putInt(data, bseLength, LittleEndian.getInt(data, bseLength) - 4);
+        DefaultEscherRecordFactory factory = new DefaultEscherRecordFactory();
+        EscherRecord bstore = factory.createRecord(data, 0);
+        RecordFormatException e = assertThrows(RecordFormatException.class,
+                () -> bstore.fillFields(data, 0, factory));
+        assertTrue(e.getMessage().contains("consumed"), e.getMessage());
+    }
+
+    private static EscherBSERecord bse(byte[] pictureData) {
+        EscherBitmapBlip blip = new EscherBitmapBlip();
+        blip.setRecordId(EscherBitmapBlip.RECORD_ID_PNG);
+        blip.setPictureData(pictureData);
+        EscherBSERecord bse = new EscherBSERecord();
+        bse.setBlipRecord(blip);
+        return bse;
+    }
+
+    private static byte[] bstore(EscherBSERecord... bses) {
+        EscherContainerRecord bstore = new EscherContainerRecord();
+        bstore.setRecordId(EscherContainerRecord.BSTORE_CONTAINER);
+        bstore.setOptions((short) 0x000F);
+        for (EscherBSERecord bse : bses) {
+            bstore.addChildRecord(bse);
+        }
+        return bstore.serialize();
+    }
+
+    private static EscherContainerRecord read(byte[] data) {
+        DefaultEscherRecordFactory factory = new DefaultEscherRecordFactory();
+        EscherContainerRecord bstore = (EscherContainerRecord) factory.createRecord(data, 0);
+        assertEquals(data.length, bstore.fillFields(data, 0, factory));
+        return bstore;
     }
 }

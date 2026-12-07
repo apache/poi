@@ -17,6 +17,7 @@
 
 package org.apache.poi.hssf.usermodel;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -24,13 +25,18 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 
 import javax.imageio.IIOException;
 import javax.imageio.ImageIO;
 
 import org.apache.poi.POITestCase;
+import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.poi.hssf.HSSFTestDataSamples;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.util.LittleEndian;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -116,5 +122,63 @@ final class TestHSSFPictureData {
         for(HSSFPictureData pict : lst){
             assertNotNull(pict);
         }
+    }
+
+    @Test
+    void negativeBlipLengthKeepsAllPictures() throws IOException {
+        byte[] first = picture("FIRST-PICTURE");
+        byte[] second = picture("SECOND-PICTURE");
+        byte[] xls;
+        try (HSSFWorkbook wb = new HSSFWorkbook();
+                UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get()) {
+            wb.createSheet();
+            wb.addPicture(first, Workbook.PICTURE_TYPE_PNG);
+            wb.addPicture(second, Workbook.PICTURE_TYPE_PNG);
+            wb.write(bos);
+            xls = bos.toByteArray();
+        }
+        // blip header: options (2), id (2), length (4); then uid (16), marker (1), picture data
+        int blipLength = indexOf(xls, "FIRST-PICTURE".getBytes(StandardCharsets.US_ASCII)) - 17 - 4;
+        assertEquals(0xF01E, LittleEndian.getUShort(xls, blipLength - 2), "PNG blip header");
+        LittleEndian.putInt(xls, blipLength, -65536);
+
+        try (HSSFWorkbook wb = new HSSFWorkbook(new ByteArrayInputStream(xls))) {
+            List<HSSFPictureData> pictures = wb.getAllPictures();
+            assertEquals(2, pictures.size());
+            assertArrayEquals(first, pictures.get(0).getData());
+            assertArrayEquals(second, pictures.get(1).getData());
+        }
+    }
+
+    @Test
+    void badFirstBlipLengthFile() throws IOException {
+        // two PNG pictures; the first blip's length is -65536
+        try (HSSFWorkbook wb = HSSFTestDataSamples.openSampleWorkbook("BadFirstBlipLength.xls")) {
+            List<HSSFPictureData> pictures = wb.getAllPictures();
+            assertEquals(2, pictures.size());
+            for (HSSFPictureData picture : pictures) {
+                assertEquals("image/png", picture.getMimeType());
+                BufferedImage image = ImageIO.read(new ByteArrayInputStream(picture.getData()));
+                assertEquals(200, image.getWidth());
+                assertEquals(200, image.getHeight());
+            }
+        }
+    }
+
+    private static byte[] picture(String marker) {
+        byte[] data = new byte[3000];
+        byte[] ascii = marker.getBytes(StandardCharsets.US_ASCII);
+        System.arraycopy(ascii, 0, data, 0, ascii.length);
+        Arrays.fill(data, ascii.length, data.length, (byte) 7);
+        return data;
+    }
+
+    private static int indexOf(byte[] haystack, byte[] needle) {
+        for (int i = 0; i <= haystack.length - needle.length; i++) {
+            if (Arrays.equals(haystack, i, i + needle.length, needle, 0, needle.length)) {
+                return i;
+            }
+        }
+        throw new AssertionError("not found");
     }
 }
