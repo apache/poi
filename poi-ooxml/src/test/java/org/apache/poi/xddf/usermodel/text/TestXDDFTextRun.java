@@ -16,13 +16,16 @@
 ==================================================================== */
 package org.apache.poi.xddf.usermodel.text;
 
+import static org.apache.poi.POITestCase.assertContains;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
@@ -39,6 +42,8 @@ import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFTextBox;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 
 class TestXDDFTextRun {
 
@@ -55,13 +60,22 @@ class TestXDDFTextRun {
             XDDFTextRun r = para.appendRegularRun("text");
             assertEquals(LocaleUtil.getUserLocale().toLanguageTag(), r.getLanguage().toLanguageTag());
 
-            assertNull(r.getCharacterSpacing());
+            assertEquals(0., r.getCharacterSpacing(), 0);
             r.setCharacterSpacing(3.0);
             assertEquals(3., r.getCharacterSpacing(), 0);
             r.setCharacterSpacing(-3.0);
             assertEquals(-3., r.getCharacterSpacing(), 0);
             r.setCharacterSpacing(0.0);
             assertEquals(0., r.getCharacterSpacing(), 0);
+
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> r.setCharacterSpacing(4001.0));
+            assertContains(ex.getMessage(), "4001.0");
+            assertEquals(0., r.getCharacterSpacing(), 0);
+
+            ex = assertThrows(IllegalArgumentException.class,
+                () -> r.setCharacterKerning(-1.0));
+            assertContains(ex.getMessage(), "-1.0");
 
             assertEquals(11.0, r.getFontSize(), 0);
             r.setFontSize(13.0);
@@ -161,5 +175,43 @@ class TestXDDFTextRun {
                 }
             }
         }
+    }
+
+    @Test
+    void testSetFontColoringPreservesAlpha() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFTextShape sh = slide.createAutoShape();
+            sh.addNewTextParagraph();
+
+            XDDFTextBody body = sh.getTextBody();
+            body.initialize();
+            XDDFTextRun run = body.getParagraph(0).appendRegularRun("text");
+
+            // an opaque color has no alpha transform
+            run.setFontColoring(new Color(1f, 1f, 0f));
+            CTSRgbColor rgb = getSolidFillColor(run);
+            assertArrayEquals(new byte[]{(byte) 255, (byte) 255, 0}, rgb.getVal());
+            assertEquals(0, rgb.sizeOfAlphaArray());
+
+            // the opacity of the color is preserved as an alpha transform
+            run.setFontColoring(new Color(1f, 1f, 0f, 0.6f));
+            rgb = getSolidFillColor(run);
+            assertArrayEquals(new byte[]{(byte) 255, (byte) 255, 0}, rgb.getVal());
+            assertEquals(60000, rgb.getAlphaArray(0).getVal());
+
+            // a fully transparent color is kept
+            run.setFontColoring(new Color(1f, 1f, 0f, 0f));
+            rgb = getSolidFillColor(run);
+            assertEquals(0, rgb.getAlphaArray(0).getVal());
+
+            // setting an opaque color again removes the alpha transform
+            run.setFontColoring(new Color(1f, 1f, 0f));
+            assertEquals(0, getSolidFillColor(run).sizeOfAlphaArray());
+        }
+    }
+
+    private static CTSRgbColor getSolidFillColor(XDDFTextRun run) {
+        return ((CTRegularTextRun) run.getXmlObject()).getRPr().getSolidFill().getSrgbClr();
     }
 }

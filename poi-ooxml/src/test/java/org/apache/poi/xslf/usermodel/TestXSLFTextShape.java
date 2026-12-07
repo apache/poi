@@ -743,7 +743,9 @@ class TestXSLFTextShape {
             assertEquals(TextAlign.LEFT, paragraph.getTextAlign());
 
             // level 5: text properties are defined in the text run
-            CTTextParagraphProperties lv5PPr = paragraph.getXmlObject().addNewPPr();
+            CTTextParagraphProperties lv5PPr = paragraph.getXmlObject().isSetPPr()
+                ? paragraph.getXmlObject().getPPr()
+                : paragraph.getXmlObject().addNewPPr();
             CTTextCharacterProperties lv5CPr = textRun.getRPr(false);
             lv5CPr.setSz(3600);
             assertEquals(36.0, textRun.getFontSize(), 0);

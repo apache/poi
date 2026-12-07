@@ -38,6 +38,7 @@ import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.XDDFFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFLineProperties;
+import org.apache.poi.xddf.usermodel.XDDFPositiveFixedPercentage;
 import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
 import org.apache.poi.xddf.usermodel.text.CapitalsType;
 import org.apache.poi.xssf.usermodel.XSSFFont;
@@ -562,7 +563,7 @@ public class XDDFTextRun {
     /**
      *
      * @return the spacing between characters within a text run,
-     * If this attribute is omitted then a value of {@code 0} or no adjustment is assumed.
+     * {@code 0} if this attribute is omitted, i.e. no adjustment is assumed.
      */
     public Double getCharacterSpacing() {
         return findDefinedProperty(
@@ -570,7 +571,7 @@ public class XDDFTextRun {
                 CTTextCharacterProperties::xgetSpc)
             .map(POIXMLUnits::parseLength)
             .map(Units::toPoints)
-            .orElse(null);
+            .orElse(0.0);
     }
 
     public void setBookmark(String bookmark) {
@@ -754,7 +755,8 @@ public class XDDFTextRun {
     }
 
     /**
-     * Sets the font color from an AWT Color (solid RGB fill).
+     * Sets the font color from an AWT Color (solid fill).
+     * The opacity of the color is preserved as an alpha transform.
      *
      * @param color the color
      */
@@ -762,7 +764,14 @@ public class XDDFTextRun {
         if (color == null) {
             return;
         }
-        setFontColoring(XDDFColor.from(new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()}));
+        XDDFSolidFillProperties props = new XDDFSolidFillProperties(
+            XDDFColor.from(new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()}));
+        if (color.getAlpha() < 255) {
+            // keep the opacity, DrawingML stores the alpha as a fraction between 0 and 1
+            XDDFPositiveFixedPercentage.of(props.getXmlObject().getSrgbClr().addNewAlpha())
+                .setValue(color.getAlpha() / 255.0d);
+        }
+        setFillProperties(props);
     }
 
     public void setFontColor(XDDFColor color) {

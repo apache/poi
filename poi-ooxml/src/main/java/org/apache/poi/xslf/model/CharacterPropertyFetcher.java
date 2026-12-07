@@ -28,6 +28,7 @@ import org.apache.poi.util.Internal;
 import org.apache.poi.xslf.usermodel.XSLFShape;
 import org.apache.poi.xslf.usermodel.XSLFSheet;
 import org.apache.poi.xslf.usermodel.XSLFSlideMaster;
+import org.apache.poi.xslf.usermodel.XSLFTextParagraph;
 import org.apache.poi.xslf.usermodel.XSLFTextRun;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
@@ -40,13 +41,23 @@ public final class CharacterPropertyFetcher<T> extends PropertyFetcher<T> {
     }
 
     private final XSLFTextRun run;
+    private final XSLFTextParagraph para;
     int _level;
     private final CharPropFetcher<T> fetcher;
 
     public CharacterPropertyFetcher(XSLFTextRun run, CharPropFetcher<T> fetcher) {
-        _level = run.getParagraph().getIndentLevel();
+        this(run, run.getParagraph(), fetcher);
+    }
+
+    public CharacterPropertyFetcher(XSLFTextParagraph para, CharPropFetcher<T> fetcher) {
+        this(null, para, fetcher);
+    }
+
+    private CharacterPropertyFetcher(XSLFTextRun run, XSLFTextParagraph para, CharPropFetcher<T> fetcher) {
+        _level = para.getIndentLevel();
         this.fetcher = fetcher;
         this.run = run;
+        this.para = para;
     }
 
     public boolean fetch(XSLFShape shape) {
@@ -76,12 +87,14 @@ public final class CharacterPropertyFetcher<T> extends PropertyFetcher<T> {
     }
 
     private void fetchRunProp() {
-        fetchProp(run.getRPr(false));
+        if (run != null) {
+            fetchProp(run.getRPr(false));
+        }
     }
 
     private void fetchParagraphDefaultRunProp() {
         if (!isSet()) {
-            CTTextParagraphProperties pr = run.getParagraph().getXmlObject().getPPr();
+            CTTextParagraphProperties pr = para.getXmlObject().getPPr();
             if (pr != null) {
                 fetchProp(pr.getDefRPr());
             }
@@ -104,7 +117,7 @@ public final class CharacterPropertyFetcher<T> extends PropertyFetcher<T> {
         // defaults for placeholders are defined in the slide master
         // TODO: determine master shape
         if (!isSet()) {
-            fetchProp(run.getParagraph().getDefaultMasterStyle());
+            fetchProp(para.getDefaultMasterStyle());
         }
     }
 

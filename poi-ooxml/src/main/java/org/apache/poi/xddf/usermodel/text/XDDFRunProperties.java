@@ -92,7 +92,7 @@ public class XDDFRunProperties {
 
     public void setFontSize(Double size) {
         if (size != null && (size < 1 || 400 < size)) {
-            throw new IllegalArgumentException("Minimum inclusive = 1. Maximum inclusive = 400.");
+            throw new IllegalArgumentException("Minimum inclusive = 1. Maximum inclusive = 400, but was: " + size);
         }
 
         update(props::isSetSz, props::unsetSz, props::setSz, size == null ? null : MathUtil.safeDoubleToInt(100 * size));
@@ -137,7 +137,7 @@ public class XDDFRunProperties {
 
     public void setCharacterKerning(Double kerning) {
         if (kerning != null && (kerning < 0 || 4000 < kerning)) {
-            throw new IllegalArgumentException("Minimum inclusive = 0. Maximum inclusive = 4000.");
+            throw new IllegalArgumentException("Minimum inclusive = 0. Maximum inclusive = 4000, but was: " + kerning);
         }
 
         update(props::isSetKern, props::unsetKern, props::setKern, kerning == null ? null : MathUtil.safeDoubleToInt(100 * kerning));
@@ -145,7 +145,7 @@ public class XDDFRunProperties {
 
     public void setCharacterSpacing(Double spacing) {
         if (spacing != null && (spacing < -4000 || 4000 < spacing)) {
-            throw new IllegalArgumentException("Minimum inclusive = -4000. Maximum inclusive = 4000.");
+            throw new IllegalArgumentException("Minimum inclusive = -4000. Maximum inclusive = 4000, but was: " + spacing);
         }
 
         update(props::isSetSpc, props::unsetSpc, props::setSpc, (spacing == null || spacing == 0.0) ? null : MathUtil.safeDoubleToInt(100 * spacing));

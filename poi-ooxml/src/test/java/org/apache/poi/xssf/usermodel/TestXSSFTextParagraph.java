@@ -56,7 +56,7 @@ class TestXSSFTextParagraph {
 
             assertFalse(text.isBullet());
             assertNotNull(text.getXmlObject());
-            assertEquals(shape.getCTShape(), text.getParentShape());
+            assertEquals(shape, text.getParentShape());
             assertNotNull(text.iterator());
             assertNotNull(text.addLineBreak());
 

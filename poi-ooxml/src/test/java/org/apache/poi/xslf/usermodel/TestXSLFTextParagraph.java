@@ -42,9 +42,12 @@ import org.apache.poi.sl.draw.DrawTextFragment;
 import org.apache.poi.sl.draw.DrawTextParagraph;
 import org.apache.poi.sl.usermodel.AutoNumberingScheme;
 import org.apache.poi.sl.usermodel.TextParagraph.TextAlign;
+import org.apache.poi.sl.usermodel.TextRun.FieldType;
 import org.apache.poi.xslf.XSLFTestDataSamples;
 import org.apache.poi.xslf.util.DummyGraphics2d;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 
 class TestXSLFTextParagraph {
     static class DrawTextParagraphProxy extends DrawTextParagraph {
@@ -493,6 +496,41 @@ class TestXSLFTextParagraph {
             };
 
             ppt.getSlides().get(0).draw(dgfx);
+        }
+    }
+
+    @Test
+    void testCopyKeepsRunTypes() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFTextBox box = slide.createTextBox();
+            CTTextParagraph p = box.addNewTextParagraph().getXmlObject();
+            p.addNewR().setT("before");
+            p.addNewBr();
+            CTTextField fld = p.addNewFld();
+            fld.setType("slidenum");
+            fld.setId("{00000000-0000-0000-0000-000000000000}");
+            fld.setT("1");
+            p.addNewR().setT("after");
+
+            try (XMLSlideShow src = XSLFTestDataSamples.writeOutAndReadBack(ppt);
+                 XMLSlideShow dst = new XMLSlideShow()) {
+                dst.createSlide().importContent(src.getSlides().get(0));
+                try (XMLSlideShow read = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
+                    // the text box starts with an empty paragraph, the copied runs are in the one added after it
+                    List<XSLFTextRun> runs = ((XSLFTextBox) read.getSlides().get(0).getShapes().get(0))
+                        .getTextParagraphs().get(1).getTextRuns();
+
+                    // the copied runs are attached to the paragraph and keep their order and type
+                    assertEquals(4, runs.size());
+                    assertEquals("before", runs.get(0).getRawText());
+                    assertInstanceOf(XSLFLineBreak.class, runs.get(1));
+                    assertEquals("\n", runs.get(1).getRawText());
+                    assertInstanceOf(CTTextField.class, runs.get(2).getXmlObject());
+                    assertEquals(FieldType.SLIDE_NUMBER, runs.get(2).getFieldType());
+                    assertEquals("after", runs.get(3).getRawText());
+                }
+            }
         }
     }
 }

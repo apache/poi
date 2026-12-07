@@ -834,14 +834,16 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
     @Override
     public <R> Optional<R> findDefinedParagraphProperty(Predicate<CTTextParagraphProperties> isSet,
         Function<CTTextParagraphProperties, R> getter) {
-        // TODO Auto-generated method stub
+        // indirect text properties are resolved by XSLFTextParagraph, which has
+        // the paragraph level and placeholder context needed to walk the style hierarchy
         return Optional.empty();
     }
 
     @Override
     public <R> Optional<R> findDefinedRunProperty(Predicate<CTTextCharacterProperties> isSet,
         Function<CTTextCharacterProperties, R> getter) {
-        // TODO Auto-generated method stub
+        // indirect text properties are resolved by XSLFTextParagraph, which has
+        // the paragraph level and placeholder context needed to walk the style hierarchy
         return Optional.empty();
     }
 

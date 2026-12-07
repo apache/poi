@@ -63,6 +63,13 @@ class TestXSSFTextRun {
             assertContains(e.getMessage(), "0.9");
             assertEquals(11.0, run.getFontSize(), 0.01);
 
+            e = assertThrows(IllegalArgumentException.class, () -> run.setFontSize(401.0));
+            assertContains(e.getMessage(), "401.0");
+            assertEquals(11.0, run.getFontSize(), 0.01);
+
+            run.setFontSize(42.0);
+            assertEquals(42.0, run.getFontSize(), 0.01);
+
             assertEquals(0.0, run.getCharacterSpacing(), 0.01);
             run.setCharacterSpacing(12.31);
             assertEquals(12.31, run.getCharacterSpacing(), 0.01);

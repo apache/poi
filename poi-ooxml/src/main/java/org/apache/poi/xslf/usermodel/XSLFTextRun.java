@@ -20,12 +20,12 @@ import java.awt.Color;
 import java.util.function.Consumer;
 
 import org.apache.logging.log4j.Logger;
-import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.common.usermodel.fonts.FontCharset;
 import org.apache.poi.common.usermodel.fonts.FontFamily;
 import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.common.usermodel.fonts.FontInfo;
 import org.apache.poi.common.usermodel.fonts.FontPitch;
+import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.sl.draw.DrawPaint;
@@ -82,11 +82,6 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
     @Override
     public String getRawText(){
         return super.getText();
-    }
-
-    @Override
-    public void setFontColor(Color color) {
-        setFontColor(DrawPaint.createSolidPaint(color));
     }
 
     @Override

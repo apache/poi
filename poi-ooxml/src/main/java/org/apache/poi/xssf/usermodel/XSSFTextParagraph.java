@@ -153,7 +153,8 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     @Deprecated
     @Removal(version = "7.0.0")
     public TextAlign getTextAlign() {
-        return TextAlign.legacy(getTextAlignment());
+        TextAlignment alignment = getTextAlignment();
+        return alignment == null ? TextAlign.LEFT : TextAlign.legacy(alignment);
     }
 
     /**

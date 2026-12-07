@@ -22,8 +22,10 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.apache.poi.common.usermodel.fonts.FontGroup;
@@ -50,6 +52,7 @@ import org.apache.poi.xddf.usermodel.text.XDDFFont;
 import org.apache.poi.xddf.usermodel.text.XDDFTabStop;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
+import org.apache.poi.xslf.model.CharacterPropertyFetcher;
 import org.apache.poi.xslf.model.ParagraphPropertyFetcher;
 import org.apache.poi.xslf.model.ParagraphPropertyFetcher.ParaPropFetcher;
 import org.apache.xmlbeans.XmlCursor;
@@ -547,7 +550,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
 
     @Override
     public Double getSpaceBefore() {
-        return super.getSpaceBeforePoints();
+        return getSpacing(props -> props::getSpcBef);
     }
 
     @Override
@@ -557,7 +560,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
 
     @Override
     public Double getSpaceAfter() {
-        return super.getSpaceAfterPoints();
+        return getSpacing(props -> props::getSpcAft);
     }
 
     private void setSpacing(final Double space,
@@ -764,6 +767,36 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         return new ParagraphPropertyFetcher<>(this, fetcher).fetchProperty(shape);
     }
 
+    @Override
+    protected <R> Optional<R> findDefinedParagraphProperty(Predicate<CTTextParagraphProperties> isSet,
+        Function<CTTextParagraphProperties, R> getter) {
+        Optional<R> value = super.findDefinedParagraphProperty(isSet, getter);
+        if (value.isPresent()) {
+            return value;
+        }
+        // fall back to the legacy style hierarchy: shape, theme and master styles
+        return Optional.ofNullable(fetchParagraphProperty((props, val) -> {
+            if (isSet.test(props)) {
+                val.accept(getter.apply(props));
+            }
+        }));
+    }
+
+    @Override
+    protected <R> Optional<R> findDefinedRunProperty(Predicate<CTTextCharacterProperties> isSet,
+        Function<CTTextCharacterProperties, R> getter) {
+        Optional<R> value = super.findDefinedRunProperty(isSet, getter);
+        if (value.isPresent()) {
+            return value;
+        }
+        // fall back to the legacy style hierarchy: shape, theme and master styles
+        return Optional.ofNullable(new CharacterPropertyFetcher<R>(this, (props, val) -> {
+            if (isSet.test(props)) {
+                val.accept(getter.apply(props));
+            }
+        }).fetchProperty(getParentShape()));
+    }
+
 
     void copy(XSLFTextParagraph other) {
         if (other == this) {
@@ -793,11 +826,23 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
 
         for (XDDFTextRun tr : other.getTextRuns()) {
             XmlObject xo = tr.getXmlObject().copy();
-            XSLFTextRun run = (xo instanceof CTTextLineBreak tlb)
-                ? newTextRun(tlb)
-                : (xo instanceof CTTextField tf)
-                    ? newTextRun(tf)
-                    : newTextRun((CTRegularTextRun) xo);
+            // create the run in the paragraph XML first, so the copied content is attached
+            // to the document and survives a write/read round trip, and keep the run type
+            // (r, br or fld) instead of degrading everything to a regular text run
+            XSLFTextRun run;
+            if (xo instanceof CTTextLineBreak) {
+                CTTextLineBreak br = thisP.addNewBr();
+                br.set(xo);
+                run = newTextRun(br);
+            } else if (xo instanceof CTTextField) {
+                CTTextField fld = thisP.addNewFld();
+                fld.set(xo);
+                run = newTextRun(fld);
+            } else {
+                CTRegularTextRun rtr = thisP.addNewR();
+                rtr.set(xo);
+                run = newTextRun(rtr);
+            }
             run.copy((XSLFTextRun) tr);
             _runs.add(run);
         }
@@ -954,11 +999,11 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
 
     /**
      * @param index the index of the tab stop
-     * @return the position in points of the tab stop, or null if unset
+     * @return the position in points of the tab stop, or 0.0 if unset
      */
     public Double getTabStop(int index) {
         XDDFTabStop stop = getStop(index);
-        return stop == null ? null : stop.getPosition();
+        return stop == null ? 0.0 : stop.getPosition();
     }
 
     @Override

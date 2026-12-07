@@ -104,7 +104,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
         } else {
             _textBody = new XDDFTextBody(this, body);
             for (CTTextParagraph p : body.getPArray()) {
-                _paragraphs.add(new XSSFTextParagraph(p, ctShape));
+                _paragraphs.add(new XSSFTextParagraph(p, this));
             }
         }
     }
@@ -484,7 +484,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
 
         clearText();
         ctShape.getTxBody().setPArray(new CTTextParagraph[] { p });
-        _paragraphs.add(new XSSFTextParagraph(ctShape.getTxBody().getPArray(0), ctShape));
+        _paragraphs.add(new XSSFTextParagraph(ctShape.getTxBody().getPArray(0), this));
     }
 
     /**
@@ -505,7 +505,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
     public XSSFTextParagraph addNewTextParagraph() {
         CTTextBody txBody = ctShape.getTxBody();
         CTTextParagraph p = txBody.addNewP();
-        XSSFTextParagraph paragraph = new XSSFTextParagraph(p, ctShape);
+        XSSFTextParagraph paragraph = new XSSFTextParagraph(p, this);
         _paragraphs.add(paragraph);
         return paragraph;
     }
@@ -557,7 +557,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
 
         // Note: the XSSFTextParagraph constructor will create its required
         // XSSFTextRuns from the provided CTTextParagraph
-        XSSFTextParagraph paragraph = new XSSFTextParagraph(p, ctShape);
+        XSSFTextParagraph paragraph = new XSSFTextParagraph(p, this);
         _paragraphs.add(paragraph);
 
         return paragraph;
@@ -1034,14 +1034,14 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
     @Override
     public <R> Optional<R> findDefinedParagraphProperty(Predicate<CTTextParagraphProperties> isSet,
         Function<CTTextParagraphProperties, R> getter) {
-        // TODO Auto-generated method stub
+        // spreadsheet text has no master/theme style hierarchy beyond the text body
         return Optional.empty();
     }
 
     @Override
     public <R> Optional<R> findDefinedRunProperty(Predicate<CTTextCharacterProperties> isSet,
         Function<CTTextCharacterProperties, R> getter) {
-        // TODO Auto-generated method stub
+        // spreadsheet text has no master/theme style hierarchy beyond the text body
         return Optional.empty();
     }
 }

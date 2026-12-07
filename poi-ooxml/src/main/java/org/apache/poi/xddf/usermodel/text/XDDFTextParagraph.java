@@ -482,7 +482,9 @@ public class XDDFTextParagraph {
             switch (spacing.getType()) {
                 case PERCENT:
                     lnSpc = (double) ((XDDFSpacingPercent) spacing).getPercent();
-                    double lnSpcRed = _parent.getBodyProperties().getAutoFit().getLineSpaceReduction();
+                    double lnSpcRed = _parent == null
+                        ? 0
+                        : _parent.getBodyProperties().getAutoFit().getLineSpaceReduction();
                     lnSpc *= 1 - (lnSpcRed / 100_000);
                     break;
                 case POINTS:
@@ -902,7 +904,9 @@ public class XDDFTextParagraph {
 
     private XDDFSpacing extractSpacing(CTTextSpacing spacing) {
         if (spacing.isSetSpcPct()) {
-            double scale = 1 - _parent.getBodyProperties().getAutoFit().getLineSpaceReduction() / 100_000.0;
+            double scale = _parent == null
+                ? 1
+                : 1 - _parent.getBodyProperties().getAutoFit().getLineSpaceReduction() / 100_000.0;
             return new XDDFSpacingPercent(spacing, spacing.getSpcPct(), scale);
         } else if (spacing.isSetSpcPts()) {
             return new XDDFSpacingPoints(spacing, spacing.getSpcPts());
@@ -911,7 +915,9 @@ public class XDDFTextParagraph {
     }
 
     private XDDFParagraphProperties getProperties() {
-        if (_properties == null) {
+        // the cached wrapper may point to a paragraph properties element that was
+        // removed in the meantime, e.g. when the paragraph content is replaced
+        if (_properties == null || _properties.getXmlObject() != _p.getPPr()) {
             _properties = new XDDFParagraphProperties(_p.getPPr());
         }
         return _properties;
@@ -930,7 +936,9 @@ public class XDDFTextParagraph {
             int level = _p.getPPr().isSetLvl() ? 1 + _p.getPPr().getLvl() : 0;
             return findDefinedParagraphProperty(isSet, getter, level);
         } else {
-            return _parent.findDefinedParagraphProperty(isSet, getter, 0);
+            return _parent == null
+                ? Optional.empty()
+                : _parent.findDefinedParagraphProperty(isSet, getter, 0);
         }
     }
 
@@ -940,7 +948,9 @@ public class XDDFTextParagraph {
         if (props != null && isSet.test(props)) {
             return Optional.ofNullable(getter.apply(props));
         } else {
-            return _parent.findDefinedParagraphProperty(isSet, getter, level);
+            return _parent == null
+                ? Optional.empty()
+                : _parent.findDefinedParagraphProperty(isSet, getter, level);
         }
     }
 
@@ -950,7 +960,9 @@ public class XDDFTextParagraph {
             int level = _p.getPPr().isSetLvl() ? 1 + _p.getPPr().getLvl() : 0;
             return findDefinedRunProperty(isSet, getter, level);
         } else {
-            return _parent.findDefinedRunProperty(isSet, getter, 0);
+            return _parent == null
+                ? Optional.empty()
+                : _parent.findDefinedRunProperty(isSet, getter, 0);
         }
     }
 
@@ -960,7 +972,9 @@ public class XDDFTextParagraph {
         if (props != null && isSet.test(props)) {
             return Optional.ofNullable(getter.apply(props));
         } else {
-            return _parent.findDefinedRunProperty(isSet, getter, level);
+            return _parent == null
+                ? Optional.empty()
+                : _parent.findDefinedRunProperty(isSet, getter, level);
         }
     }
 }
