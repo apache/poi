@@ -21,16 +21,18 @@ import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFColorScheme;
+import org.apache.poi.xddf.usermodel.XDDFFontCollection;
+import org.apache.poi.xddf.usermodel.XDDFFontScheme;
+import org.apache.poi.xddf.usermodel.XDDFOfficeStyleSheet;
+import org.apache.poi.xddf.usermodel.XDDFThemeDocument;
+import org.apache.poi.xddf.usermodel.XDDFThemeElements;
 import org.apache.poi.xslf.usermodel.XSLFTheme;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlOptions;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBaseStyles;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTColorScheme;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTFontCollection;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeStyleSheet;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSupplementalFont;
-import org.openxmlformats.schemas.drawingml.x2006.main.ThemeDocument;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.*;
 
 import javax.xml.namespace.QName;
@@ -46,7 +48,7 @@ import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
  * @since 5.2.4
  */
 public class XWPFTheme extends POIXMLDocumentPart {
-    private CTOfficeStyleSheet _theme;
+    private XDDFOfficeStyleSheet _theme;
 
     /**
      * Construct XWPFStyles from a package part
@@ -61,12 +63,12 @@ public class XWPFTheme extends POIXMLDocumentPart {
      * Construct XWPFStyles from scratch for a new document.
      */
     public XWPFTheme() {
-        _theme = CTOfficeStyleSheet.Factory.newInstance();
+        _theme = XDDFOfficeStyleSheet.of(CTOfficeStyleSheet.Factory.newInstance());
     }
 
     @SuppressWarnings("WeakerAccess")
     public void importTheme(XSLFTheme theme) {
-        _theme = theme.getXmlObject();
+        _theme = XDDFOfficeStyleSheet.of(theme.getXmlObject());
     }
 
     /**
@@ -74,6 +76,14 @@ public class XWPFTheme extends POIXMLDocumentPart {
      * @since 6.0.0
      */
     public CTOfficeStyleSheet getCTOfficeStyleSheet() {
+        return _theme.getXmlObject();
+    }
+
+    /**
+     * @return the XDDF wrapper of the underlying theme.
+     * @since 6.1.0
+     */
+    public XDDFOfficeStyleSheet getXDDFTheme() {
         return _theme;
     }
 
@@ -101,31 +111,15 @@ public class XWPFTheme extends POIXMLDocumentPart {
      */
     @Internal
     public CTColor getCTColor(String name) {
-        CTBaseStyles elems = _theme.getThemeElements();
-        CTColorScheme scheme = (elems == null) ? null : elems.getClrScheme();
-        return getMapColor(name, scheme);
+        XDDFColor color = getXDDFColor(name);
+        return color == null ? null : color.getColorContainer();
     }
 
-
-    private static CTColor getMapColor(String mapName, CTColorScheme scheme) {
-        if (mapName == null || scheme == null) {
-            return null;
-        }
-        return switch (mapName) {
-            case "accent1" -> scheme.getAccent1();
-            case "accent2" -> scheme.getAccent2();
-            case "accent3" -> scheme.getAccent3();
-            case "accent4" -> scheme.getAccent4();
-            case "accent5" -> scheme.getAccent5();
-            case "accent6" -> scheme.getAccent6();
-            case "dk1" -> scheme.getDk1();
-            case "dk2" -> scheme.getDk2();
-            case "folHlink" -> scheme.getFolHlink();
-            case "hlink" -> scheme.getHlink();
-            case "lt1" -> scheme.getLt1();
-            case "lt2" -> scheme.getLt2();
-            default -> null;
-        };
+    @Internal
+    public XDDFColor getXDDFColor(String name) {
+        XDDFThemeElements elements = _theme.getThemeElements();
+        XDDFColorScheme scheme = (elements == null) ? null : elements.getColorScheme();
+        return scheme == null ? null : scheme.getColor(name);
     }
 
     /**
@@ -135,9 +129,8 @@ public class XWPFTheme extends POIXMLDocumentPart {
      */
     @SuppressWarnings("WeakerAccess")
     public String getMajorFont() {
-        CTFontCollection majorFonts = getMajorFonts();
-        return majorFonts == null || majorFonts.getLatin() == null ?
-                null : majorFonts.getLatin().getTypeface();
+        XDDFFontCollection majorFonts = getMajorFonts();
+        return majorFonts == null ? null : majorFonts.getLatinTypeface();
     }
 
     /**
@@ -147,9 +140,8 @@ public class XWPFTheme extends POIXMLDocumentPart {
      */
     @SuppressWarnings("WeakerAccess")
     public String getMinorFont() {
-        CTFontCollection minorFonts = getMinorFonts();
-        return minorFonts == null || minorFonts.getLatin() == null ?
-                null : minorFonts.getLatin().getTypeface();
+        XDDFFontCollection minorFonts = getMinorFonts();
+        return minorFonts == null ? null : minorFonts.getLatinTypeface();
     }
 
     /**
@@ -158,8 +150,8 @@ public class XWPFTheme extends POIXMLDocumentPart {
      * @since 6.0.0
      */
     public String getMajorFontForScript(String script) {
-        CTFontCollection majorFonts = getMajorFonts();
-        return majorFonts == null ? null : getFontTypeface(majorFonts, script);
+        XDDFFontCollection majorFonts = getMajorFonts();
+        return majorFonts == null ? null : majorFonts.getTypeface(script);
     }
 
     /**
@@ -168,40 +160,24 @@ public class XWPFTheme extends POIXMLDocumentPart {
      * @since 6.0.0
      */
     public String getMinorFontForScript(String script) {
-        CTFontCollection minorFonts = getMinorFonts();
-        return minorFonts == null ? null : getFontTypeface(minorFonts, script);
+        XDDFFontCollection minorFonts = getMinorFonts();
+        return minorFonts == null ? null : minorFonts.getTypeface(script);
     }
 
-    private CTFontCollection getMajorFonts() {
-        if (_theme == null
-                || _theme.getThemeElements() == null
-                || _theme.getThemeElements().getFontScheme() == null
-                || _theme.getThemeElements().getFontScheme().getMajorFont() == null) {
+    private XDDFFontCollection getMajorFonts() {
+        if (_theme == null || _theme.getThemeElements() == null) {
             return null;
         }
-        return _theme.getThemeElements().getFontScheme().getMajorFont();
+        XDDFFontScheme fontScheme = _theme.getThemeElements().getFontScheme();
+        return fontScheme == null ? null : fontScheme.getMajorFont();
     }
 
-    private CTFontCollection getMinorFonts() {
-        if (_theme == null
-                || _theme.getThemeElements() == null
-                || _theme.getThemeElements().getFontScheme() == null
-                || _theme.getThemeElements().getFontScheme().getMinorFont() == null) {
+    private XDDFFontCollection getMinorFonts() {
+        if (_theme == null || _theme.getThemeElements() == null) {
             return null;
         }
-        return _theme.getThemeElements().getFontScheme().getMinorFont();
-    }
-
-    private static String getFontTypeface(CTFontCollection fontCollection, String script) {
-        CTSupplementalFont[] fonts = fontCollection.getFontArray();
-        if (fonts != null) {
-            for (CTSupplementalFont font : fonts) {
-                if (font.getScript() != null && font.getScript().equals(script)) {
-                    return font.getTypeface();
-                }
-            }
-        }
-        return null;
+        XDDFFontScheme fontScheme = _theme.getThemeElements().getFontScheme();
+        return fontScheme == null ? null : fontScheme.getMinorFont();
     }
 
     /**
@@ -209,10 +185,8 @@ public class XWPFTheme extends POIXMLDocumentPart {
      */
     @Override
     protected void onDocumentRead() throws IOException {
-        ThemeDocument themeDoc;
         try (InputStream is = getPackagePart().getInputStream()) {
-            themeDoc = ThemeDocument.Factory.parse(is, DEFAULT_XML_OPTIONS);
-            setTheme(themeDoc.getTheme());
+            setTheme(XDDFThemeDocument.parse(is, DEFAULT_XML_OPTIONS).getTheme());
         } catch (XmlException e) {
             throw new POIXMLException("Unable to read theme", e);
         }
@@ -233,6 +207,10 @@ public class XWPFTheme extends POIXMLDocumentPart {
     }
 
     public void setTheme(CTOfficeStyleSheet theme) {
+        _theme = XDDFOfficeStyleSheet.of(theme);
+    }
+
+    public void setTheme(XDDFOfficeStyleSheet theme) {
         _theme = theme;
     }
 }

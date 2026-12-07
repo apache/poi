@@ -34,12 +34,12 @@ import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.ss.usermodel.ObjectData;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.XDDFExtensionList;
+import org.apache.poi.xddf.usermodel.XDDFOfficeArtExtension;
 import org.apache.poi.xddf.usermodel.XDDFPoint2D;
 import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
 import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.apache.xmlbeans.XmlCursor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeArtExtension;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeArtExtensionList;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShape;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShapeNonVisual;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTOleObject;
@@ -75,11 +75,11 @@ public class XSSFObjectData extends XSSFSimpleShape implements ObjectData {
             nvp.setId(1);
             nvp.setName("Shape 1");
 //            nvp.setHidden(true);
-            CTOfficeArtExtensionList extLst = nvp.addNewExtLst();
+            XDDFExtensionList extLst = new XDDFExtensionList(nvp.addNewExtLst());
             // https://msdn.microsoft.com/en-us/library/dd911027(v=office.12).aspx
-            CTOfficeArtExtension ext = extLst.addNewExt();
+            XDDFOfficeArtExtension ext = extLst.addExtension();
             ext.setUri("{63B3BB69-23CF-44E3-9099-C40C66FF867C}");
-            try (XmlCursor cur = ext.newCursor()) {
+            try (XmlCursor cur = ext.getXmlObject().newCursor()) {
                 cur.toEndToken();
                 cur.beginElement(new QName(drawNS, "compatExt", "a14"));
                 cur.insertNamespace("a14", drawNS);

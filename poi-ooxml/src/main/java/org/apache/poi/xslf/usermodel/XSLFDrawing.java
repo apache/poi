@@ -21,7 +21,7 @@ import java.awt.geom.Rectangle2D;
 
 import org.apache.poi.util.Beta;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
+import org.apache.poi.xddf.usermodel.XDDFNonVisualDrawingProps;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTConnector;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
@@ -48,7 +48,8 @@ public class XSLFDrawing {
             for(XmlObject o : cNvPr) {
                 // powerpoint generates AlternateContent elements which cNvPr elements aren't recognized
                 // ignore them for now
-                if (o instanceof CTNonVisualDrawingProps p) {
+                XDDFNonVisualDrawingProps p = XDDFNonVisualDrawingProps.of(o);
+                if (p != null) {
                     try {
                         sheet.registerShapeId(Math.toIntExact(p.getId()));
                     } catch (ArithmeticException e) {

@@ -20,14 +20,14 @@ package org.apache.poi.xssf.usermodel;
 import org.apache.poi.xddf.usermodel.FontCollectionIndex;
 import org.apache.poi.xddf.usermodel.PresetGeometry;
 import org.apache.poi.xddf.usermodel.SchemeColor;
+import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.XDDFFontReference;
 import org.apache.poi.xddf.usermodel.XDDFPoint2D;
 import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
 import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
+import org.apache.poi.xddf.usermodel.XDDFShapeStyle;
+import org.apache.poi.xddf.usermodel.XDDFStyleMatrixReference;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrixReference;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTConnector;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTConnectorNonVisual;
 import org.apache.poi.util.Internal;
@@ -74,22 +74,22 @@ public final class XSSFConnector extends XSSFShape {
             props.getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.LINE);
             spPr.getPrstGeom().addNewAvLst();
 
-            CTShapeStyle style = shape.addNewStyle();
-            CTSchemeColor scheme = style.addNewLnRef().addNewSchemeClr();
-            scheme.setVal(SchemeColor.ACCENT_1.toOoxml());
-            style.getLnRef().setIdx(1);
+            XDDFShapeStyle style = XDDFShapeStyle.of(shape.addNewStyle());
+            XDDFStyleMatrixReference lnRef = style.getOrCreateLineReference();
+            lnRef.setIndex(1);
+            lnRef.setColor(XDDFColor.from(SchemeColor.ACCENT_1));
 
-            CTStyleMatrixReference fillref = style.addNewFillRef();
-            fillref.setIdx(0);
-            fillref.addNewSchemeClr().setVal(SchemeColor.ACCENT_1.toOoxml());
+            XDDFStyleMatrixReference fillRef = style.getOrCreateFillReference();
+            fillRef.setIndex(0);
+            fillRef.setColor(XDDFColor.from(SchemeColor.ACCENT_1));
 
-            CTStyleMatrixReference effectRef = style.addNewEffectRef();
-            effectRef.setIdx(0);
-            effectRef.addNewSchemeClr().setVal(SchemeColor.ACCENT_1.toOoxml());
+            XDDFStyleMatrixReference effectRef = style.getOrCreateEffectReference();
+            effectRef.setIndex(0);
+            effectRef.setColor(XDDFColor.from(SchemeColor.ACCENT_1));
 
-            var fontRef = style.addNewFontRef();
-            new XDDFFontReference(fontRef).setIndex(FontCollectionIndex.MINOR);
-            fontRef.addNewSchemeClr().setVal(SchemeColor.TEXT_1.toOoxml());
+            XDDFFontReference fontRef = style.getOrCreateFontReference();
+            fontRef.setIndex(FontCollectionIndex.MINOR);
+            fontRef.setColor(XDDFColor.from(SchemeColor.TEXT_1));
 
             prototype = shape;
         }

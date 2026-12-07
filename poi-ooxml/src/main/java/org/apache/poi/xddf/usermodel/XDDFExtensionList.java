@@ -34,4 +34,8 @@ public class XDDFExtensionList {
     public CTOfficeArtExtensionList getXmlObject() {
         return list;
     }
+
+    public XDDFOfficeArtExtension addExtension() {
+        return XDDFOfficeArtExtension.of(list.addNewExt());
+    }
 }

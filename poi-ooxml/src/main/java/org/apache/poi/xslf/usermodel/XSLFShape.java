@@ -42,9 +42,13 @@ import org.apache.poi.xddf.usermodel.SchemeColor;
 import org.apache.poi.xddf.usermodel.XDDFFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFGradientFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFNoFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFNonVisualDrawingProps;
 import org.apache.poi.xddf.usermodel.XDDFPictureFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
+import org.apache.poi.xddf.usermodel.XDDFShapeStyle;
 import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFStyleMatrix;
+import org.apache.poi.xddf.usermodel.XDDFStyleMatrixReference;
 import org.apache.poi.xslf.model.PropertyFetcher;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
 import org.apache.xmlbeans.XmlCursor;
@@ -55,7 +59,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrix;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrixReference;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperties;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPicture;
@@ -96,8 +99,8 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
     private final XSLFSheet _sheet;
     private XSLFShapeContainer _parent;
 
-    private CTShapeStyle _spStyle;
-    private CTNonVisualDrawingProps _nvPr;
+    private XDDFShapeStyle _spStyle;
+    private XDDFNonVisualDrawingProps _nvPr;
 
     protected XSLFShape(XmlObject shape, XSLFSheet sheet) {
         _shape = shape;
@@ -120,13 +123,13 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
 
     @Override
     public String getShapeName() {
-        var nonVisualDrawingProps = getCNvPr();
+        var nonVisualDrawingProps = getXDDFCNvPr();
         return nonVisualDrawingProps == null ? null : nonVisualDrawingProps.getName();
     }
 
     @Override
     public int getShapeId() {
-        var nonVisualDrawingProps = getCNvPr();
+        var nonVisualDrawingProps = getXDDFCNvPr();
         if (nonVisualDrawingProps == null) {
             throw new IllegalStateException("no underlying shape exists");
         }
@@ -166,24 +169,24 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
      * @param sh the source shape
      */
     void copyHyperlinks(XSLFShape sh) {
-        var nvSrc = sh.getCNvPr();
-        var nvDst = getCNvPr();
+        var nvSrc = sh.getXDDFCNvPr();
+        var nvDst = getXDDFCNvPr();
         if (nvSrc == null || nvDst == null) {
             return;
         }
-        if (nvSrc.isSetHlinkClick()) {
-            if (!nvDst.isSetHlinkClick()) {
-                nvDst.setHlinkClick(nvSrc.getHlinkClick());
+        if (nvSrc.isSetHyperlinkClick()) {
+            if (!nvDst.isSetHyperlinkClick()) {
+                nvDst.setHyperlinkClick(nvSrc.getHyperlinkClick());
             }
-            new XSLFHyperlink(nvDst.getHlinkClick(), getSheet())
-                .copy(new XSLFHyperlink(nvSrc.getHlinkClick(), sh.getSheet()));
+            new XSLFHyperlink(nvDst.getHyperlinkClick(), getSheet())
+                .copy(new XSLFHyperlink(nvSrc.getHyperlinkClick(), sh.getSheet()));
         }
-        if (nvSrc.isSetHlinkHover()) {
-            if (!nvDst.isSetHlinkHover()) {
-                nvDst.setHlinkHover(nvSrc.getHlinkHover());
+        if (nvSrc.isSetHyperlinkHover()) {
+            if (!nvDst.isSetHyperlinkHover()) {
+                nvDst.setHyperlinkHover(nvSrc.getHyperlinkHover());
             }
-            new XSLFHyperlink(nvDst.getHlinkHover(), getSheet())
-                .copy(new XSLFHyperlink(nvSrc.getHlinkHover(), sh.getSheet()));
+            new XSLFHyperlink(nvDst.getHyperlinkHover(), getSheet())
+                .copy(new XSLFHyperlink(nvSrc.getHyperlinkHover(), sh.getSheet()));
         }
     }
 
@@ -262,9 +265,15 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
     }
 
     protected CTNonVisualDrawingProps getCNvPr() {
+        XDDFNonVisualDrawingProps props = getXDDFCNvPr();
+        return props == null ? null : props.getXmlObject();
+    }
+
+    protected XDDFNonVisualDrawingProps getXDDFCNvPr() {
         try {
             if (_nvPr == null) {
-                _nvPr = XPathHelper.selectProperty(getXmlObject(), CTNonVisualDrawingProps.class, null, NV_CONTAINER, CNV_PROPS);
+                _nvPr = XDDFNonVisualDrawingProps.of(
+                    XPathHelper.selectProperty(getXmlObject(), CTNonVisualDrawingProps.class, null, NV_CONTAINER, CNV_PROPS));
             }
             return _nvPr;
         } catch (XmlException e) {
@@ -273,11 +282,17 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
     }
 
     @SuppressWarnings("WeakerAccess")
-    protected CTShapeStyle getSpStyle() {
+    protected XDDFShapeStyle getXDDFSpStyle() {
         if (_spStyle == null) {
-            _spStyle = getChild(CTShapeStyle.class, PML_NS, "style");
+            _spStyle = XDDFShapeStyle.of(getChild(CTShapeStyle.class, PML_NS, "style"));
         }
         return _spStyle;
+    }
+
+    @SuppressWarnings("WeakerAccess")
+    protected CTShapeStyle getSpStyle() {
+        XDDFShapeStyle style = getXDDFSpStyle();
+        return style == null ? null : style.getXmlObject();
     }
 
     /**
@@ -470,6 +485,11 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
 
     @SuppressWarnings("WeakerAccess")
     protected PaintStyle selectPaint(CTStyleMatrixReference fillRef, final XSLFTheme theme, boolean isLineStyle, boolean hasPlaceholder) {
+        return selectPaint(XDDFStyleMatrixReference.of(fillRef), theme, isLineStyle, hasPlaceholder);
+    }
+
+    @SuppressWarnings("WeakerAccess")
+    protected PaintStyle selectPaint(XDDFStyleMatrixReference fillRef, final XSLFTheme theme, boolean isLineStyle, boolean hasPlaceholder) {
         if (fillRef == null) {
             return null;
         }
@@ -479,20 +499,20 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
         // value of 0 or 1000 indicates no background,
         // values 1-999 refer to the index of a fill style within the fillStyleLst element
         // values 1001 and above refer to the index of a background fill style within the bgFillStyleLst element.
-        long idx = fillRef.getIdx();
+        long idx = fillRef.getIndex();
 
         if (theme == null || theme.getXmlObject() == null || theme.getXmlObject().getThemeElements() == null) {
             throw new IllegalArgumentException("Could not retrieve theme elements from shape");
         }
-        CTStyleMatrix matrix = theme.getXmlObject().getThemeElements().getFmtScheme();
+        XDDFStyleMatrix matrix = theme.getXDDFTheme().getThemeElements().getFormatScheme();
         final XmlObject styleLst;
         long childIdx;
         if (idx >= 1 && idx <= 999) {
             childIdx = idx-1;
-            styleLst = (isLineStyle) ? matrix.getLnStyleLst() : matrix.getFillStyleLst();
+            styleLst = (isLineStyle) ? matrix.getLineStyleList().getXmlObject() : matrix.getFillStyleList();
         } else if (idx >= 1001 ){
             childIdx = idx - 1001;
-            styleLst = matrix.getBgFillStyleLst();
+            styleLst = matrix.getBackgroundFillStyleList();
         } else {
             return null;
         }
@@ -503,14 +523,14 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
             }
         }
 
-        CTSchemeColor phClr = fillRef.getSchemeClr();
+        CTSchemeColor phClr = fillRef.getXmlObject().getSchemeClr();
         PaintStyle res =  selectPaint(fp, phClr, theme.getPackagePart(), theme, hasPlaceholder);
         // check for empty placeholder value
         // see http://officeopenxml.com/prSlide-color.php - "Color Placeholders within Themes"
         if (res != null || hasPlaceholder) {
             return res;
         }
-        XSLFColor col = new XSLFColor(fillRef, theme, phClr, _sheet);
+        XSLFColor col = new XSLFColor(fillRef.getXmlObject(), theme, phClr, _sheet);
         return DrawPaint.createSolidPaint(col.getColorStyle());
     }
 

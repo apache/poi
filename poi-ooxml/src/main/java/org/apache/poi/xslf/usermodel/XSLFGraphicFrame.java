@@ -38,6 +38,8 @@ import org.apache.poi.sl.usermodel.ShapeType;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObject;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObjectData;
 import org.apache.poi.xddf.usermodel.XDDFPicture;
 import org.apache.poi.xddf.usermodel.XDDFPictureFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFPoint2D;
@@ -47,8 +49,6 @@ import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.chart.CTChartSpace;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
 
@@ -115,11 +115,11 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
     }
 
     private static String getUri(CTGraphicalObjectFrame shape) {
-        final CTGraphicalObject g = shape.getGraphic();
+        final XDDFGraphicalObject g = XDDFGraphicalObject.of(shape.getGraphic());
         if (g == null) {
             return null;
         }
-        CTGraphicalObjectData gd = g.getGraphicData();
+        XDDFGraphicalObjectData gd = g.getGraphicData();
         return (gd == null) ? null : gd.getUri();
     }
 
@@ -189,8 +189,8 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
         return uri.equals(XSLFDiagram.DRAWINGML_DIAGRAM_URI);
     }
 
-    private CTGraphicalObjectData getGraphicalData() {
-        return ((CTGraphicalObjectFrame)getXmlObject()).getGraphic().getGraphicData();
+    private XDDFGraphicalObjectData getGraphicalData() {
+        return XDDFGraphicalObject.of(((CTGraphicalObjectFrame)getXmlObject()).getGraphic()).getGraphicData();
     }
 
     public XSLFChart getChart() {
@@ -218,7 +218,7 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
     void copy(XSLFShape sh){
         super.copy(sh);
 
-        CTGraphicalObjectData data = getGraphicalData();
+        XDDFGraphicalObjectData data = getGraphicalData();
         String uri = data.getUri();
         if(uri.equals(XSLFDiagram.DRAWINGML_DIAGRAM_URI)){
             copyDiagram(data, (XSLFGraphicFrame)sh);
@@ -230,7 +230,7 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
         }
     }
 
-    private void copyChart(CTGraphicalObjectData objData, XSLFGraphicFrame srcShape) {
+    private void copyChart(XDDFGraphicalObjectData objData, XSLFGraphicFrame srcShape) {
         XSLFSlide slide = (XSLFSlide) getSheet();
         XSLFSheet src = srcShape.getSheet();
         String xpath = "declare namespace c='" + DRAWINGML_CHART_URI + "' c:chart";
@@ -264,7 +264,7 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
     }
 
     // TODO should be moved to a sub-class
-    private void copyDiagram(CTGraphicalObjectData objData, XSLFGraphicFrame srcShape){
+    private void copyDiagram(XDDFGraphicalObjectData objData, XSLFGraphicFrame srcShape){
         String xpath = "declare namespace dgm='" + XSLFDiagram.DRAWINGML_DIAGRAM_URI + "' $this//dgm:relIds";
         XmlObject[] obj = objData.selectPath(xpath);
         if(obj != null && obj.length == 1) {

@@ -52,31 +52,31 @@ import org.apache.poi.xddf.usermodel.PresetGeometry;
 import org.apache.poi.xddf.usermodel.PresetLineDash;
 import org.apache.poi.xddf.usermodel.XDDFCustomGeometry2D;
 import org.apache.poi.xddf.usermodel.XDDFEffectList;
+import org.apache.poi.xddf.usermodel.XDDFEffectStyle;
 import org.apache.poi.xddf.usermodel.XDDFGeometryGuide;
 import org.apache.poi.xddf.usermodel.XDDFLineProperties;
+import org.apache.poi.xddf.usermodel.XDDFLineStyleList;
 import org.apache.poi.xddf.usermodel.XDDFOuterShadowEffect;
 import org.apache.poi.xddf.usermodel.XDDFPoint2D;
 import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
 import org.apache.poi.xddf.usermodel.XDDFPresetGeometry2D;
 import org.apache.poi.xddf.usermodel.XDDFPresetLineDash;
+import org.apache.poi.xddf.usermodel.XDDFShapeStyle;
+import org.apache.poi.xddf.usermodel.XDDFStyleMatrix;
+import org.apache.poi.xddf.usermodel.XDDFStyleMatrixReference;
+import org.apache.poi.xddf.usermodel.XDDFThemeElements;
 import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.apache.poi.xslf.model.PropertyFetcher;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFEffectProperties;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFGeometryProperties;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBaseStyles;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectStyleItem;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTLineEndProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTLineStyleList;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrix;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrixReference;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 
 /**
@@ -234,35 +234,35 @@ public abstract class XSLFSimpleShape extends XSLFShape
      * @return line properties from the theme of null
      */
     private CTLineProperties getDefaultLineProperties() {
-        CTShapeStyle style = getSpStyle();
+        XDDFShapeStyle style = getXDDFSpStyle();
         if (style == null) {
             return null;
         }
-        CTStyleMatrixReference lnRef = style.getLnRef();
+        XDDFStyleMatrixReference lnRef = style.getLineReference();
         if (lnRef == null) {
             return null;
         }
         // 1-based index of a line style within the style matrix
-        int idx = Math.toIntExact(lnRef.getIdx());
+        int idx = Math.toIntExact(lnRef.getIndex());
 
         XSLFTheme theme = getSheet().getTheme();
         if (theme == null) {
             return null;
         }
-        CTBaseStyles styles = theme.getXmlObject().getThemeElements();
+        XDDFThemeElements styles = theme.getXDDFTheme().getThemeElements();
         if (styles == null) {
             return null;
         }
-        CTStyleMatrix styleMatrix = styles.getFmtScheme();
+        XDDFStyleMatrix styleMatrix = styles.getFormatScheme();
         if (styleMatrix == null) {
             return null;
         }
-        CTLineStyleList lineStyles = styleMatrix.getLnStyleLst();
-        if (lineStyles == null || lineStyles.sizeOfLnArray() < idx) {
+        XDDFLineStyleList lineStyles = styleMatrix.getLineStyleList();
+        if (lineStyles == null || lineStyles.size() < idx) {
             return null;
         }
 
-        return lineStyles.getLnArray(idx - 1);
+        return lineStyles.getLine(idx - 1).getXmlObject();
     }
 
     /**
@@ -335,9 +335,9 @@ public abstract class XSLFSimpleShape extends XSLFShape
                     return true;
                 }
 
-                CTShapeStyle style = shape.getSpStyle();
-                if (style != null) {
-                    fp = XSLFPropertiesDelegate.getFillDelegate(style.getLnRef());
+                XDDFShapeStyle style = shape.getXDDFSpStyle();
+                if (style != null && style.getLineReference() != null) {
+                    fp = XSLFPropertiesDelegate.getFillDelegate(style.getLineReference().getXmlObject());
                     paint = selectPaint(fp, null, pp, theme, hasPlaceholder);
 
                     // line color was not found, check if it is defined in the theme
@@ -354,19 +354,20 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 return false;
             }
 
-            PaintStyle getThemePaint(CTShapeStyle style, PackagePart pp) {
+            PaintStyle getThemePaint(XDDFShapeStyle style, PackagePart pp) {
                 // get a reference to a line style within the style matrix.
-                CTStyleMatrixReference lnRef = style.getLnRef();
+                XDDFStyleMatrixReference lnRef = style.getLineReference();
                 if (lnRef == null) {
                     return null;
                 }
-                int idx = Math.toIntExact(lnRef.getIdx());
-                CTSchemeColor phClr = lnRef.getSchemeClr();
+                int idx = Math.toIntExact(lnRef.getIndex());
+                CTSchemeColor phClr = lnRef.getXmlObject().getSchemeClr();
                 if(idx <= 0){
                     return null;
                 }
 
-                CTLineProperties props = theme.getXmlObject().getThemeElements().getFmtScheme().getLnStyleLst().getLnArray(idx - 1);
+                CTLineProperties props = theme.getXDDFTheme().getThemeElements().getFormatScheme()
+                    .getLineStyleList().getLine(idx - 1).getXmlObject();
                 XSLFFillProperties fp = XSLFPropertiesDelegate.getFillDelegate(props);
                 return selectPaint(fp, phClr, pp, theme, hasPlaceholder);
             }
@@ -672,20 +673,22 @@ public abstract class XSLFSimpleShape extends XSLFShape
         Optional<XDDFOuterShadowEffect> obj = fetcher.getValue();
         if (obj == null) {
             // fill color was not found, check if it is defined in the theme
-            CTShapeStyle style = getSpStyle();
-            if (style != null && style.getEffectRef() != null) {
+            XDDFShapeStyle style = getXDDFSpStyle();
+            XDDFStyleMatrixReference effectRef = style == null ? null : style.getEffectReference();
+            if (effectRef != null) {
                 // 1-based index of a shadow style within the style matrix
                 int idx;
                 try {
-                    idx = Math.toIntExact(style.getEffectRef().getIdx());
+                    idx = Math.toIntExact(effectRef.getIndex());
                 } catch (ArithmeticException e) {
-                    throw new IllegalStateException("Int overflow with effect ref id " + style.getEffectRef().getIdx());
+                    throw new IllegalStateException("Int overflow with effect ref id " + effectRef.getIndex());
                 }
                 if(idx != 0) {
-                    CTStyleMatrix styleMatrix = getSheet().getTheme().getXmlObject().getThemeElements().getFmtScheme();
-                    CTEffectStyleItem ef = styleMatrix.getEffectStyleLst().getEffectStyleArray(idx - 1);
-                    var shadow = ef.getEffectLst().getOuterShdw();
-                    obj = shadow == null ? Optional.empty() : Optional.of(new XDDFOuterShadowEffect(shadow));
+                    XDDFEffectStyle ef = getSheet().getTheme().getXDDFTheme().getThemeElements()
+                        .getFormatScheme().getEffectStyle(idx - 1);
+                    XDDFEffectList effectList = ef.getEffectList();
+                    XDDFOuterShadowEffect shadow = effectList == null ? null : effectList.getOuterShadow();
+                    obj = shadow == null ? Optional.empty() : Optional.of(shadow);
                 }
             }
         }

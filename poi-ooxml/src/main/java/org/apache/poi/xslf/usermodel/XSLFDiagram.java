@@ -21,7 +21,8 @@ import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.util.Beta;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.diagram.CTRelIds;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObject;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObjectData;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTApplicationNonVisualDrawingProps;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
@@ -97,7 +98,7 @@ public class XSLFDiagram extends XSLFGraphicFrame {
     }
 
     private static CTRelIds readRelIds(CTGraphicalObjectFrame shape) {
-        CTGraphicalObjectData graphicData = shape.getGraphic().getGraphicData();
+        XDDFGraphicalObjectData graphicData = XDDFGraphicalObject.of(shape.getGraphic()).getGraphicData();
         XmlObject[] children = graphicData.selectChildren(new QName(DRAWINGML_DIAGRAM_URI, "relIds"));
         return (children.length == 0) ? null : (CTRelIds) children[0];
     }

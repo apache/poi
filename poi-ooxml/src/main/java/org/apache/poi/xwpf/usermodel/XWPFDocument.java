@@ -53,13 +53,13 @@ import org.apache.poi.util.Internal;
 import org.apache.poi.util.Removal;
 import org.apache.poi.util.XMLHelper;
 import org.apache.poi.wp.usermodel.HeaderFooterType;
+import org.apache.poi.xddf.usermodel.XDDFThemeDocument;
 import org.apache.poi.xddf.usermodel.chart.XDDFChart;
 import org.apache.poi.xwpf.model.XWPFHeaderFooterPolicy;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.XmlOptions;
-import org.openxmlformats.schemas.drawingml.x2006.main.ThemeDocument;
 import org.openxmlformats.schemas.officeDocument.x2006.sharedTypes.STOnOff1;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTBody;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTDocument1;
@@ -1120,13 +1120,13 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
      */
     public XWPFTheme createTheme() {
         if (theme == null) {
-            ThemeDocument themeDoc = ThemeDocument.Factory.newInstance();
+            XDDFThemeDocument themeDoc = XDDFThemeDocument.newInstance();
 
             XWPFRelation relation = XWPFRelation.THEME;
             int i = getRelationIndex(relation);
 
             XWPFTheme wrapper = (XWPFTheme) createRelationship(relation, XWPFFactory.getInstance(), i);
-            wrapper.setTheme(themeDoc.addNewTheme());
+            wrapper.setTheme(themeDoc.getOrCreateTheme());
             theme = wrapper;
         }
 

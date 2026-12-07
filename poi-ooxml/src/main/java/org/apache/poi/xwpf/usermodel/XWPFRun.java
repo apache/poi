@@ -41,6 +41,8 @@ import org.apache.poi.openxml4j.opc.PackageNamespaces;
 import org.apache.poi.util.*;
 import org.apache.poi.wp.usermodel.CharacterRun;
 import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObject;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObjectData;
 import org.apache.poi.xddf.usermodel.XDDFPoint2D;
 import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
 import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
@@ -49,8 +51,6 @@ import org.apache.xmlbeans.*;
 import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
 import org.openxmlformats.schemas.drawingml.x2006.chart.CTChart;
 import org.openxmlformats.schemas.drawingml.x2006.chart.CTRelId;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
 import org.openxmlformats.schemas.drawingml.x2006.picture.CTPicture;
 import org.openxmlformats.schemas.drawingml.x2006.picture.CTPictureNonVisual;
 import org.openxmlformats.schemas.drawingml.x2006.wordprocessingDrawing.CTAnchor;
@@ -1392,7 +1392,7 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
             // Do the fiddly namespace bits on the inline
             // (We need full control of what goes where and as what)
             String xml =
-                    "<a:graphic xmlns:a=\"" + CTGraphicalObject.type.getName().getNamespaceURI() + "\">" +
+                    "<a:graphic xmlns:a=\"" + XDDFGraphicalObject.NAMESPACE + "\">" +
                             "<a:graphicData uri=\"" + CTPicture.type.getName().getNamespaceURI() + "\">" +
                             "<pic:pic xmlns:pic=\"" + CTPicture.type.getName().getNamespaceURI() + "\" />" +
                             "</a:graphicData>" +
@@ -1419,9 +1419,9 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
             extent.setCy(height);
 
             // Grab the picture object
-            CTGraphicalObject graphic = inline.getGraphic();
-            CTGraphicalObjectData graphicData = graphic.getGraphicData();
-            CTPicture pic = getCTPictures(graphicData).get(0);
+            XDDFGraphicalObject graphic = XDDFGraphicalObject.of(inline.getGraphic());
+            XDDFGraphicalObjectData graphicData = graphic.getGraphicData();
+            CTPicture pic = getCTPictures(graphicData.getXmlObject()).get(0);
 
             // Set it up
             CTPictureNonVisual nvPicPr = pic.addNewNvPicPr();
@@ -1481,7 +1481,7 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
 
             //xml part of chart in document
             String xml =
-                    "<a:graphic xmlns:a=\"" + CTGraphicalObject.type.getName().getNamespaceURI() + "\">" +
+                    "<a:graphic xmlns:a=\"" + XDDFGraphicalObject.NAMESPACE + "\">" +
                             "<a:graphicData uri=\"" + CTChart.type.getName().getNamespaceURI() + "\">" +
                             "<c:chart xmlns:c=\"" + CTChart.type.getName().getNamespaceURI() + "\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:id=\"" + escapedRelId + "\" />" +
                             "</a:graphicData>" +

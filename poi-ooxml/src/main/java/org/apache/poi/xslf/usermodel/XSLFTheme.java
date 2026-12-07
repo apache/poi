@@ -28,23 +28,25 @@ import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFColorScheme;
+import org.apache.poi.xddf.usermodel.XDDFOfficeStyleSheet;
+import org.apache.poi.xddf.usermodel.XDDFThemeDocument;
+import org.apache.poi.xddf.usermodel.XDDFThemeElements;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlOptions;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBaseStyles;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTColorScheme;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeStyleSheet;
-import org.openxmlformats.schemas.drawingml.x2006.main.ThemeDocument;
 
 /**
  * A shared style sheet in a .pptx slide show
  */
 @Beta
 public class XSLFTheme extends POIXMLDocumentPart {
-    private CTOfficeStyleSheet _theme;
+    private XDDFOfficeStyleSheet _theme;
 
     XSLFTheme() {
-        _theme = CTOfficeStyleSheet.Factory.newInstance();
+        _theme = XDDFOfficeStyleSheet.of(CTOfficeStyleSheet.Factory.newInstance());
     }
 
     /**
@@ -53,14 +55,13 @@ public class XSLFTheme extends POIXMLDocumentPart {
     public XSLFTheme(PackagePart part) throws IOException, XmlException {
         super(part);
         try (InputStream stream = getPackagePart().getInputStream()) {
-            ThemeDocument doc = ThemeDocument.Factory.parse(stream, DEFAULT_XML_OPTIONS);
-            _theme = doc.getTheme();
+            _theme = XDDFThemeDocument.parse(stream, DEFAULT_XML_OPTIONS).getTheme();
         }
     }
 
     @SuppressWarnings("WeakerAccess")
     public void importTheme(XSLFTheme theme) {
-        _theme = theme.getXmlObject();
+        _theme = XDDFOfficeStyleSheet.of(theme.getXmlObject());
     }
 
     /**
@@ -87,31 +88,15 @@ public class XSLFTheme extends POIXMLDocumentPart {
      */
     @Internal
     public CTColor getCTColor(String name) {
-        CTBaseStyles elems = _theme.getThemeElements();
-        CTColorScheme scheme = (elems == null) ? null : elems.getClrScheme();
-        return getMapColor(name, scheme);
+        XDDFColor color = getXDDFColor(name);
+        return color == null ? null : color.getColorContainer();
     }
 
-
-    private static CTColor getMapColor(String mapName, CTColorScheme scheme) {
-        if (mapName == null || scheme == null) {
-            return null;
-        }
-        return switch (mapName) {
-            case "accent1" -> scheme.getAccent1();
-            case "accent2" -> scheme.getAccent2();
-            case "accent3" -> scheme.getAccent3();
-            case "accent4" -> scheme.getAccent4();
-            case "accent5" -> scheme.getAccent5();
-            case "accent6" -> scheme.getAccent6();
-            case "dk1" -> scheme.getDk1();
-            case "dk2" -> scheme.getDk2();
-            case "folHlink" -> scheme.getFolHlink();
-            case "hlink" -> scheme.getHlink();
-            case "lt1" -> scheme.getLt1();
-            case "lt2" -> scheme.getLt2();
-            default -> null;
-        };
+    @Internal
+    public XDDFColor getXDDFColor(String name) {
+        XDDFThemeElements elements = _theme.getThemeElements();
+        XDDFColorScheme scheme = (elements == null) ? null : elements.getColorScheme();
+        return scheme == null ? null : scheme.getColor(name);
     }
 
     /**
@@ -119,6 +104,11 @@ public class XSLFTheme extends POIXMLDocumentPart {
      */
     @Internal
     public CTOfficeStyleSheet getXmlObject() {
+        return _theme.getXmlObject();
+    }
+
+    @Internal
+    public XDDFOfficeStyleSheet getXDDFTheme() {
         return _theme;
     }
 
@@ -130,7 +120,7 @@ public class XSLFTheme extends POIXMLDocumentPart {
 
         PackagePart part = getPackagePart();
         try (OutputStream out = part.getOutputStream()) {
-            getXmlObject().save(out, xmlOptions);
+            _theme.save(out, xmlOptions);
         }
     }
 
@@ -141,7 +131,7 @@ public class XSLFTheme extends POIXMLDocumentPart {
      */
     @SuppressWarnings("WeakerAccess")
     public String getMajorFont(){
-        return _theme.getThemeElements().getFontScheme().getMajorFont().getLatin().getTypeface();
+        return _theme.getThemeElements().getFontScheme().getMajorFont().getLatinTypeface();
     }
 
     /**
@@ -151,6 +141,6 @@ public class XSLFTheme extends POIXMLDocumentPart {
      */
     @SuppressWarnings("WeakerAccess")
     public String getMinorFont(){
-        return _theme.getThemeElements().getFontScheme().getMinorFont().getLatin().getTypeface();
+        return _theme.getThemeElements().getFontScheme().getMinorFont().getLatinTypeface();
     }
 }

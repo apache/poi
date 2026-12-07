@@ -62,6 +62,7 @@ import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.ColorSchemeIndex;
 import org.apache.poi.xddf.usermodel.XDDFColorMapping;
+import org.apache.poi.xddf.usermodel.XDDFColorMappingOverride;
 import org.apache.poi.xddf.usermodel.XDDFExtensionList;
 import org.apache.poi.xddf.usermodel.chart.XDDFChart;
 import org.apache.xmlbeans.XmlCursor;
@@ -961,7 +962,11 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
     }
 
     protected String mapSchemeColor(CTColorMappingOverride cmapOver, String schemeColor) {
-        String slideColor = mapSchemeColor((cmapOver == null) ? null : cmapOver.getOverrideClrMapping(), schemeColor);
+        return mapSchemeColor(XDDFColorMappingOverride.of(cmapOver), schemeColor);
+    }
+
+    protected String mapSchemeColor(XDDFColorMappingOverride cmapOver, String schemeColor) {
+        String slideColor = mapSchemeColor((cmapOver == null) ? null : cmapOver.getOverrideColorMapping(), schemeColor);
         if (slideColor != null) {
             return slideColor;
         }
@@ -971,21 +976,25 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
     }
 
     protected String mapSchemeColor(CTColorMapping cmap, String schemeColor) {
+        return mapSchemeColor(cmap == null ? null : new XDDFColorMapping(cmap), schemeColor);
+    }
+
+    protected String mapSchemeColor(XDDFColorMapping cmap, String schemeColor) {
         ColorSchemeIndex schemeMap = null;
         if (cmap != null && schemeColor != null) {
             schemeMap = switch (schemeColor) {
-                case "accent1" -> ColorSchemeIndex.valueOf(cmap.getAccent1());
-                case "accent2" -> ColorSchemeIndex.valueOf(cmap.getAccent2());
-                case "accent3" -> ColorSchemeIndex.valueOf(cmap.getAccent3());
-                case "accent4" -> ColorSchemeIndex.valueOf(cmap.getAccent4());
-                case "accent5" -> ColorSchemeIndex.valueOf(cmap.getAccent5());
-                case "accent6" -> ColorSchemeIndex.valueOf(cmap.getAccent6());
-                case "bg1" -> ColorSchemeIndex.valueOf(cmap.getBg1());
-                case "bg2" -> ColorSchemeIndex.valueOf(cmap.getBg2());
-                case "folHlink" -> ColorSchemeIndex.valueOf(cmap.getFolHlink());
-                case "hlink" -> ColorSchemeIndex.valueOf(cmap.getHlink());
-                case "tx1" -> ColorSchemeIndex.valueOf(cmap.getTx1());
-                case "tx2" -> ColorSchemeIndex.valueOf(cmap.getTx2());
+                case "accent1" -> cmap.getAccent1();
+                case "accent2" -> cmap.getAccent2();
+                case "accent3" -> cmap.getAccent3();
+                case "accent4" -> cmap.getAccent4();
+                case "accent5" -> cmap.getAccent5();
+                case "accent6" -> cmap.getAccent6();
+                case "bg1" -> cmap.getBackground1();
+                case "bg2" -> cmap.getBackground2();
+                case "folHlink" -> cmap.getFollowedHyperlink();
+                case "hlink" -> cmap.getHyperlink();
+                case "tx1" -> cmap.getText1();
+                case "tx2" -> cmap.getText2();
                 default -> null;
             };
         }
@@ -997,23 +1006,23 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
     }
 
     protected XDDFColorMapping getColorMappingOverride(CTColorMappingOverride cmapOver) {
-        return (cmapOver == null || !cmapOver.isSetOverrideClrMapping())
-            ? null
-            : new XDDFColorMapping(cmapOver.getOverrideClrMapping());
+        return getColorMappingOverride(XDDFColorMappingOverride.of(cmapOver));
+    }
+
+    protected XDDFColorMapping getColorMappingOverride(XDDFColorMappingOverride cmapOver) {
+        return cmapOver == null ? null : cmapOver.getOverrideColorMapping();
     }
 
     protected XDDFColorMapping getOrCreateColorMappingOverride(
             CTColorMappingOverride cmapOver, Supplier<CTColorMappingOverride> creator) {
-        CTColorMappingOverride override = cmapOver;
-        if (override == null) {
-            override = creator.get();
-        }
-        if (override.isSetMasterClrMapping()) {
-            override.unsetMasterClrMapping();
-        }
-        CTColorMapping mapping = override.isSetOverrideClrMapping()
-            ? override.getOverrideClrMapping()
-            : override.addNewOverrideClrMapping();
-        return new XDDFColorMapping(mapping);
+        return getOrCreateColorMappingOverride(
+            XDDFColorMappingOverride.of(cmapOver), () -> XDDFColorMappingOverride.of(creator.get()));
+    }
+
+    protected XDDFColorMapping getOrCreateColorMappingOverride(
+            XDDFColorMappingOverride cmapOver, Supplier<XDDFColorMappingOverride> creator) {
+        XDDFColorMappingOverride override = cmapOver == null ? creator.get() : cmapOver;
+        override.unsetMasterColorMapping();
+        return override.getOrCreateOverrideColorMapping();
     }
 }

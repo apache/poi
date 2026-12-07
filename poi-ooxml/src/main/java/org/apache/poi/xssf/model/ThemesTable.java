@@ -24,11 +24,13 @@ import java.io.OutputStream;
 
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.openxml4j.opc.PackagePart;
+import org.apache.poi.xddf.usermodel.ColorSchemeIndex;
+import org.apache.poi.xddf.usermodel.XDDFColorScheme;
+import org.apache.poi.xddf.usermodel.XDDFThemeDocument;
 import org.apache.poi.xssf.usermodel.IndexedColorMap;
 import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTColorScheme;
 import org.openxmlformats.schemas.drawingml.x2006.main.ThemeDocument;
 
 /**
@@ -66,15 +68,15 @@ public class ThemesTable extends POIXMLDocumentPart implements Themes {
     }
 
     private IndexedColorMap colorMap;
-    private ThemeDocument theme;
+    private XDDFThemeDocument theme;
 
     /**
      * Create a new, empty ThemesTable
      */
     public ThemesTable() {
         super();
-        theme = ThemeDocument.Factory.newInstance();
-        theme.addNewTheme().addNewThemeElements();
+        theme = XDDFThemeDocument.newInstance();
+        theme.getOrCreateTheme().getOrCreateThemeElements();
     }
 
     /**
@@ -106,6 +108,15 @@ public class ThemesTable extends POIXMLDocumentPart implements Themes {
      * @param theme A ThemeDocument.
      */
     public ThemesTable(ThemeDocument theme) {
+        this.theme = XDDFThemeDocument.of(theme);
+    }
+
+    /**
+     * Construct a ThemesTable from an existing XDDF theme document.
+     * @param theme A XDDFThemeDocument.
+     * @since 6.1.0
+     */
+    public ThemesTable(XDDFThemeDocument theme) {
         this.theme = theme;
     }
 
@@ -118,7 +129,7 @@ public class ThemesTable extends POIXMLDocumentPart implements Themes {
      */
     public void readFrom(InputStream is) throws IOException {
         try {
-            theme = ThemeDocument.Factory.parse(is, DEFAULT_XML_OPTIONS);
+            theme = XDDFThemeDocument.parse(is, DEFAULT_XML_OPTIONS);
         } catch(XmlException e) {
             throw new IOException(e.getLocalizedMessage(), e);
         }
@@ -141,22 +152,23 @@ public class ThemesTable extends POIXMLDocumentPart implements Themes {
         // Theme color references are NOT positional indices into the color scheme,
         // i.e. these keys are NOT the same as the order in which theme colors appear
         // in theme1.xml. They are keys to a mapped color.
-        CTColorScheme colorScheme = theme.getTheme().getThemeElements().getClrScheme();
-        CTColor ctColor = switch (ThemeElement.byId(idx)) {
-            case LT1     -> colorScheme.getLt1();
-            case DK1     -> colorScheme.getDk1();
-            case LT2     -> colorScheme.getLt2();
-            case DK2     -> colorScheme.getDk2();
-            case ACCENT1 -> colorScheme.getAccent1();
-            case ACCENT2 -> colorScheme.getAccent2();
-            case ACCENT3 -> colorScheme.getAccent3();
-            case ACCENT4 -> colorScheme.getAccent4();
-            case ACCENT5 -> colorScheme.getAccent5();
-            case ACCENT6 -> colorScheme.getAccent6();
-            case HLINK   -> colorScheme.getHlink();
-            case FOLHLINK-> colorScheme.getFolHlink();
-            default -> { yield null; }
+        XDDFColorScheme colorScheme = theme.getTheme().getThemeElements().getColorScheme();
+        ColorSchemeIndex schemeIndex = switch (ThemeElement.byId(idx)) {
+            case LT1     -> ColorSchemeIndex.LIGHT_1;
+            case DK1     -> ColorSchemeIndex.DARK_1;
+            case LT2     -> ColorSchemeIndex.LIGHT_2;
+            case DK2     -> ColorSchemeIndex.DARK_2;
+            case ACCENT1 -> ColorSchemeIndex.ACCENT_1;
+            case ACCENT2 -> ColorSchemeIndex.ACCENT_2;
+            case ACCENT3 -> ColorSchemeIndex.ACCENT_3;
+            case ACCENT4 -> ColorSchemeIndex.ACCENT_4;
+            case ACCENT5 -> ColorSchemeIndex.ACCENT_5;
+            case ACCENT6 -> ColorSchemeIndex.ACCENT_6;
+            case HLINK   -> ColorSchemeIndex.LINK;
+            case FOLHLINK-> ColorSchemeIndex.FOLLOWED_LINK;
+            default -> null;
         };
+        CTColor ctColor = schemeIndex == null ? null : colorScheme.getColorContainer(schemeIndex);
 
         if (ctColor == null) {
             return null;

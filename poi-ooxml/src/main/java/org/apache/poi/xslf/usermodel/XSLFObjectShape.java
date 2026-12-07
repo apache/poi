@@ -42,6 +42,8 @@ import org.apache.poi.sl.usermodel.ObjectMetaData;
 import org.apache.poi.sl.usermodel.ObjectMetaData.Application;
 import org.apache.poi.sl.usermodel.ObjectShape;
 import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObject;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObjectData;
 import org.apache.poi.xddf.usermodel.PresetGeometry;
 import org.apache.poi.xddf.usermodel.XDDFPicture;
 import org.apache.poi.xddf.usermodel.XDDFPoint2D;
@@ -50,7 +52,6 @@ import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrameNonVisual;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
@@ -245,9 +246,9 @@ public class XSLFObjectShape extends XSLFGraphicFrame implements ObjectShape<XSL
         nvGr.addNewNvPr();
 
         frame.addNewXfrm();
-        CTGraphicalObjectData gr = frame.addNewGraphic().addNewGraphicData();
+        XDDFGraphicalObjectData gr = XDDFGraphicalObject.of(frame.addNewGraphic()).getOrCreateGraphicData();
         gr.setUri(OLE_URI);
-        try (XmlCursor grCur = gr.newCursor()) {
+        try (XmlCursor grCur = gr.getXmlObject().newCursor()) {
             grCur.toEndToken();
             grCur.beginElement(new QName(PML_NS, "oleObj"));
             grCur.insertElement(new QName(PML_NS, "embed"));

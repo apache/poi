@@ -35,6 +35,8 @@ import org.apache.poi.sl.draw.DrawTextShape;
 import org.apache.poi.sl.usermodel.TableShape;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObject;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObjectData;
 import org.apache.poi.xddf.usermodel.XDDFTable;
 import org.apache.poi.xddf.usermodel.XDDFTableGrid;
 import org.apache.poi.xddf.usermodel.XDDFTableProperties;
@@ -43,7 +45,6 @@ import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTable;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrameNonVisual;
@@ -62,10 +63,10 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
     /*package*/ XSLFTable(CTGraphicalObjectFrame shape, XSLFSheet sheet){
         super(shape, sheet);
 
-        CTGraphicalObjectData god = shape.getGraphic().getGraphicData();
-        try (XmlCursor xc = god.newCursor()) {
+        XDDFGraphicalObjectData god = XDDFGraphicalObject.of(shape.getGraphic()).getGraphicData();
+        try (XmlCursor xc = god.getXmlObject().newCursor()) {
             if (!xc.toChild(XSLFRelation.NS_DRAWINGML, "tbl")) {
-                throw new IllegalStateException("a:tbl element was not found in\n " + god);
+                throw new IllegalStateException("a:tbl element was not found in\n " + god.getXmlObject());
             }
 
             XmlObject xo = xc.getObject();
@@ -267,8 +268,8 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
         nvGr.addNewNvPr();
 
         frame.addNewXfrm();
-        CTGraphicalObjectData gr = frame.addNewGraphic().addNewGraphicData();
-        try (XmlCursor grCur = gr.newCursor()) {
+        XDDFGraphicalObjectData gr = XDDFGraphicalObject.of(frame.addNewGraphic()).getOrCreateGraphicData();
+        try (XmlCursor grCur = gr.getXmlObject().newCursor()) {
             grCur.toNextToken();
             grCur.beginElement(new QName(XSLFRelation.NS_DRAWINGML, "tbl"));
 

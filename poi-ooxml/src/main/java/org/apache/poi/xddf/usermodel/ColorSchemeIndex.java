@@ -52,6 +52,18 @@ public enum ColorSchemeIndex {
         return reverse.get(ooxml);
     }
 
+    public static ColorSchemeIndex fromOoxmlName(String name) {
+        if (name == null) {
+            return null;
+        }
+        for (ColorSchemeIndex value : values()) {
+            if (value.getOoxmlName().equals(name)) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     public String getOoxmlName() {
         return underlying.toString();
     }

@@ -1107,10 +1107,10 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         }
     }
 
-    private static class XDDFStyleMatrix implements XSLFFillProperties {
+    private static class XDDFStyleMatrixFill implements XSLFFillProperties {
         final CTStyleMatrixReference props;
         
-        XDDFStyleMatrix(CTStyleMatrixReference props) {
+        XDDFStyleMatrixFill(CTStyleMatrixReference props) {
             this.props = props;
         }
 
@@ -1930,7 +1930,7 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         } else if (props instanceof CTBackgroundProperties bgProps) {
             obj = new XDDFBackground(bgProps);
         } else if (props instanceof CTStyleMatrixReference styleRef) {
-            obj = new XDDFStyleMatrix(styleRef);
+            obj = new XDDFStyleMatrixFill(styleRef);
         } else if (props instanceof CTTableCellProperties cellProps) {
             obj = new XDDFTableCell(cellProps);
         } else if (props instanceof CTNoFillProperties

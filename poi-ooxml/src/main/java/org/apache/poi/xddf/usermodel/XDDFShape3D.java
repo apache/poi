@@ -30,6 +30,11 @@ public class XDDFShape3D {
     }
 
     @Internal
+    public static XDDFShape3D of(CTShape3D shape) {
+        return shape == null ? null : new XDDFShape3D(shape);
+    }
+
+    @Internal
     public CTShape3D getXmlObject() {
         return shape;
     }

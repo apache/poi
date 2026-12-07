@@ -39,6 +39,9 @@ import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFFontCollection;
+import org.apache.poi.xddf.usermodel.XDDFFontScheme;
+import org.apache.poi.xddf.usermodel.XDDFShapeStyle;
 import org.apache.poi.xddf.usermodel.text.CapitalsType;
 import org.apache.poi.xddf.usermodel.text.StrikeType;
 import org.apache.poi.xddf.usermodel.text.UnderlineType;
@@ -48,13 +51,9 @@ import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xslf.model.CharacterPropertyFetcher;
 import org.apache.poi.xslf.model.CharacterPropertyFetcher.CharPropFetcher;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTFontCollection;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTFontScheme;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTHyperlink;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeStyle;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
@@ -112,10 +111,10 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
             return;
         }
 
-        CTShapeStyle style = shape.getSpStyle();
+        XDDFShapeStyle style = shape.getXDDFSpStyle();
         CTSchemeColor phClr = null;
-        if (style != null && style.getFontRef() != null) {
-            phClr = style.getFontRef().getSchemeClr();
+        if (style != null && style.getFontReference() != null) {
+            phClr = style.getFontReference().getXmlObject().getSchemeClr();
         }
 
         XSLFFillProperties fp = XSLFPropertiesDelegate.getFillDelegate(props);
@@ -705,16 +704,16 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
                 if (theme == null) {
                     return null;
                 }
-                CTFontScheme fontTheme = theme.getXmlObject().getThemeElements().getFontScheme();
-                CTFontCollection coll = typeface.startsWith("+mj-")
+                XDDFFontScheme fontTheme = theme.getXDDFTheme().getThemeElements().getFontScheme();
+                XDDFFontCollection coll = typeface.startsWith("+mj-")
                     ? fontTheme.getMajorFont() : fontTheme.getMinorFont();
                 // TODO: handle LCID codes
                 // see https://blogs.msdn.microsoft.com/officeinteroperability/2013/04/22/office-open-xml-themes-schemes-and-fonts/
                 String fgStr = typeface.substring(4);
                 if ("ea".equals(fgStr)) {
-                    font = coll.getEa();
+                    font = coll.getEastAsian();
                 } else if ("cs".equals(fgStr)) {
-                    font = coll.getCs();
+                    font = coll.getComplexScript();
                 } else {
                     font = coll.getLatin();
                 }

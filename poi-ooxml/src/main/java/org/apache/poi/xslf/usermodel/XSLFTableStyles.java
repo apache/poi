@@ -28,13 +28,14 @@ import org.apache.poi.ooxml.POIXMLTypeLoader;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.util.Beta;
 import org.apache.poi.xddf.usermodel.XDDFTableStyle;
+import org.apache.poi.xddf.usermodel.XDDFTableStyleList;
+import org.apache.poi.xddf.usermodel.XDDFTableStyleListDocument;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyleList;
-import org.openxmlformats.schemas.drawingml.x2006.main.TblStyleLstDocument;
 
 @Beta
 public class XSLFTableStyles extends POIXMLDocumentPart implements Iterable<XSLFTableStyle>{
-    private CTTableStyleList _tblStyleLst;
+    private XDDFTableStyleList _tblStyleLst;
     private List<XSLFTableStyle> _styles;
 
     public XSLFTableStyles(){
@@ -47,19 +48,23 @@ public class XSLFTableStyles extends POIXMLDocumentPart implements Iterable<XSLF
     public XSLFTableStyles(PackagePart part) throws IOException, XmlException {
         super(part);
 
-        TblStyleLstDocument styleDoc;
+        XDDFTableStyleListDocument styleDoc;
         try (InputStream is = getPackagePart().getInputStream()) {
-            styleDoc = TblStyleLstDocument.Factory.parse(is, POIXMLTypeLoader.DEFAULT_XML_OPTIONS);
+            styleDoc = XDDFTableStyleListDocument.parse(is, POIXMLTypeLoader.DEFAULT_XML_OPTIONS);
         }
-        _tblStyleLst = styleDoc.getTblStyleLst();
-        final int styleCount = _tblStyleLst.sizeOfTblStyleArray();
+        _tblStyleLst = styleDoc.getTableStyleList();
+        final int styleCount = _tblStyleLst.size();
         _styles = new ArrayList<>(styleCount);
-        for(int i = 0; i < styleCount; i++){
-            _styles.add(new XSLFTableStyle(new XDDFTableStyle(_tblStyleLst.getTblStyleArray(i))));
+        for (XDDFTableStyle style : _tblStyleLst.getStyles()) {
+            _styles.add(new XSLFTableStyle(style));
         }
     }
 
     public CTTableStyleList getXmlObject(){
+        return _tblStyleLst.getXmlObject();
+    }
+
+    public XDDFTableStyleList getXDDFTableStyleList() {
         return _tblStyleLst;
     }
 

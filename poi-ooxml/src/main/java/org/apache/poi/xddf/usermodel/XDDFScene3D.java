@@ -30,6 +30,11 @@ public class XDDFScene3D {
     }
 
     @Internal
+    public static XDDFScene3D of(CTScene3D scene) {
+        return scene == null ? null : new XDDFScene3D(scene);
+    }
+
+    @Internal
     public CTScene3D getXmlObject() {
         return scene;
     }
