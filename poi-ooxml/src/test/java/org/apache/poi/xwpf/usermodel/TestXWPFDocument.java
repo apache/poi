@@ -1053,6 +1053,24 @@ public final class TestXWPFDocument {
     }
 
     @Test
+    void testRemoveReplacedParagraphAfterTable() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFTable table = doc.createTable();
+            doc.createParagraph().createRun().setText("old");
+            XWPFParagraph source = doc.createParagraph();
+            source.createRun().setText("new");
+
+            doc.setParagraph(source, 0);
+
+            assertSame(doc.getParagraphArray(0), doc.getBodyElements().get(1));
+            assertEquals("new", doc.getParagraphArray(0).getText());
+            assertTrue(doc.removeBodyElement(1));
+            assertEquals(List.of(table, source), doc.getBodyElements());
+            assertEquals(List.of(source), doc.getParagraphs());
+        }
+    }
+
+    @Test
     void testRemoveBodyElementKeepsPartsByDefault() throws Exception {
         byte[] png = XWPFTestDataSamples.getImage("nature1.png");
         try (XWPFDocument doc = new XWPFDocument()) {
