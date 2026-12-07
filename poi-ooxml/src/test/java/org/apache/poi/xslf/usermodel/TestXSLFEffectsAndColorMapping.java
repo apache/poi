@@ -31,6 +31,7 @@ import java.io.IOException;
 import org.apache.poi.xddf.usermodel.ColorSchemeIndex;
 import org.apache.poi.xddf.usermodel.OnOffStyleType;
 import org.apache.poi.xddf.usermodel.XDDFColorMapping;
+import org.apache.poi.xddf.usermodel.XDDFTableStyle;
 import org.apache.poi.xddf.usermodel.XDDFTableStyleTextStyle;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTablePartStyle;
@@ -41,7 +42,7 @@ class TestXSLFEffectsAndColorMapping {
     void testTableStyleTextStyle() {
         CTTableStyle tableStyle = CTTableStyle.Factory.newInstance();
         CTTablePartStyle part = tableStyle.addNewWholeTbl();
-        XSLFTableStyle style = new XSLFTableStyle(tableStyle);
+        XSLFTableStyle style = new XSLFTableStyle(new XDDFTableStyle(tableStyle));
 
         assertNull(style.getTextStyle(XSLFTableStyle.TablePartStyle.wholeTbl));
 

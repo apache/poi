@@ -19,6 +19,7 @@ package org.apache.poi.xddf.usermodel;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFillOverlayEffect;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGradientFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupShapeProperties;
@@ -26,6 +27,8 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTNoFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPatternFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTableCellProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTableProperties;
 
 /**
  * Internal helper for schema types that contain an EG_FillProperties choice group directly.
@@ -196,6 +199,171 @@ final class XDDFFillChoice {
             effect.setBlipFill(xprops.getXmlObject());
         } else if (properties instanceof XDDFSolidFillProperties xprops) {
             effect.setSolidFill(xprops.getXmlObject());
+        }
+    }
+
+    static XDDFFillProperties get(CTTableProperties props) {
+        if (props.isSetGradFill()) {
+            return new XDDFGradientFillProperties(props.getGradFill());
+        } else if (props.isSetGrpFill()) {
+            return new XDDFGroupFillProperties(props.getGrpFill());
+        } else if (props.isSetNoFill()) {
+            return new XDDFNoFillProperties(props.getNoFill());
+        } else if (props.isSetPattFill()) {
+            return new XDDFPatternFillProperties(props.getPattFill());
+        } else if (props.isSetBlipFill()) {
+            return new XDDFPictureFillProperties(props.getBlipFill());
+        } else if (props.isSetSolidFill()) {
+            return new XDDFSolidFillProperties(props.getSolidFill());
+        } else {
+            return null;
+        }
+    }
+
+    static void set(CTTableProperties props, XDDFFillProperties properties) {
+        if (props.isSetBlipFill()) {
+            props.unsetBlipFill();
+        }
+        if (props.isSetGradFill()) {
+            props.unsetGradFill();
+        }
+        if (props.isSetGrpFill()) {
+            props.unsetGrpFill();
+        }
+        if (props.isSetNoFill()) {
+            props.unsetNoFill();
+        }
+        if (props.isSetPattFill()) {
+            props.unsetPattFill();
+        }
+        if (props.isSetSolidFill()) {
+            props.unsetSolidFill();
+        }
+        if (properties == null) {
+            return;
+        }
+        if (properties instanceof XDDFGradientFillProperties xprops) {
+            props.setGradFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFGroupFillProperties xprops) {
+            props.setGrpFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFNoFillProperties xprops) {
+            props.setNoFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFPatternFillProperties xprops) {
+            props.setPattFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFPictureFillProperties xprops) {
+            props.setBlipFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFSolidFillProperties xprops) {
+            props.setSolidFill(xprops.getXmlObject());
+        }
+    }
+
+    static XDDFFillProperties get(CTTableCellProperties props) {
+        if (props.isSetGradFill()) {
+            return new XDDFGradientFillProperties(props.getGradFill());
+        } else if (props.isSetGrpFill()) {
+            return new XDDFGroupFillProperties(props.getGrpFill());
+        } else if (props.isSetNoFill()) {
+            return new XDDFNoFillProperties(props.getNoFill());
+        } else if (props.isSetPattFill()) {
+            return new XDDFPatternFillProperties(props.getPattFill());
+        } else if (props.isSetBlipFill()) {
+            return new XDDFPictureFillProperties(props.getBlipFill());
+        } else if (props.isSetSolidFill()) {
+            return new XDDFSolidFillProperties(props.getSolidFill());
+        } else {
+            return null;
+        }
+    }
+
+    static void set(CTTableCellProperties props, XDDFFillProperties properties) {
+        if (props.isSetBlipFill()) {
+            props.unsetBlipFill();
+        }
+        if (props.isSetGradFill()) {
+            props.unsetGradFill();
+        }
+        if (props.isSetGrpFill()) {
+            props.unsetGrpFill();
+        }
+        if (props.isSetNoFill()) {
+            props.unsetNoFill();
+        }
+        if (props.isSetPattFill()) {
+            props.unsetPattFill();
+        }
+        if (props.isSetSolidFill()) {
+            props.unsetSolidFill();
+        }
+        if (properties == null) {
+            return;
+        }
+        if (properties instanceof XDDFGradientFillProperties xprops) {
+            props.setGradFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFGroupFillProperties xprops) {
+            props.setGrpFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFNoFillProperties xprops) {
+            props.setNoFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFPatternFillProperties xprops) {
+            props.setPattFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFPictureFillProperties xprops) {
+            props.setBlipFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFSolidFillProperties xprops) {
+            props.setSolidFill(xprops.getXmlObject());
+        }
+    }
+
+    static XDDFFillProperties get(CTFillProperties props) {
+        if (props.isSetGradFill()) {
+            return new XDDFGradientFillProperties(props.getGradFill());
+        } else if (props.isSetGrpFill()) {
+            return new XDDFGroupFillProperties(props.getGrpFill());
+        } else if (props.isSetNoFill()) {
+            return new XDDFNoFillProperties(props.getNoFill());
+        } else if (props.isSetPattFill()) {
+            return new XDDFPatternFillProperties(props.getPattFill());
+        } else if (props.isSetBlipFill()) {
+            return new XDDFPictureFillProperties(props.getBlipFill());
+        } else if (props.isSetSolidFill()) {
+            return new XDDFSolidFillProperties(props.getSolidFill());
+        } else {
+            return null;
+        }
+    }
+
+    static void set(CTFillProperties props, XDDFFillProperties properties) {
+        if (props.isSetBlipFill()) {
+            props.unsetBlipFill();
+        }
+        if (props.isSetGradFill()) {
+            props.unsetGradFill();
+        }
+        if (props.isSetGrpFill()) {
+            props.unsetGrpFill();
+        }
+        if (props.isSetNoFill()) {
+            props.unsetNoFill();
+        }
+        if (props.isSetPattFill()) {
+            props.unsetPattFill();
+        }
+        if (props.isSetSolidFill()) {
+            props.unsetSolidFill();
+        }
+        if (properties == null) {
+            return;
+        }
+        if (properties instanceof XDDFGradientFillProperties xprops) {
+            props.setGradFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFGroupFillProperties xprops) {
+            props.setGrpFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFNoFillProperties xprops) {
+            props.setNoFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFPatternFillProperties xprops) {
+            props.setPattFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFPictureFillProperties xprops) {
+            props.setBlipFill(xprops.getXmlObject());
+        } else if (properties instanceof XDDFSolidFillProperties xprops) {
+            props.setSolidFill(xprops.getXmlObject());
         }
     }
 }

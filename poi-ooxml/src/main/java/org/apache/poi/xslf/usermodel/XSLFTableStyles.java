@@ -27,8 +27,8 @@ import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ooxml.POIXMLTypeLoader;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.util.Beta;
+import org.apache.poi.xddf.usermodel.XDDFTableStyle;
 import org.apache.xmlbeans.XmlException;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyleList;
 import org.openxmlformats.schemas.drawingml.x2006.main.TblStyleLstDocument;
 
@@ -52,10 +52,10 @@ public class XSLFTableStyles extends POIXMLDocumentPart implements Iterable<XSLF
             styleDoc = TblStyleLstDocument.Factory.parse(is, POIXMLTypeLoader.DEFAULT_XML_OPTIONS);
         }
         _tblStyleLst = styleDoc.getTblStyleLst();
-        CTTableStyle[] tblStyles = _tblStyleLst.getTblStyleArray();
-        _styles = new ArrayList<>(tblStyles.length);
-        for(CTTableStyle c : tblStyles){
-            _styles.add(new XSLFTableStyle(c));
+        final int styleCount = _tblStyleLst.sizeOfTblStyleArray();
+        _styles = new ArrayList<>(styleCount);
+        for(int i = 0; i < styleCount; i++){
+            _styles.add(new XSLFTableStyle(new XDDFTableStyle(_tblStyleLst.getTblStyleArray(i))));
         }
     }
 

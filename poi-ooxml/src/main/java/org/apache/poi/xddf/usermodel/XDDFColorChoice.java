@@ -25,6 +25,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetShadowEffect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTScRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrixReference;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSystemColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyleTextStyle;
 
@@ -249,6 +250,60 @@ final class XDDFColorChoice {
             effect.setSrgbClr((CTSRgbColor) color.getXmlObject());
         } else if (color instanceof XDDFColorSystemDefined) {
             effect.setSysClr((CTSystemColor) color.getXmlObject());
+        }
+    }
+
+    static XDDFColor get(CTStyleMatrixReference reference) {
+        if (reference.isSetHslClr()) {
+            return new XDDFColorHsl(reference.getHslClr());
+        } else if (reference.isSetPrstClr()) {
+            return new XDDFColorPreset(reference.getPrstClr());
+        } else if (reference.isSetSchemeClr()) {
+            return new XDDFColorSchemeBased(reference.getSchemeClr());
+        } else if (reference.isSetScrgbClr()) {
+            return new XDDFColorRgbPercent(reference.getScrgbClr());
+        } else if (reference.isSetSrgbClr()) {
+            return new XDDFColorRgbBinary(reference.getSrgbClr());
+        } else if (reference.isSetSysClr()) {
+            return new XDDFColorSystemDefined(reference.getSysClr());
+        }
+        return null;
+    }
+
+    static void set(CTStyleMatrixReference reference, XDDFColor color) {
+        if (reference.isSetHslClr()) {
+            reference.unsetHslClr();
+        }
+        if (reference.isSetPrstClr()) {
+            reference.unsetPrstClr();
+        }
+        if (reference.isSetSchemeClr()) {
+            reference.unsetSchemeClr();
+        }
+        if (reference.isSetScrgbClr()) {
+            reference.unsetScrgbClr();
+        }
+        if (reference.isSetSrgbClr()) {
+            reference.unsetSrgbClr();
+        }
+        if (reference.isSetSysClr()) {
+            reference.unsetSysClr();
+        }
+        if (color == null) {
+            return;
+        }
+        if (color instanceof XDDFColorHsl) {
+            reference.setHslClr((CTHslColor) color.getXmlObject());
+        } else if (color instanceof XDDFColorPreset) {
+            reference.setPrstClr((CTPresetColor) color.getXmlObject());
+        } else if (color instanceof XDDFColorSchemeBased) {
+            reference.setSchemeClr((CTSchemeColor) color.getXmlObject());
+        } else if (color instanceof XDDFColorRgbPercent) {
+            reference.setScrgbClr((CTScRgbColor) color.getXmlObject());
+        } else if (color instanceof XDDFColorRgbBinary) {
+            reference.setSrgbClr((CTSRgbColor) color.getXmlObject());
+        } else if (color instanceof XDDFColorSystemDefined) {
+            reference.setSysClr((CTSystemColor) color.getXmlObject());
         }
     }
 }

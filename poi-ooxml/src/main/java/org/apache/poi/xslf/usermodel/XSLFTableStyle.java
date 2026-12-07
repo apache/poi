@@ -19,6 +19,9 @@
 
 package org.apache.poi.xslf.usermodel;
 
+import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.XDDFTablePartStyle;
+import org.apache.poi.xddf.usermodel.XDDFTableStyle;
 import org.apache.poi.xddf.usermodel.XDDFTableStyleTextStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTablePartStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyle;
@@ -27,18 +30,18 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyle;
  * Represents a table style in a .pptx presentation
  */
 public class XSLFTableStyle {
-    private CTTableStyle _tblStyle;
+    private final XDDFTableStyle _tblStyle;
 
     public enum TablePartStyle {
         wholeTbl, band1H, band2H, band1V, band2V, firstCol, lastCol, firstRow, lastRow, seCell, swCell, neCell, nwCell
     }
-    
-    /*package*/ XSLFTableStyle(CTTableStyle style){
+
+    /*package*/ XSLFTableStyle(XDDFTableStyle style){
         _tblStyle = style;
     }
 
     public CTTableStyle getXmlObject(){
-        return _tblStyle;
+        return _tblStyle.getXmlObject();
     }
 
     public String getStyleName(){
@@ -55,30 +58,20 @@ public class XSLFTableStyle {
      * @since 6.1.0
      */
     public XDDFTableStyleTextStyle getTextStyle(TablePartStyle part) {
-        CTTablePartStyle tps = getTablePartStyle(part);
-        return (tps == null || !tps.isSetTcTxStyle())
-            ? null
-            : new XDDFTableStyleTextStyle(tps.getTcTxStyle());
+        XDDFTablePartStyle tps = getXDDFTablePartStyle(part);
+        return tps == null ? null : tps.getTextStyle();
     }
 
     /**
      * @since 3.15-beta2
      */
     protected CTTablePartStyle getTablePartStyle(TablePartStyle tps) {
-        return switch (tps) {
-            case band1H -> _tblStyle.getBand1H();
-            case band2H -> _tblStyle.getBand2H();
-            case band1V -> _tblStyle.getBand1V();
-            case band2V -> _tblStyle.getBand2V();
-            case firstCol -> _tblStyle.getFirstCol();
-            case lastCol -> _tblStyle.getLastCol();
-            case firstRow -> _tblStyle.getFirstRow();
-            case lastRow -> _tblStyle.getLastRow();
-            case seCell -> _tblStyle.getSeCell();
-            case swCell -> _tblStyle.getSwCell();
-            case neCell -> _tblStyle.getNeCell();
-            case nwCell -> _tblStyle.getNwCell();
-            default -> _tblStyle.getWholeTbl();
-        };
+        XDDFTablePartStyle part = getXDDFTablePartStyle(tps);
+        return part == null ? null : part.getXmlObject();
+    }
+
+    @Internal
+    protected XDDFTablePartStyle getXDDFTablePartStyle(TablePartStyle tps) {
+        return _tblStyle.getPartStyle(XDDFTableStyle.TablePart.valueOf(tps.name()));
     }
 }
