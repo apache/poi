@@ -62,7 +62,6 @@ public final class EscherBSERecord extends EscherRecord {
     private EscherBlipRecord field_12_blipRecord;
 
     private byte[] _remainingData = new byte[0];
-    private RecordFormatException blipError;
 
     /**
      * @param length the max record length allowed for EscherBSERecord
@@ -98,7 +97,6 @@ public final class EscherBSERecord extends EscherRecord {
         field_11_unused3 = other.field_11_unused3;
         field_12_blipRecord = other.field_12_blipRecord == null ? null : other.field_12_blipRecord.copy();
         _remainingData = other._remainingData.clone();
-        blipError = other.blipError;
     }
 
     @Override
@@ -123,34 +121,51 @@ public final class EscherBSERecord extends EscherRecord {
         bytesRemaining -= 36;
 
         int bytesRead = 0;
+        boolean blipUnread = false;
         if (bytesRemaining > 0) {
-            EscherRecord record = recordFactory.createRecord(data, pos + 36);
-            if (!(record instanceof EscherBlipRecord blip)) {
-                throw new IllegalArgumentException("Did not have a EscherBlipRecord: " + record);
-            }
-
+            final int blipStart = pos + 36;
+            final int available = data.length - blipStart;
             // Some older escher formats skip this last record
-            int blipLength = LittleEndian.getInt(data, pos + 36 + 4);
-            try {
-                if (blipLength < 0) {
-                    throw new RecordFormatException("Embedded blip of EscherBSERecord declares "
-                            + blipLength + " bytes");
+            EscherBlipRecord blip = null;
+            String problem;
+            if (available < 8) {
+                problem = "the data ends inside its header";
+            } else {
+                EscherRecord record = recordFactory.createRecord(data, blipStart);
+                if (!(record instanceof EscherBlipRecord created)) {
+                    throw new IllegalArgumentException("Did not have a EscherBlipRecord: " + record);
                 }
-                bytesRead = blip.fillFields( data, pos + 36, recordFactory );
-                field_12_blipRecord = blip;
-            } catch (RuntimeException e) {
-                // A blip over the size limit fails as before. Otherwise the blip's own length
-                // is wrong (negative, or past the end of the data) or its content is, and this
-                // record's length still says where the next record starts.
-                if (blipLength > EscherBlipRecord.getMaxRecordLength()) {
-                    throw e;
+                final int blipLength = LittleEndian.getInt(data, blipStart + 4);
+                problem = wrongBlipLength(blipLength, bytesRemaining, available);
+                if (problem == null) {
+                    try {
+                        bytesRead = created.fillFields(data, blipStart, recordFactory);
+                        blip = created;
+                    } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
+                        // The blip's content does not fit its length. A RecordFormatException,
+                        // such as a size limit, is not caught, and a blip over the size limit
+                        // fails as before.
+                        if (blipLength > EscherBlipRecord.getMaxRecordLength()) {
+                            throw e;
+                        }
+                        problem = e.toString();
+                    }
                 }
-                blipError = e instanceof RecordFormatException rfe ? rfe
-                        : new RecordFormatException("Embedded blip of EscherBSERecord could not be read", e);
-                field_12_blipRecord = blipLength == bytesRemaining - 8 ? null
-                        : readBlipWithinBounds(data, pos + 36, bytesRemaining, recordFactory);
-                bytesRead = field_12_blipRecord == null ? 0 : bytesRemaining;
+                if (blip == null && blipLength != bytesRemaining - 8) {
+                    // this record's length still says where the next record starts
+                    blip = readBlipWithinBounds(data, blipStart, bytesRemaining, recordFactory);
+                    if (blip != null) {
+                        bytesRead = bytesRemaining;
+                    }
+                }
             }
+            if (problem != null) {
+                blipUnread = blip == null;
+                LOG.atWarn().log("Embedded blip of EscherBSERecord at offset {} could not be read as declared ({}); {}",
+                        box(offset), problem,
+                        blipUnread ? "its bytes are kept as remaining data" : "it was read within the BSE's length");
+            }
+            field_12_blipRecord = blip;
         }
         if (bytesRead > bytesRemaining) {
             if (!isLostCarry(data, pos + 36, bytesRemaining, bytesRead)) {
@@ -167,7 +182,7 @@ public final class EscherBSERecord extends EscherRecord {
         pos += 36 + bytesRead;
         bytesRemaining -= bytesRead;
 
-        if (blipError != null && field_12_blipRecord == null) {
+        if (blipUnread) {
             // the unread blip's bytes, so the blip's limit
             _remainingData = IOUtils.safelyClone(data, pos, bytesRemaining,
                     EscherBlipRecord.getMaxRecordLength(), "EscherBlipRecord.setMaxRecordLength()");
@@ -206,6 +221,26 @@ public final class EscherBSERecord extends EscherRecord {
     }
 
     /**
+     * Whether the blip's declared length cannot be right, where the BSE's own length can be:
+     * it is negative, or it runs past the end of the data and the BSE does not.
+     * A length over the blip size limit is left to fail as it did before.
+     *
+     * @param declared the bytes the BSE leaves for the blip, header included
+     * @param available the bytes of data from the start of the blip, header included
+     * @return what is wrong with the length, or null to read the blip as declared
+     */
+    private static String wrongBlipLength(int blipLength, int declared, int available) {
+        if (blipLength < 0) {
+            return "it declares " + blipLength + " bytes";
+        }
+        if (blipLength <= EscherBlipRecord.getMaxRecordLength()
+                && blipLength > available - 8 && declared <= available) {
+            return "it declares " + blipLength + " bytes and only " + (available - 8) + " follow";
+        }
+        return null;
+    }
+
+    /**
      * Reads the blip as if its length were what the BSE leaves for it.
      *
      * @return the blip, or null if it cannot be read that way either
@@ -223,7 +258,7 @@ public final class EscherBSERecord extends EscherRecord {
                     && blip.fillFields(bounded, 0, recordFactory) == available) {
                 return blip;
             }
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
             // not readable within the BSE's bounds; the caller keeps the raw bytes
         }
         return null;
@@ -481,19 +516,6 @@ public final class EscherBSERecord extends EscherRecord {
 
     public void setBlipRecord(EscherBlipRecord blipRecord) {
         field_12_blipRecord = blipRecord;
-    }
-
-    /**
-     * Why the embedded blip could not be read as it was declared, if it could not.
-     * {@link #getBlipRecord()} is then either the blip as read within this record's own
-     * length (when the blip's declared length was wrong), or null with the unread bytes in
-     * {@link #getRemainingData()}. The records after this one are read either way.
-     *
-     * @return the problem, or null if the blip was read as declared or there is none
-     * @since 6.1.0
-     */
-    public RecordFormatException getBlipError() {
-        return blipError;
     }
 
     /**
