@@ -479,8 +479,9 @@ public abstract class TextFunction implements Function {
 
         /**
          * Search with the Excel wildcards (callers upper-case both strings first): {@code ?} matches any single character,
-         * {@code *} any sequence of characters, and {@code ~} makes a following {@code ?}, {@code *}
-         * or {@code ~} literal.
+         * {@code *} any sequence of characters, and {@code ~} is dropped and makes the character after it
+         * literal (so {@code ~?}, {@code ~*} and {@code ~~} match {@code ?}, {@code *} and {@code ~}, and
+         * {@code ~b} matches {@code b}). A {@code ~} at the end of the pattern is kept as a plain character.
          * <p>
          * The pattern is split at each {@code *}. The first part must match at the returned position,
          * and each later part is taken at its earliest occurrence after the previous one. If that fails
@@ -504,11 +505,9 @@ public abstract class TextFunction implements Function {
                     continue;
                 }
                 if (ch == '~' && i + 1 < pattern.length()) {
-                    char next = pattern.charAt(i + 1);
-                    if (next == '?' || next == '*' || next == '~') {
-                        ch = next;
-                        i++;
-                    }
+                    // Excel drops the tilde and takes the next character literally, whatever it is
+                    i++;
+                    ch = pattern.charAt(i);
                 }
                 part[partLength++] = ch;
             }
@@ -568,7 +567,8 @@ public abstract class TextFunction implements Function {
      *
      * SEARCH is a case-insensitive version of FIND() that also accepts the wildcards {@code ?}
      * (any single character) and {@code *} (any sequence of characters) in {@code find_text}.
-     * A tilde ({@code ~}) before {@code ?}, {@code *} or {@code ~} makes that character literal.
+     * A tilde ({@code ~}) is dropped and makes the character after it literal, so {@code ~?}, {@code ~*}
+     * and {@code ~~} find {@code ?}, {@code *} and {@code ~}.
      */
     public static final Function SEARCH = new SearchFind(false);
 }

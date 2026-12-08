@@ -83,15 +83,17 @@ final class TestFind {
             confirmResult(fe, cell, "search(\"a?c\", \"abc abc\", 2)", 5);
             confirmResult(fe, cell, "search(\"a*c*e\", \"xxaxxcxxe\")", 3);
 
-            // '~' makes the next '?', '*' or '~' literal; any other '~' is a plain character
+            // '~' is dropped and makes the next character literal, whatever it is
             confirmResult(fe, cell, "search(\"~?\", \"a?b\")", 2);
             confirmResult(fe, cell, "search(\"~*\", \"a*b\")", 2);
             confirmResult(fe, cell, "search(\"~~\", \"a~b\")", 2);
-            confirmResult(fe, cell, "search(\"~b\", \"a~b\")", 2);
+            confirmResult(fe, cell, "search(\"~b\", \"a~b\")", 3);
+            confirmResult(fe, cell, "search(\"a~b\", \"xab\")", 2);
 
             assertError(fe, cell, "search(\"x?\", \"abx\")", FormulaError.VALUE);
             assertError(fe, cell, "search(\"a*c\", \"abab\")", FormulaError.VALUE);
             assertError(fe, cell, "search(\"~?\", \"abc\")", FormulaError.VALUE);
+            assertError(fe, cell, "search(\"~b\", \"a~c\")", FormulaError.VALUE);
             assertError(fe, cell, "search(\"b?\", \"abc\", 3)", FormulaError.VALUE);
 
             // FIND has no wildcards
