@@ -22,10 +22,14 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import org.apache.logging.log4j.Logger;
+import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.sl.usermodel.PictureData.PictureType;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.LittleEndian;
 import org.apache.poi.util.RecordFormatException;
+
+import static org.apache.logging.log4j.util.Unbox.box;
 
 /**
  * The BSE record is related closely to the {@code EscherBlipRecord} and stores
@@ -35,6 +39,8 @@ import org.apache.poi.util.RecordFormatException;
  * @see EscherBlipRecord
  */
 public final class EscherBSERecord extends EscherRecord {
+
+    private static final Logger LOG = PoiLogManager.getLogger(EscherBSERecord.class);
 
     //arbitrarily selected; may need to increase
     private static final int DEFAULT_MAX_RECORD_LENGTH = 100_000;
@@ -125,11 +131,19 @@ public final class EscherBSERecord extends EscherRecord {
             field_12_blipRecord = blip;
             bytesRead = field_12_blipRecord.fillFields( data, pos + 36, recordFactory );
         }
-        pos += 36 + bytesRead;
         if (bytesRead > bytesRemaining) {
-            throw new RecordFormatException("Embedded blip of EscherBSERecord consumed " + bytesRead
-                    + " bytes but only " + bytesRemaining + " were declared");
+            if (!isLostCarry(data, pos + 36, bytesRemaining, bytesRead)) {
+                throw new RecordFormatException("Embedded blip of EscherBSERecord consumed " + bytesRead
+                        + " bytes but only " + bytesRemaining + " were declared");
+            }
+            // Some writers store a BSE length a multiple of 0x10000 smaller than the blip it
+            // holds, as if the carry into the upper 16 bits was lost; Excel reads the blip
+            // anyway. Trust the blip, which still fits the data, and step over all of it.
+            LOG.atWarn().log("EscherBSERecord at offset {} declares {} bytes for its blip, which uses {}",
+                    box(offset), box(bytesRemaining), box(bytesRead));
+            bytesRemaining = bytesRead;
         }
+        pos += 36 + bytesRead;
         bytesRemaining -= bytesRead;
 
         _remainingData = IOUtils.safelyClone(data, pos, bytesRemaining, MAX_RECORD_LENGTH,
@@ -140,6 +154,28 @@ public final class EscherBSERecord extends EscherRecord {
         // embedded blips reconstruct a size larger than the declared record.
         return bytesRemaining + 8 + 36 + bytesRead;
 
+    }
+
+    /**
+     * Whether a blip that overruns its BSE is better explained by a BSE length that lost its
+     * upper 16 bits than by a blip length that is wrong: the overrun is a multiple of 0x10000,
+     * the blip fits the data, and only the blip's end (not the BSE's) is where a record starts.
+     */
+    private static boolean isLostCarry(byte[] data, int blipStart, int declared, int bytesRead) {
+        if (bytesRead > data.length - blipStart || (bytesRead - declared) % 0x10000 != 0) {
+            return false;
+        }
+        int blipEnd = blipStart + bytesRead;
+        return !startsRecord(data, blipStart + declared)
+                && (blipEnd == data.length || startsRecord(data, blipEnd));
+    }
+
+    private static boolean startsRecord(byte[] data, int at) {
+        if (at < 0 || at > data.length - 8) {
+            return false;
+        }
+        int recordId = LittleEndian.getUShort(data, at + 2);
+        return recordId >= 0xF000 && recordId <= 0xF1FF;
     }
 
     @Override
