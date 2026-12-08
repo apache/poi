@@ -17,6 +17,9 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 import org.apache.poi.ss.formula.eval.AreaEval;
@@ -416,6 +419,9 @@ public abstract class TextFunction implements Function {
 
     private static final class SearchFind extends Var2or3ArgFunction {
 
+        /** pattern token for {@code ?}: any single character */
+        private static final int ANY_CHAR = -1;
+
         private final boolean _isCaseSensitive;
 
         public SearchFind(boolean isCaseSensitive) {
@@ -454,6 +460,8 @@ public abstract class TextFunction implements Function {
             int result;
             if (_isCaseSensitive) {
                 result = haystack.indexOf(needle, startIndex);
+            } else if (hasWildcard(needle)) {
+                result = wildcardIndexOf(haystack, needle, startIndex);
             } else {
                 result = haystack.toUpperCase(Locale.ROOT)
                        .indexOf(needle.toUpperCase(Locale.ROOT), startIndex);
@@ -462,6 +470,77 @@ public abstract class TextFunction implements Function {
                 return ErrorEval.VALUE_INVALID;
             }
             return new NumberEval(result + 1.);
+        }
+
+        private static boolean hasWildcard(String needle) {
+            return needle.indexOf('?') >= 0 || needle.indexOf('*') >= 0 || needle.indexOf('~') >= 0;
+        }
+
+        /**
+         * Case-insensitive search with the Excel wildcards: {@code ?} matches any single character,
+         * {@code *} any sequence of characters, and {@code ~} makes a following {@code ?}, {@code *}
+         * or {@code ~} literal.
+         * <p>
+         * The pattern is split at each {@code *}. The first part must match at the returned position,
+         * and each later part is taken at its earliest occurrence after the previous one. If that fails
+         * for the first position where the first part matches, it fails for every later position too.
+         *
+         * @return the 0-based index of the first match at or after {@code startIndex}, or -1
+         */
+        private static int wildcardIndexOf(String haystack, String pattern, int startIndex) {
+            List<int[]> parts = new ArrayList<>();
+            int[] part = new int[pattern.length()];
+            int partLength = 0;
+            for (int i = 0; i < pattern.length(); i++) {
+                char ch = pattern.charAt(i);
+                if (ch == '*') {
+                    parts.add(Arrays.copyOf(part, partLength));
+                    partLength = 0;
+                    continue;
+                }
+                if (ch == '?') {
+                    part[partLength++] = ANY_CHAR;
+                    continue;
+                }
+                if (ch == '~' && i + 1 < pattern.length()) {
+                    char next = pattern.charAt(i + 1);
+                    if (next == '?' || next == '*' || next == '~') {
+                        ch = next;
+                        i++;
+                    }
+                }
+                part[partLength++] = Character.toUpperCase(ch);
+            }
+            parts.add(Arrays.copyOf(part, partLength));
+
+            int[] first = parts.get(0);
+            for (int start = startIndex; start + first.length <= haystack.length(); start++) {
+                if (!matchesAt(haystack, start, first)) {
+                    continue;
+                }
+                int pos = start + first.length;
+                for (int p = 1; p < parts.size(); p++) {
+                    int[] next = parts.get(p);
+                    while (pos + next.length <= haystack.length() && !matchesAt(haystack, pos, next)) {
+                        pos++;
+                    }
+                    if (pos + next.length > haystack.length()) {
+                        return -1;
+                    }
+                    pos += next.length;
+                }
+                return start;
+            }
+            return -1;
+        }
+
+        private static boolean matchesAt(String haystack, int start, int[] part) {
+            for (int i = 0; i < part.length; i++) {
+                if (part[i] != ANY_CHAR && part[i] != Character.toUpperCase(haystack.charAt(start + i))) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 
@@ -481,12 +560,14 @@ public abstract class TextFunction implements Function {
     public static final Function FIND = new SearchFind(true);
 
     /**
-     * Implementation of the FIND() function.<p>
+     * Implementation of the SEARCH() function.<p>
      *
      * <b>Syntax</b>:<br>
      * <b>SEARCH</b>(<b>find_text</b>, <b>within_text</b>, start_num)<p>
      *
-     * SEARCH is a case-insensitive version of FIND()
+     * SEARCH is a case-insensitive version of FIND() that also accepts the wildcards {@code ?}
+     * (any single character) and {@code *} (any sequence of characters) in {@code find_text}.
+     * A tilde ({@code ~}) before {@code ?}, {@code *} or {@code ~} makes that character literal.
      */
     public static final Function SEARCH = new SearchFind(false);
 }
