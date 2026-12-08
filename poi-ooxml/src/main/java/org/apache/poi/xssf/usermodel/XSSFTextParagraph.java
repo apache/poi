@@ -26,11 +26,9 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.ooxml.util.POIXMLUnits;
-import org.apache.poi.util.Internal;
-import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
-import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFPositiveFixedPercentage;
 import org.apache.poi.xddf.usermodel.text.AutonumberScheme;
 import org.apache.poi.xddf.usermodel.text.FontAlignment;
 import org.apache.poi.xddf.usermodel.text.TextAlignment;
@@ -40,16 +38,13 @@ import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePoints;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleAutoNumbered;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleCharacter;
 import org.apache.poi.xddf.usermodel.text.XDDFFont;
-import org.apache.poi.xddf.usermodel.text.XDDFParagraphProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFSpacing;
 import org.apache.poi.xddf.usermodel.text.XDDFSpacingPercent;
 import org.apache.poi.xddf.usermodel.text.XDDFSpacingPoints;
 import org.apache.poi.xddf.usermodel.text.XDDFTabStop;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
-import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xssf.model.ParagraphPropertyFetcher;
-import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
@@ -68,29 +63,29 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     private XSSFSimpleShape _xssfParentShape;
 
     XSSFTextParagraph(CTTextParagraph p, XSSFSimpleShape shape) {
-        this(p, shape.getCTShape());
+        super(p, textBodyOf(shape));
+        _shape = shape.getCTShape();
         _xssfParentShape = shape;
     }
 
     XSSFTextParagraph(CTTextParagraph p, CTShape ctShape) {
-        super(p, new XDDFTextBody(null, ctShape.isSetTxBody() ? ctShape.getTxBody() : ctShape.addNewTxBody()));
-        _shape = ctShape;
-
-        _runs.clear();
-        for(XmlObject r : _p.selectPath("*")) {
-            if (r instanceof CTTextLineBreak tlb) {
-                _runs.add(new XSSFTextRun(tlb, this));
-            } else if (r instanceof CTTextField tf) {
-                _runs.add(new XSSFTextRun(tf, this));
-            } else if (r instanceof CTRegularTextRun rtr) {
-                _runs.add(new XSSFTextRun(rtr, this));
-            }
-        }
+        this(p, ctShape, new XSSFTextBody(ctShape,
+            ctShape.isSetTxBody() ? ctShape.getTxBody() : ctShape.addNewTxBody()));
     }
 
-    @Internal
-    public CTTextParagraph getXmlObject() {
-        return _p;
+    XSSFTextParagraph(CTTextParagraph p, CTShape ctShape, XDDFTextBody body) {
+        super(p, body);
+        _shape = ctShape;
+    }
+
+    private static XDDFTextBody textBodyOf(XSSFSimpleShape shape) {
+        XDDFTextBody body = shape.getTextBody();
+        if (body != null) {
+            return body;
+        }
+        CTShape ctShape = shape.getCTShape();
+        return new XSSFTextBody(ctShape,
+            ctShape.isSetTxBody() ? ctShape.getTxBody() : ctShape.addNewTxBody());
     }
 
     @SuppressWarnings("unchecked")
@@ -123,11 +118,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     }
 
     public XSSFTextRun addRegularRun(String text) {
-        XDDFTextRun xddfTextRun = super.appendRegularRun(text);
-        _runs.remove(xddfTextRun);
-        XSSFTextRun run = new XSSFTextRun((CTRegularTextRun)xddfTextRun.getXmlObject(), this);
-        _runs.add(run);
-        return run;
+        return super.appendRegularRun(text);
     }
 
     /**
@@ -136,11 +127,22 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @return text run representing this line break ('\n')
      */
     public XSSFTextRun addLineBreak() {
-        XDDFTextRun xddfTextRun = super.appendLineBreak();
-        _runs.remove(xddfTextRun);
-        XSSFTextRun run = new XSSFTextRun((CTTextLineBreak)xddfTextRun.getXmlObject(), this);
-        _runs.add(run);
-        return run;
+        return super.appendLineBreak();
+    }
+
+    @Override
+    protected XSSFTextRun newTextRun(CTRegularTextRun run) {
+        return new XSSFTextRun(run, this);
+    }
+
+    @Override
+    protected XSSFTextRun newTextRun(CTTextField run) {
+        return new XSSFTextRun(run, this);
+    }
+
+    @Override
+    protected XSSFTextRun newTextRun(CTTextLineBreak run) {
+        return new XSSFTextRun(run, this);
     }
 
     /**
@@ -216,47 +218,14 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
         }
     }
 
-    /**
-     * @return the font to be used on bullet characters within a given paragraph
-     */
-    public String getBulletFontName() {
-        ParagraphPropertyFetcher<String> fetcher = new ParagraphPropertyFetcher<String>(getLevel()) {
-            public boolean fetch(CTTextParagraphProperties props) {
-                if (props.isSetBuFont()) {
-                    setValue(props.getBuFont().getTypeface());
-                    return true;
-                }
-                return false;
-            }
-        };
-        fetchParagraphProperty(fetcher);
-        return fetcher.getValue();
-    }
-
     public void setBulletFont(String typeface) {
-        getOrCreateBulletProperties().setBulletFont(
-            new XDDFFont(FontGroup.SYMBOL, typeface, null, null, null));
-    }
-
-    /**
-     * @return the character to be used in place of the standard bullet point
-     */
-    public String getBulletCharacter() {
-        ParagraphPropertyFetcher<String> fetcher = new ParagraphPropertyFetcher<String>(getLevel()) {
-            public boolean fetch(CTTextParagraphProperties props) {
-                if (props.isSetBuChar()) {
-                    setValue(props.getBuChar().getChar());
-                    return true;
-                }
-                return false;
-            }
-        };
-        fetchParagraphProperty(fetcher);
-        return fetcher.getValue();
+        super.setBulletFontXddf(
+            new XDDFFont(FontGroup.SYMBOL, typeface, null, null, null)
+        );
     }
 
     public void setBulletCharacter(String str) {
-        getOrCreateBulletProperties().setBulletStyle(new XDDFBulletStyleCharacter(str));
+        super.setBulletStyleXddf(new XDDFBulletStyleCharacter(str));
     }
 
     /**
@@ -274,8 +243,18 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
                         if (rgb == null) {
                             setValue(null);
                         } else if (rgb.length == 3) {
-                            setValue(new Color(0xFF & rgb[0], 0xFF & rgb[1], 0xFF & rgb[2]));
+                            Color color = new Color(0xFF & rgb[0], 0xFF & rgb[1], 0xFF & rgb[2]);
+                            double alpha = 1.0;
+                            for (var percentage : clr.getAlphaArray()) {
+                                alpha *= XDDFPositiveFixedPercentage.of(percentage).getValue();
+                            }
+                            if (alpha < 1.0) {
+                                color = new Color(color.getRed(), color.getGreen(), color.getBlue(),
+                                    Math.max(0, Math.min(255, (int) Math.round(alpha * 255d))));
+                            }
+                            setValue(color);
                         } else {
+                            // legacy ARGB value, with the alpha as leading byte
                             setValue(new Color(0xFF & rgb[1], 0xFF & rgb[2], 0xFF & rgb[3], 0xFF & rgb[0]));
                         }
                         return true;
@@ -292,12 +271,12 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * Set the color to be used on bullet characters within a given paragraph.
      *
      * @param color the bullet color
+     * @deprecated use {@link XDDFTextParagraph#setBulletFontColor(Color)} instead
      */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setBulletFontColor(Color color) {
-        byte[] rgb = (color.getAlpha() == 255)
-            ? new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()}
-            : new byte[]{(byte) color.getAlpha(), (byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()};
-        getOrCreateBulletProperties().setBulletColor(XDDFColor.from(rgb));
+        super.setBulletFontColor(color);
     }
 
     /**
@@ -350,13 +329,15 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * Specifies the indent size that will be applied to the first line of text in the paragraph.
      *
      * @param value the indent in points, -1 to unset indent and use the default of 0.
-     */
+     * @deprecated use {@link #setIndentation(Double)} instead
+     */ 
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setIndent(double value) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         if (value == -1) {
-            if (pr.isSetIndent()) pr.unsetIndent();
+            super.setIndentation(null);
         } else {
-            pr.setIndent(Units.toEMU(value));
+            super.setIndentation(value);
         }
     }
 
@@ -379,43 +360,22 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
         return fetcher.getValue() == null ? 0 : fetcher.getValue();
     }
 
-
-
     /**
      * Specifies the left margin of the paragraph. This is specified in addition to the text body
      * inset and applies only to this text paragraph. That is the text body inset and the LeftMargin
      * attributes are additive with respect to the text position.
      *
      * @param value the left margin of the paragraph, -1 to clear the margin and use the default of 0.
-     */
+     * @deprecated use {@link #setMarginLeft(Double)} instead
+     */ 
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setLeftMargin(double value) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         if (value == -1) {
-            if (pr.isSetMarL()) pr.unsetMarL();
+            super.setMarginLeft(null);
         } else {
-            pr.setMarL(Units.toEMU(value));
+            super.setMarginLeft(value);
         }
-
-    }
-
-    /**
-     *
-     * @return the left margin of the paragraph
-     */
-    public Double getLeftMargin() {
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
-            public boolean fetch(CTTextParagraphProperties props) {
-                if (props.isSetMarL()) {
-                    double val = Units.toPoints(props.getMarL());
-                    setValue(val);
-                    return true;
-                }
-                return false;
-            }
-        };
-        fetchParagraphProperty(fetcher);
-        // if the marL attribute is omitted, then a value of 347663 is implied
-        return fetcher.getValue() == null ? 0 : fetcher.getValue();
     }
 
     /**
@@ -424,54 +384,16 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * attributes are additive with respect to the text position.
      *
      * @param value the right margin of the paragraph, -1 to clear the margin and use the default of 0.
-     */
+     * @deprecated use {@link #setMarginRight(Double)} instead
+     */ 
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setRightMargin(double value) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
         if (value == -1) {
-            if (pr.isSetMarR()) pr.unsetMarR();
+            super.setMarginRight(null);
         } else {
-            pr.setMarR(Units.toEMU(value));
+            super.setMarginRight(value);
         }
-
-    }
-
-    /**
-     *
-     * @return the right margin of the paragraph
-     */
-    public double getRightMargin() {
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()) {
-            public boolean fetch(CTTextParagraphProperties props) {
-                if (props.isSetMarR()) {
-                    double val = Units.toPoints(props.getMarR());
-                    setValue(val);
-                    return true;
-                }
-                return false;
-            }
-        };
-        fetchParagraphProperty(fetcher);
-        // if the marL attribute is omitted, then a value of 347663 is implied
-        return fetcher.getValue() == null ? 0 : fetcher.getValue();
-    }
-
-    /**
-     *
-     * @return the default size for a tab character within this paragraph in points
-     */
-    public Double getDefaultTabSize(){
-        ParagraphPropertyFetcher<Double> fetcher = new ParagraphPropertyFetcher<Double>(getLevel()){
-            public boolean fetch(CTTextParagraphProperties props){
-                if(props.isSetDefTabSz()){
-                    double val = Units.toPoints(POIXMLUnits.parseLength(props.xgetDefTabSz()));
-                    setValue(val);
-                    return true;
-                }
-                return false;
-            }
-        };
-        fetchParagraphProperty(fetcher);
-        return fetcher.getValue() == null ? 0 : fetcher.getValue();
     }
 
     public double getTabStop(final int idx) {
@@ -521,12 +443,16 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * </code></pre>
      *
      * @param spaceBefore the vertical white space before the paragraph.
+     * @deprecated use {@link #setSpaceBeforePoints(Double)} or {@link #setSpaceBeforePercent(Double)} instead
      */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setSpaceBefore(double spaceBefore) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        XDDFParagraphProperties.of(pr).setSpaceBefore(spaceBefore >= 0
-            ? new XDDFSpacingPercent(spaceBefore)
-            : new XDDFSpacingPoints(-spaceBefore));
+        if (spaceBefore >= 0) {
+            setSpaceBeforePercent(spaceBefore);
+        } else {
+            setSpaceBeforePoints(-spaceBefore);
+        }
     }
 
     /**
@@ -575,12 +501,16 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * </code></pre>
      *
      * @param spaceAfter the vertical white space after the paragraph.
+     * @deprecated use {@link #setSpaceAfterPoints(Double)} or {@link #setSpaceAfterPercent(Double)} instead
      */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setSpaceAfter(double spaceAfter) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        XDDFParagraphProperties.of(pr).setSpaceAfter(spaceAfter >= 0
-            ? new XDDFSpacingPercent(spaceAfter)
-            : new XDDFSpacingPoints(-spaceAfter));
+        if (spaceAfter >= 0) {
+            setSpaceAfterPercent(spaceAfter);
+        } else {
+            setSpaceAfterPoints(-spaceAfter);
+        }
     }
 
     /**
@@ -622,11 +552,12 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * </p>
      *
      * @param level the level (0 ... 4)
+     * @deprecated use {@link #setIndentLevel(int)} or {@link #setIndentationLevel(Integer)} instead
      */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setLevel(int level) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-
-        pr.setLvl(level);
+        setIndentLevel(level);
     }
 
     /**
@@ -816,11 +747,6 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     @Removal(version = "7.0.0")
     public String getBulletFont() { return getBulletFontName(); }
 
-    /** @deprecated use {@link #getIndentationLevel()} */
-    @Deprecated
-    @Removal(version = "7.0.0")
-    public int getIndentLevel() { return getIndentationLevel(); }
-
     /** @deprecated use {@link #setLineSpacingValue(Double)} */
     @Deprecated
     @Removal(version = "7.0.0")
@@ -837,13 +763,15 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     }
 
     @Override
-    public <R> Optional<R> findDefinedParagraphProperty(Predicate<CTTextParagraphProperties> isSet, Function<CTTextParagraphProperties, R> getter) {
+    public <R> Optional<R> findDefinedParagraphProperty(Predicate<CTTextParagraphProperties> isSet,
+            Function<CTTextParagraphProperties, R> getter) {
         // only required for the compiler not to fail
-        return super.findDefinedParagraphProperty(isSet,getter);
+        return super.findDefinedParagraphProperty(isSet, getter);
     }
 
     @Override
-    public <R> Optional<R> findDefinedRunProperty(Predicate<CTTextCharacterProperties> isSet, Function<CTTextCharacterProperties, R> getter) {
+    public <R> Optional<R> findDefinedRunProperty(Predicate<CTTextCharacterProperties> isSet,
+            Function<CTTextCharacterProperties, R> getter) {
         // only required for the compiler not to fail
         return super.findDefinedRunProperty(isSet, getter);
     }

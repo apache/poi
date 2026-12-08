@@ -258,6 +258,27 @@ class TestXSSFDrawing {
         wb.close();
     }
 
+    @Test
+    void testRichTextWithAlpha() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            XSSFDrawing drawing = sheet.createDrawingPatriarch();
+            XSSFTextBox shape = drawing.createTextbox(new XSSFClientAnchor(0, 0, 0, 0, 2, 2, 3, 4));
+            XSSFRichTextString rt = new XSSFRichTextString("Test String");
+
+            XSSFFont font = wb.createFont();
+            font.setColor(new XSSFColor(new Color(0, 128, 128, 128), wb.getStylesSource().getIndexedColors()));
+            rt.applyFont(font);
+
+            shape.setText(rt);
+
+            CTTextParagraph pr = shape.getCTShape().getTxBody().getPArray(0);
+            var rgb = pr.getRArray(0).getRPr().getSolidFill().getSrgbClr();
+            assertArrayEquals(new byte[]{0, (byte) 128, (byte) 128}, rgb.getVal());
+            assertEquals(50196, rgb.getAlphaArray(0).getVal());
+        }
+    }
+
     /**
      *  test that anchor is not null when reading shapes from existing drawings
      */
@@ -321,8 +342,9 @@ class TestXSSFDrawing {
         CTTextCharacterProperties rPr = pr.getRArray(0).getRPr();
         assertEquals("Arial", rPr.getLatin().getTypeface());
         assertArrayEquals(
-                new byte[]{(byte)42, 0, (byte)128, (byte)128} ,
+                new byte[]{0, (byte)128, (byte)128} ,
                 rPr.getSolidFill().getSrgbClr().getVal());
+        assertEquals(16471, rPr.getSolidFill().getSrgbClr().getAlphaArray(0).getVal());
         checkRewrite(wb);
         wb.close();
     }
@@ -748,8 +770,8 @@ class TestXSSFDrawing {
                 "2. content2A\n" +
                 "\t3. content2BStartAt3\n" +
                 "\t\n\t\n\t" +
-                "4. content2BStartAt3Incremented\n" +
-                "\t\n\t\n\t\n\t";
+                // trailing empty lines are trimmed
+                "4. content2BStartAt3Incremented";
 
         assertEquals(sb, extracted);
         checkRewrite(wb);

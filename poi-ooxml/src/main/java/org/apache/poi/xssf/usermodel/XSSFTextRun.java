@@ -17,14 +17,14 @@
 package org.apache.poi.xssf.usermodel;
 
 import java.awt.Color;
-import org.apache.poi.util.MathUtil;
+
 import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFColorRgbBinary;
 import org.apache.poi.xddf.usermodel.text.StrikeType;
 import org.apache.poi.xddf.usermodel.text.UnderlineType;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
@@ -48,42 +48,11 @@ public class XSSFTextRun extends XDDFTextRun {
         super(r, p);
     }
 
-    public void setFontColor(Color color){
-        CTTextCharacterProperties rPr = getRPr();
-        CTSolidColorFillProperties fill = rPr.isSetSolidFill() ? rPr.getSolidFill() : rPr.addNewSolidFill();
-        CTSRgbColor clr = fill.isSetSrgbClr() ? fill.getSrgbClr() : fill.addNewSrgbClr();
-        if (color.getAlpha() == 255)
-            clr.setVal(new byte[]{(byte)color.getRed(), (byte)color.getGreen(), (byte)color.getBlue()});
-        else
-            clr.setVal(new byte[]{(byte)color.getAlpha(), (byte)color.getRed(), (byte)color.getGreen(), (byte)color.getBlue()});
-        
-        if(fill.isSetHslClr()) fill.unsetHslClr();
-        if(fill.isSetPrstClr()) fill.unsetPrstClr();
-        if(fill.isSetSchemeClr()) fill.unsetSchemeClr();
-        if(fill.isSetScrgbClr()) fill.unsetScrgbClr();
-        if(fill.isSetSysClr()) fill.unsetSysClr();
-
-    }
-
-    public Color getFontColor(){
-
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null && rPr.isSetSolidFill()) {
-            CTSolidColorFillProperties fill = rPr.getSolidFill();
-
-            if(fill.isSetSrgbClr()){
-                CTSRgbColor clr = fill.getSrgbClr();
-                byte[] rgb = clr.getVal();
-                if (rgb == null) {
-                    return null;
-                } else if (rgb.length == 3) {
-                    return new Color(0xFF & rgb[0], 0xFF & rgb[1], 0xFF & rgb[2]);
-                } else {
-                    return new Color(0xFF & rgb[1], 0xFF & rgb[2], 0xFF & rgb[3], 0xFF & rgb[0]);
-                }
-            }
+    public Color getFontColor() {
+        XDDFColor color = getFontColoring();
+        if (color instanceof XDDFColorRgbBinary rgb) {
+            return rgb.toAWTColor();
         }
-
         return new Color(0, 0, 0);
     }
 
@@ -93,6 +62,7 @@ public class XSSFTextRun extends XDDFTextRun {
      * @param typeface  the font to apply to this text run.
      * The value of {@code null} unsets the Typeface attribute from the underlying xml.
      */
+    @Override
     public void setFont(String typeface){
         setFontFamily(typeface, (byte)-1, (byte)-1, false);
     }
@@ -120,6 +90,7 @@ public class XSSFTextRun extends XDDFTextRun {
     /**
      * @return  font family or null if not set
      */
+    @Override
     public String getFontFamily(){
         CTTextCharacterProperties rPr = getRPrOrNull();
         if (rPr != null) {
@@ -205,11 +176,11 @@ public class XSSFTextRun extends XDDFTextRun {
     @Deprecated
     @Removal(version = "7.0.0")
     public TextCap getTextCap() {
-        switch (getCapitals()) {
-            case ALL: return TextCap.ALL;
-            case SMALL: return TextCap.SMALL;
-            default: return TextCap.NONE;
-        }
+        return switch (getCapitals()) {
+            case ALL -> TextCap.ALL;
+            case SMALL -> TextCap.SMALL;
+            default -> TextCap.NONE;
+        };
     }
 
     /**
@@ -234,37 +205,16 @@ public class XSSFTextRun extends XDDFTextRun {
         return getOrCreateProps();
     }
 
-
-    /**
-     * @return the raw text of this run
-     * @deprecated use {@link #getText()} instead
-     */
-    @Deprecated
-    @Removal(version = "7.0.0")
-    public String getRawText() {
-        return getText();
-    }
-
-    /**
-     * @return whether the text is underlined
-     * @deprecated use {@link #isUnderlined()} instead
-     */
-    @Deprecated
-    @Removal(version = "7.0.0")
-    public boolean isUnderline() {
-        return isUnderlined();
-    }
-
     /**
      * @return the containing paragraph
      * @deprecated use {@link #getParentParagraph()} instead
      */
+    @Override
     @Deprecated
     @Removal(version = "7.0.0")
     public XSSFTextParagraph getParagraph() {
         return (XSSFTextParagraph) getParentParagraph();
     }
-
 
     @Override
     public String toString(){

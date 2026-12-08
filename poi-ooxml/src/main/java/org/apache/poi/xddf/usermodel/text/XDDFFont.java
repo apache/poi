@@ -24,6 +24,15 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 
 @Beta
 public class XDDFFont {
+    /**
+     * By default, Microsoft Office Excel 2007 uses the Calibri font in font size 11
+     */
+    public static final String DEFAULT_FONT_NAME = "Calibri";
+    /**
+     * By default, Microsoft Office Excel 2007 uses the Calibri font in font size 11
+     */
+    public static final short DEFAULT_FONT_SIZE = 11;
+    
     private FontGroup group;
     private CTTextFont font;
 

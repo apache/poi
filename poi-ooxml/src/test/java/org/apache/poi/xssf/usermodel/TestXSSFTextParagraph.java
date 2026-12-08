@@ -26,6 +26,7 @@ import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextAutonumberScheme;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextAutonumberBullet;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextAutonumberScheme;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
@@ -100,6 +101,18 @@ class TestXSSFTextParagraph {
             text.setBulletFontColor(color2);
             assertEquals(color2, text.getBulletFontColor());
 
+            // the color is stored as 3-byte RGB with an alpha transform
+            CTSRgbColor bulletColor = text.getXmlObject().getPPr().getBuClr().getSrgbClr();
+            assertArrayEquals(new byte[]{(byte) 255, 127, 0}, bulletColor.getVal());
+            assertEquals(16471, bulletColor.getAlphaArray(0).getVal());
+
+            // legacy 4-byte ARGB values are still supported
+            bulletColor.setVal(new byte[]{42, (byte) 255, 127, 0});
+            assertEquals(color2, text.getBulletFontColor());
+
+            text.setBulletFontColor(null);
+            assertNull(text.getBulletFontColor());
+
             assertEquals(100.0, text.getBulletFontSize(), 0.01);
             text.setBulletFontSize(1.0);
             assertEquals(1.0, text.getBulletFontSize(), 0.01);
@@ -138,7 +151,7 @@ class TestXSSFTextParagraph {
             text.setRightMargin(-1.0);
             assertEquals(0.0, text.getRightMargin(), 0.01);
 
-            assertEquals(0.0, text.getDefaultTabSize(), 0.01);
+            assertNull(text.getDefaultTabSize());
 
             assertEquals(0.0, text.getTabStop(0), 0.01);
             text.addTabStop(3.14);

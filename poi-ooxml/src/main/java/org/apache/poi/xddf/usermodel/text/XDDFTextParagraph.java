@@ -17,12 +17,11 @@
 
 package org.apache.poi.xddf.usermodel.text;
 
+import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
-import java.util.Spliterator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -32,10 +31,13 @@ import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.LocaleUtil;
+import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFPositiveFixedPercentage;
 import org.apache.xmlbeans.QNameSet;
 import org.apache.xmlbeans.XmlObject;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
@@ -65,11 +67,11 @@ public class XDDFTextParagraph {
 
         for (XmlObject xo : paragraph.selectChildren(QNameSet.ALL)) {
             if (xo instanceof CTTextLineBreak ctTextLineBreak) {
-                _runs.add(new XDDFTextRun(ctTextLineBreak, this));
+                _runs.add(newTextRun(ctTextLineBreak));
             } else if (xo instanceof CTTextField ctTextField) {
-                _runs.add(new XDDFTextRun(ctTextField, this));
+                _runs.add(newTextRun(ctTextField));
             } else if (xo instanceof CTRegularTextRun ctRegularTextRun) {
-                _runs.add(new XDDFTextRun(ctRegularTextRun, this));
+                _runs.add(newTextRun(ctRegularTextRun));
             }
         }
 
@@ -105,6 +107,41 @@ public class XDDFTextParagraph {
         }
     }
 
+    /**
+     * Removes all runs from this paragraph, but keeps the paragraph properties
+     * and the character properties of the last run as end paragraph properties.
+     */
+    @Internal
+    public void clearButKeepProperties() {
+        // Capture the last run's properties before removing anything - _runs can
+        // include field-backed runs (<a:fld>, e.g. slide number/date placeholders),
+        // and reading from one after its underlying XML has already been removed
+        // throws XmlValueDisconnectedException. See
+        // https://github.com/apache/poi/issues/919
+        if (!_runs.isEmpty()) {
+            XDDFTextRun lastRun = _runs.get(_runs.size() - 1);
+            CTTextCharacterProperties cpOther = lastRun.getProperties();
+            if (cpOther != null) {
+                if (_p.isSetEndParaRPr()) {
+                    _p.unsetEndParaRPr();
+                }
+                CTTextCharacterProperties cp = _p.addNewEndParaRPr();
+                cp.set(cpOther);
+            }
+        }
+
+        for (int i = _p.sizeOfBrArray(); i > 0; i--) {
+            _p.removeBr(i - 1);
+        }
+        for (int i = _p.sizeOfFldArray(); i > 0; i--) {
+            _p.removeFld(i - 1);
+        }
+        for (int i = _p.sizeOfRArray(); i > 0; i--) {
+            _p.removeR(i - 1);
+        }
+        _runs.clear();
+    }
+
     public String getText() {
         StringBuilder out = new StringBuilder();
         for (XDDFTextRun r : _runs) {
@@ -133,12 +170,20 @@ public class XDDFTextParagraph {
             CTTextCharacterProperties prevProps = tr.getProperties();
             // let's find one which is not undefined
             if (prevProps != null) {
-                br.setRPr((CTTextCharacterProperties) prevProps.copy());
+                CTTextCharacterProperties brProps = (CTTextCharacterProperties) prevProps.copy();
+                // don't copy hlink properties
+                if (brProps.isSetHlinkClick()) {
+                    brProps.unsetHlinkClick();
+                }
+                if (brProps.isSetHlinkMouseOver()) {
+                    brProps.unsetHlinkMouseOver();
+                }
+                br.setRPr(brProps);
                 break;
             }
         }
         @SuppressWarnings("unchecked")
-        T run = (T) new XDDFTextRun(br, this);
+        T run = (T) newTextRun(br);
         _runs.add(run);
         return run;
     }
@@ -155,7 +200,7 @@ public class XDDFTextParagraph {
         f.setT(text);
         CTTextCharacterProperties rPr = f.addNewRPr();
         rPr.setLang(LocaleUtil.getUserLocale().toLanguageTag());
-        XDDFTextRun run = new XDDFTextRun(f, this);
+        XDDFTextRun run = newTextRun(f);
         _runs.add(run);
         return run;
     }
@@ -171,9 +216,43 @@ public class XDDFTextParagraph {
         CTTextCharacterProperties rPr = r.addNewRPr();
         rPr.setLang(LocaleUtil.getUserLocale().toLanguageTag());
         @SuppressWarnings("unchecked")
-        T run = (T) new XDDFTextRun(r, this);
+        T run = (T) newTextRun(r);
         _runs.add(run);
         return run;
+    }
+
+    /**
+     * Creates the run wrapper for a regular text run.
+     * Subclasses override this to return their specific run implementations.
+     *
+     * @param run the XML run
+     * @return the run wrapper
+     */
+    @Internal
+    protected XDDFTextRun newTextRun(CTRegularTextRun run) {
+        return new XDDFTextRun(run, this);
+    }
+
+    /**
+     * Creates the run wrapper for a text field.
+     *
+     * @param run the XML text field
+     * @return the run wrapper
+     */
+    @Internal
+    protected XDDFTextRun newTextRun(CTTextField run) {
+        return new XDDFTextRun(run, this);
+    }
+
+    /**
+     * Creates the run wrapper for a line break.
+     *
+     * @param run the XML line break
+     * @return the run wrapper
+     */
+    @Internal
+    protected XDDFTextRun newTextRun(CTTextLineBreak run) {
+        return new XDDFTextRun(run, this);
     }
 
     /**
@@ -197,9 +276,29 @@ public class XDDFTextParagraph {
      *            Use <code>null</code> to unset the indentation level.
      */
     public void setIndentationLevel(Integer level) {
-        if (_p.isSetPPr()) {
-            getProperties().setLevel(level);
+        if (level == null) {
+            if (_p.isSetPPr()) {
+                getProperties().setLevel(null);
+            }
+        } else {
+            getOrCreateProperties().setLevel(level);
         }
+    }
+
+    /**
+     * Sets the paragraph indentation using the raw OOXML level, i.e. the
+     * value stored in the {@code lvl} attribute (0-based).
+     *
+     * @param rawLevel the raw OOXML level, between 0 and 8
+     * @deprecated use {@link #setIndentationLevel(Integer)}, which is 1-based
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public void setIndentLevel(int rawLevel) {
+        if (rawLevel < 0 || 8 < rawLevel) {
+            throw new IllegalArgumentException("Minimum inclusive = 0. Maximum inclusive = 8, but was: " + rawLevel);
+        }
+        setIndentationLevel(rawLevel + 1);
     }
 
     /**
@@ -300,7 +399,7 @@ public class XDDFTextParagraph {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetMarL,
                 CTTextParagraphProperties::getMarL)
-            .map(Units::toPoints).orElse(null);
+            .map(Units::toPoints).orElse(0.);
     }
 
     /**
@@ -333,7 +432,7 @@ public class XDDFTextParagraph {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetMarR,
                 CTTextParagraphProperties::getMarR)
-            .map(Units::toPoints).orElse(null);
+            .map(Units::toPoints).orElse(0.);
     }
 
     /**
@@ -434,6 +533,24 @@ public class XDDFTextParagraph {
         if (linespacing != null || _p.isSetPPr()) {
             getOrCreateProperties().setLineSpacing(linespacing);
         }
+    }
+
+    /**
+     * Sets the line spacing in points.
+     *
+     * @param points the line spacing in points, or {@code null} to unset
+     */
+    public void setLineSpacingPoints(Double points) {
+        setLineSpacingXddf(points == null ? null : new XDDFSpacingPoints(points));
+    }
+
+    /**
+     * Sets the line spacing as a percentage of the normal line height.
+     *
+     * @param percent the percentage, where 100 means 100%, or {@code null} to unset
+     */
+    public void setLineSpacingPercent(Double percent) {
+        setLineSpacingXddf(percent == null ? null : new XDDFSpacingPercent(percent));
     }
 
     /**
@@ -546,6 +663,24 @@ public class XDDFTextParagraph {
     }
 
     /**
+     * Sets the space before this paragraph in points.
+     *
+     * @param points the space in points, or {@code null} to unset
+     */
+    public void setSpaceBeforePoints(Double points) {
+        setSpaceBeforeXddf(points == null ? null : new XDDFSpacingPoints(points));
+    }
+
+    /**
+     * Sets the space before this paragraph as a percentage of the line height.
+     *
+     * @param percent the percentage, where 100 means 100%, or {@code null} to unset
+     */
+    public void setSpaceBeforePercent(Double percent) {
+        setSpaceBeforeXddf(percent == null ? null : new XDDFSpacingPercent(percent));
+    }
+
+    /**
      * @return spacing before in points, or null if unset/not point-based
      */
     public Double getSpaceBeforePoints() {
@@ -604,6 +739,24 @@ public class XDDFTextParagraph {
     }
 
     /**
+     * Sets the space after this paragraph in points.
+     *
+     * @param points the space in points, or {@code null} to unset
+     */
+    public void setSpaceAfterPoints(Double points) {
+        setSpaceAfterXddf(points == null ? null : new XDDFSpacingPoints(points));
+    }
+
+    /**
+     * Sets the space after this paragraph as a percentage of the line height.
+     *
+     * @param percent the percentage, where 100 means 100%, or {@code null} to unset
+     */
+    public void setSpaceAfterPercent(Double percent) {
+        setSpaceAfterXddf(percent == null ? null : new XDDFSpacingPercent(percent));
+    }
+
+    /**
      * @return spacing after in points, or null if unset/not point-based
      */
     public Double getSpaceAfterPoints() {
@@ -612,23 +765,63 @@ public class XDDFTextParagraph {
     }
 
     /**
-     * @return the paragraph indentation level
+     * Returns the paragraph indentation using the raw OOXML level, i.e. the
+     * value stored in the {@code lvl} attribute (0-based).
+     *
+     * @return the raw OOXML level, 0 if unset
+     * @deprecated use {@link #getIndentationLevel()}, which is 1-based
      */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public int getIndentLevel() {
-        return getIndentationLevel();
+        CTTextParagraphProperties pPr = _p.getPPr();
+        return pPr == null || !pPr.isSetLvl() ? 0 : pPr.getLvl();
     }
 
     /**
      * @return the left margin (in points) of the paragraph or null, if unset
+     * @deprecated use {@link #getMarginLeft()} instead
      */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public Double getLeftMargin() {
         return getMarginLeft();
     }
 
     /**
+     * @return the right margin (in points) of the paragraph or null, if unset
+     * @deprecated use {@link #getMarginRight()} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public Double getRightMargin() {
+        return getMarginRight();
+    }
+
+    /**
+     * @param leftMargin the left margin (in points) or null to unset
+     * @deprecated use {@link #setMarginLeft(Double)} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public void setLeftMargin(Double leftMargin) {
+        setMarginLeft(leftMargin);
+    }
+
+    /**
+     * @param rightMargin the right margin (in points) or null to unset
+     * @deprecated use {@link #setMarginRight(Double)} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
+    public void setRightMargin(Double rightMargin) {
+        setMarginRight(rightMargin);
+    }
+
+    /**
      * @return the font of bullet characters within a given paragraph, or null
      */
-    public String getBulletFont() {
+    public String getBulletFontName() {
         XDDFFont bulletFont = getBulletFontXddf();
         return bulletFont == null ? null : bulletFont.getTypeface();
     }
@@ -656,6 +849,29 @@ public class XDDFTextParagraph {
     }
 
     /**
+     * Sets the bullet color from an AWT color.
+     * The opacity of the color is preserved as an alpha transform.
+     *
+     * @param color the bullet color, or {@code null} to unset
+     */
+    public void setBulletFontColor(Color color) {
+        if (color == null) {
+            getOrCreateBulletProperties().setBulletColor(null);
+            return;
+        }
+        getOrCreateBulletProperties().setBulletColor(
+            XDDFColor.from(new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()}));
+        if (color.getAlpha() < 255) {
+            // keep the opacity, DrawingML stores the alpha as a fraction between 0 and 1
+            CTColor buClr = _p.getPPr().getBuClr();
+            if (buClr != null && buClr.isSetSrgbClr()) {
+                XDDFPositiveFixedPercentage.of(buClr.getSrgbClr().addNewAlpha())
+                    .setValue(color.getAlpha() / 255.0d);
+            }
+        }
+    }
+
+    /**
      * Specifies the color to be used on bullet characters has to follow text
      * color within a given paragraph.
      */
@@ -664,7 +880,7 @@ public class XDDFTextParagraph {
     }
 
     /**
-     * @return the bullet character, or null
+     * @return the character to be used in place of the standard bullet point
      */
     public String getBulletCharacter() {
         return findDefinedParagraphProperty(
@@ -748,7 +964,7 @@ public class XDDFTextParagraph {
             props -> new XDDFParagraphBulletProperties(props).getBulletStyle()).orElse(null);
     }
 
-    public void setBulletStyle(XDDFBulletStyle style) {
+    public void setBulletStyleXddf(XDDFBulletStyle style) {
         if (style != null || _p.isSetPPr()) {
             getOrCreateBulletProperties().setBulletStyle(style);
         }

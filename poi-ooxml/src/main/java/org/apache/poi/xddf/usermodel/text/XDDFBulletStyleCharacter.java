@@ -44,7 +44,7 @@ public class XDDFBulletStyleCharacter implements XDDFBulletStyle {
         return style.getChar();
     }
 
-    public void setCharacter(String value) {
+    public final void setCharacter(String value) {
         style.setChar(value);
     }
 }

@@ -34,18 +34,15 @@ import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
+import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.XDDFFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFLineProperties;
 import org.apache.poi.xddf.usermodel.XDDFPositiveFixedPercentage;
 import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
-import org.apache.poi.xddf.usermodel.text.CapitalsType;
-import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
@@ -104,10 +101,11 @@ public class XDDFTextRun {
     }
 
     /**
-     * @return the text of this run
+     * @return the raw text of this run
      * @deprecated use {@link #getText()} instead
      */
     @Deprecated
+    @Removal(version = "7.0.0")
     public String getRawText() {
         return getText();
     }
@@ -130,8 +128,11 @@ public class XDDFTextRun {
     }
 
     /**
-     * @return whether this run is underlined
+     * @return whether the text is underlined
+     * @deprecated use {@link #isUnderlined()} instead
      */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public boolean isUnderline() {
         return isUnderlined();
     }
@@ -491,13 +492,13 @@ public class XDDFTextRun {
 
 
     /**
-     * @return font size in points or {@code XSSFFont.DEFAULT_FONT_SIZE} if font size is not set.
+     * @return font size in points or {@code XDDFFont.DEFAULT_FONT_SIZE} if font size is not set.
      */
     public Double getFontSize() {
         Integer size = findDefinedProperty(
                 CTTextCharacterProperties::isSetSz,
                 CTTextCharacterProperties::getSz)
-            .orElse(100 * XSSFFont.DEFAULT_FONT_SIZE); // default font size
+            .orElse(100 * XDDFFont.DEFAULT_FONT_SIZE); // default font size
         double scale = 1.0 / 100;
         if (_parent.getParentBody().getBodyProperties() != null) {
             scale = _parent.getParentBody().getBodyProperties().getAutoFit().getFontScale() / 10_000_000.0;
@@ -683,9 +684,12 @@ public class XDDFTextRun {
     }
 
     /**
-     * @param create whether the character properties should be created if not present
-     * @return the character properties of this run
+     * Return the character properties
+     *
+     * @param create if true, create an empty character properties object if it doesn't exist
+     * @return the character properties or null if create was false and the properties haven't exist
      */
+    @Internal
     public CTTextCharacterProperties getRPr(boolean create) {
         return create ? getOrCreateProps() : getProperties();
     }
@@ -774,13 +778,24 @@ public class XDDFTextRun {
         setFillProperties(props);
     }
 
+    /**
+     * @deprecated use {@link setFontColoring(XDDFColor)} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setFontColor(XDDFColor color) {
         setFontColoring(color);
     }
 
+    /**
+     * @deprecated use {@link setFontColoring(Color)} instead
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setFontColor(Color color) {
         setFontColoring(color);
     }
+    
     private XDDFRunProperties getOrCreateProperties() {
         if (_properties == null) {
             _properties = new XDDFRunProperties(getOrCreateProps());

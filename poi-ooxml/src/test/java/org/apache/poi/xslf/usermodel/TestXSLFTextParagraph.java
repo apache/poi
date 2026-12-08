@@ -356,8 +356,8 @@ class TestXSLFTextParagraph {
         assertEquals(0.0, p.getLeftMargin(), 0);
         p.setLeftMargin(72.0);
         assertEquals(72.0, p.getLeftMargin(), 0);
-        p.setLeftMargin(-1.0); // the value of -1.0 resets to the defaults
-        assertEquals(-1.0, p.getLeftMargin(), 0);
+        // the consolidated XDDF implementation validates the margin range
+        assertThrows(IllegalArgumentException.class, () -> p.setLeftMargin(-1.0));
         p.setLeftMargin(null);
         assertEquals(0d, p.getLeftMargin(), 0); // default will be taken from master
 
@@ -432,7 +432,8 @@ class TestXSLFTextParagraph {
             XSLFTextRun r4 = p.addLineBreak();
             assertEquals(20.0, r4.getFontSize(), 0);
 
-            assertEquals("Hello,\nWorld!\n", sh.getText());
+            // trailing empty lines are trimmed
+            assertEquals("Hello,\nWorld!", sh.getText());
 
             // "You cannot change text of a line break, it is always '\\n'"
             assertThrows(IllegalStateException.class, () -> r2.setText("aaa"));
@@ -531,6 +532,27 @@ class TestXSLFTextParagraph {
                     assertEquals("after", runs.get(3).getRawText());
                 }
             }
+        }
+    }
+
+    @Test
+    void lineBreakDoesNotCopyHyperlink() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFTextShape sh = ppt.createSlide().createAutoShape();
+            XSLFTextParagraph p = sh.addNewTextParagraph();
+
+            XSLFTextRun linked = p.addNewTextRun();
+            linked.setText("linked");
+            linked.setFontSize(20.0);
+            linked.getRPr(true).addNewHlinkClick().setId("rId1");
+            linked.getRPr(true).addNewHlinkMouseOver().setId("rId2");
+
+            XSLFTextRun lineBreak = p.addLineBreak();
+            assertNotNull(lineBreak.getRPr(false));
+            assertFalse(lineBreak.getRPr(false).isSetHlinkClick());
+            assertFalse(lineBreak.getRPr(false).isSetHlinkMouseOver());
+            // the other properties are still copied
+            assertEquals(20.0, lineBreak.getFontSize(), 0);
         }
     }
 }

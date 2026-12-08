@@ -41,7 +41,6 @@ import org.apache.poi.xddf.usermodel.XDDFTable;
 import org.apache.poi.xddf.usermodel.XDDFTableGrid;
 import org.apache.poi.xddf.usermodel.XDDFTableProperties;
 import org.apache.poi.xddf.usermodel.XDDFTableRow;
-import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
@@ -220,7 +219,7 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
         grid.addColumn(width);
         for (XSLFTableRow row : _rows) {
             XSLFTableCell cell = row.addCell();
-            new XDDFTextBody(cell, cell.getTextBody(true)).initialize();
+            cell.addNewTextParagraph();
         }
     }
 
@@ -238,7 +237,7 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
         grid.insertColumn(colIdx, width);
         for (XSLFTableRow row : _rows) {
             XSLFTableCell cell = row.insertCell(colIdx);
-            new XDDFTextBody(cell, cell.getTextBody(true)).initialize();
+            cell.addNewTextParagraph();
         }
     }
 

@@ -34,8 +34,6 @@ import org.apache.poi.sl.usermodel.PaintStyle;
 import org.apache.poi.sl.usermodel.PaintStyle.SolidPaint;
 import org.apache.poi.sl.usermodel.TextRun;
 import org.apache.poi.util.Beta;
-import org.apache.poi.util.Internal;
-import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.XDDFColor;
@@ -80,11 +78,6 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
     }
 
     @Override
-    public String getRawText(){
-        return super.getText();
-    }
-
-    @Override
     public void setFontColor(PaintStyle color) {
         if (!(color instanceof SolidPaint sp)) {
             LOG.atWarn().log("Currently only SolidPaint is supported!");
@@ -95,7 +88,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
     }
 
     @Override
-    public PaintStyle getFontColor(){
+    public PaintStyle getFontColor() {
         XSLFShape shape = getParagraph().getParentShape();
         final boolean hasPlaceholder = shape.getPlaceholder() != null;
         return fetchCharacterProperty((props, val) -> fetchFontColor(props, val, shape, hasPlaceholder));
@@ -198,23 +191,6 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
         setHighlight(XDDFColor.from(new byte[] {(byte)c.getRed(), (byte)c.getGreen(), (byte)c.getBlue()}));
     }
 
-
-    @Override
-    public void setFontSize(Double fontSize){
-        CTTextCharacterProperties rPr = getRPr(true);
-        if(fontSize == null) {
-            if (rPr.isSetSz()) {
-                rPr.unsetSz();
-            }
-        } else {
-            if (fontSize < 1.0) {
-                throw new IllegalArgumentException("Minimum font size is 1pt but was " + fontSize);
-            }
-
-            rPr.setSz(MathUtil.safeDoubleToInt(100*fontSize));
-        }
-    }
-
     @Override
     public Double getFontSize(){
         double scale = 1;
@@ -238,6 +214,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
      * @return the spacing between characters within a text run,
      * If this attribute is omitted than a value of 0 or no adjustment is assumed.
      */
+    @Override
     @SuppressWarnings("WeakerAccess")
     public Double getCharacterSpacing(){
         Double d = fetchCharacterProperty((props, val) -> {
@@ -256,17 +233,13 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
      * </p>
      *
      * @param spc  character spacing in points.
+     * @deprecated use {@link #setCharacterSpacing(Double)} instead
      */
     @SuppressWarnings("WeakerAccess")
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setCharacterSpacing(double spc){
-        CTTextCharacterProperties rPr = getRPr(true);
-        if(spc == 0.0) {
-            if(rPr.isSetSpc()) {
-                rPr.unsetSpc();
-            }
-        } else {
-            rPr.setSpc(MathUtil.safeDoubleToInt(100*spc));
-        }
+        setCharacterSpacing(Double.valueOf(spc));
     }
 
     @Override
@@ -386,21 +359,6 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
         super.setUnderline(underline ? UnderlineType.SINGLE : UnderlineType.NONE);
     }
 
-    /**
-     * Return the character properties
-     *
-     * @param create if true, create an empty character properties object if it doesn't exist
-     * @return the character properties or null if create was false and the properties haven't exist
-     */
-    @Internal
-    public CTTextCharacterProperties getRPr(boolean create) {
-        if (create) {
-            return getOrCreateProps();
-        } else {
-            return getProperties();
-        }
-    }
-
     @Override
     public String toString(){
         return "[" + getClass() + "]" + getRawText();
@@ -505,7 +463,6 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
         }
         return null;
     }
-
 
     private final class XSLFFontInfo implements FontInfo {
         private final FontGroup fontGroup;

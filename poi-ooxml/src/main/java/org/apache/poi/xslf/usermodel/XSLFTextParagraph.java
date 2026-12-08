@@ -38,15 +38,14 @@ import org.apache.poi.sl.usermodel.TabStop.TabStopType;
 import org.apache.poi.sl.usermodel.TextParagraph;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
-import org.apache.poi.util.MathUtil;
+import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
-import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.text.AutonumberScheme;
 import org.apache.poi.xddf.usermodel.text.FontAlignment;
 import org.apache.poi.xddf.usermodel.text.TextAlignment;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePercent;
-import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleAutoNumbered;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletSizePoints;
+import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleAutoNumbered;
 import org.apache.poi.xddf.usermodel.text.XDDFBulletStyleCharacter;
 import org.apache.poi.xddf.usermodel.text.XDDFFont;
 import org.apache.poi.xddf.usermodel.text.XDDFTabStop;
@@ -55,6 +54,7 @@ import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xslf.model.CharacterPropertyFetcher;
 import org.apache.poi.xslf.model.ParagraphPropertyFetcher;
 import org.apache.poi.xslf.model.ParagraphPropertyFetcher.ParaPropFetcher;
+import static org.apache.poi.xssf.usermodel.XSSFRelation.NS_PRESENTATIONML;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
@@ -64,12 +64,8 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacing;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacingPercent;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacingPoint;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPlaceholder;
 import org.openxmlformats.schemas.presentationml.x2006.main.STPlaceholderType;
-
-import static org.apache.poi.xssf.usermodel.XSSFRelation.NS_PRESENTATIONML;
 
 /**
  * Represents a paragraph of text within the containing text body.
@@ -81,29 +77,9 @@ import static org.apache.poi.xssf.usermodel.XSSFRelation.NS_PRESENTATIONML;
 public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagraph<XSLFShape,XSLFTextParagraph,XSLFTextRun> {
     private final XSLFTextShape _shape;
 
-    @FunctionalInterface
-    private interface Procedure {
-        void accept();
-    }
-
     XSLFTextParagraph(CTTextParagraph p, XSLFTextShape shape) {
         super(p, shape.getTextBody());
         _shape = shape;
-        _runs.clear();
-        try (XmlCursor c = _p.newCursor()) {
-            if (c.toFirstChild()) {
-                do {
-                    XmlObject r = c.getObject();
-                    if (r instanceof CTTextLineBreak tlb) {
-                        _runs.add(newTextRun(tlb));
-                    } else if (r instanceof CTTextField tf) {
-                        _runs.add(newTextRun(tf));
-                    } else if (r instanceof CTRegularTextRun rtr) {
-                        _runs.add(newTextRun(rtr));
-                    }
-                } while (c.toNextSibling());
-            }
-        }
     }
 
     public String getText() {
@@ -112,11 +88,6 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
             out.append(r.getText());
         }
         return out.toString();
-    }
-
-    @Internal
-    public CTTextParagraph getXmlObject() {
-        return _p;
     }
 
     @Override
@@ -196,22 +167,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      */
     @SuppressWarnings("WeakerAccess")
     public XSLFTextRun addLineBreak() {
-        XSLFLineBreak run = new XSLFLineBreak(_p.addNewBr(), this);
-        CTTextCharacterProperties brProps = run.getRPr(true);
-        if (!_runs.isEmpty()) {
-            // by default line break has the font size of the last text run
-            CTTextCharacterProperties prevRun = ((XSLFTextRun)_runs.get(_runs.size() - 1)).getRPr(true);
-            brProps.set(prevRun);
-            // don't copy hlink properties
-            if (brProps.isSetHlinkClick()) {
-                brProps.unsetHlinkClick();
-            }
-            if (brProps.isSetHlinkMouseOver()) {
-                brProps.unsetHlinkMouseOver();
-            }
-        }
-        _runs.add(run);
-        return run;
+        return super.appendLineBreak();
     }
 
     @Override
@@ -334,9 +290,14 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         }
     }
 
+    /**
+     * @deprecated use {@link XDDFTextParagraph#setBulletFontColor(Color)} instead
+     */
     @SuppressWarnings("WeakerAccess")
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setBulletFontColor(Color color) {
-        setBulletFontColor(DrawPaint.createSolidPaint(color));
+        super.setBulletFontColor(color);
     }
 
 
@@ -344,18 +305,18 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      * Set the color to be used on bullet characters within a given paragraph.
      *
      * @param color the bullet color
+     * @deprecated use {@link XDDFTextParagraph#setBulletFontColor(Color)} or {@link #setBulletColor(XDDFColor)} instead
      */
     @SuppressWarnings("WeakerAccess")
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setBulletFontColor(PaintStyle color) {
         if (!(color instanceof SolidPaint sp)) {
             throw new IllegalArgumentException("Currently XSLF only supports SolidPaint");
         }
 
-        // TODO: implement setting bullet color to null
         Color col = DrawPaint.applyColorTransform(sp.getSolidColor());
-
-        getOrCreateBulletProperties().setBulletColor(
-            XDDFColor.from(new byte[]{(byte) col.getRed(), (byte) col.getGreen(), (byte) col.getBlue()}));
+        super.setBulletFontColor(col);
     }
 
     /**
@@ -454,72 +415,6 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         });
     }
 
-
-    @Override
-    public void setLeftMargin(Double leftMargin) {
-        if (leftMargin == null && !_p.isSetPPr()) {
-            return;
-        }
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        if (leftMargin == null) {
-            if (pr.isSetMarL()) {
-                pr.unsetMarL();
-            }
-        } else {
-            pr.setMarL(Units.toEMU(leftMargin));
-        }
-
-    }
-
-    /**
-     * @return the left margin (in points) of the paragraph, null if unset
-     */
-    @Override
-    public Double getLeftMargin() {
-        return fetchParagraphProperty((props, val) -> {
-            if (props.isSetMarL()) {
-                val.accept(Units.toPoints(props.getMarL()));
-            }
-        });
-    }
-
-    @Override
-    public void setRightMargin(Double rightMargin) {
-        if (rightMargin == null && !_p.isSetPPr()) {
-            return;
-        }
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        if (rightMargin == null) {
-            if (pr.isSetMarR()) {
-                pr.unsetMarR();
-            }
-        } else {
-            pr.setMarR(Units.toEMU(rightMargin));
-        }
-    }
-
-    /**
-     *
-     * @return the right margin of the paragraph, null if unset
-     */
-    @Override
-    public Double getRightMargin() {
-        return fetchParagraphProperty((props, val) -> {
-            if (props.isSetMarR()) {
-                val.accept(Units.toPoints(props.getMarR()));
-            }
-        });
-    }
-
-    @Override
-    public Double getDefaultTabSize() {
-        return fetchParagraphProperty((props, val) -> {
-            if (props.isSetDefTabSz()) {
-                val.accept(Units.toPoints(POIXMLUnits.parseLength(props.xgetDefTabSz())));
-            }
-        });
-    }
-
     @SuppressWarnings("WeakerAccess")
     public double getStopPoints(final int idx) {
         Double d = fetchParagraphProperty((props,val) -> fetchTabStop(idx,props,val));
@@ -543,9 +438,20 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         XDDFTabStop.of(tabStops.addNewTab()).setPosition(value);
     }
 
+    /**
+     * @deprecated use {@link #setSpaceBeforePoints(Double)} or {@link #setSpaceBeforePercent(Double)} instead
+     */
     @Override
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setSpaceBefore(Double spaceBefore) {
-        setSpacing(spaceBefore, props -> props::getSpcBef, props -> props::addNewSpcBef, props -> props::unsetSpcBef);
+        if (spaceBefore == null) {
+            setSpaceBeforeXddf(null);
+        } else if (spaceBefore >= 0) {
+            setSpaceBeforePercent(spaceBefore);
+        } else {
+            setSpaceBeforePoints(-spaceBefore);
+        }
     }
 
     @Override
@@ -553,53 +459,25 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         return getSpacing(props -> props::getSpcBef);
     }
 
+    /**
+     * @deprecated use {@link #setSpaceAfterPoints(Double)} or {@link #setSpaceAfterPercent(Double)} instead
+     */
     @Override
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setSpaceAfter(Double spaceAfter) {
-        setSpacing(spaceAfter, props -> props::getSpcAft, props -> props::addNewSpcAft, props -> props::unsetSpcAft);
+        if (spaceAfter == null) {
+            setSpaceAfterXddf(null);
+        } else if (spaceAfter >= 0) {
+            setSpaceAfterPercent(spaceAfter);
+        } else {
+            setSpaceAfterPoints(-spaceAfter);
+        }
     }
 
     @Override
     public Double getSpaceAfter() {
         return getSpacing(props -> props::getSpcAft);
-    }
-
-    private void setSpacing(final Double space,
-        final Function<CTTextParagraphProperties,Supplier<CTTextSpacing>> getSpc,
-        final Function<CTTextParagraphProperties,Supplier<CTTextSpacing>> addSpc,
-        final Function<CTTextParagraphProperties,Procedure> unsetSpc
-    ) {
-        final CTTextParagraphProperties pPr = (space == null || _p.isSetPPr()) ?  _p.getPPr() : _p.addNewPPr();
-        if (pPr == null) {
-            return;
-        }
-
-        CTTextSpacing spc = getSpc.apply(pPr).get();
-
-        if (space == null) {
-            if (spc != null) {
-                // unset the space before on null input
-                unsetSpc.apply(pPr).accept();
-            }
-            return;
-        }
-
-        if (spc == null) {
-            spc = addSpc.apply(pPr).get();
-        }
-
-        if (space >= 0) {
-            if (spc.isSetSpcPts()) {
-                spc.unsetSpcPts();
-            }
-            final CTTextSpacingPercent pct = spc.isSetSpcPct() ? spc.getSpcPct() : spc.addNewSpcPct();
-            pct.setVal(MathUtil.safeDoubleToInt(space*1000));
-        } else {
-            if (spc.isSetSpcPct()) {
-                spc.unsetSpcPct();
-            }
-            final CTTextSpacingPoint pts = spc.isSetSpcPts() ? spc.getSpcPts() : spc.addNewSpcPts();
-            pts.setVal(MathUtil.safeDoubleToInt(-space*100));
-        }
     }
 
     private Double getSpacing(final Function<CTTextParagraphProperties,Supplier<CTTextSpacing>> getSpc) {
@@ -619,10 +497,14 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
     }
 
 
+    /**
+     * @deprecated use {@link #setIndentationLevel(Integer)} with a 1-based level instead
+     */
     @Override
+    @Deprecated
+    @Removal(version = "7.0.0")
     public void setIndentLevel(int level) {
-        CTTextParagraphProperties pr = _p.isSetPPr() ? _p.getPPr() : _p.addNewPPr();
-        pr.setLvl(level);
+        super.setIndentLevel(level);
     }
 
     @Override
@@ -1057,38 +939,6 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      * Helper method for appending text and keeping paragraph and character properties.
      * The character properties are moved to the end paragraph marker
      */
-    /* package */ void clearButKeepProperties() {
-        CTTextParagraph thisP = getXmlObject();
-
-        // Capture the last run's properties before removing anything - _runs can
-        // include field-backed runs (<a:fld>, e.g. slide number/date placeholders),
-        // and reading from one after its underlying XML has already been removed
-        // throws XmlValueDisconnectedException. See
-        // https://github.com/apache/poi/issues/919
-        if (!_runs.isEmpty()) {
-            XSLFTextRun lastRun = (XSLFTextRun) _runs.get(_runs.size() - 1);
-            CTTextCharacterProperties cpOther = lastRun.getRPr(false);
-            if (cpOther != null) {
-                if (thisP.isSetEndParaRPr()) {
-                    thisP.unsetEndParaRPr();
-                }
-                CTTextCharacterProperties cp = thisP.addNewEndParaRPr();
-                cp.set(cpOther);
-            }
-        }
-
-        for (int i=thisP.sizeOfBrArray(); i>0; i--) {
-            thisP.removeBr(i-1);
-        }
-        for (int i=thisP.sizeOfFldArray(); i>0; i--) {
-            thisP.removeFld(i-1);
-        }
-        for (int i=thisP.sizeOfRArray(); i>0; i--) {
-            thisP.removeR(i-1);
-        }
-        _runs.clear();
-    }
-
     @Override
     public boolean isHeaderOrFooter() {
         CTPlaceholder ph = getParentShape().getPlaceholderDetails().getCTPlaceholder(false);
@@ -1109,15 +959,18 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      *
      * @since 3.15-beta2
      */
+    @Override
     protected XSLFTextRun newTextRun(CTTextField r) {
         return new XSLFTextRun(r, this);
     }
 
+    @Override
     protected XSLFTextRun newTextRun(CTRegularTextRun r) {
         return new XSLFTextRun(r, this);
     }
 
     @SuppressWarnings("WeakerAccess")
+    @Override
     protected XSLFTextRun newTextRun(CTTextLineBreak r) {
         return new XSLFLineBreak(r, this);
     }

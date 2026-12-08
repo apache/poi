@@ -123,6 +123,13 @@ public class XSLFColor {
     private Color toColor(CTSRgbColor srgb) {
         // color in sRGB color space, i.e. same as AWT Color
         byte[] val = srgb.getVal();
+        if (val == null || val.length < 3) {
+            return null;
+        }
+        // older POI versions wrote the alpha as leading byte of the value
+        if (val.length == 4) {
+            return new Color(0xFF & val[1], 0xFF & val[2], 0xFF & val[3], 0xFF & val[0]);
+        }
         return new Color(0xFF & val[0], 0xFF & val[1], 0xFF & val[2]);
     }
 

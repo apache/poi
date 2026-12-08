@@ -39,6 +39,8 @@ import org.apache.poi.xslf.usermodel.XSLFTextShape;
 import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
 import org.apache.poi.xssf.usermodel.XSSFDrawing;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
+import org.apache.poi.xssf.usermodel.XSSFTextParagraph;
+import org.apache.poi.xssf.usermodel.XSSFTextRun;
 import org.apache.poi.xssf.usermodel.XSSFTextBox;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
@@ -77,7 +79,8 @@ class TestXDDFTextRun {
                 () -> r.setCharacterKerning(-1.0));
             assertContains(ex.getMessage(), "-1.0");
 
-            assertEquals(11.0, r.getFontSize(), 0);
+            // the run is a XSLFTextRun, so the default size comes from the slide master style
+            assertEquals(18.0, r.getFontSize(), 0);
             r.setFontSize(13.0);
             assertEquals(13.0, r.getFontSize(), 0);
 
@@ -208,6 +211,51 @@ class TestXDDFTextRun {
             // setting an opaque color again removes the alpha transform
             run.setFontColoring(new Color(1f, 1f, 0f));
             assertEquals(0, getSolidFillColor(run).sizeOfAlphaArray());
+        }
+    }
+
+    @Test
+    void testFontSizeAutoFitScale() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFTextBox shape = wb.createSheet().createDrawingPatriarch()
+                .createTextbox(new XSSFClientAnchor());
+            XSSFTextParagraph p = shape.getTextParagraphs().get(0);
+            XSSFTextRun r = p.addRegularRun("x");
+            r.setFontSize(11.0);
+
+            XDDFBodyProperties props = XDDFBodyProperties.of(shape.getCTShape().getTxBody().getBodyPr());
+            props.setAutoFit(new XDDFNormalAutoFit());
+            // XmlBeans copies the element when it is attached, so operate on the stored instance
+            XDDFNormalAutoFit fit = (XDDFNormalAutoFit) props.getAutoFit();
+
+            assertEquals(11.0, r.getFontSize(), 0);
+            fit.setFontScale(50_000);
+            assertEquals(5.5, r.getFontSize(), 0);
+            // the line space reduction influences the line spacing, not the font size
+            fit.setLineSpaceReduction(50_000);
+            assertEquals(5.5, r.getFontSize(), 0);
+            fit.setFontScale(200_000);
+            assertEquals(22.0, r.getFontSize(), 0);
+        }
+    }
+
+    @Test
+    void testFontSizeRange() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFTextBox shape = wb.createSheet().createDrawingPatriarch()
+                .createTextbox(new XSSFClientAnchor());
+            XSSFTextRun r = shape.getTextParagraphs().get(0).addRegularRun("x");
+
+            r.setFontSize(1.0);
+            assertEquals(1.0, r.getFontSize(), 0);
+            r.setFontSize(400.0);
+            assertEquals(400.0, r.getFontSize(), 0);
+            assertThrows(IllegalArgumentException.class, () -> r.setFontSize(0.9));
+            assertThrows(IllegalArgumentException.class, () -> r.setFontSize(400.1));
+
+            // -1 unsets the font size
+            r.setFontSize(-1.0);
+            assertEquals((double) XDDFFont.DEFAULT_FONT_SIZE, r.getFontSize(), 0);
         }
     }
 
