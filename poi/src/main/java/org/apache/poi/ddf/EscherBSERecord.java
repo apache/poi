@@ -490,7 +490,7 @@ public final class EscherBSERecord extends EscherRecord {
      * {@link #getRemainingData()}. The records after this one are read either way.
      *
      * @return the problem, or null if the blip was read as declared or there is none
-     * @since 6.1.0
+     * @since 6.0.1
      */
     public RecordFormatException getBlipError() {
         return blipError;
