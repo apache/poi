@@ -461,7 +461,8 @@ public abstract class TextFunction implements Function {
             if (_isCaseSensitive) {
                 result = haystack.indexOf(needle, startIndex);
             } else if (hasWildcard(needle)) {
-                result = wildcardIndexOf(haystack, needle, startIndex);
+                result = wildcardIndexOf(haystack.toUpperCase(Locale.ROOT),
+                        needle.toUpperCase(Locale.ROOT), startIndex);
             } else {
                 result = haystack.toUpperCase(Locale.ROOT)
                        .indexOf(needle.toUpperCase(Locale.ROOT), startIndex);
@@ -477,7 +478,7 @@ public abstract class TextFunction implements Function {
         }
 
         /**
-         * Case-insensitive search with the Excel wildcards: {@code ?} matches any single character,
+         * Search with the Excel wildcards (callers upper-case both strings first): {@code ?} matches any single character,
          * {@code *} any sequence of characters, and {@code ~} makes a following {@code ?}, {@code *}
          * or {@code ~} literal.
          * <p>
@@ -509,7 +510,7 @@ public abstract class TextFunction implements Function {
                         i++;
                     }
                 }
-                part[partLength++] = Character.toUpperCase(ch);
+                part[partLength++] = ch;
             }
             parts.add(Arrays.copyOf(part, partLength));
 
@@ -536,7 +537,7 @@ public abstract class TextFunction implements Function {
 
         private static boolean matchesAt(String haystack, int start, int[] part) {
             for (int i = 0; i < part.length; i++) {
-                if (part[i] != ANY_CHAR && part[i] != Character.toUpperCase(haystack.charAt(start + i))) {
+                if (part[i] != ANY_CHAR && part[i] != haystack.charAt(start + i)) {
                     return false;
                 }
             }
