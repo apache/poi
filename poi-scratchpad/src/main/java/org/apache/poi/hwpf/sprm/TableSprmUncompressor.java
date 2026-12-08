@@ -25,10 +25,17 @@ import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.LittleEndian;
 
+import static org.apache.logging.log4j.util.Unbox.box;
+
 @Internal
 public final class TableSprmUncompressor extends SprmUncompressor {
 
   private static final Logger LOG = PoiLogManager.getLogger(TableSprmUncompressor.class);
+
+  /**
+   * A table row holds at most 63 cells, so itcMac of a sprmTDefTable cannot exceed that.
+   */
+  private static final int MAX_CELLS_PER_ROW = 63;
 
   public TableSprmUncompressor() {
   }
@@ -45,7 +52,12 @@ public final class TableSprmUncompressor extends SprmUncompressor {
         if ( grpprl != null && sprmOperation.getGrpprlOffset() < grpprl.length ) {
             // itcMac is an unsigned cell count; reading it as a signed byte made a
             // crafted value of 0x80 or more negative and allocated a negative-length array
-            short itcMac = (short) (grpprl[sprmOperation.getGrpprlOffset()] & 0xFF);
+            short itcMac = (short) ( grpprl[sprmOperation.getGrpprlOffset()] & 0xFF );
+            if ( itcMac > MAX_CELLS_PER_ROW ) {
+                LOG.atWarn().log( "Table row declared {} columns, more than the {} a row can hold - assuming one",
+                        box( itcMac ), box( MAX_CELLS_PER_ROW ) );
+                itcMac = 1;
+            }
             tableProperties = new TableProperties( itcMac );
         } else {
             LOG.atWarn().log("Some table rows didn't specify number of columns in SPRMs");
@@ -135,15 +147,22 @@ public final class TableSprmUncompressor extends SprmUncompressor {
         int offset = sprm.getGrpprlOffset();
         // itcMac is an unsigned cell count; see uncompressTAP
         short itcMac = (short) (grpprl[offset] & 0xFF);
+
+        // the operand is the count, then itcMac + 1 cell boundaries, then the cell
+        // descriptors. Reject a count the row or the operand cannot hold instead of
+        // sizing the arrays from it and failing part way through the boundaries.
+        int endOfOperand = Math.min(grpprl.length, offset + sprm.size() - 4);
+        if (itcMac > MAX_CELLS_PER_ROW || offset + 1 + (itcMac + 1) * 2 > endOfOperand) {
+          LOG.atWarn().log("Ignoring sprmTDefTable declaring {} cells, which neither a row nor the operand can hold",
+                  box(itcMac));
+          break;
+        }
+
         short[] rgdxaCenter = new short[itcMac + 1];
         TableCellDescriptor[] rgtc = new TableCellDescriptor[itcMac];
-        //I use varParam[0] and newTAP._itcMac interchangably
-        newTAP.setItcMac (itcMac);
-        newTAP.setRgdxaCenter (rgdxaCenter);
-        newTAP.setRgtc (rgtc);
 
         // get the rgdxaCenters
-        for (int x = 0; x < itcMac; x++) {
+        for (int x = 0; x <= itcMac; x++) {
           rgdxaCenter[x] = LittleEndian.getShort (grpprl, offset + (1 + (x * 2)));
         }
 
@@ -162,7 +181,12 @@ public final class TableSprmUncompressor extends SprmUncompressor {
             rgtc[x] = new TableCellDescriptor();
         }
 
-        rgdxaCenter[itcMac] = LittleEndian.getShort (grpprl, offset + (1 + (itcMac * 2)));
+        // only set the fully built arrays, so a failure part way through cannot leave
+        // the TAP with a cell count that its arrays don't back
+        //I use varParam[0] and newTAP._itcMac interchangably
+        newTAP.setItcMac (itcMac);
+        newTAP.setRgdxaCenter (rgdxaCenter);
+        newTAP.setRgtc (rgtc);
         break;
       }
       case 0x09:

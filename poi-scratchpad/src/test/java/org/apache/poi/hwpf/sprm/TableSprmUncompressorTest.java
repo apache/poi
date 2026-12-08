@@ -19,9 +19,10 @@
 package org.apache.poi.hwpf.sprm;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import org.apache.poi.hwpf.usermodel.TableProperties;
+import org.apache.poi.util.LittleEndian;
 import org.junit.jupiter.api.Test;
 
 public class TableSprmUncompressorTest {
@@ -62,7 +63,7 @@ public class TableSprmUncompressorTest {
 
     @Test
     void testSprmTDefTableHighItcMac() {
-        // same sprmTDefTable as above, but with itcMac (the cell count, one byte at
+        // the same sprmTDefTable as above, but with itcMac (the cell count, one byte at
         // index 4) set to 0x80. Read as a signed byte that is -128, so the cell arrays
         // were allocated with a negative length and uncompressTAP threw a raw
         // NegativeArraySizeException out of HWPF table parsing on a crafted .doc.
@@ -86,7 +87,63 @@ public class TableSprmUncompressorTest {
         SprmBuffer sprmBuffer = new SprmBuffer( buf, 2 );
 
         TableProperties tableProperties = TableSprmUncompressor.uncompressTAP( sprmBuffer );
-        assertEquals( 128, tableProperties.getItcMac() );
-        assertTrue( tableProperties.getRgtc().length >= 0 );
+
+        // 128 cells is both more than a row can hold and more than the 47-byte operand
+        // holds, so the leading count is not used and the sprm is skipped rather than
+        // half applied: the properties stay consistent and every descriptor is present
+        assertEquals( 1, tableProperties.getItcMac() );
+        assertEquals( 1, tableProperties.getRgdxaCenter().length );
+        assertEquals( 1, tableProperties.getRgtc().length );
+        assertNotNull( tableProperties.getRgtc()[0] );
+    }
+
+    @Test
+    void testSprmTDefTableWellFormedHighItcMac() {
+        // a sprmTDefTable whose operand does hold all 128 cells it claims, so only the
+        // cell count itself is out of range. A row holds at most 63 cells, so the sprm
+        // is skipped and the properties keep the cells they were built with.
+        final int itcMac = 128;
+        final int operandSize = 1 + ( itcMac + 1 ) * 2 + itcMac * 20;
+        final byte[] example = new byte[4 + operandSize];
+        LittleEndian.putShort( example, 0, (short) 0xD608 );
+        LittleEndian.putUShort( example, 2, operandSize );
+        example[4] = (byte) itcMac;
+        for ( int x = 0; x <= itcMac; x++ ) {
+            LittleEndian.putShort( example, 5 + x * 2, (short) ( 100 * x ) );
+        }
+
+        SprmOperation sprmOperation = new SprmOperation( example, 0 );
+        assertEquals( SprmOperation.TYPE_TAP, sprmOperation.getType() );
+        assertEquals( (short) 0x08, sprmOperation.getOperation() );
+
+        TableProperties tableProperties = new TableProperties( (short) 2 );
+        TableSprmUncompressor.unCompressTAPOperation( tableProperties, sprmOperation );
+
+        assertEquals( 2, tableProperties.getItcMac() );
+        assertEquals( 2, tableProperties.getRgtc().length );
+        assertNotNull( tableProperties.getRgtc()[0] );
+        assertNotNull( tableProperties.getRgtc()[1] );
+    }
+
+    @Test
+    void testSprmTDefTableTruncatedOperand() {
+        // a sprmTDefTable that declares two cells but whose operand stops before the
+        // three cell boundaries. The arrays used to be sized from the count and set on
+        // the properties before the boundaries were read, so the swallowed
+        // ArrayIndexOutOfBoundsException left a cell count with no data behind it.
+        final byte[] example = { (byte) 0x08, (byte) 0xD6, (byte) 0x04, (byte) 0x00,
+                (byte) 0x02, (byte) 0x94, (byte) 0xFF, (byte) 0x53 };
+
+        SprmOperation sprmOperation = new SprmOperation( example, 0 );
+        assertEquals( SprmOperation.TYPE_TAP, sprmOperation.getType() );
+        assertEquals( (short) 0x08, sprmOperation.getOperation() );
+
+        TableProperties tableProperties = new TableProperties( (short) 1 );
+        TableSprmUncompressor.unCompressTAPOperation( tableProperties, sprmOperation );
+
+        assertEquals( 1, tableProperties.getItcMac() );
+        assertEquals( 1, tableProperties.getRgdxaCenter().length );
+        assertEquals( 1, tableProperties.getRgtc().length );
+        assertNotNull( tableProperties.getRgtc()[0] );
     }
 }
