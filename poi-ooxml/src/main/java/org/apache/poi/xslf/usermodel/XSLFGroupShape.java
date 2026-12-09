@@ -81,13 +81,13 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
         return _grpSpPr.getXmlObject().getXfrm();
     }
 
-    protected XDDFGroupTransform2D getXDDFXfrm() {
+    protected XDDFGroupTransform2D getDrawingXfrm() {
         return _grpSpPr.getGroupTransform2D();
     }
 
     @Override
     public Rectangle2D getAnchor(){
-        var xfrm = getXDDFXfrm();
+        var xfrm = getDrawingXfrm();
         double x = Units.toPoints(xfrm.getOffset().getX());
         double y = Units.toPoints(xfrm.getOffset().getY());
         double cx = Units.toPoints(xfrm.getExtension().getX());
@@ -111,7 +111,7 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
      */
     @Override
     public Rectangle2D getInteriorAnchor(){
-        var xfrm = getXDDFXfrm();
+        var xfrm = getDrawingXfrm();
         double x = Units.toPoints(xfrm.getChildOffset().getX());
         double y = Units.toPoints(xfrm.getChildOffset().getY());
         double cx = Units.toPoints(xfrm.getChildExtension().getX());
@@ -321,13 +321,13 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
 
     @Override
     public boolean getFlipHorizontal(){
-        var xfrm = getXDDFXfrm();
+        var xfrm = getDrawingXfrm();
         return xfrm != null && Boolean.TRUE.equals(xfrm.getFlipHorizontal());
     }
 
     @Override
     public boolean getFlipVertical(){
-        var xfrm = getXDDFXfrm();
+        var xfrm = getDrawingXfrm();
         return xfrm != null && Boolean.TRUE.equals(xfrm.getFlipVertical());
     }
 
@@ -338,7 +338,7 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
 
     @Override
     public double getRotation(){
-        var xfrm = getXDDFXfrm();
+        var xfrm = getDrawingXfrm();
         return (xfrm == null || xfrm.getRotation() == null) ? 0 : xfrm.getRotation();
     }
 

@@ -99,7 +99,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
             return;
         }
 
-        XDDFShapeStyle style = shape.getXDDFSpStyle();
+        XDDFShapeStyle style = shape.getDrawingSpStyle();
         CTSchemeColor phClr = null;
         if (style != null && style.getFontReference() != null) {
             phClr = style.getFontReference().getXmlObject().getSchemeClr();
@@ -237,7 +237,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
      */
     @SuppressWarnings("WeakerAccess")
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setCharacterSpacing(double spc){
         setCharacterSpacing(Double.valueOf(spc));
     }
@@ -296,7 +296,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
      */
     @Override
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setStrikethrough(boolean strike) {
         super.setStrikethrough(strike ? StrikeType.SINGLE_STRIKE : StrikeType.NO_STRIKE);
     }
@@ -327,15 +327,15 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
      * @return whether a run of text will be formatted as capitals text.
      */
     @Override
-    public TextCapitals getTextCapitals() {
+    public TextCap getTextCap() {
         CapitalsType capitals = getCapitals();
         if (capitals == null) {
-            return TextCapitals.NONE;
+            return TextCap.NONE;
         }
         return switch (capitals) {
-            case ALL -> TextCapitals.ALL;
-            case SMALL -> TextCapitals.SMALL;
-            default -> TextCapitals.NONE;
+            case ALL -> TextCap.ALL;
+            case SMALL -> TextCap.SMALL;
+            default -> TextCap.NONE;
         };
     }
 
@@ -353,7 +353,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
      * @deprecated use {@link #setUnderline(UnderlineType)} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     @Override
     public void setUnderlined(boolean underline) {
         super.setUnderline(underline ? UnderlineType.SINGLE : UnderlineType.NONE);
@@ -656,7 +656,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
                 if (theme == null) {
                     return null;
                 }
-                XDDFFontScheme fontTheme = theme.getXDDFTheme().getThemeElements().getFontScheme();
+                XDDFFontScheme fontTheme = theme.getDrawingTheme().getThemeElements().getFontScheme();
                 XDDFFontCollection coll = typeface.startsWith("+mj-")
                     ? fontTheme.getMajorFont() : fontTheme.getMinorFont();
                 // TODO: handle LCID codes

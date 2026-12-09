@@ -83,7 +83,7 @@ public class XWPFTheme extends POIXMLDocumentPart {
      * @return the XDDF wrapper of the underlying theme.
      * @since 6.1.0
      */
-    public XDDFOfficeStyleSheet getXDDFTheme() {
+    public XDDFOfficeStyleSheet getDrawingTheme() {
         return _theme;
     }
 
@@ -111,12 +111,12 @@ public class XWPFTheme extends POIXMLDocumentPart {
      */
     @Internal
     public CTColor getCTColor(String name) {
-        XDDFColor color = getXDDFColor(name);
+        XDDFColor color = getDrawingColor(name);
         return color == null ? null : color.getColorContainer();
     }
 
     @Internal
-    public XDDFColor getXDDFColor(String name) {
+    public XDDFColor getDrawingColor(String name) {
         XDDFThemeElements elements = _theme.getThemeElements();
         XDDFColorScheme scheme = (elements == null) ? null : elements.getColorScheme();
         return scheme == null ? null : scheme.getColor(name);

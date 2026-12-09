@@ -295,7 +295,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      */
     @SuppressWarnings("WeakerAccess")
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setBulletFontColor(Color color) {
         super.setBulletFontColor(color);
     }
@@ -309,7 +309,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      */
     @SuppressWarnings("WeakerAccess")
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setBulletFontColor(PaintStyle color) {
         if (!(color instanceof SolidPaint sp)) {
             throw new IllegalArgumentException("Currently XSLF only supports SolidPaint");
@@ -443,15 +443,25 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      */
     @Override
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setSpaceBefore(Double spaceBefore) {
         if (spaceBefore == null) {
-            setSpaceBeforeXddf(null);
+            setDrawingSpaceBefore(null);
         } else if (spaceBefore >= 0) {
             setSpaceBeforePercent(spaceBefore);
         } else {
             setSpaceBeforePoints(-spaceBefore);
         }
+    }
+
+    @Override
+    public Double getLineSpacing() {
+        return getLineSpacingValue();
+    }
+
+    @Override
+    public void setLineSpacing(Double lineSpacing) {
+        setLineSpacingValue(lineSpacing);
     }
 
     @Override
@@ -464,10 +474,10 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      */
     @Override
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setSpaceAfter(Double spaceAfter) {
         if (spaceAfter == null) {
-            setSpaceAfterXddf(null);
+            setDrawingSpaceAfter(null);
         } else if (spaceAfter >= 0) {
             setSpaceAfterPercent(spaceAfter);
         } else {
@@ -502,7 +512,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      */
     @Override
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setIndentLevel(int level) {
         super.setIndentLevel(level);
     }

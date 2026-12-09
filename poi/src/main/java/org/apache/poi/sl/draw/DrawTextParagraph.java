@@ -159,7 +159,7 @@ public class DrawTextParagraph implements Drawable {
 //        }
 
         //The vertical line spacing
-        Double spacing = paragraph.getLineSpacingValue();
+        Double spacing = paragraph.getLineSpacing();
         if (spacing == null) {
             spacing = 100d;
         }
@@ -442,7 +442,7 @@ public class DrawTextParagraph implements Drawable {
         txtSpace = txtSpace.replace('\u000b', '\n');
         final Locale loc = LocaleUtil.getUserLocale();
 
-        return switch (tr.getTextCapitals()) {
+        return switch (tr.getTextCap()) {
             case ALL -> txtSpace.toUpperCase(loc);
             case SMALL -> txtSpace.toLowerCase(loc);
             default -> txtSpace;
@@ -562,7 +562,6 @@ public class DrawTextParagraph implements Drawable {
     /**
      * Helper method for paint style relative to bounds, e.g. gradient paint
      */
-    @SuppressWarnings("rawtypes")
     private PlaceableShape<?,?> getParagraphShape() {
         return paragraph.getParentShape();
     }

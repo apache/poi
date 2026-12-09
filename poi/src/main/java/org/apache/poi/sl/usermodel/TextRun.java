@@ -23,7 +23,6 @@ import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.common.usermodel.fonts.FontInfo;
 import org.apache.poi.sl.usermodel.PaintStyle.SolidPaint;
 import org.apache.poi.util.Internal;
-import org.apache.poi.util.Removal;
 
 /**
  * Some text.
@@ -34,32 +33,10 @@ public interface TextRun {
     /**
      * Type of text capitals
      */
-    enum TextCapitals {
-        NONE,
-        SMALL,
-        ALL
-    }
-
-    /**
-     * Type of text capitals
-     *
-     * @deprecated use {@link TextCapitals} instead
-     */
-    @Deprecated
-    @Removal(version = "7.0.0")
     enum TextCap {
         NONE,
         SMALL,
         ALL
-    }
-
-    /**
-     * Type of text strike through
-     */
-    enum Strikethrough {
-        NONE,
-        SINGLE,
-        DOUBLE
     }
 
     /**
@@ -72,23 +49,7 @@ public interface TextRun {
     String getRawText();
     void setText(String text);
 
-    TextCapitals getTextCapitals();
-
-    /**
-     * Returns the type of text capitals.
-     *
-     * @return the type of text capitals
-     * @deprecated use {@link #getTextCapitals()} instead
-     */
-    @Deprecated
-    @Removal(version = "7.0.0")
-    default TextCap getTextCap() {
-        return switch (getTextCapitals()) {
-            case ALL -> TextCap.ALL;
-            case SMALL -> TextCap.SMALL;
-            default -> TextCap.NONE;
-        };
-    }
+    TextCap getTextCap();
 
     /**
      * Returns the font color.
@@ -225,7 +186,7 @@ public interface TextRun {
     /**
      * Sets the underlined state
      *
-     * @param underlined set to true for single underlined text, false for no underlining
+     * @param underlined set to true for underlined text, false for no underlining
      */
     void setUnderlined(boolean underlined);
 
@@ -237,7 +198,7 @@ public interface TextRun {
     /**
      * Sets the strikethrough state
      *
-     * @param stroked set to true for single stroked text, false for no stroking
+     * @param stroked set to true for stroked text, false for no stroking
      */
     void setStrikethrough(boolean stroked);
 

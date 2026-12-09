@@ -108,7 +108,7 @@ public final class XSSFConnector extends XSSFShape {
      * @see org.apache.poi.ss.usermodel.ShapeTypes
      */
     public int getShapeType() {
-        return getXDDFShapeProperties().getPresetGeometry2D().getGeometry().getOoxmlId();
+        return getDrawingShapeProperties().getPresetGeometry2D().getGeometry().getOoxmlId();
     }
 
     /**
@@ -120,7 +120,7 @@ public final class XSSFConnector extends XSSFShape {
     public void setShapeType(int type) {
         PresetGeometry preset = PresetGeometry.fromOoxmlId(type);
         if (preset != null) {
-            getXDDFShapeProperties().getOrCreatePresetGeometry2D().setGeometry(preset);
+            getDrawingShapeProperties().getOrCreatePresetGeometry2D().setGeometry(preset);
         }
     }
 

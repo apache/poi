@@ -123,13 +123,13 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
 
     @Override
     public String getShapeName() {
-        var nonVisualDrawingProps = getXDDFCNvPr();
+        var nonVisualDrawingProps = getDrawingCNvPr();
         return nonVisualDrawingProps == null ? null : nonVisualDrawingProps.getName();
     }
 
     @Override
     public int getShapeId() {
-        var nonVisualDrawingProps = getXDDFCNvPr();
+        var nonVisualDrawingProps = getDrawingCNvPr();
         if (nonVisualDrawingProps == null) {
             throw new IllegalStateException("no underlying shape exists");
         }
@@ -169,8 +169,8 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
      * @param sh the source shape
      */
     void copyHyperlinks(XSLFShape sh) {
-        var nvSrc = sh.getXDDFCNvPr();
-        var nvDst = getXDDFCNvPr();
+        var nvSrc = sh.getDrawingCNvPr();
+        var nvDst = getDrawingCNvPr();
         if (nvSrc == null || nvDst == null) {
             return;
         }
@@ -265,11 +265,11 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
     }
 
     protected CTNonVisualDrawingProps getCNvPr() {
-        XDDFNonVisualDrawingProps props = getXDDFCNvPr();
+        XDDFNonVisualDrawingProps props = getDrawingCNvPr();
         return props == null ? null : props.getXmlObject();
     }
 
-    protected XDDFNonVisualDrawingProps getXDDFCNvPr() {
+    protected XDDFNonVisualDrawingProps getDrawingCNvPr() {
         try {
             if (_nvPr == null) {
                 _nvPr = XDDFNonVisualDrawingProps.of(
@@ -282,7 +282,7 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
     }
 
     @SuppressWarnings("WeakerAccess")
-    protected XDDFShapeStyle getXDDFSpStyle() {
+    protected XDDFShapeStyle getDrawingSpStyle() {
         if (_spStyle == null) {
             _spStyle = XDDFShapeStyle.of(getChild(CTShapeStyle.class, PML_NS, "style"));
         }
@@ -291,7 +291,7 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
 
     @SuppressWarnings("WeakerAccess")
     protected CTShapeStyle getSpStyle() {
-        XDDFShapeStyle style = getXDDFSpStyle();
+        XDDFShapeStyle style = getDrawingSpStyle();
         return style == null ? null : style.getXmlObject();
     }
 
@@ -504,7 +504,7 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
         if (theme == null || theme.getXmlObject() == null || theme.getXmlObject().getThemeElements() == null) {
             throw new IllegalArgumentException("Could not retrieve theme elements from shape");
         }
-        XDDFStyleMatrix matrix = theme.getXDDFTheme().getThemeElements().getFormatScheme();
+        XDDFStyleMatrix matrix = theme.getDrawingTheme().getThemeElements().getFormatScheme();
         final XmlObject styleLst;
         long childIdx;
         if (idx >= 1 && idx <= 999) {
@@ -551,7 +551,7 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
     /**
      * @return the shape properties as XDDF holder, or null if none are defined
      */
-    protected XDDFShapeProperties getXDDFShapeProperties() {
+    protected XDDFShapeProperties getDrawingShapeProperties() {
         XmlObject props = getShapeProperties();
         return props instanceof CTShapeProperties shapeProps ? new XDDFShapeProperties(shapeProps) : null;
     }

@@ -88,12 +88,12 @@ public class XSLFTheme extends POIXMLDocumentPart {
      */
     @Internal
     public CTColor getCTColor(String name) {
-        XDDFColor color = getXDDFColor(name);
+        XDDFColor color = getDrawingColor(name);
         return color == null ? null : color.getColorContainer();
     }
 
     @Internal
-    public XDDFColor getXDDFColor(String name) {
+    public XDDFColor getDrawingColor(String name) {
         XDDFThemeElements elements = _theme.getThemeElements();
         XDDFColorScheme scheme = (elements == null) ? null : elements.getColorScheme();
         return scheme == null ? null : scheme.getColor(name);
@@ -108,7 +108,7 @@ public class XSLFTheme extends POIXMLDocumentPart {
     }
 
     @Internal
-    public XDDFOfficeStyleSheet getXDDFTheme() {
+    public XDDFOfficeStyleSheet getDrawingTheme() {
         return _theme;
     }
 

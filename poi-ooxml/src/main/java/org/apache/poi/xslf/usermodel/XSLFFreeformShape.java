@@ -59,7 +59,7 @@ public class XSLFFreeformShape extends XSLFAutoShape
 
     @Override
     public int setPath(final Path2D path) {
-        final XDDFShapeProperties props = getXDDFShapeProperties();
+        final XDDFShapeProperties props = getDrawingShapeProperties();
         if (props == null) {
             return -1;
         }
@@ -164,7 +164,7 @@ public class XSLFFreeformShape extends XSLFAutoShape
         // but now the dimensions/relations are kept as-is
         final AffineTransform at = new AffineTransform();
 
-        final var xfrm = getXDDFXfrm(false);
+        final var xfrm = getDrawingXfrm(false);
         final Rectangle2D xfrm2d = new Rectangle2D.Double
                 (xfrm.getOffset().getX(), xfrm.getOffset().getY(), xfrm.getExtension().getX(), xfrm.getExtension().getY());
 

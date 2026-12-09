@@ -1992,7 +1992,7 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
      * @deprecated use {@link #getNextPicNameNumber(PictureType)} instead.
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public int getNextPicNameNumber(int format) throws InvalidFormatException {
         return getNextPicNameNumber(PictureType.findByOoxmlId(format));
     }

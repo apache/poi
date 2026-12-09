@@ -594,7 +594,7 @@ public class XSSFSheetXMLHandler extends DefaultHandler {
          * @deprecated use {@link #cell(String, String, Comment)}
          */
         @Deprecated
-        @Removal(version = "7.0.0")
+        @Removal(version = "8.0.0")
         default void cell(String cellReference, String formattedValue, XSSFComment comment) {
             cell(cellReference, formattedValue, (Comment) comment);
         }

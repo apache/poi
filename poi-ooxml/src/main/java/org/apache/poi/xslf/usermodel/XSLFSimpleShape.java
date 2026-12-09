@@ -154,14 +154,14 @@ public abstract class XSLFSimpleShape extends XSLFShape
         }
     }
 
-    protected XDDFTransform2D getXDDFXfrm(boolean create) {
+    protected XDDFTransform2D getDrawingXfrm(boolean create) {
         return XDDFTransform2D.of(getXfrm(create));
     }
 
     @Override
     public Rectangle2D getAnchor() {
 
-        var xfrm = getXDDFXfrm(false);
+        var xfrm = getDrawingXfrm(false);
         if (xfrm == null || xfrm.getOffset() == null) {
             return null;
         }
@@ -175,7 +175,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
 
     @Override
     public void setAnchor(Rectangle2D anchor) {
-        var xfrm = getXDDFXfrm(true);
+        var xfrm = getDrawingXfrm(true);
         if (xfrm == null) {
             return;
         }
@@ -186,7 +186,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
 
     @Override
     public void setRotation(double theta) {
-        var xfrm = getXDDFXfrm(true);
+        var xfrm = getDrawingXfrm(true);
         if (xfrm != null) {
             xfrm.setRotation(theta);
         }
@@ -194,13 +194,13 @@ public abstract class XSLFSimpleShape extends XSLFShape
 
     @Override
     public double getRotation() {
-        var xfrm = getXDDFXfrm(false);
+        var xfrm = getDrawingXfrm(false);
         return (xfrm == null || xfrm.getRotation() == null) ? 0 : xfrm.getRotation();
     }
 
     @Override
     public void setFlipHorizontal(boolean flip) {
-        var xfrm = getXDDFXfrm(true);
+        var xfrm = getDrawingXfrm(true);
         if (xfrm != null) {
             xfrm.setFlipHorizontal(flip);
         }
@@ -208,7 +208,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
 
     @Override
     public void setFlipVertical(boolean flip) {
-        var xfrm = getXDDFXfrm(true);
+        var xfrm = getDrawingXfrm(true);
         if (xfrm != null) {
             xfrm.setFlipVertical(flip);
         }
@@ -216,13 +216,13 @@ public abstract class XSLFSimpleShape extends XSLFShape
 
     @Override
     public boolean getFlipHorizontal() {
-        var xfrm = getXDDFXfrm(false);
+        var xfrm = getDrawingXfrm(false);
         return xfrm != null && Boolean.TRUE.equals(xfrm.getFlipHorizontal());
     }
 
     @Override
     public boolean getFlipVertical() {
-        var xfrm = getXDDFXfrm(false);
+        var xfrm = getDrawingXfrm(false);
         return xfrm != null && Boolean.TRUE.equals(xfrm.getFlipVertical());
     }
 
@@ -234,7 +234,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
      * @return line properties from the theme of null
      */
     private CTLineProperties getDefaultLineProperties() {
-        XDDFShapeStyle style = getXDDFSpStyle();
+        XDDFShapeStyle style = getDrawingSpStyle();
         if (style == null) {
             return null;
         }
@@ -249,7 +249,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
         if (theme == null) {
             return null;
         }
-        XDDFThemeElements styles = theme.getXDDFTheme().getThemeElements();
+        XDDFThemeElements styles = theme.getDrawingTheme().getThemeElements();
         if (styles == null) {
             return null;
         }
@@ -335,7 +335,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                     return true;
                 }
 
-                XDDFShapeStyle style = shape.getXDDFSpStyle();
+                XDDFShapeStyle style = shape.getDrawingSpStyle();
                 if (style != null && style.getLineReference() != null) {
                     fp = XSLFPropertiesDelegate.getFillDelegate(style.getLineReference().getXmlObject());
                     paint = selectPaint(fp, null, pp, theme, hasPlaceholder);
@@ -366,7 +366,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                     return null;
                 }
 
-                CTLineProperties props = theme.getXDDFTheme().getThemeElements().getFormatScheme()
+                CTLineProperties props = theme.getDrawingTheme().getThemeElements().getFormatScheme()
                     .getLineStyleList().getLine(idx - 1).getXmlObject();
                 XSLFFillProperties fp = XSLFPropertiesDelegate.getFillDelegate(props);
                 return selectPaint(fp, phClr, pp, theme, hasPlaceholder);
@@ -673,7 +673,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
         Optional<XDDFOuterShadowEffect> obj = fetcher.getValue();
         if (obj == null) {
             // fill color was not found, check if it is defined in the theme
-            XDDFShapeStyle style = getXDDFSpStyle();
+            XDDFShapeStyle style = getDrawingSpStyle();
             XDDFStyleMatrixReference effectRef = style == null ? null : style.getEffectReference();
             if (effectRef != null) {
                 // 1-based index of a shadow style within the style matrix
@@ -684,7 +684,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                     throw new IllegalStateException("Int overflow with effect ref id " + effectRef.getIndex());
                 }
                 if(idx != 0) {
-                    XDDFEffectStyle ef = getSheet().getTheme().getXDDFTheme().getThemeElements()
+                    XDDFEffectStyle ef = getSheet().getTheme().getDrawingTheme().getThemeElements()
                         .getFormatScheme().getEffectStyle(idx - 1);
                     XDDFEffectList effectList = ef.getEffectList();
                     XDDFOuterShadowEffect shadow = effectList == null ? null : effectList.getOuterShadow();

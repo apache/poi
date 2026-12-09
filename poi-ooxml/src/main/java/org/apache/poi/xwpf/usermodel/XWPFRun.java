@@ -197,7 +197,7 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
      * @deprecated Use {@link XWPFRun#XWPFRun(CTR, IRunBody)}
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public XWPFRun(CTR r, XWPFParagraph p) {
         this(r, (IRunBody) p);
     }
@@ -1342,7 +1342,7 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
      * @deprecated use #addPicture(InputStream, PictureType, String, int, int)
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public XWPFPicture addPicture(InputStream pictureData, int pictureType, String filename, int width, int height)
             throws InvalidFormatException, IOException {
         return addPicture(pictureData, PictureType.findByOoxmlId(pictureType), filename, width, height);
@@ -1779,7 +1779,7 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
      * @deprecated use {@link #getTextHighlightColor()} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public STHighlightColor.Enum getTextHightlightColor() {
         return getTextHighlightColor();
     }

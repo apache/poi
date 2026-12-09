@@ -597,7 +597,7 @@ public class XSSFBSheetHandler extends XSSFBParser {
          * @deprecated use {@link #hyperlinkCell(String, String, String, String, Comment)}
          */
         @Deprecated
-        @Removal(version = "7.0.0")
+        @Removal(version = "8.0.0")
         default void hyperlinkCell(String cellReference, String formattedValue, String url, String toolTip, XSSFComment comment) {
             hyperlinkCell(cellReference, formattedValue, url, toolTip, (Comment) comment);
         }

@@ -105,7 +105,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @deprecated prefer {@link #addRegularRun(String)}
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public XSSFTextRun addNewTextRun() {
         return addRegularRun("");
     }
@@ -153,7 +153,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @deprecated prefer {@link #getTextAlignment()}
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public TextAlign getTextAlign() {
         TextAlignment alignment = getTextAlignment();
         return alignment == null ? TextAlign.LEFT : TextAlign.legacy(alignment);
@@ -168,7 +168,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @deprecated prefer {@link #setTextAlignment(TextAlignment)}
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setTextAlign(TextAlign align) {
         setTextAlignment(TextAlign.modernize(align));
     }
@@ -219,13 +219,13 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     }
 
     public void setBulletFont(String typeface) {
-        super.setBulletFontXddf(
+        super.setDrawingBulletFont(
             new XDDFFont(FontGroup.SYMBOL, typeface, null, null, null)
         );
     }
 
     public void setBulletCharacter(String str) {
-        super.setBulletStyleXddf(new XDDFBulletStyleCharacter(str));
+        super.setDrawingBulletStyle(new XDDFBulletStyleCharacter(str));
     }
 
     /**
@@ -274,7 +274,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @deprecated use {@link XDDFTextParagraph#setBulletFontColor(Color)} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setBulletFontColor(Color color) {
         super.setBulletFontColor(color);
     }
@@ -332,7 +332,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @deprecated use {@link #setIndentation(Double)} instead
      */ 
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setIndent(double value) {
         if (value == -1) {
             super.setIndentation(null);
@@ -369,7 +369,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @deprecated use {@link #setMarginLeft(Double)} instead
      */ 
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setLeftMargin(double value) {
         if (value == -1) {
             super.setMarginLeft(null);
@@ -387,7 +387,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @deprecated use {@link #setMarginRight(Double)} instead
      */ 
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setRightMargin(double value) {
         if (value == -1) {
             super.setMarginRight(null);
@@ -446,7 +446,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @deprecated use {@link #setSpaceBeforePoints(Double)} or {@link #setSpaceBeforePercent(Double)} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setSpaceBefore(double spaceBefore) {
         if (spaceBefore >= 0) {
             setSpaceBeforePercent(spaceBefore);
@@ -504,7 +504,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @deprecated use {@link #setSpaceAfterPoints(Double)} or {@link #setSpaceAfterPercent(Double)} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setSpaceAfter(double spaceAfter) {
         if (spaceAfter >= 0) {
             setSpaceAfterPercent(spaceAfter);
@@ -555,7 +555,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @deprecated use {@link #setIndentLevel(int)} or {@link #setIndentationLevel(Integer)} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setLevel(int level) {
         setIndentLevel(level);
     }
@@ -742,19 +742,19 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     }
 
 
-    /** @deprecated use {@link #getBulletFontName()} or {@link #getBulletFontXddf()} */
+    /** @deprecated use {@link #getBulletFontName()} or {@link #getDrawingBulletFont()} */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public String getBulletFont() { return getBulletFontName(); }
 
     /** @deprecated use {@link #setLineSpacingValue(Double)} */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setLineSpacing(Double lineSpacing) { setLineSpacingValue(lineSpacing); }
 
     /** @deprecated use {@link #getLineSpacingValue()} */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public double getLineSpacing() { return getLineSpacingValue() == null ? 100.0 : getLineSpacingValue(); }
 
     @Override

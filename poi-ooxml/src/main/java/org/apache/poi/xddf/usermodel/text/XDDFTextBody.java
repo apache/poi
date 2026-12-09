@@ -144,7 +144,7 @@ public class XDDFTextBody {
             }
             final XDDFTextParagraph p = paragraphs.get(i);
             final String pText = p.getText();
-            final XDDFBulletStyle style = p.getBulletStyleXddf();
+            final XDDFBulletStyle style = p.getDrawingBulletStyle();
             if ((style instanceof XDDFBulletStyleCharacter || style instanceof XDDFBulletStyleAutoNumbered)
                     && !pText.isEmpty()) {
                 final int level = Math.min(getBulletLevel(p), MAX_LEVELS - 1);
@@ -190,7 +190,7 @@ public class XDDFTextBody {
         // A change of type, startAt or the paragraph not being a bullet resets
         // the count for that level to 1.
 
-        XDDFBulletStyleAutoNumbered style = (XDDFBulletStyleAutoNumbered) p.getBulletStyleXddf();
+        XDDFBulletStyleAutoNumbered style = (XDDFBulletStyleAutoNumbered) p.getDrawingBulletStyle();
         int startAt = style.getStartAt();
         AutonumberScheme scheme = style.getType();
         if (levelCount.get(level) == 0) {
@@ -210,9 +210,9 @@ public class XDDFTextBody {
             if (nextp == null) {
                 break; // out of paragraphs
             }
-            XDDFBulletStyle nextStyle = nextp.getBulletStyleXddf();
+            XDDFBulletStyle nextStyle = nextp.getDrawingBulletStyle();
             if (!(nextStyle instanceof XDDFBulletStyleCharacter || nextStyle instanceof XDDFBulletStyleAutoNumbered)
-                    || !(p.getBulletStyleXddf() instanceof XDDFBulletStyleAutoNumbered)) {
+                    || !(p.getDrawingBulletStyle() instanceof XDDFBulletStyleAutoNumbered)) {
                 break; // not an auto-number bullet
             }
             final int nextLevel = getBulletLevel(nextp);

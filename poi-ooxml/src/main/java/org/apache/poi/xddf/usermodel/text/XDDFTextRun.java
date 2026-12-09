@@ -105,7 +105,7 @@ public class XDDFTextRun {
      * @deprecated use {@link #getText()} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public String getRawText() {
         return getText();
     }
@@ -132,7 +132,7 @@ public class XDDFTextRun {
      * @deprecated use {@link #isUnderlined()} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public boolean isUnderline() {
         return isUnderlined();
     }
@@ -782,7 +782,7 @@ public class XDDFTextRun {
      * @deprecated use {@link setFontColoring(XDDFColor)} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setFontColor(XDDFColor color) {
         setFontColoring(color);
     }
@@ -791,7 +791,7 @@ public class XDDFTextRun {
      * @deprecated use {@link setFontColoring(Color)} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setFontColor(Color color) {
         setFontColoring(color);
     }

@@ -121,7 +121,7 @@ public class XSSFTextRun extends XDDFTextRun {
      * @deprecated prefer {@link #setStrikethrough(StrikeType)}
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setStrikethrough(boolean strike) {
         setStrikethrough(strike ? StrikeType.SINGLE_STRIKE : StrikeType.NO_STRIKE);
     }
@@ -138,7 +138,7 @@ public class XSSFTextRun extends XDDFTextRun {
      * @deprecated prefer {@link #setBaseline(Double)}
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setBaselineOffset(double baselineOffset){
         // ¿¿¿ check for correctly applying MathUtil.safeDoubleToInt(baselineOffset * 1000 ???
         setBaseline(baselineOffset);
@@ -151,7 +151,7 @@ public class XSSFTextRun extends XDDFTextRun {
      * @deprecated prefer {@link #setSuperscript(Double)}
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setSuperscript(boolean flag){
         setSuperscript(flag ? 30.0 : null);
     }
@@ -163,7 +163,7 @@ public class XSSFTextRun extends XDDFTextRun {
      * @deprecated prefer {@link #setSubscript(Double)}
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setSubscript(boolean flag){
         setSubscript(flag ? -25.0 : null);
     }
@@ -174,7 +174,7 @@ public class XSSFTextRun extends XDDFTextRun {
      * @deprecated prefer {@link #getCapitals()}
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public TextCap getTextCap() {
         return switch (getCapitals()) {
             case ALL -> TextCap.ALL;
@@ -189,7 +189,7 @@ public class XSSFTextRun extends XDDFTextRun {
      * @deprecated use {@link #setUnderline(UnderlineType)} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setUnderline(boolean underline) {
         super.setUnderline(underline ? UnderlineType.SINGLE : UnderlineType.NONE);
     }
@@ -211,7 +211,7 @@ public class XSSFTextRun extends XDDFTextRun {
      */
     @Override
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public XSSFTextParagraph getParagraph() {
         return (XSSFTextParagraph) getParentParagraph();
     }

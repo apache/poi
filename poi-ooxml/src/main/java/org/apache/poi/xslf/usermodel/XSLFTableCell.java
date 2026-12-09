@@ -130,12 +130,12 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
     @SuppressWarnings("WeakerAccess")
     protected CTTableCellProperties getCellProperties(boolean create) {
-        XDDFTableCellProperties props = getXDDFCellProperties(create);
+        XDDFTableCellProperties props = getDrawingCellProperties(create);
         return props == null ? null : props.getXmlObject();
     }
 
     @SuppressWarnings("WeakerAccess")
-    protected XDDFTableCellProperties getXDDFCellProperties(boolean create) {
+    protected XDDFTableCellProperties getDrawingCellProperties(boolean create) {
         if (_tcPr == null) {
             XDDFTableCell cell = getCell();
             _tcPr = cell.getProperties();
@@ -148,22 +148,22 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
     @Override
     public void setLeftInset(double margin) {
-        getXDDFCellProperties(true).setLeftMargin(Units.toEMU(margin));
+        getDrawingCellProperties(true).setLeftMargin(Units.toEMU(margin));
     }
 
     @Override
     public void setRightInset(double margin) {
-        getXDDFCellProperties(true).setRightMargin(Units.toEMU(margin));
+        getDrawingCellProperties(true).setRightMargin(Units.toEMU(margin));
     }
 
     @Override
     public void setTopInset(double margin) {
-        getXDDFCellProperties(true).setTopMargin(Units.toEMU(margin));
+        getDrawingCellProperties(true).setTopMargin(Units.toEMU(margin));
     }
 
     @Override
     public void setBottomInset(double margin) {
-        getXDDFCellProperties(true).setBottomMargin(Units.toEMU(margin));
+        getDrawingCellProperties(true).setBottomMargin(Units.toEMU(margin));
     }
 
     private CTLineProperties getCTLine(BorderEdge edge, boolean create) {
@@ -541,7 +541,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
      */
     @Override
     public void setFillColor(Color color) {
-        XDDFTableCellProperties spPr = getXDDFCellProperties(true);
+        XDDFTableCellProperties spPr = getDrawingCellProperties(true);
         if (color == null) {
             spPr.setFillProperties(null);
         } else {
@@ -625,7 +625,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
      * @return the table part style
      */
     private XDDFTablePartStyle getTablePartStyle(TablePartStyle tablePartStyle) {
-        XDDFTableProperties pr = table.getXDDFTable().getProperties();
+        XDDFTableProperties pr = table.getDrawingTable().getProperties();
         if (pr == null) {
             return null;
         }
@@ -673,8 +673,8 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
             return null;
         }
 
-        XDDFTablePartStyle part = tabStyle.getXDDFTablePartStyle(tps);
-        return (part == null) ? tabStyle.getXDDFTablePartStyle(TablePartStyle.wholeTbl) : part;
+        XDDFTablePartStyle part = tabStyle.getDrawingTablePartStyle(tps);
+        return (part == null) ? tabStyle.getDrawingTablePartStyle(TablePartStyle.wholeTbl) : part;
     }
 
     void setGridSpan(int gridSpan_) {
@@ -705,7 +705,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
     @Override
     public void setVerticalAlignment(VerticalAlignment anchor) {
-        XDDFTableCellProperties cellProps = getXDDFCellProperties(true);
+        XDDFTableCellProperties cellProps = getDrawingCellProperties(true);
         if (anchor == null) {
             cellProps.setAnchor(null);
         } else {
@@ -721,7 +721,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
     @Override
     public VerticalAlignment getVerticalAlignment() {
-        XDDFTableCellProperties cellProps = getXDDFCellProperties(false);
+        XDDFTableCellProperties cellProps = getDrawingCellProperties(false);
 
         VerticalAlignment align = VerticalAlignment.TOP;
         if (cellProps != null && cellProps.getAnchor() != null) {
@@ -741,7 +741,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
      */
     @Override
     public void setTextDirection(TextDirection orientation) {
-        XDDFTableCellProperties cellProps = getXDDFCellProperties(true);
+        XDDFTableCellProperties cellProps = getDrawingCellProperties(true);
         if (orientation == null) {
             cellProps.setTextDirection(null);
         } else {
@@ -759,7 +759,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
      */
     @Override
     public TextDirection getTextDirection() {
-        XDDFTableCellProperties cellProps = getXDDFCellProperties(false);
+        XDDFTableCellProperties cellProps = getDrawingCellProperties(false);
 
         TextVerticalType orientation;
         if (cellProps != null && cellProps.getTextDirection() != null) {

@@ -113,7 +113,7 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
     }
 
     @Internal
-    /* package */ XDDFTable getXDDFTable() {
+    /* package */ XDDFTable getDrawingTable() {
         return _table;
     }
 

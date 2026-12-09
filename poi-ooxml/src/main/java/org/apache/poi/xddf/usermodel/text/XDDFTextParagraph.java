@@ -293,7 +293,7 @@ public class XDDFTextParagraph {
      * @deprecated use {@link #setIndentationLevel(Integer)}, which is 1-based
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setIndentLevel(int rawLevel) {
         if (rawLevel < 0 || 8 < rawLevel) {
             throw new IllegalArgumentException("Minimum inclusive = 0. Maximum inclusive = 8, but was: " + rawLevel);
@@ -494,7 +494,7 @@ public class XDDFTextParagraph {
      *
      * @return the vertical line spacing.
      */
-    public XDDFSpacing getLineSpacingSpacing() {
+    public XDDFSpacing getDrawingLineSpacing() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetLnSpc,
                 CTTextParagraphProperties::getLnSpc)
@@ -529,7 +529,7 @@ public class XDDFTextParagraph {
      * @param linespacing
      *            the vertical line spacing
      */
-    public void setLineSpacingXddf(XDDFSpacing linespacing) {
+    public void setDrawingLineSpacing(XDDFSpacing linespacing) {
         if (linespacing != null || _p.isSetPPr()) {
             getOrCreateProperties().setLineSpacing(linespacing);
         }
@@ -541,7 +541,7 @@ public class XDDFTextParagraph {
      * @param points the line spacing in points, or {@code null} to unset
      */
     public void setLineSpacingPoints(Double points) {
-        setLineSpacingXddf(points == null ? null : new XDDFSpacingPoints(points));
+        setDrawingLineSpacing(points == null ? null : new XDDFSpacingPoints(points));
     }
 
     /**
@@ -550,7 +550,7 @@ public class XDDFTextParagraph {
      * @param percent the percentage, where 100 means 100%, or {@code null} to unset
      */
     public void setLineSpacingPercent(Double percent) {
-        setLineSpacingXddf(percent == null ? null : new XDDFSpacingPercent(percent));
+        setDrawingLineSpacing(percent == null ? null : new XDDFSpacingPercent(percent));
     }
 
     /**
@@ -575,11 +575,11 @@ public class XDDFTextParagraph {
      * @param linespacing the vertical line spacing or null, to unset.
      */
     public void setLineSpacingValue(Double linespacing){
-        if (linespacing == null) setLineSpacingXddf(null);
+        if (linespacing == null) setDrawingLineSpacing(null);
         else if (linespacing >= 0)
-            setLineSpacingXddf(new XDDFSpacingPercent(linespacing));
+            setDrawingLineSpacing(new XDDFSpacingPercent(linespacing));
         else
-            setLineSpacingXddf(new XDDFSpacingPoints(-linespacing));
+            setDrawingLineSpacing(new XDDFSpacingPoints(-linespacing));
     }
 
     /**
@@ -593,7 +593,7 @@ public class XDDFTextParagraph {
      * @return the vertical line spacing or null, if unset.
      */
     public Double getLineSpacingValue(){
-        XDDFSpacing spacing = getLineSpacingSpacing();
+        XDDFSpacing spacing = getDrawingLineSpacing();
         Double lnSpc = null;
         if (spacing != null) {
             switch (spacing.getType()) {
@@ -624,7 +624,7 @@ public class XDDFTextParagraph {
      *
      * @return the vertical white space before the paragraph.
      */
-    public XDDFSpacing getSpaceBeforeSpacing() {
+    public XDDFSpacing getDrawingSpaceBefore() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetSpcBef,
                 CTTextParagraphProperties::getSpcBef)
@@ -656,7 +656,7 @@ public class XDDFTextParagraph {
      * @param spaceBefore
      *            the vertical white space before the paragraph.
      */
-    public void setSpaceBeforeXddf(XDDFSpacing spaceBefore) {
+    public void setDrawingSpaceBefore(XDDFSpacing spaceBefore) {
         if (spaceBefore != null || _p.isSetPPr()) {
             getOrCreateProperties().setSpaceBefore(spaceBefore);
         }
@@ -668,7 +668,7 @@ public class XDDFTextParagraph {
      * @param points the space in points, or {@code null} to unset
      */
     public void setSpaceBeforePoints(Double points) {
-        setSpaceBeforeXddf(points == null ? null : new XDDFSpacingPoints(points));
+        setDrawingSpaceBefore(points == null ? null : new XDDFSpacingPoints(points));
     }
 
     /**
@@ -677,14 +677,14 @@ public class XDDFTextParagraph {
      * @param percent the percentage, where 100 means 100%, or {@code null} to unset
      */
     public void setSpaceBeforePercent(Double percent) {
-        setSpaceBeforeXddf(percent == null ? null : new XDDFSpacingPercent(percent));
+        setDrawingSpaceBefore(percent == null ? null : new XDDFSpacingPercent(percent));
     }
 
     /**
      * @return spacing before in points, or null if unset/not point-based
      */
     public Double getSpaceBeforePoints() {
-        XDDFSpacing spacing = getSpaceBeforeSpacing();
+        XDDFSpacing spacing = getDrawingSpaceBefore();
         return spacing instanceof XDDFSpacingPoints points ? points.getPoints() : null;
     }
 
@@ -700,7 +700,7 @@ public class XDDFTextParagraph {
      *
      * @return the vertical white space after the paragraph.
      */
-    public XDDFSpacing getSpaceAfterSpacing() {
+    public XDDFSpacing getDrawingSpaceAfter() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetSpcAft,
                 CTTextParagraphProperties::getSpcAft)
@@ -732,7 +732,7 @@ public class XDDFTextParagraph {
      * @param spaceAfter
      *            the vertical white space after the paragraph.
      */
-    public void setSpaceAfterXddf(XDDFSpacing spaceAfter) {
+    public void setDrawingSpaceAfter(XDDFSpacing spaceAfter) {
         if (spaceAfter != null || _p.isSetPPr()) {
             getOrCreateProperties().setSpaceAfter(spaceAfter);
         }
@@ -744,7 +744,7 @@ public class XDDFTextParagraph {
      * @param points the space in points, or {@code null} to unset
      */
     public void setSpaceAfterPoints(Double points) {
-        setSpaceAfterXddf(points == null ? null : new XDDFSpacingPoints(points));
+        setDrawingSpaceAfter(points == null ? null : new XDDFSpacingPoints(points));
     }
 
     /**
@@ -753,14 +753,14 @@ public class XDDFTextParagraph {
      * @param percent the percentage, where 100 means 100%, or {@code null} to unset
      */
     public void setSpaceAfterPercent(Double percent) {
-        setSpaceAfterXddf(percent == null ? null : new XDDFSpacingPercent(percent));
+        setDrawingSpaceAfter(percent == null ? null : new XDDFSpacingPercent(percent));
     }
 
     /**
      * @return spacing after in points, or null if unset/not point-based
      */
     public Double getSpaceAfterPoints() {
-        XDDFSpacing spacing = getSpaceAfterSpacing();
+        XDDFSpacing spacing = getDrawingSpaceAfter();
         return spacing instanceof XDDFSpacingPoints points ? points.getPoints() : null;
     }
 
@@ -772,7 +772,7 @@ public class XDDFTextParagraph {
      * @deprecated use {@link #getIndentationLevel()}, which is 1-based
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public int getIndentLevel() {
         CTTextParagraphProperties pPr = _p.getPPr();
         return pPr == null || !pPr.isSetLvl() ? 0 : pPr.getLvl();
@@ -783,7 +783,7 @@ public class XDDFTextParagraph {
      * @deprecated use {@link #getMarginLeft()} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public Double getLeftMargin() {
         return getMarginLeft();
     }
@@ -793,7 +793,7 @@ public class XDDFTextParagraph {
      * @deprecated use {@link #getMarginRight()} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public Double getRightMargin() {
         return getMarginRight();
     }
@@ -803,7 +803,7 @@ public class XDDFTextParagraph {
      * @deprecated use {@link #setMarginLeft(Double)} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setLeftMargin(Double leftMargin) {
         setMarginLeft(leftMargin);
     }
@@ -813,7 +813,7 @@ public class XDDFTextParagraph {
      * @deprecated use {@link #setMarginRight(Double)} instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setRightMargin(Double rightMargin) {
         setMarginRight(rightMargin);
     }
@@ -822,7 +822,7 @@ public class XDDFTextParagraph {
      * @return the font of bullet characters within a given paragraph, or null
      */
     public String getBulletFontName() {
-        XDDFFont bulletFont = getBulletFontXddf();
+        XDDFFont bulletFont = getDrawingBulletFont();
         return bulletFont == null ? null : bulletFont.getTypeface();
     }
 
@@ -893,7 +893,7 @@ public class XDDFTextParagraph {
      * @return the font of bullet characters within a given paragraph. A
      *         {@code null} value means to use the text font.
      */
-    public XDDFFont getBulletFontXddf() {
+    public XDDFFont getDrawingBulletFont() {
         return findDefinedParagraphProperty(props -> props.isSetBuFont() || props.isSetBuFontTx(),
             props -> new XDDFParagraphBulletProperties(props).getBulletFont()).orElse(null);
     }
@@ -904,7 +904,7 @@ public class XDDFTextParagraph {
      * @param font
      *            the bullet font
      */
-    public void setBulletFontXddf(XDDFFont font) {
+    public void setDrawingBulletFont(XDDFFont font) {
         if (font != null || _p.isSetPPr()) {
             getOrCreateBulletProperties().setBulletFont(font);
         }
@@ -958,13 +958,13 @@ public class XDDFTextParagraph {
         }
     }
 
-    public XDDFBulletStyle getBulletStyleXddf() {
+    public XDDFBulletStyle getDrawingBulletStyle() {
         return findDefinedParagraphProperty(
             props -> props.isSetBuAutoNum() || props.isSetBuBlip() || props.isSetBuChar() || props.isSetBuNone(),
             props -> new XDDFParagraphBulletProperties(props).getBulletStyle()).orElse(null);
     }
 
-    public void setBulletStyleXddf(XDDFBulletStyle style) {
+    public void setDrawingBulletStyle(XDDFBulletStyle style) {
         if (style != null || _p.isSetPPr()) {
             getOrCreateBulletProperties().setBulletStyle(style);
         }

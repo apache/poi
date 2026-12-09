@@ -20,8 +20,6 @@ package org.apache.poi.sl.usermodel;
 import java.awt.Color;
 import java.util.List;
 
-import org.apache.poi.util.Removal;
-
 
 
 public interface TextParagraph<
@@ -279,7 +277,7 @@ public interface TextParagraph<
      *
      * @return the vertical line spacing or null, if unset
      */
-    Double getLineSpacingValue();
+    Double getLineSpacing();
 
     /**
      * This element specifies the vertical line spacing that is to be used within a paragraph.
@@ -300,33 +298,9 @@ public interface TextParagraph<
      *      paragraph.setLineSpacing(-48.0);
      * </code></pre>
      *
-     * @param lineSpacing the vertical line spacing or null, to unset.
+     * @param lineSpacing the vertical line spacing
      */
-    void setLineSpacingValue(Double lineSpacing);
-
-    /**
-     * This element specifies the vertical line spacing that is to be used within a paragraph.
-     *
-     * @return the vertical line spacing or null, if unset
-     * @deprecated use {@link #getLineSpacingValue()} instead
-     */
-    @Deprecated
-    @Removal(version = "7.0.0")
-    default Double getLineSpacing() {
-        return getLineSpacingValue();
-    }
-
-    /**
-     * This element specifies the vertical line spacing that is to be used within a paragraph.
-     *
-     * @param lineSpacing the vertical line spacing or null, to unset.
-     * @deprecated use {@link #setLineSpacingValue(Double)} instead
-     */
-    @Deprecated
-    @Removal(version = "7.0.0")
-    default void setLineSpacing(Double lineSpacing) {
-        setLineSpacingValue(lineSpacing);
-    }
+    void setLineSpacing(Double lineSpacing);
 
     String getDefaultFontFamily();
 
@@ -373,8 +347,6 @@ public interface TextParagraph<
      * Sets the bullet styles. If no styles are given, the bullets are omitted.
      * Possible attributes are integer/double (bullet size), Color (bullet color),
      * character (bullet character), string (bullet font), AutoNumberingScheme
-     *
-     * @param styles
      */
     void setBulletStyle(Object... styles);
 
@@ -418,9 +390,6 @@ public interface TextParagraph<
     /**
      * Set the {@link TabStop} collection
      *
-     * @param positionInPoints the position in points of the tab stop
-     * @param tabStopType the type of the tab stop
-     * 
      * @since 4.0.0
      */
     void addTabStops(double positionInPoints, TabStop.TabStopType tabStopType);

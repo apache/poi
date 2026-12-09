@@ -80,7 +80,7 @@ public class XSSFPictureData extends POIXMLDocumentPart implements PictureData {
      * @deprecated the field will be removed
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     protected static final POIXMLRelation[] RELATIONS = PICTURE_RELATIONS.clone();
 
     /**

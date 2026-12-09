@@ -83,20 +83,20 @@ public abstract class XSSFShape implements Shape {
     /**
      * @return the shape properties as XDDF holder, or null if none are defined
      */
-    protected XDDFShapeProperties getXDDFShapeProperties() {
+    protected XDDFShapeProperties getDrawingShapeProperties() {
         CTShapeProperties props = getShapeProperties();
         return props == null ? null : new XDDFShapeProperties(props);
     }
 
     @Override
     public boolean isNoFill() {
-        XDDFShapeProperties props = getXDDFShapeProperties();
+        XDDFShapeProperties props = getDrawingShapeProperties();
         return props != null && props.getFillProperties() instanceof XDDFNoFillProperties;
     }
 
     @Override
     public void setNoFill(boolean noFill) {
-        XDDFShapeProperties props = getXDDFShapeProperties();
+        XDDFShapeProperties props = getDrawingShapeProperties();
         if (props != null) {
             //unset solid and pattern fills if they are set
             props.setFillProperties(new XDDFNoFillProperties());
@@ -105,7 +105,7 @@ public abstract class XSSFShape implements Shape {
 
     @Override
     public void setFillColor(int red, int green, int blue) {
-        XDDFShapeProperties props = getXDDFShapeProperties();
+        XDDFShapeProperties props = getDrawingShapeProperties();
         if (props != null) {
             props.setFillProperties(new XDDFSolidFillProperties(
                 XDDFColor.from(new byte[]{(byte) red, (byte) green, (byte) blue})));
@@ -114,7 +114,7 @@ public abstract class XSSFShape implements Shape {
 
     @Override
     public void setLineStyleColor( int red, int green, int blue ) {
-        XDDFShapeProperties props = getXDDFShapeProperties();
+        XDDFShapeProperties props = getDrawingShapeProperties();
         if (props != null) {
             XDDFLineProperties ln = props.getOrCreateLineProperties();
             ln.setFillProperties(new XDDFSolidFillProperties(
@@ -128,7 +128,7 @@ public abstract class XSSFShape implements Shape {
      * @param lineWidth width in points
      */
     public void setLineWidth( double lineWidth ) {
-        XDDFShapeProperties props = getXDDFShapeProperties();
+        XDDFShapeProperties props = getDrawingShapeProperties();
         if (props != null) {
             XDDFLineProperties ln = props.getOrCreateLineProperties();
             ln.setWidth((double) MathUtil.safeDoubleToInt(lineWidth * Units.EMU_PER_POINT));
@@ -139,7 +139,7 @@ public abstract class XSSFShape implements Shape {
      * Sets the line style.
      */
     public void setLineStyle( int lineStyle ) {
-        XDDFShapeProperties props = getXDDFShapeProperties();
+        XDDFShapeProperties props = getDrawingShapeProperties();
         if (props != null) {
             PresetLineDash dash = PresetLineDash.fromOoxmlId(lineStyle + 1);
             if (dash != null) {

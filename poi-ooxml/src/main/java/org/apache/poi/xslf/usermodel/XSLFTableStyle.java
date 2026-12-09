@@ -58,7 +58,7 @@ public class XSLFTableStyle {
      * @since 6.1.0
      */
     public XDDFTableStyleTextStyle getTextStyle(TablePartStyle part) {
-        XDDFTablePartStyle tps = getXDDFTablePartStyle(part);
+        XDDFTablePartStyle tps = getDrawingTablePartStyle(part);
         return tps == null ? null : tps.getTextStyle();
     }
 
@@ -66,12 +66,12 @@ public class XSLFTableStyle {
      * @since 3.15-beta2
      */
     protected CTTablePartStyle getTablePartStyle(TablePartStyle tps) {
-        XDDFTablePartStyle part = getXDDFTablePartStyle(tps);
+        XDDFTablePartStyle part = getDrawingTablePartStyle(tps);
         return part == null ? null : part.getXmlObject();
     }
 
     @Internal
-    protected XDDFTablePartStyle getXDDFTablePartStyle(TablePartStyle tps) {
+    protected XDDFTablePartStyle getDrawingTablePartStyle(TablePartStyle tps) {
         return _tblStyle.getPartStyle(XDDFTableStyle.TablePart.valueOf(tps.name()));
     }
 }
