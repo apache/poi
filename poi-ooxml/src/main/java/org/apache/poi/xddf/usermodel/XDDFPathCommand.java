@@ -46,7 +46,7 @@ public class XDDFPathCommand {
     private final XmlObject command;
 
     @Internal
-    XDDFPathCommand(Type type, XmlObject command) {
+    protected XDDFPathCommand(Type type, XmlObject command) {
         this.type = type;
         this.command = command;
     }

@@ -113,6 +113,9 @@ class TestXSSFDrawing {
 
         XSSFConnector c1= drawing.createConnector(new XSSFClientAnchor(0,0,0,0,0,0,2,2));
         c1.setLineWidth(2.5);
+        // the line width is stored in EMUs and exposed in points
+        assertEquals(Units.toEMU(2.5), c1.getShapeProperties().getLn().getW());
+        assertEquals(2.5, c1.getDrawingShapeProperties().getLineProperties().getWidth(), 0.0);
         c1.setLineStyle(1);
 
         XSSFShapeGroup c2 = drawing.createGroup(new XSSFClientAnchor(0,0,0,0,0,0,5,5));
@@ -121,6 +124,11 @@ class TestXSSFDrawing {
         XSSFSimpleShape c3 = drawing.createSimpleShape(new XSSFClientAnchor(0,0,0,0,2,2,3,4));
         c3.setText(new XSSFRichTextString("Test String"));
         c3.setFillColor(128, 128, 128);
+        // setting a preset shape type removes an existing custom geometry
+        assertNotNull(c3.getDrawingShapeProperties().getOrCreateCustomGeometry2D());
+        c3.setShapeType(ShapeTypes.RECT);
+        assertNull(c3.getDrawingShapeProperties().getCustomGeometry2D());
+        assertNotNull(c3.getDrawingShapeProperties().getPresetGeometry2D());
 
         XSSFTextBox c4 = drawing.createTextbox(new XSSFClientAnchor(0,0,0,0,4,4,5,6));
         XSSFRichTextString rt = new XSSFRichTextString("Test String");

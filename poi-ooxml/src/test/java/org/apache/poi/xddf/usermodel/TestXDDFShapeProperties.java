@@ -24,7 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTCustomGeometry2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupShapeProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 
 class TestXDDFShapeProperties {
@@ -59,6 +61,34 @@ class TestXDDFShapeProperties {
         assertNotNull(props.getOrCreateCustomGeometry2D());
         assertNotNull(props.getOrCreateLineProperties());
         assertNotNull(props.getOrCreateEffectList());
+    }
+
+    @Test
+    void testGeometryChoiceIsExclusive() {
+        XDDFShapeProperties props = new XDDFShapeProperties(CTShapeProperties.Factory.newInstance());
+
+        props.getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.RECTANGLE);
+        assertNotNull(props.getPresetGeometry2D());
+        props.getOrCreateCustomGeometry2D();
+        assertNull(props.getPresetGeometry2D());
+        assertNotNull(props.getCustomGeometry2D());
+
+        props.getOrCreatePresetGeometry2D();
+        assertNull(props.getCustomGeometry2D());
+        assertNotNull(props.getPresetGeometry2D());
+
+        props.getOrCreateCustomGeometry2D();
+        props.setPresetGeometry2D(XDDFPresetGeometry2D.of(CTPresetGeometry2D.Factory.newInstance()));
+        assertNull(props.getCustomGeometry2D());
+        props.setCustomGeometry2D(XDDFCustomGeometry2D.of(CTCustomGeometry2D.Factory.newInstance()));
+        assertNull(props.getPresetGeometry2D());
+        assertNotNull(props.getCustomGeometry2D());
+
+        // setting null only removes the given geometry
+        props.setPresetGeometry2D(null);
+        assertNotNull(props.getCustomGeometry2D());
+        props.setCustomGeometry2D(null);
+        assertNull(props.getCustomGeometry2D());
     }
 
     @Test

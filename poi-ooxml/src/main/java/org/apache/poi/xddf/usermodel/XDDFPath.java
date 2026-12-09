@@ -42,6 +42,11 @@ public class XDDFPath {
     }
 
     @Internal
+    public static XDDFPath of(CTPath2D path) {
+        return path == null ? null : new XDDFPath(path);
+    }
+
+    @Internal
     public CTPath2D getXmlObject() {
         return path;
     }

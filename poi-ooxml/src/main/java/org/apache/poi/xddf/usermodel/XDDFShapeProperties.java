@@ -97,6 +97,7 @@ public class XDDFShapeProperties {
                 props.unsetCustGeom();
             }
         } else {
+            unsetPresetGeometry2D();
             props.setCustGeom(geometry.getXmlObject());
         }
     }
@@ -115,6 +116,7 @@ public class XDDFShapeProperties {
                 props.unsetPrstGeom();
             }
         } else {
+            unsetCustomGeometry2D();
             props.setPrstGeom(geometry.getXmlObject());
         }
     }
@@ -236,6 +238,7 @@ public class XDDFShapeProperties {
 
     public XDDFCustomGeometry2D getOrCreateCustomGeometry2D() {
         if (!props.isSetCustGeom()) {
+            unsetPresetGeometry2D();
             props.addNewCustGeom();
         }
         return new XDDFCustomGeometry2D(props.getCustGeom());
@@ -243,9 +246,22 @@ public class XDDFShapeProperties {
 
     public XDDFPresetGeometry2D getOrCreatePresetGeometry2D() {
         if (!props.isSetPrstGeom()) {
+            unsetCustomGeometry2D();
             props.addNewPrstGeom();
         }
         return new XDDFPresetGeometry2D(props.getPrstGeom());
+    }
+
+    private void unsetCustomGeometry2D() {
+        if (props.isSetCustGeom()) {
+            props.unsetCustGeom();
+        }
+    }
+
+    private void unsetPresetGeometry2D() {
+        if (props.isSetPrstGeom()) {
+            props.unsetPrstGeom();
+        }
     }
 
     public XDDFEffectContainer getOrCreateEffectContainer() {

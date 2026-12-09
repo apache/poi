@@ -31,7 +31,7 @@ public class XDDFGeometryGuide {
     }
 
     @Internal
-    protected CTGeomGuide getXmlObject() {
+    public CTGeomGuide getXmlObject() {
         return guide;
     }
 
