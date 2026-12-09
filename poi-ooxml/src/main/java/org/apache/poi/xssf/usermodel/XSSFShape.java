@@ -18,8 +18,6 @@
 package org.apache.poi.xssf.usermodel;
 
 import org.apache.poi.ss.usermodel.Shape;
-import org.apache.poi.util.MathUtil;
-import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.PresetLineDash;
 import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.XDDFLineProperties;
@@ -131,7 +129,7 @@ public abstract class XSSFShape implements Shape {
         XDDFShapeProperties props = getDrawingShapeProperties();
         if (props != null) {
             XDDFLineProperties ln = props.getOrCreateLineProperties();
-            ln.setWidth((double) MathUtil.safeDoubleToInt(lineWidth * Units.EMU_PER_POINT));
+            ln.setWidth(lineWidth);
         }
     }
 

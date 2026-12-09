@@ -17,7 +17,12 @@
 
 package org.apache.poi.xddf.usermodel.text;
 
+import java.util.Objects;
+
+import org.apache.poi.common.usermodel.fonts.FontCharset;
+import org.apache.poi.common.usermodel.fonts.FontFamily;
 import org.apache.poi.common.usermodel.fonts.FontGroup;
+import org.apache.poi.common.usermodel.fonts.FontPitch;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
@@ -32,50 +37,22 @@ public class XDDFFont {
      * By default, Microsoft Office Excel 2007 uses the Calibri font in font size 11
      */
     public static final short DEFAULT_FONT_SIZE = 11;
-    
-    private FontGroup group;
-    private CTTextFont font;
 
-    public static XDDFFont unsetFontForGroup(FontGroup group) {
-        return new XDDFFont(group, null);
-    }
+    private final FontGroup group;
+    private final CTTextFont font;
 
     public XDDFFont(FontGroup group, String typeface, Byte charset, Byte pitch, byte[] panose) {
         this(group, CTTextFont.Factory.newInstance());
-        if (typeface == null) {
-            if (font.getTypeface() != null && !font.getTypeface().equals("")) {
-                font.setTypeface("");
-            }
-        } else {
-            font.setTypeface(typeface);
-        }
-        if (charset == null) {
-            if (font.isSetCharset()) {
-                font.unsetCharset();
-            }
-        } else {
-            font.setCharset(charset);
-        }
-        if (pitch == null) {
-            if (font.isSetPitchFamily()) {
-                font.unsetPitchFamily();
-            }
-        } else {
-            font.setPitchFamily(pitch);
-        }
-        if (panose == null || panose.length == 0) {
-            if (font.isSetPanose()) {
-                font.unsetPanose();
-            }
-        } else {
-            font.setPanose(panose);
-        }
+        setTypeface(typeface);
+        setCharset(charset);
+        setPitchFamily(pitch);
+        setPanose(panose);
     }
 
     @Internal
     protected XDDFFont(FontGroup group, CTTextFont font) {
-        this.group = group;
-        this.font = font;
+        this.group = Objects.requireNonNull(group, "group");
+        this.font = Objects.requireNonNull(font, "font");
     }
 
     @Internal
@@ -91,12 +68,45 @@ public class XDDFFont {
         return font.getTypeface();
     }
 
+    /**
+     * Sets the typeface of this font.
+     *
+     * @param typeface the typeface, a {@code null} value resets it to an empty string
+     */
+    public void setTypeface(String typeface) {
+        font.setTypeface(typeface == null ? "" : typeface);
+    }
+
     public Byte getCharset() {
         if (font.isSetCharset()) {
             return font.getCharset();
         } else {
             return null;
         }
+    }
+
+    /**
+     * Sets the charset of this font.
+     *
+     * @param charset the charset, a {@code null} value unsets it
+     */
+    public void setCharset(Byte charset) {
+        if (charset == null) {
+            if (font.isSetCharset()) {
+                font.unsetCharset();
+            }
+        } else {
+            font.setCharset(charset);
+        }
+    }
+
+    /**
+     * Sets the charset of this font.
+     *
+     * @param charset the charset, a {@code null} value unsets it
+     */
+    public void setCharset(FontCharset charset) {
+        setCharset(charset == null ? null : (byte) charset.getNativeId());
     }
 
     public Byte getPitchFamily() {
@@ -107,11 +117,71 @@ public class XDDFFont {
         }
     }
 
+    /**
+     * Sets the combined pitch and family of this font.
+     *
+     * @param pitch the combined pitch and family, a {@code null} value unsets it
+     */
+    public void setPitchFamily(Byte pitch) {
+        if (pitch == null) {
+            if (font.isSetPitchFamily()) {
+                font.unsetPitchFamily();
+            }
+        } else {
+            font.setPitchFamily(pitch);
+        }
+    }
+
+    /**
+     * Sets the pitch of this font, keeping the family if it is already set.
+     *
+     * @param pitch the pitch, a {@code null} value resets it to the default pitch
+     */
+    public void setPitch(FontPitch pitch) {
+        if (pitch == null && !font.isSetPitchFamily()) {
+            return;
+        }
+        FontFamily family = (font.isSetPitchFamily())
+            ? FontFamily.valueOfPitchFamily(font.getPitchFamily())
+            : FontFamily.FF_SWISS;
+        font.setPitchFamily(FontPitch.getNativeId(pitch != null ? pitch : FontPitch.VARIABLE, family));
+    }
+
+    /**
+     * Sets the family of this font, keeping the pitch if it is already set.
+     *
+     * @param family the family, a {@code null} value resets it to the default family
+     */
+    public void setFamily(FontFamily family) {
+        if (family == null && !font.isSetPitchFamily()) {
+            return;
+        }
+        FontPitch pitch = (font.isSetPitchFamily())
+            ? FontPitch.valueOfPitchFamily(font.getPitchFamily())
+            : FontPitch.VARIABLE;
+        font.setPitchFamily(FontPitch.getNativeId(pitch, family != null ? family : FontFamily.FF_SWISS));
+    }
+
     public byte[] getPanose() {
         if (font.isSetPanose()) {
             return font.getPanose();
         } else {
             return null;
+        }
+    }
+
+    /**
+     * Sets the panose info of this font.
+     *
+     * @param panose the panose bytes, a {@code null} or empty value unsets it
+     */
+    public void setPanose(byte[] panose) {
+        if (panose == null || panose.length == 0) {
+            if (font.isSetPanose()) {
+                font.unsetPanose();
+            }
+        } else {
+            font.setPanose(panose);
         }
     }
 }

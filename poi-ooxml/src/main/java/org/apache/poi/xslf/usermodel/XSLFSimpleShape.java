@@ -98,6 +98,8 @@ public abstract class XSLFSimpleShape extends XSLFShape
             return;
         }
         if (gp.isSetCustGeom()) {
+            // TODO: remove when XSLFGeometryProperties.unsetCustGeom is removed,
+            //  getOrCreatePresetGeometry unsets the rival geometry as well
             gp.unsetCustGeom();
         }
         PresetGeometry preset = (type == null) ? null : PresetGeometry.fromOoxmlId(type.ooxmlId);

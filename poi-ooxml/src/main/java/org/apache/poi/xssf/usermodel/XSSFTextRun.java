@@ -18,16 +18,17 @@ package org.apache.poi.xssf.usermodel;
 
 import java.awt.Color;
 
+import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.util.Removal;
 import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.XDDFColorRgbBinary;
 import org.apache.poi.xddf.usermodel.text.StrikeType;
 import org.apache.poi.xddf.usermodel.text.UnderlineType;
+import org.apache.poi.xddf.usermodel.text.XDDFFont;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
 
 /**
@@ -57,60 +58,60 @@ public class XSSFTextRun extends XDDFTextRun {
     }
 
     /**
+     * @param rgb The RGB color value to set for the font
+     *
+     * @deprecated use {@link #setFontColoring(XDDFColor)} instead
+     * @since 5.5.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setFontColor(byte[] rgb) {
+        setFontColoring(XDDFColor.from(rgb));
+    }
+
+    /**
+     * @return the font color as a byte array.
+     *
+     * @deprecated use {@link #getFontColoring()} instead
+     * @since 5.5.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public byte[] getFontColorAsBytes() {
+        XDDFColor color = getFontColoring();
+        return (color instanceof XDDFColorRgbBinary rgb) ? rgb.getValue() : new byte[]{0, 0, 0};
+    }
+
+    /**
      * Specifies the typeface, or name of the font that is to be used for this text run.
      *
      * @param typeface  the font to apply to this text run.
      * The value of {@code null} unsets the Typeface attribute from the underlying xml.
+     *
+     * @deprecated use {@link #setFontFamily(String, FontGroup)} instead
      */
-    @Override
-    public void setFont(String typeface){
-        setFontFamily(typeface, (byte)-1, (byte)-1, false);
-    }
-
-    public void setFontFamily(String typeface, byte charset, byte pictAndFamily, boolean isSymbol){
-        CTTextCharacterProperties rPr = getRPr();
-
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setFontFamily(String typeface, byte charset, byte pitchAndFamily, boolean isSymbol){
         if(typeface == null){
-            if(rPr.isSetLatin()) rPr.unsetLatin();
-            if(rPr.isSetCs()) rPr.unsetCs();
-            if(rPr.isSetSym()) rPr.unsetSym();
-        } else {
-            if(isSymbol){
-                CTTextFont font = rPr.isSetSym() ? rPr.getSym() : rPr.addNewSym();
-                font.setTypeface(typeface);
-            } else {
-                CTTextFont latin = rPr.isSetLatin() ? rPr.getLatin() : rPr.addNewLatin();
-                latin.setTypeface(typeface);
-                if(charset != -1) latin.setCharset(charset);
-                if(pictAndFamily != -1) latin.setPitchFamily(pictAndFamily);
+            for (FontGroup group : FontGroup.values()) {
+                unsetFont(group);
             }
+        } else {
+            XDDFFont font = getOrCreateFont(isSymbol ? FontGroup.SYMBOL : FontGroup.LATIN);
+            font.setTypeface(typeface);
+            if(charset != -1) font.setCharset(charset);
+            if(pitchAndFamily != -1) font.setPitchFamily(pitchAndFamily);
         }
     }
 
     /**
-     * @return  font family or null if not set
+     * @return  font family, falling back to the default font name
      */
     @Override
     public String getFontFamily(){
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null) {
-            CTTextFont font = rPr.getLatin();
-            if(font != null) {
-                return font.getTypeface();
-            }
-        }
-        return XSSFFont.DEFAULT_FONT_NAME;
-    }
-
-    public byte getPitchAndFamily() {
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null) {
-            CTTextFont font = rPr.getLatin();
-            if(font != null) {
-                return font.getPitchFamily();
-            }
-        }
-        return 0;
+        String typeface = super.getFontFamily();
+        return (typeface != null) ? typeface : XSSFFont.DEFAULT_FONT_NAME;
     }
 
     /**
@@ -194,13 +195,6 @@ public class XSSFTextRun extends XDDFTextRun {
         super.setUnderline(underline ? UnderlineType.SINGLE : UnderlineType.NONE);
     }
 
-    private CTTextCharacterProperties getRPrOrNull() {
-        if (getXmlObject() instanceof CTRegularTextRun rtr && rtr.isSetRPr()) {
-            return rtr.getRPr();
-        }
-        return null;
-    }
-    
     protected CTTextCharacterProperties getRPr(){
         return getOrCreateProps();
     }

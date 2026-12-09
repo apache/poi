@@ -18,9 +18,11 @@
 package org.apache.poi.xddf.usermodel.text;
 
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
@@ -151,24 +153,67 @@ public class XDDFRunProperties {
         update(props::isSetSpc, props::unsetSpc, props::setSpc, (spacing == null || spacing == 0.0) ? null : MathUtil.safeDoubleToInt(100 * spacing));
     }
 
-    public void setFonts(XDDFFont[] fonts) {
-        for (XDDFFont font : fonts) {
-            CTTextFont xml = font.getXmlObject();
-            switch (font.getGroup()) {
-            case COMPLEX_SCRIPT:
-                update(props::isSetCs, props::unsetCs, props::setCs, xml);
-                break;
-            case EAST_ASIAN:
-                update(props::isSetEa, props::unsetEa, props::setEa, xml);
-                break;
-            case LATIN:
-                update(props::isSetLatin, props::unsetLatin, props::setLatin, xml);
-                break;
-            case SYMBOL:
-                update(props::isSetSym, props::unsetSym, props::setSym, xml);
-                break;
-            }
+    /**
+     * Sets the typeface of the font for the given font group.
+     *
+     * @param group the font group
+     * @param typeface the typeface, a {@code null} value unsets the font for the group
+     */
+    public void setFont(FontGroup group, String typeface) {
+        Objects.requireNonNull(group, "group");
+        if (typeface == null) {
+            unsetFont(group);
+        } else {
+            getOrCreateFont(group).setTypeface(typeface);
         }
+    }
+
+    /**
+     * Unsets the font for the given font group.
+     *
+     * @param group the font group
+     */
+    public void unsetFont(FontGroup group) {
+        Objects.requireNonNull(group, "group");
+        switch (group) {
+        case COMPLEX_SCRIPT:
+            if (props.isSetCs()) {
+                props.unsetCs();
+            }
+            break;
+        case EAST_ASIAN:
+            if (props.isSetEa()) {
+                props.unsetEa();
+            }
+            break;
+        case LATIN:
+            if (props.isSetLatin()) {
+                props.unsetLatin();
+            }
+            break;
+        case SYMBOL:
+            if (props.isSetSym()) {
+                props.unsetSym();
+            }
+            break;
+        }
+    }
+
+    /**
+     * Returns the font for the given font group, creating it if necessary.
+     *
+     * @param group the font group
+     * @return the font xml object
+     */
+    @Internal
+    public CTTextFont getOrCreateFont(FontGroup group) {
+        Objects.requireNonNull(group, "group");
+        return switch (group) {
+            case COMPLEX_SCRIPT -> props.isSetCs() ? props.getCs() : props.addNewCs();
+            case EAST_ASIAN -> props.isSetEa() ? props.getEa() : props.addNewEa();
+            case LATIN -> props.isSetLatin() ? props.getLatin() : props.addNewLatin();
+            case SYMBOL -> props.isSetSym() ? props.getSym() : props.addNewSym();
+        };
     }
 
     public void setUnderline(UnderlineType underline) {

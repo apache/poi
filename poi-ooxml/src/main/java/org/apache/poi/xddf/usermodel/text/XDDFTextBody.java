@@ -489,12 +489,14 @@ public class XDDFTextBody {
     }
 
     public XDDFTextParagraph addNewParagraph() {
+        prepareParagraphAdd();
         XDDFTextParagraph paragraph = newTextParagraph(_body.addNewP());
         _paragraphs.add(paragraph);
         return paragraph;
     }
 
     public XDDFTextParagraph insertNewParagraph(int index) {
+        prepareParagraphAdd();
         XDDFTextParagraph paragraph = newTextParagraph(_body.insertNewP(index));
         _paragraphs.add(index, paragraph);
         return paragraph;
@@ -508,11 +510,23 @@ public class XDDFTextBody {
      */
     @Internal
     public XDDFTextParagraph addNewParagraph(CTTextParagraph paragraph) {
+        prepareParagraphAdd();
         CTTextParagraph p = _body.addNewP();
         p.set(paragraph);
         XDDFTextParagraph wrapper = newTextParagraph(p);
         _paragraphs.add(wrapper);
         return wrapper;
+    }
+
+    /**
+     * Synchronizes the paragraph cache before a paragraph is added and makes sure
+     * the required body properties exist, so that the resulting text body is valid.
+     */
+    private void prepareParagraphAdd() {
+        syncParagraphs();
+        if (_body.getBodyPr() == null) {
+            _body.addNewBodyPr();
+        }
     }
 
     public void removeParagraph(int index) {

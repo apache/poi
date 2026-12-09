@@ -45,6 +45,7 @@ import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextCapsType;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextStrikeType;
@@ -120,11 +121,53 @@ public class XDDFTextRun {
     }
 
     /**
-     * @return the font family of the first font, or null
+     * Returns the font family for the font group which matches the first character of the run.
+     *
+     * @return the font family or {@code null} if not set
      */
     public String getFontFamily() {
-        XDDFFont[] fonts = getFonts();
-        return (fonts != null && fonts.length > 0 && fonts[0] != null) ? fonts[0].getTypeface() : null;
+        return getFontFamily(null);
+    }
+
+    /**
+     * Returns the font family for the given font group.
+     *
+     * @param fontGroup the font group, if {@code null} the group matching the first character is used
+     * @return the font family or {@code null} if not set
+     */
+    public String getFontFamily(FontGroup fontGroup) {
+        return findFont(resolveFontGroup(fontGroup))
+            .map(CTTextFont::getTypeface)
+            .orElse(null);
+    }
+
+    /**
+     * Returns the combined pitch and family byte for the font group which matches the first
+     * character of the run, or {@code 0} if not set.
+     *
+     * @return the combined pitch and family
+     */
+    public byte getPitchAndFamily() {
+        return findFont(resolveFontGroup(null))
+            .map(CTTextFont::getPitchFamily)
+            .orElse((byte) 0);
+    }
+
+    private FontGroup resolveFontGroup(FontGroup fontGroup) {
+        return (fontGroup != null) ? fontGroup : FontGroup.getFontGroupFirst(getText());
+    }
+
+    private Optional<CTTextFont> findFont(FontGroup fontGroup) {
+        return switch (fontGroup) {
+            case COMPLEX_SCRIPT -> findDefinedProperty(
+                CTTextCharacterProperties::isSetCs, CTTextCharacterProperties::getCs);
+            case EAST_ASIAN -> findDefinedProperty(
+                CTTextCharacterProperties::isSetEa, CTTextCharacterProperties::getEa);
+            case LATIN -> findDefinedProperty(
+                CTTextCharacterProperties::isSetLatin, CTTextCharacterProperties::getLatin);
+            case SYMBOL -> findDefinedProperty(
+                CTTextCharacterProperties::isSetSym, CTTextCharacterProperties::getSym);
+        };
     }
 
     /**
@@ -446,16 +489,13 @@ public class XDDFTextRun {
     }
 
     /**
-     * <em>Note</em>: In order to get fonts to unset the property for a given font family use
-     * {@link XDDFFont#unsetFontForGroup(FontGroup)}
+     * Returns the fonts which are effective for this run, in the order complex script,
+     * east asian, latin and symbol. The returned fonts may be inherited from the paragraph
+     * or text body defaults, therefore the setters of {@link XDDFFont} should only be used
+     * on fonts obtained from {@link #getOrCreateFont(FontGroup)}.
      *
-     * @param fonts
-     *            to set or unset on the run.
+     * @return the effective fonts
      */
-    public void setFonts(XDDFFont[] fonts) {
-        getOrCreateProperties().setFonts(fonts);
-    }
-
     public XDDFFont[] getFonts() {
         LinkedList<XDDFFont> list = new LinkedList<>();
 
@@ -677,21 +717,83 @@ public class XDDFTextRun {
     }
 
     /**
-     * @param typeface the font to apply to this run
+     * Sets the latin font of this run.
+     *
+     * @param typeface the font to apply to this run, {@code null} unsets the font of all font groups
      */
     public void setFont(String typeface) {
-        setFonts(new XDDFFont[]{ typeface == null ? null : new XDDFFont(null, typeface, null, null, null) });
+        if (typeface == null) {
+            for (FontGroup group : FontGroup.values()) {
+                unsetFont(group);
+            }
+        } else {
+            setFontFamily(typeface, FontGroup.LATIN);
+        }
     }
 
     /**
-     * Return the character properties
+     * Sets the font family for the font group which matches the first character of the run.
+     * The charset, pitch and panose info of an already existing font are preserved.
+     *
+     * @param typeface the font to apply to this run, {@code null} unsets the font for the group
+     */
+    public void setFontFamily(String typeface) {
+        setFontFamily(typeface, null);
+    }
+
+    /**
+     * Sets the font family for the given font group.
+     * The charset, pitch and panose info of an already existing font are preserved.
+     *
+     * @param typeface the font to apply to this run, {@code null} unsets the font for the group
+     * @param fontGroup the font group, if {@code null} the group matching the first character is used
+     */
+    public void setFontFamily(String typeface, FontGroup fontGroup) {
+        FontGroup group = resolveFontGroup(fontGroup);
+        if (typeface == null) {
+            unsetFont(group);
+        } else {
+            getOrCreateFont(group).setTypeface(typeface);
+        }
+    }
+
+    /**
+     * Unsets the font for the given font group. Only the properties of this run are modified,
+     * inherited defaults are kept.
+     *
+     * @param fontGroup the font group, if {@code null} the group matching the first character is used
+     */
+    public void unsetFont(FontGroup fontGroup) {
+        FontGroup group = resolveFontGroup(fontGroup);
+        CTTextCharacterProperties props = getOwnProperties();
+        if (props != null) {
+            new XDDFRunProperties(props).unsetFont(group);
+        }
+    }
+
+    /**
+     * Returns the font for the given font group from the properties of this run,
+     * creating it if necessary. In contrast to {@link #getFonts()}, the returned font
+     * can be modified without changing inherited defaults.
+     *
+     * @param fontGroup the font group, if {@code null} the group matching the first character is used
+     * @return the font
+     */
+    public XDDFFont getOrCreateFont(FontGroup fontGroup) {
+        FontGroup group = resolveFontGroup(fontGroup);
+        return new XDDFFont(group, getOrCreateProperties().getOrCreateFont(group));
+    }
+
+    /**
+     * Return the character properties of this run
      *
      * @param create if true, create an empty character properties object if it doesn't exist
-     * @return the character properties or null if create was false and the properties haven't exist
+     * @return the run's own character properties or null if create was false and the
+     *     properties haven't been set
      */
     @Internal
     public CTTextCharacterProperties getRPr(boolean create) {
-        return create ? getOrCreateProps() : getProperties();
+        return create ? getOrCreateProps() : getOwnProperties();
     }
 
     private <R> Optional<R> findDefinedProperty(Predicate<CTTextCharacterProperties> isSet, Function<CTTextCharacterProperties, R> getter) {
@@ -707,15 +809,31 @@ public class XDDFTextRun {
 
     @Internal
     protected CTTextCharacterProperties getProperties() {
-        if (isLineBreak() && _tlb.isSetRPr()) {
-            return _tlb.getRPr();
-        } else if (isField() && _tf.isSetRPr()) {
-            return _tf.getRPr();
-        } else if (isRegularRun() && _rtr.isSetRPr()) {
-            return _rtr.getRPr();
+        CTTextCharacterProperties props = getOwnProperties();
+        if (props != null) {
+            return props;
         }
         XDDFRunProperties defaultProperties = _parent.getDefaultRunProperties();
         return (defaultProperties == null) ? null : defaultProperties.getXmlObject();
+    }
+
+    /**
+     * Returns the character properties of this run without inheriting from the
+     * paragraph or text body defaults.
+     *
+     * @return the run's own character properties or {@code null} if not set
+     */
+    @Internal
+    protected CTTextCharacterProperties getOwnProperties() {
+        if (isLineBreak()) {
+            return _tlb.isSetRPr() ? _tlb.getRPr() : null;
+        } else if (isField()) {
+            return _tf.isSetRPr() ? _tf.getRPr() : null;
+        } else if (isRegularRun()) {
+            return _rtr.isSetRPr() ? _rtr.getRPr() : null;
+        } else {
+            return null;
+        }
     }
 
     @Internal

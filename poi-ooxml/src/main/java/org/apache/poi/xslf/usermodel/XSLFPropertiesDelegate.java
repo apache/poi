@@ -20,6 +20,7 @@ package org.apache.poi.xslf.usermodel;
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.util.Internal;
+import org.apache.poi.util.Removal;
 import org.apache.poi.xddf.usermodel.XDDFCustomGeometry2D;
 import org.apache.poi.xddf.usermodel.XDDFEffectContainer;
 import org.apache.poi.xddf.usermodel.XDDFEffectList;
@@ -337,7 +338,13 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         
         /**
          * Unsets the "custGeom" element
+         *
+         * @deprecated use {@link org.apache.poi.xddf.usermodel.XDDFShapeProperties#setCustomGeometry2D}
+         *     or {@link org.apache.poi.xddf.usermodel.XDDFShapeProperties#getOrCreatePresetGeometry2D},
+         *     which keep the geometry choice of the shape properties exclusive
          */
+        @Deprecated
+        @Removal(version = "8.0.0")
         void unsetCustGeom();
         
         /**

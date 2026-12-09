@@ -51,6 +51,11 @@ class TestXSSFTextRun {
             Color color = new Color(0, 255, 255);
             run.setFontColor(color);
             assertEquals(color, run.getFontColor());
+            assertArrayEquals(new byte[]{0, (byte) 255, (byte) 255}, run.getFontColorAsBytes());
+
+            run.setFontColor(new byte[]{1, 2, 3});
+            assertArrayEquals(new byte[]{1, 2, 3}, run.getFontColorAsBytes());
+            assertEquals(new Color(1, 2, 3), run.getFontColor());
 
             assertEquals(11.0, run.getFontSize(), 0.01);
             run.setFontSize(12.32);

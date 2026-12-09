@@ -74,9 +74,6 @@ public class XDDFTextParagraph {
                 _runs.add(newTextRun(ctRegularTextRun));
             }
         }
-
-        addDefaultRunProperties();
-        addAfterLastRunProperties();
     }
 
     @Internal

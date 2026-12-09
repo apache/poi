@@ -243,17 +243,6 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
     }
 
     @Override
-    public void setFontFamily(String typeface) {
-        FontGroup fg = FontGroup.getFontGroupFirst(getRawText());
-        new XSLFFontInfo(fg).setTypeface(typeface);
-    }
-
-    @Override
-    public void setFontFamily(String typeface, FontGroup fontGroup) {
-        new XSLFFontInfo(fontGroup).setTypeface(typeface);
-    }
-
-    @Override
     public void setFontInfo(FontInfo fontInfo, FontGroup fontGroup) {
         new XSLFFontInfo(fontGroup).copyFrom(fontInfo);
     }
@@ -472,18 +461,12 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
         }
 
         void copyFrom(FontInfo fontInfo) {
-            CTTextFont tf = getXmlObject(true);
-            if (tf == null) {
-                return;
-            }
             setTypeface(fontInfo.getTypeface());
             setCharset(fontInfo.getCharset());
             FontPitch pitch = fontInfo.getPitch();
             FontFamily family = fontInfo.getFamily();
             if (pitch == null && family == null) {
-                if (tf.isSetPitchFamily()) {
-                    tf.unsetPitchFamily();
-                }
+                getOrCreateFont(fontGroup).setPitchFamily(null);
             } else {
                 setPitch(pitch);
                 setFamily(family);
@@ -498,41 +481,10 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
 
         @Override
         public void setTypeface(String typeface) {
-            if (typeface != null) {
-                final CTTextFont tf = getXmlObject(true);
-                if (tf != null) {
-                    tf.setTypeface(typeface);
-                }
-                return;
-            }
-
-            CTTextCharacterProperties props = getRPr(false);
-            if (props == null) {
-                return;
-            }
-            FontGroup fg = FontGroup.getFontGroupFirst(getRawText());
-            switch (fg) {
-            case EAST_ASIAN:
-                if (props.isSetEa()) {
-                    props.unsetEa();
-                }
-                break;
-            case COMPLEX_SCRIPT:
-                if (props.isSetCs()) {
-                    props.unsetCs();
-                }
-                break;
-            case SYMBOL:
-                if (props.isSetSym()) {
-                    props.unsetSym();
-                }
-                break;
-            case LATIN:
-            default:
-                if (props.isSetLatin()) {
-                    props.unsetLatin();
-                }
-                break;
+            if (typeface == null) {
+                unsetFont(fontGroup);
+            } else {
+                getOrCreateFont(fontGroup).setTypeface(typeface);
             }
         }
 
@@ -544,17 +496,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
 
         @Override
         public void setCharset(FontCharset charset) {
-            CTTextFont tf = getXmlObject(true);
-            if (tf == null) {
-                return;
-            }
-            if (charset != null) {
-                tf.setCharset((byte)charset.getNativeId());
-            } else {
-                if (tf.isSetCharset()) {
-                    tf.unsetCharset();
-                }
-            }
+            getOrCreateFont(fontGroup).setCharset(charset);
         }
 
         @Override
@@ -565,15 +507,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
 
         @Override
         public void setFamily(FontFamily family) {
-            CTTextFont tf = getXmlObject(true);
-            if (tf == null || (family == null && !tf.isSetPitchFamily())) {
-                return;
-            }
-            FontPitch pitch = (tf.isSetPitchFamily())
-                ? FontPitch.valueOfPitchFamily(tf.getPitchFamily())
-                : FontPitch.VARIABLE;
-            byte pitchFamily = FontPitch.getNativeId(pitch, family != null ? family : FontFamily.FF_SWISS);
-            tf.setPitchFamily(pitchFamily);
+            getOrCreateFont(fontGroup).setFamily(family);
         }
 
         @Override
@@ -584,15 +518,7 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
 
         @Override
         public void setPitch(FontPitch pitch) {
-            CTTextFont tf = getXmlObject(true);
-            if (tf == null || (pitch == null && !tf.isSetPitchFamily())) {
-                return;
-            }
-            FontFamily family = (tf.isSetPitchFamily())
-                ? FontFamily.valueOfPitchFamily(tf.getPitchFamily())
-                : FontFamily.FF_SWISS;
-            byte pitchFamily = FontPitch.getNativeId(pitch != null ? pitch : FontPitch.VARIABLE, family);
-            tf.setPitchFamily(pitchFamily);
+            getOrCreateFont(fontGroup).setPitch(pitch);
         }
 
         private CTTextFont getXmlObject(boolean create) {

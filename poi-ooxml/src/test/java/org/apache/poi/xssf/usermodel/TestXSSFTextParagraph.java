@@ -109,9 +109,14 @@ class TestXSSFTextParagraph {
             // legacy 4-byte ARGB values are still supported
             bulletColor.setVal(new byte[]{42, (byte) 255, 127, 0});
             assertEquals(color2, text.getBulletFontColor());
+            assertArrayEquals(new byte[]{42, (byte) 255, 127, 0}, text.getBulletFontColorAsBytes());
 
-            text.setBulletFontColor(null);
+            text.setBulletFontColor(new byte[]{1, 2, 3});
+            assertArrayEquals(new byte[]{1, 2, 3}, text.getBulletFontColorAsBytes());
+
+            text.setBulletFontColor((Color) null);
             assertNull(text.getBulletFontColor());
+            assertNull(text.getBulletFontColorAsBytes());
 
             assertEquals(100.0, text.getBulletFontSize(), 0.01);
             text.setBulletFontSize(1.0);

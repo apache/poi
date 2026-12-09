@@ -20,14 +20,19 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.io.IOException;
+import java.io.InputStream;
 
+import org.apache.poi.POIDataSamples;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
+import org.apache.poi.xslf.usermodel.XSLFShape;
 import org.apache.poi.xslf.usermodel.XSLFTextParagraph;
 import org.apache.poi.xslf.usermodel.XSLFTextShape;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
 
 class TestXDDFTextParagraph {
@@ -110,6 +115,30 @@ class TestXDDFTextParagraph {
             p.setLineSpacingPoints(null);
             assertNull(pPr.getLnSpc());
         });
+    }
+
+    @Test
+    void testWrappingDoesNotModifyParagraph() throws IOException {
+        // bug: the constructor created defRPr and endParaRPr while wrapping existing paragraphs
+        POIDataSamples pds = POIDataSamples.getSlideShowInstance();
+        try (InputStream is = pds.openResourceAsStream("bug63290.pptx");
+             XMLSlideShow ppt = new XMLSlideShow(is)) {
+            int wrapped = 0;
+            for (XSLFShape shape : ppt.getSlides().get(0).getShapes()) {
+                if (!(shape instanceof XSLFTextShape textShape)) {
+                    continue;
+                }
+                XDDFTextBody body = textShape.getTextBody();
+                for (XDDFTextParagraph paragraph : body.getParagraphs()) {
+                    CTTextParagraph ctParagraph = paragraph.getXmlObject();
+                    String before = ctParagraph.xmlText();
+                    new XDDFTextParagraph(ctParagraph, body);
+                    assertEquals(before, ctParagraph.xmlText());
+                    wrapped++;
+                }
+            }
+            assertTrue(wrapped > 0);
+        }
     }
 
     @Test

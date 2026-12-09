@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +32,7 @@ import java.io.InputStream;
 import java.util.List;
 
 import org.apache.poi.POIDataSamples;
+import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.util.LocaleUtil;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
 import org.apache.poi.xslf.usermodel.XSLFShape;
@@ -41,11 +43,13 @@ import org.apache.poi.xssf.usermodel.XSSFDrawing;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFTextParagraph;
 import org.apache.poi.xssf.usermodel.XSSFTextRun;
+import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFTextBox;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 
 class TestXDDFTextRun {
 
@@ -152,6 +156,81 @@ class TestXDDFTextRun {
             assertFalse(run.isUnderline());
 
             assertNotNull(run.getText());
+        }
+    }
+
+    @Test
+    void testFontFamily() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFTextBox shape = wb.createSheet().createDrawingPatriarch()
+                .createTextbox(new XSSFClientAnchor());
+            XSSFTextRun run = shape.getTextParagraphs().get(0).addRegularRun("text");
+
+            // the no-arg getters detect the font group from the first character
+            run.setFont("Arial");
+            assertEquals("Arial", run.getFontFamily());
+            assertEquals("Arial", run.getFontFamily(FontGroup.LATIN));
+
+            // a typeface change preserves the charset and pitch of the existing font
+            run.getOrCreateFont(FontGroup.LATIN).setCharset((byte) 1);
+            run.getOrCreateFont(FontGroup.LATIN).setPitchFamily((byte) 0x22);
+            run.setFont("Times");
+            assertEquals("Times", run.getFontFamily(FontGroup.LATIN));
+            assertEquals(Byte.valueOf((byte) 1), run.getOrCreateFont(FontGroup.LATIN).getCharset());
+            assertEquals(Byte.valueOf((byte) 0x22), run.getOrCreateFont(FontGroup.LATIN).getPitchFamily());
+            assertEquals((byte) 0x22, run.getPitchAndFamily());
+
+            // setFont(null) unsets all font groups
+            for (FontGroup group : FontGroup.values()) {
+                run.setFontFamily("Arial", group);
+            }
+            run.setFont(null);
+            CTTextCharacterProperties rPr = ((CTRegularTextRun) run.getXmlObject()).getRPr();
+            assertFalse(rPr.isSetLatin());
+            assertFalse(rPr.isSetEa());
+            assertFalse(rPr.isSetCs());
+            assertFalse(rPr.isSetSym());
+            assertEquals(XSSFFont.DEFAULT_FONT_NAME, run.getFontFamily());
+        }
+    }
+
+    @Test
+    void testFontFamilyDetectsGroup() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFTextBox shape = wb.createSheet().createDrawingPatriarch()
+                .createTextbox(new XSSFClientAnchor());
+            XSSFTextRun run = shape.getTextParagraphs().get(0).addRegularRun("\u6f22\u5b57");
+
+            run.setFontFamily("MS Gothic");
+            assertEquals("MS Gothic", run.getFontFamily());
+            assertEquals("MS Gothic", run.getFontFamily(FontGroup.EAST_ASIAN));
+            assertNull(run.getFontFamily(FontGroup.LATIN));
+
+            // unsetting without a group removes the detected group only
+            run.setFontFamily(null);
+            assertNull(run.getFontFamily(FontGroup.EAST_ASIAN));
+        }
+    }
+
+    @Test
+    void testFontFamilyInheritsDefaultRunProperties() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFTextBox shape = wb.createSheet().createDrawingPatriarch()
+                .createTextbox(new XSSFClientAnchor());
+            XSSFTextParagraph paragraph = shape.getTextParagraphs().get(0);
+            XSSFTextRun run = paragraph.addRegularRun("text");
+
+            XDDFRunProperties defaults = new XDDFRunProperties();
+            defaults.setFont(FontGroup.LATIN, "Arial");
+            paragraph.setDefaultRunProperties(defaults);
+
+            assertEquals("Arial", run.getFontFamily(FontGroup.LATIN));
+
+            // a run specific font takes precedence and can be removed again
+            run.setFontFamily("Times", FontGroup.LATIN);
+            assertEquals("Times", run.getFontFamily(FontGroup.LATIN));
+            run.setFontFamily(null, FontGroup.LATIN);
+            assertEquals("Arial", run.getFontFamily(FontGroup.LATIN));
         }
     }
 

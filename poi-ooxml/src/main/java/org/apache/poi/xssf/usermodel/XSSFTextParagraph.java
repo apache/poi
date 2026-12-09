@@ -28,6 +28,8 @@ import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFColorRgbBinary;
 import org.apache.poi.xddf.usermodel.XDDFPositiveFixedPercentage;
 import org.apache.poi.xddf.usermodel.text.AutonumberScheme;
 import org.apache.poi.xddf.usermodel.text.FontAlignment;
@@ -277,6 +279,34 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     @Removal(version = "8.0.0")
     public void setBulletFontColor(Color color) {
         super.setBulletFontColor(color);
+    }
+
+    /**
+     * @return the color of bullet characters within a given paragraph.
+     * A <code>null</code> value means to use the text font color.
+     *
+     * @deprecated use {@link #getBulletColor()} instead
+     * @since 5.5.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public byte[] getBulletFontColorAsBytes() {
+        XDDFColor color = getBulletColor();
+        return (color instanceof XDDFColorRgbBinary rgb) ? rgb.getValue() : null;
+    }
+
+    /**
+     * Set the color to be used on bullet characters within a given paragraph.
+     *
+     * @param colorArray the bullet color (as byte array)
+     *
+     * @deprecated use {@link #setBulletColor(XDDFColor)} instead
+     * @since 5.5.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setBulletFontColor(byte[] colorArray) {
+        setBulletColor(colorArray == null ? null : XDDFColor.from(colorArray));
     }
 
     /**
