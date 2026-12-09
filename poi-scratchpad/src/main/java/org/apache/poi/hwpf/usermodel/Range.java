@@ -776,10 +776,21 @@ public class Range {
      * limited to this range: paragraphs before or after this range are not
      * part of it, even if they belong to a table as well (e.g. the last
      * paragraph of a header story and the table that starts the next one).
+     * <p>
+     * If this range starts or ends in the middle of a table row, the
+     * paragraphs of that incomplete row are still within the returned table's
+     * range, but {@link Table#getRow(int)} and {@link Table#numRows()} only
+     * cover the rows whose end is within this range.
      *
      * @param paragraph
-     *            The paragraph that is the first paragraph in the table.
+     *            The paragraph that is the first paragraph of the table within
+     *            this range, i.e. either the first paragraph of this range or
+     *            one whose preceding paragraph is not in the same table.
      * @return The table that starts with paragraph
+     * @throws IllegalArgumentException
+     *             if the paragraph is not in a table, is not a child of this
+     *             range, or is preceded within this range by a paragraph of
+     *             the same table
      */
     public Table getTable(Paragraph paragraph) {
         if (!paragraph.isInTable()) {
@@ -817,12 +828,6 @@ public class Range {
                     _paragraphs.get( tableEndInclusive + 1 ) );
             if ( !next.isInTable() || next.getTableLevel() < tableLevel )
                 break;
-        }
-
-        if ( tableEndInclusive < 0 )
-        {
-            throw new ArrayIndexOutOfBoundsException(
-                    "The table's end is negative, which isn't allowed!" );
         }
 
         int endOffsetExclusive = _paragraphs.get( tableEndInclusive ).getEnd();
