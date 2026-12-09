@@ -18,6 +18,7 @@
 package org.apache.poi.hwpf.usermodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -89,6 +90,35 @@ public final class TestRange {
             Paragraph lastInMainSection = section.getParagraph( section
                 .numParagraphs() - 1);
             assertTrue( lastInMainSection.getEndOffset() <= 766 );
+        }
+    }
+
+    @Test
+    void testGetTableIsLimitedToRange() throws IOException {
+        try (InputStream is = SAMPLES.openResourceAsStream("simple-table2.doc");
+             HWPFDocument doc = new HWPFDocument(is)) {
+            Range range = doc.getRange();
+            Table table = range.getTable(range.getParagraph(0));
+            assertEquals(3, table.numRows());
+            TableRow first = table.getRow(0);
+            TableRow second = table.getRow(1);
+
+            // ends with the first row, the table goes on after the range
+            Range firstOnly = new Range(first.getStartOffset(), first.getEndOffset(), doc);
+            Table firstTable = firstOnly.getTable(firstOnly.getParagraph(0));
+            assertEquals(1, firstTable.numRows());
+            assertEquals(first.getEndOffset(), firstTable.getEndOffset());
+
+            // starts with the second row, the paragraph before the range is in the table
+            Range secondOnly = new Range(second.getStartOffset(), second.getEndOffset(), doc);
+            Table secondTable = secondOnly.getTable(secondOnly.getParagraph(0));
+            assertEquals(1, secondTable.numRows());
+            assertEquals(3, secondTable.getRow(0).numCells());
+            assertEquals(second.text(), secondTable.text());
+
+            // within the range, only the first paragraph of a table is accepted
+            assertThrows(IllegalArgumentException.class,
+                    () -> range.getTable(range.getParagraph(1)));
         }
     }
 }
