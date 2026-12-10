@@ -152,8 +152,13 @@ public final class TableSprmUncompressor extends SprmUncompressor {
         // descriptors. Reject a count the row or the operand cannot hold instead of
         // sizing the arrays from it and failing part way through the boundaries.
         int endOfOperand = Math.min(grpprl.length, offset + sprm.size() - 4);
-        if (itcMac > MAX_CELLS_PER_ROW || offset + 1 + (itcMac + 1) * 2 > endOfOperand) {
-          LOG.atWarn().log("Ignoring sprmTDefTable declaring {} cells, which neither a row nor the operand can hold",
+        if (itcMac > MAX_CELLS_PER_ROW) {
+          LOG.atWarn().log("Ignoring sprmTDefTable declaring {} cells, more than the {} a row can hold",
+                  box(itcMac), box(MAX_CELLS_PER_ROW));
+          break;
+        }
+        if (offset + 1 + (itcMac + 1) * 2 > endOfOperand) {
+          LOG.atWarn().log("Ignoring sprmTDefTable declaring {} cells, its operand is too short to hold their boundaries",
                   box(itcMac));
           break;
         }

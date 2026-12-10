@@ -146,4 +146,56 @@ public class TableSprmUncompressorTest {
         assertEquals( 1, tableProperties.getRgtc().length );
         assertNotNull( tableProperties.getRgtc()[0] );
     }
+
+    @Test
+    void testSprmTDefTableCellCountLimit() {
+        // 63 cells is the most a row can hold: applied in full
+        TableProperties tableProperties = new TableProperties( (short) 1 );
+        TableSprmUncompressor.unCompressTAPOperation( tableProperties, defTable( 63 ) );
+
+        assertEquals( 63, tableProperties.getItcMac() );
+        assertEquals( 64, tableProperties.getRgdxaCenter().length );
+        assertEquals( 63, tableProperties.getRgtc().length );
+        for ( int x = 0; x <= 63; x++ ) {
+            assertEquals( (short) ( 100 * x ), tableProperties.getRgdxaCenter()[x] );
+        }
+        for ( int x = 0; x < 63; x++ ) {
+            assertEquals( (short) ( x + 1 ), tableProperties.getRgtc()[x].getWWidth() );
+        }
+
+        // 64 cells is one too many, even though the operand holds them all: skipped
+        tableProperties = new TableProperties( (short) 1 );
+        TableSprmUncompressor.unCompressTAPOperation( tableProperties, defTable( 64 ) );
+
+        assertEquals( 1, tableProperties.getItcMac() );
+        assertEquals( 1, tableProperties.getRgdxaCenter().length );
+        assertEquals( 1, tableProperties.getRgtc().length );
+        assertNotNull( tableProperties.getRgtc()[0] );
+    }
+
+    /**
+     * @return a sprmTDefTable whose operand holds all the cells it declares: boundary x is
+     *         100 * x and the width of cell x is x + 1
+     */
+    private static SprmOperation defTable( int itcMac ) {
+        final int operandSize = 1 + ( itcMac + 1 ) * 2 + itcMac * 20;
+        final byte[] sprm = new byte[4 + operandSize];
+        LittleEndian.putShort( sprm, 0, (short) 0xD608 );
+        // cb is the size of what follows it, plus one
+        LittleEndian.putUShort( sprm, 2, operandSize + 1 );
+        sprm[4] = (byte) itcMac;
+        for ( int x = 0; x <= itcMac; x++ ) {
+            LittleEndian.putShort( sprm, 5 + x * 2, (short) ( 100 * x ) );
+        }
+        final int startOfTCs = 5 + ( itcMac + 1 ) * 2;
+        for ( int x = 0; x < itcMac; x++ ) {
+            // wWidth follows the two bytes of flags
+            LittleEndian.putShort( sprm, startOfTCs + x * 20 + 2, (short) ( x + 1 ) );
+        }
+
+        SprmOperation sprmOperation = new SprmOperation( sprm, 0 );
+        assertEquals( SprmOperation.TYPE_TAP, sprmOperation.getType() );
+        assertEquals( (short) 0x08, sprmOperation.getOperation() );
+        return sprmOperation;
+    }
 }
