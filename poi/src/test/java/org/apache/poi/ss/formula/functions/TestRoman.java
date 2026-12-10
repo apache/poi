@@ -49,4 +49,65 @@ final class TestRoman {
             assertError(fe, cell, "ROMAN(499,5)", FormulaError.VALUE);
         }
     }
+
+    @Test
+    void testOmittedNumber() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFCell cell = wb.createSheet().createRow(0).createCell(0);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+
+            assertString(fe, cell, "ROMAN(,1)", "");
+            assertString(fe, cell, "ROMAN(,)", "");
+        }
+    }
+
+    @Test
+    void testArgumentErrorsArePassedOn() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFCell cell = wb.createSheet().createRow(0).createCell(0);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+
+            assertError(fe, cell, "ROMAN(NA())", FormulaError.NA);
+            assertError(fe, cell, "ROMAN(499,NA())", FormulaError.NA);
+            assertError(fe, cell, "ROMAN(1/0,1)", FormulaError.DIV0);
+            assertError(fe, cell, "ROMAN(499,1/0)", FormulaError.DIV0);
+            assertError(fe, cell, "ROMAN(\"abc\")", FormulaError.VALUE);
+            assertError(fe, cell, "ROMAN(499,\"abc\")", FormulaError.VALUE);
+            // out of range stays #VALUE!, however large the value
+            assertError(fe, cell, "ROMAN(1E+10)", FormulaError.VALUE);
+            assertError(fe, cell, "ROMAN(499,1E+10)", FormulaError.VALUE);
+        }
+    }
+
+    @Test
+    void testFormIsCheckedWhenNumberIsZero() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFCell cell = wb.createSheet().createRow(0).createCell(0);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+
+            assertString(fe, cell, "ROMAN(0,4)", "");
+            assertError(fe, cell, "ROMAN(0,5)", FormulaError.VALUE);
+            assertError(fe, cell, "ROMAN(0,-1)", FormulaError.VALUE);
+            assertError(fe, cell, "ROMAN(0,NA())", FormulaError.NA);
+            assertError(fe, cell, "ROMAN(0,1/0)", FormulaError.DIV0);
+        }
+    }
+
+    /** The expected values are what Excel shows. */
+    @Test
+    void testFractionsAreTruncated() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFCell cell = wb.createSheet().createRow(0).createCell(0);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+
+            assertString(fe, cell, "ROMAN(1.9)", "I");
+            assertString(fe, cell, "ROMAN(3999.9)", "MMMCMXCIX");
+            assertString(fe, cell, "ROMAN(499,1.9)", "LDVLIV");
+            assertString(fe, cell, "ROMAN(499,4.9)", "ID");
+            assertString(fe, cell, "ROMAN(-0.5)", "");
+            assertString(fe, cell, "ROMAN(499,-0.5)", "CDXCIX");
+            assertError(fe, cell, "ROMAN(-1.5)", FormulaError.VALUE);
+            assertError(fe, cell, "ROMAN(499,-1.5)", FormulaError.VALUE);
+        }
+    }
 }

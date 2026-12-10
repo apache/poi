@@ -88,39 +88,36 @@ public class Roman extends Var1or2ArgFunction {
 
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval numberVE, ValueEval formVE) {
-        final int number;
+        // both arguments are resolved before either is range checked, so that an error in
+        // either one is passed on, also when number is 0
+        final double numberValue;
+        final double formValue;
         try {
             ValueEval ve = OperandResolver.getSingleValue(numberVE, srcRowIndex, srcColumnIndex);
-            number = OperandResolver.coerceValueToInt(ve);
-        } catch (EvaluationException e) {
-            return ErrorEval.VALUE_INVALID;
-        }
-        if (number < 0) {
-            return ErrorEval.VALUE_INVALID;
-        }
-        if (number > 3999) {
-            return ErrorEval.VALUE_INVALID;
-        }
-        if (number == 0) {
-            return new StringEval("");
-        }
+            // an omitted number, as in ROMAN(,1), counts as 0
+            numberValue = ve == MissingArgEval.instance
+                    ? 0 : truncate(OperandResolver.coerceValueToDouble(ve));
 
-        final int form;
-        try {
-            ValueEval ve = OperandResolver.getSingleValue(formVE, srcRowIndex, srcColumnIndex);
+            ve = OperandResolver.getSingleValue(formVE, srcRowIndex, srcColumnIndex);
             if (ve == MissingArgEval.instance) {
-                form = 0;
+                formValue = 0;
             } else if (ve instanceof BoolEval) {
-                form = ((BoolEval) ve).getBooleanValue() ? 0 : 4;
+                formValue = ((BoolEval) ve).getBooleanValue() ? 0 : 4;
             } else {
-                form = OperandResolver.coerceValueToInt(ve);
+                formValue = truncate(OperandResolver.coerceValueToDouble(ve));
             }
         } catch (EvaluationException e) {
-            return ErrorEval.NUM_ERROR;
+            return e.getErrorEval();
         }
 
-        if (form > 4 || form < 0) {
+        // written so that NaN fails the checks too
+        if (!(numberValue >= 0 && numberValue <= 3999) || !(formValue >= 0 && formValue <= 4)) {
             return ErrorEval.VALUE_INVALID;
+        }
+        final int number = (int) numberValue;
+        final int form = (int) formValue;
+        if (number == 0) {
+            return new StringEval("");
         }
 
         String result = this.integerToRoman(number);
@@ -130,6 +127,13 @@ public class Roman extends Var1or2ArgFunction {
         }
 
         return new StringEval(makeConcise(result, form));
+    }
+
+    /**
+     * Drops the fraction, as Excel does for both arguments: -0.5 counts as 0 rather than as -1.
+     */
+    private static double truncate(double d) {
+        return d < 0 ? Math.ceil(d) : Math.floor(d);
     }
 
     /**
