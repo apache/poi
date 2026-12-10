@@ -17,8 +17,11 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
+import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
@@ -36,7 +39,7 @@ import org.apache.poi.ss.formula.eval.ValueEval;
  * <p>
  * Return_type     a roman numeral, as text
  */
-public class Roman extends Fixed2ArgFunction {
+public class Roman extends Var1or2ArgFunction {
 
     //M (1000), CM (900), D (500), CD (400), C (100), XC (90), L (50), XL (40), X (10), IX (9), V (5), IV (4) and I (1).
     private static final int[] VALUES = {1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1};
@@ -79,6 +82,11 @@ public class Roman extends Fixed2ArgFunction {
 
 
     @Override
+    public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval numberVE) {
+        return evaluate(srcRowIndex, srcColumnIndex, numberVE, NumberEval.ZERO);
+    }
+
+    @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval numberVE, ValueEval formVE) {
         final int number;
         try {
@@ -100,7 +108,13 @@ public class Roman extends Fixed2ArgFunction {
         final int form;
         try {
             ValueEval ve = OperandResolver.getSingleValue(formVE, srcRowIndex, srcColumnIndex);
-            form = OperandResolver.coerceValueToInt(ve);
+            if (ve == MissingArgEval.instance) {
+                form = 0;
+            } else if (ve instanceof BoolEval) {
+                form = ((BoolEval) ve).getBooleanValue() ? 0 : 4;
+            } else {
+                form = OperandResolver.coerceValueToInt(ve);
+            }
         } catch (EvaluationException e) {
             return ErrorEval.NUM_ERROR;
         }
