@@ -37,6 +37,12 @@ def poijobs = [
           trigger: 'H */12 * * *',
           jenkinsLite: true,
         ],
+        [ name: 'POI-DSL-1.17-branch-6.0.x',
+          jdk: '1.17',
+          branch: '6.0.x',
+          trigger: 'H */12 * * *',
+          jenkinsLite: true,
+        ],
         [ name: 'POI-DSL-1.17', jdk: '1.17', trigger: 'H */12 * * *', skipcigame: true
         ],
         [ name: 'POI-DSL-1.21', jdk: '1.21', trigger: 'H */12 * * *', skipcigame: true
