@@ -43,8 +43,6 @@ public final class NormSDist extends Fixed1ArgFunction implements FreeRefFunctio
             Double xval = evaluateValue(arg1, srcRowIndex, srcColumnIndex);
             if (xval == null) {
                 return ErrorEval.VALUE_INVALID;
-            } else if (xval < 0) {
-                return ErrorEval.NUM_ERROR;
             }
 
             return new NumberEval(NormDist.probability(xval.doubleValue(), 0, 1, true));

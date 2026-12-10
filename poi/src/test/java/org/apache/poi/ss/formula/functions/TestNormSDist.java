@@ -47,6 +47,15 @@ final class TestNormSDist {
     }
 
     @Test
+    void testNegative() {
+        // NORMSDIST is defined for all z; NORMSDIST(-z) = 1 - NORMSDIST(z)
+        confirmValue("-1", 0.158655253931457);
+        confirmValue("-0.5", 0.308537538725987);
+        confirmValue("-1.333333", 1 - 0.908788726);
+        confirmValue("0", 0.5);
+    }
+
+    @Test
     void testInvalid() {
         confirmInvalidError("A1");
     }
@@ -62,6 +71,7 @@ final class TestNormSDist {
             HSSFCell cell = row.createCell(0);
             assertDouble(fe, cell, "NORMSDIST(1.333333)", 0.908788726, 0.000001);
             assertDouble(fe, cell, "NORM.S.DIST(1.333333)", 0.908788726, 0.000001);
+            assertDouble(fe, cell, "NORMSDIST(-1.333333)", 0.091211274, 0.000001);
         }
     }
 
