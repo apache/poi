@@ -69,11 +69,12 @@ final class NetworkdaysFunction implements FreeRefFunction {
         try {
             start = this.evaluator.evaluateDateArg(args[0], srcCellRow, srcCellCol);
             end = this.evaluator.evaluateDateArg(args[1], srcCellRow, srcCellCol);
-            if (start > end) {
-                return ErrorEval.NAME_INVALID;
-            }
             ValueEval holidaysCell = args.length == 3 ? args[2] : null;
             holidays = this.evaluator.evaluateDatesArg(holidaysCell, srcCellRow, srcCellCol);
+            if (start > end) {
+                // Excel returns the negative number of workdays when start_date is after end_date
+                return new NumberEval(-WorkdayCalculator.instance.calculateWorkdays(end, start, holidays));
+            }
             return new NumberEval(WorkdayCalculator.instance.calculateWorkdays(start, end, holidays));
         } catch (EvaluationException e) {
             return e.getErrorEval();

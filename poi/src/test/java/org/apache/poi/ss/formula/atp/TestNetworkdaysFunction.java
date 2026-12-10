@@ -17,7 +17,6 @@
 
 package org.apache.poi.ss.formula.atp;
 
-import static org.apache.poi.ss.formula.eval.ErrorEval.NAME_INVALID;
 import static org.apache.poi.ss.formula.eval.ErrorEval.VALUE_INVALID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -65,9 +64,19 @@ class TestNetworkdaysFunction {
     }
 
     @Test
-    void testFailWhenStartDateAfterEndDate() {
-        assertEquals(NAME_INVALID, NetworkdaysFunction.instance.evaluate(new ValueEval[]{ new StringEval(END_DATE),
-                new StringEval(STARTING_DATE) }, EC));
+    void testReturnNegativeNetworkdaysWhenStartDateAfterEndDate() {
+        // Excel: NETWORKDAYS(end, start) = -NETWORKDAYS(start, end)
+        assertEquals(-108, (int) ((NumericValueEval) NetworkdaysFunction.instance.evaluate(new ValueEval[]{
+                new StringEval(END_DATE), new StringEval(STARTING_DATE) }, EC)).getNumberValue());
+        assertEquals(-23, (int) ((NumericValueEval) NetworkdaysFunction.instance.evaluate(new ValueEval[]{
+                new StringEval("2024/01/31"), new StringEval("2024/01/01") }, EC)).getNumberValue());
+    }
+
+    @Test
+    void testReturnNegativeNetworkdaysWithHolidaysWhenStartDateAfterEndDate() {
+        assertEquals(-105, (int) ((NumericValueEval) NetworkdaysFunction.instance.evaluate(new ValueEval[]{
+                new StringEval(END_DATE), new StringEval(STARTING_DATE),
+                new MockAreaEval(FIRST_HOLIDAY, SECOND_HOLIDAY, THIRD_HOLIDAY)}, EC)).getNumberValue());
     }
 
     @Test
