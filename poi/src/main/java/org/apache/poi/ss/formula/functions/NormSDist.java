@@ -39,15 +39,33 @@ public final class NormSDist extends Fixed1ArgFunction implements FreeRefFunctio
 
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg1) {
+        return evaluate(srcRowIndex, srcColumnIndex, arg1, true);
+    }
+
+    /**
+     * NORM.S.DIST(z, cumulative): returns the cumulative distribution function if
+     * cumulative is TRUE, the probability density function if it is FALSE.
+     */
+    public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg1, ValueEval arg2) {
+        try {
+            Boolean cumulative = OperandResolver.coerceValueToBoolean(arg2, false);
+            if (cumulative == null) {
+                return ErrorEval.VALUE_INVALID;
+            }
+            return evaluate(srcRowIndex, srcColumnIndex, arg1, cumulative.booleanValue());
+        } catch (EvaluationException e) {
+            return e.getErrorEval();
+        }
+    }
+
+    private static ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg1, boolean cumulative) {
         try {
             Double xval = evaluateValue(arg1, srcRowIndex, srcColumnIndex);
             if (xval == null) {
                 return ErrorEval.VALUE_INVALID;
-            } else if (xval < 0) {
-                return ErrorEval.NUM_ERROR;
             }
 
-            return new NumberEval(NormDist.probability(xval.doubleValue(), 0, 1, true));
+            return new NumberEval(NormDist.probability(xval.doubleValue(), 0, 1, cumulative));
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
@@ -57,6 +75,8 @@ public final class NormSDist extends Fixed1ArgFunction implements FreeRefFunctio
     public ValueEval evaluate(ValueEval[] args, OperationEvaluationContext ec) {
         if (args.length == 1) {
             return evaluate(ec.getRowIndex(), ec.getColumnIndex(), args[0]);
+        } else if (args.length == 2) {
+            return evaluate(ec.getRowIndex(), ec.getColumnIndex(), args[0], args[1]);
         }
 
         return ErrorEval.VALUE_INVALID;

@@ -64,6 +64,22 @@ class TestWeekNumFunc {
     }
 
     @Test
+    void testIsoWeekNumbering() {
+        // return_type 21 uses ISO 8601 week numbering, the same as ISOWEEKNUM:
+        // days before the first Thursday of a year can belong to week 52/53 of the previous year,
+        // and days after the last Thursday can belong to week 1 of the next year
+        assertEvaluateEquals(53.0, DateUtil.getExcelDate(LocalDate.parse("2021-01-01")), 21);
+        assertEvaluateEquals(53.0, DateUtil.getExcelDate(LocalDate.parse("2021-01-03")), 21);
+        assertEvaluateEquals(1.0, DateUtil.getExcelDate(LocalDate.parse("2021-01-04")), 21);
+        assertEvaluateEquals(52.0, DateUtil.getExcelDate(LocalDate.parse("2022-01-01")), 21);
+        assertEvaluateEquals(1.0, DateUtil.getExcelDate(LocalDate.parse("2024-12-30")), 21);
+        assertEvaluateEquals(1.0, DateUtil.getExcelDate(LocalDate.parse("2008-12-29")), 21);
+        assertEvaluateEquals(53.0, DateUtil.getExcelDate(LocalDate.parse("2020-12-31")), 21);
+        // ISOWEEKNUM documentation example: 2012-03-09 is in ISO week 10
+        assertEvaluateEquals(10.0, DateUtil.getExcelDate(LocalDate.parse("2012-03-09")), 21);
+    }
+
+    @Test
     void testDateTime() {
         double date = DateUtil.getExcelDate(LocalDateTime.parse("2021-09-27T09:45:00"));
         assertEvaluateEquals(40.0, date);
