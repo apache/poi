@@ -34,6 +34,7 @@ import java.io.IOException;
 
 import static org.apache.poi.ss.util.Utils.assertDouble;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /**
  * Tests for {@link NormSDist}
@@ -103,8 +104,8 @@ final class TestNormSDist {
     private static void confirmValue(String number1, ValueEval cumulative, double expected) {
         ValueEval[] args = new ValueEval[] { new StringEval(number1), cumulative };
         ValueEval result = NormSDist.instance.evaluate(args, ec);
-        assertEquals(NumberEval.class, result.getClass());
-        assertEquals(expected, ((NumberEval) result).getNumberValue(), 0.0000001);
+        NumberEval number = assertInstanceOf(NumberEval.class, result);
+        assertEquals(expected, number.getNumberValue(), 0.0000001);
     }
 
     private static ValueEval invokeValue(String number1) {
@@ -114,8 +115,8 @@ final class TestNormSDist {
 
     private static void confirmValue(String number1, double expected) {
         ValueEval result = invokeValue(number1);
-        assertEquals(NumberEval.class, result.getClass());
-        assertEquals(expected, ((NumberEval) result).getNumberValue(), 0.0000001);
+        NumberEval number = assertInstanceOf(NumberEval.class, result);
+        assertEquals(expected, number.getNumberValue(), 0.0000001);
     }
 
     private static void confirmInvalidError(String number1) {

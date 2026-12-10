@@ -17,6 +17,7 @@
 package org.apache.poi.ss.formula.functions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
@@ -36,8 +37,8 @@ class TestCode {
     private static void confirmValue(String msg, String number1, int expected) {
         ValueEval result = invokeValue(number1);
         // CODE returns a number, not text (ISNUMBER(CODE("A")) is TRUE in Excel)
-        assertEquals(NumberEval.class, result.getClass(), msg);
-        assertEquals(expected, ((NumberEval) result).getNumberValue(), 0, msg);
+        NumberEval number = assertInstanceOf(NumberEval.class, result, msg);
+        assertEquals(expected, number.getNumberValue(), 0, msg);
     }
 
     private static void confirmValueError(String msg, String number1, ErrorEval numError) {
