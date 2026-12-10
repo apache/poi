@@ -98,6 +98,13 @@ public final class XSSFCell extends CellBase {
     private int _cellNum;
 
     /**
+     * Whether this cell was read from a file where it had no <code>s</code> attribute.
+     * Such a cell uses the workbook default style (style 0), as the attribute defaults to 0,
+     * and does not pick up the default style of its column or row.
+     */
+    private boolean _readWithoutStyle;
+
+    /**
      * Table of strings shared across this workbook.
      * If two cells contain the same string, then the cell value is the same index into SharedStringsTable
      */
@@ -580,17 +587,23 @@ public final class XSSFCell extends CellBase {
      * cell has no style of its own. If no column default style is set, the row default style is checked.
      * This method has always fallen back to return the default style
      * if there is no other style to return.
+     * <p>
+     * Since POI 6.1.0, the column and row default styles are not used for a cell that was read from
+     * a file where it had no style of its own. Excel displays such a cell with the workbook default
+     * style, so that is the style returned. Calling {@link #setCellStyle(CellStyle)} with {@code null}
+     * makes such a cell follow the column and row default styles again.
+     * </p>
      *
      * @return the cell's style.
      */
     @Override
     public XSSFCellStyle getCellStyle() {
         XSSFCellStyle style = getExplicitCellStyle();
-        if (style == null) {
+        if (style == null && !_readWithoutStyle) {
             style = getDefaultCellStyleFromColumn();
-        }
-        if (style == null) {
-            style = getDefaultCellStyleFromRow();
+            if (style == null) {
+                style = getDefaultCellStyleFromRow();
+            }
         }
         if (style == null && _stylesSource.getNumCellStyles() > 0) {
             style = _stylesSource.getStyleAt(0);
@@ -628,8 +641,15 @@ public final class XSSFCell extends CellBase {
         return null;
     }
 
+    /**
+     * Marks this cell as one that was read from a file where it had no style of its own.
+     */
+    void markReadWithoutStyle() {
+        _readWithoutStyle = true;
+    }
+
     protected void applyDefaultCellStyleIfNecessary() {
-        if (getExplicitCellStyle() == null) {
+        if (!_readWithoutStyle && getExplicitCellStyle() == null) {
             setCellStyle(getCellStyle());
         }
     }
@@ -642,11 +662,13 @@ public final class XSSFCell extends CellBase {
      * use {@link org.apache.poi.ss.util.CellUtil#setCellStylePropertiesEnum(Cell, java.util.Map)}</p>
      *
      * @param style  reference contained in the workbook.
-     * If the value is null then the style information is removed causing the cell to use the default workbook style.
+     * If the value is null then the style information is removed causing the cell to use the default style
+     * of its column or row, or the default workbook style if there is none.
      * @throws IllegalArgumentException if style belongs to a different styles source (most likely because style is from a different Workbook)
      */
     @Override
     public void setCellStyle(CellStyle style) {
+        _readWithoutStyle = false;
         if(style == null) {
             if(_cell.isSetS()) {
                 _cell.unsetS();
