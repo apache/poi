@@ -96,7 +96,7 @@ public class Roman extends Var1or2ArgFunction {
             ValueEval ve = OperandResolver.getSingleValue(numberVE, srcRowIndex, srcColumnIndex);
             // an omitted number, as in ROMAN(,1), counts as 0
             numberValue = ve == MissingArgEval.instance
-                    ? 0 : Math.floor(OperandResolver.coerceValueToDouble(ve));
+                    ? 0 : truncate(OperandResolver.coerceValueToDouble(ve));
 
             ve = OperandResolver.getSingleValue(formVE, srcRowIndex, srcColumnIndex);
             if (ve == MissingArgEval.instance) {
@@ -104,7 +104,7 @@ public class Roman extends Var1or2ArgFunction {
             } else if (ve instanceof BoolEval) {
                 formValue = ((BoolEval) ve).getBooleanValue() ? 0 : 4;
             } else {
-                formValue = Math.floor(OperandResolver.coerceValueToDouble(ve));
+                formValue = truncate(OperandResolver.coerceValueToDouble(ve));
             }
         } catch (EvaluationException e) {
             return e.getErrorEval();
@@ -127,6 +127,13 @@ public class Roman extends Var1or2ArgFunction {
         }
 
         return new StringEval(makeConcise(result, form));
+    }
+
+    /**
+     * Drops the fraction, as Excel does for both arguments: -0.5 counts as 0 rather than as -1.
+     */
+    private static double truncate(double d) {
+        return d < 0 ? Math.ceil(d) : Math.floor(d);
     }
 
     /**
