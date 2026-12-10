@@ -77,6 +77,10 @@ public class XSSFRow implements Row, Comparable<XSSFRow> {
         _cells = new TreeMap<>();
         for (CTCell c : row.getCArray()) {
             XSSFCell cell = new XSSFCell(this, c);
+            if (!c.isSetS()) {
+                // the s attribute defaults to 0: the cell does not use the column or row style
+                cell.markReadWithoutStyle();
+            }
             // Performance optimization for bug 57840: explicit boxing is slightly faster than auto-unboxing, though may use more memory
             final Integer colI = Integer.valueOf(cell.getColumnIndex()); // NOSONAR
             _cells.put(colI, cell);
