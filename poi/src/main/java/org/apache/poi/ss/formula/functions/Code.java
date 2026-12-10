@@ -47,7 +47,7 @@ public class Code extends Fixed1ArgFunction {
 
         int code = text.charAt(0);
 
-        return new StringEval(String.valueOf(code));
+        return new NumberEval(code);
     }
 }
 

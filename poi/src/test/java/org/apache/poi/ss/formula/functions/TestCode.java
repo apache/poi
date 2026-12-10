@@ -19,6 +19,7 @@ package org.apache.poi.ss.formula.functions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.poi.ss.formula.eval.ErrorEval;
+import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.junit.jupiter.api.Test;
@@ -32,10 +33,11 @@ class TestCode {
         return new Code().evaluate(args, -1, -1);
     }
 
-    private static void confirmValue(String msg, String number1, String expected) {
+    private static void confirmValue(String msg, String number1, int expected) {
         ValueEval result = invokeValue(number1);
-        assertEquals(StringEval.class, result.getClass());
-        assertEquals(expected, ((StringEval) result).getStringValue(), msg);
+        // CODE returns a number, not text (ISNUMBER(CODE("A")) is TRUE in Excel)
+        assertEquals(NumberEval.class, result.getClass(), msg);
+        assertEquals(expected, ((NumberEval) result).getNumberValue(), 0, msg);
     }
 
     private static void confirmValueError(String msg, String number1, ErrorEval numError) {
@@ -46,10 +48,10 @@ class TestCode {
 
     @Test
     void testBasic() {
-        confirmValue("Displays the numeric code for A (65)", "A", "65");
-        confirmValue("Displays the numeric code for the first character in text ABCDEFGHI (65)", "ABCDEFGHI", "65");
+        confirmValue("Displays the numeric code for A (65)", "A", 65);
+        confirmValue("Displays the numeric code for the first character in text ABCDEFGHI (65)", "ABCDEFGHI", 65);
 
-        confirmValue("Displays the numeric code for ! (33)", "!", "33");
+        confirmValue("Displays the numeric code for ! (33)", "!", 33);
     }
 
     @Test
