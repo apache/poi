@@ -115,7 +115,9 @@ public class WeekNum extends Fixed2ArgFunction implements FreeRefFunction {
         } else if (weekStartOn == 16) {
             return date.get(SATURDAY_START.weekOfYear());
         } else {
-            return date.get(WeekFields.ISO.weekOfYear());
+            // return_type 21: ISO 8601 week, where the week belongs to the week-based year
+            // (e.g. 2021-01-01 is in week 53 of 2020, 2024-12-30 is in week 1 of 2025)
+            return date.get(WeekFields.ISO.weekOfWeekBasedYear());
         }
     }
 
