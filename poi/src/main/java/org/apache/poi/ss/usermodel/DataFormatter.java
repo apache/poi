@@ -224,6 +224,12 @@ public class DataFormatter {
     /** format strings to use in place of the default (en-US) strings of built-in formats, keyed by format index */
     private final Map<Integer,String> builtinFormatOverrides = new HashMap<>();
 
+    /**
+     * Caches, per format string, whether the format is multi-part or carries a condition range,
+     * so getFormat does not re-run rangeConditionalPattern on every cell.
+     */
+    private final Map<String,Boolean> multiPartOrConditionalDecisions = new HashMap<>();
+
     /** whether CSV friendly adjustments should be made to the formatted text **/
     private boolean emulateCSV = false;
 
@@ -462,9 +468,14 @@ public class DataFormatter {
         // A ; at either end gives an empty section, which shows nothing: ";0" hides positive numbers and zero,
         // and "0;" hides negative numbers. The other values of "0;" are formatted as they always were
         // TODO Going forward, we should really merge the logic between the two classes
-        if ((formatStr.contains(";") && formatStr.indexOf(';') != formatStr.lastIndexOf(';'))
-                || formatStr.startsWith(";") || (cellValue < 0 && endsWithSectionSeparator(formatStr))
-                || rangeConditionalPattern.matcher(formatStr).find()) {
+        Boolean multiPartOrConditional = multiPartOrConditionalDecisions.get(formatStr);
+        if (multiPartOrConditional == null) {
+            multiPartOrConditional = (formatStr.contains(";") && formatStr.indexOf(';') != formatStr.lastIndexOf(';'))
+                    || formatStr.startsWith(";")
+                    || rangeConditionalPattern.matcher(formatStr).find();
+            multiPartOrConditionalDecisions.put(formatStr, multiPartOrConditional);
+        }
+        if (multiPartOrConditional || (cellValue < 0 && endsWithSectionSeparator(formatStr))) {
             try {
                 // Ask CellFormat to get a formatter for it
                 CellFormat cfmt = CellFormat.getInstance(locale, formatStr);
@@ -2243,6 +2254,7 @@ public class DataFormatter {
         // init built-in formats
 
         formats.clear();
+        multiPartOrConditionalDecisions.clear();
         Format zipFormat = ZipPlusFourFormat.instance;
         addFormat("00000\\-0000", zipFormat);
         addFormat("00000-0000", zipFormat);
