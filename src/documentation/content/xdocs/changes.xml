@@ -95,6 +95,14 @@
             <action type="fix" fixes-bug="github-1606" context="SS_Common">OFFSET: fix short overflow for row offsets greater than 32767 (follow-up to bug 66614)</action>
             <action type="fix" fixes-bug="github-1607" context="SS_Common">OFFSET: fix negative height or width and int overflow, and return #VALUE! for too few arguments</action>
             <action type="fix" fixes-bug="github-1608" context="SS_Common">CellFormat: a leading decimal point is the decimal point, and an empty section shows nothing</action>
+            <action type="fix" fixes-bug="github-1624" context="DDF">EscherBSERecord: read a blip whose BSE length is too small by a multiple of 0x10000</action>
+            <action type="fix" fixes-bug="github-1626" context="SS_Common">DateUtil.isADateFormat: a letter in quoted text does not make a format a date format</action>
+            <action type="fix" fixes-bug="github-1627" context="SS_Common">DataFormatter and CellFormat: support General with text around it, e.g. "Kd "General</action>
+            <action type="fix" fixes-bug="github-1628" context="HMEF">HMEF: reject a MAPI or TNEF attribute that is cut short instead of zero filling it</action>
+            <action type="fix" fixes-bug="github-1629" context="HSSF">Old BIFF string records: don't pad a string that is cut short</action>
+            <action type="fix" fixes-bug="github-1634" context="POIFS">XOREncryptor: fix the obfuscation of a record that lies across two 4096 byte chunks</action>
+            <action type="fix" fixes-bug="github-1641" context="DDF">EscherBSERecord: keep reading the drawing group when one embedded blip cannot be read</action>
+            <action type="fix" fixes-bug="github-1642" context="HWPF">Range.getTable: limit the table to the range it is called on, e.g. a header or footer story</action>
         </actions>
     </release>
 
