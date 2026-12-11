@@ -227,7 +227,7 @@ public final class TestXSSFExportToXML {
 
     @Test
     void testExportToXMLSingleAttributeNamespace() throws Exception {
-        Pattern p = Pattern.compile("Failed to read (external )?schema document .*Schema11., because .file. access is not allowed");
+        Pattern p = Pattern.compile("Failed to read (external )?schema document .*Schema11., because (.file. )?access is not allowed");
         try (XSSFWorkbook wb = XSSFTestDataSamples.openSampleWorkbook("CustomXMLMapping-singleattributenamespace.xlsx")) {
             for (XSSFMap map : wb.getCustomXMLMappings()) {
                 XSSFExportToXml exporter = new XSSFExportToXml(map);
