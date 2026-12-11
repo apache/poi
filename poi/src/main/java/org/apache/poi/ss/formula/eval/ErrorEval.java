@@ -42,6 +42,11 @@ public final class ErrorEval implements ValueEval {
     public static final ErrorEval NUM_ERROR = new ErrorEval(FormulaError.NUM);
     /** <b>#N/A</b> - Argument or function not available */
     public static final ErrorEval NA = new ErrorEval(FormulaError.NA);
+    /**
+     * <b>#CALC!</b> - Calculation that cannot be done, like that of an empty array
+     * @since 6.1.0
+     */
+    public static final ErrorEval CALC = new ErrorEval(FormulaError.CALC);
 
     // POI internal error codes
     public static final ErrorEval FUNCTION_NOT_IMPLEMENTED = new ErrorEval(FormulaError.FUNCTION_NOT_IMPLEMENTED);

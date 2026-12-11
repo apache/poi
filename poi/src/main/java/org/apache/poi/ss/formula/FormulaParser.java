@@ -28,6 +28,7 @@ import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.formula.constant.ErrorConstant;
+import org.apache.poi.ss.formula.atp.AnalysisToolPak;
 import org.apache.poi.ss.formula.function.FunctionMetadata;
 import org.apache.poi.ss.formula.function.FunctionMetadataRegistry;
 import org.apache.poi.ss.formula.ptg.AbstractFunctionPtg;
@@ -1395,7 +1396,7 @@ public final class FormulaParser {
      */
     private ParseNode function(String name) {
         Ptg nameToken = null;
-        if(!AbstractFunctionPtg.isBuiltInFunctionName(name)) {
+        if(getBuiltInFunction(name) == null) {
             // user defined function
             // in the token tree, the name is more or less the first argument
 
@@ -1462,6 +1463,19 @@ public final class FormulaParser {
     }
 
     /**
+     * @return <code>null</code> if the name is not that of a built-in function. Some commands of macro sheets,
+     *      like FILTER, have the names of newer functions, which are those of formulas.
+     */
+    private static FunctionMetadata getBuiltInFunction(String name) {
+        String upperCase = name.toUpperCase(Locale.ROOT);
+        if (FunctionMetadataRegistry.getWorksheetFunctionByName(upperCase) == null
+                && AnalysisToolPak.isATPFunction(upperCase)) {
+            return null;
+        }
+        return FunctionMetadataRegistry.getFunctionByName(upperCase);
+    }
+
+    /**
      * Generates the variable function ptg for the formula.
      * <p>
      * For IF Formulas, additional PTGs are added to the tokens
@@ -1470,7 +1484,7 @@ public final class FormulaParser {
      */
     private ParseNode getFunction(String name, Ptg namePtg, ParseNode[] args) {
 
-        FunctionMetadata fm = FunctionMetadataRegistry.getFunctionByName(name.toUpperCase(Locale.ROOT));
+        FunctionMetadata fm = getBuiltInFunction(name);
         int numArgs = args.length;
         if(fm == null) {
             if (namePtg == null) {

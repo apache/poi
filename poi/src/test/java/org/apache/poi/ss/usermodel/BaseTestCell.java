@@ -84,6 +84,32 @@ public abstract class BaseTestCell {
     }
 
     @Test
+    void testCalcError() throws IOException {
+        try (Workbook wb1 = _testDataProvider.createWorkbook()) {
+            Sheet sheet = wb1.createSheet();
+            Cell cell = sheet.createRow(0).createCell(0);
+            cell.setCellErrorValue(FormulaError.CALC.getCode());
+            // .xls files have no code for #CALC!
+            boolean hasCalc = _testDataProvider.getSpreadsheetVersion() != SpreadsheetVersion.EXCEL97;
+            FormulaError expected = hasCalc ? FormulaError.CALC : FormulaError.VALUE;
+            assertEquals(expected.getCode(), cell.getErrorCellValue());
+            assertEquals(expected.getString(), new DataFormatter().formatCellValue(cell));
+
+            Cell formulaCell = sheet.getRow(0).createCell(1);
+            formulaCell.setCellFormula("A1");
+            assertEquals(CellType.ERROR,
+                    wb1.getCreationHelper().createFormulaEvaluator().evaluateFormulaCell(formulaCell));
+            assertEquals(expected.getCode(), formulaCell.getErrorCellValue());
+
+            try (Workbook wb2 = _testDataProvider.writeOutAndReadBack(wb1)) {
+                Row row = wb2.getSheetAt(0).getRow(0);
+                assertEquals(expected.getCode(), row.getCell(0).getErrorCellValue());
+                assertEquals(expected.getCode(), row.getCell(1).getErrorCellValue());
+            }
+        }
+    }
+
+    @Test
     void testSetValues() throws Exception {
         try (Workbook book = _testDataProvider.createWorkbook()) {
             Sheet sheet = book.createSheet("test");

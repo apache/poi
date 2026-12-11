@@ -794,6 +794,10 @@ public class HSSFCell extends CellBase {
      */
     @SuppressWarnings("fallthrough")
     public void setCellErrorValue(FormulaError error) {
+        if (error == FormulaError.CALC) {
+            // .xls files have no code for #CALC!
+            error = FormulaError.VALUE;
+        }
         int row=_record.getRow();
         short col=_record.getColumn();
         short styleIndex=_record.getXFIndex();

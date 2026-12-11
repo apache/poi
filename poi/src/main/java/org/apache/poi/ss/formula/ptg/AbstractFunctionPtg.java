@@ -152,11 +152,12 @@ public abstract class AbstractFunctionPtg extends OperationPtg {
      * @return the standard worksheet function index if found, otherwise {@code FUNCTION_INDEX_EXTERNAL}
      */
     protected static short lookupIndex(String name) {
-        short ix = FunctionMetadataRegistry.lookupIndexByName(name.toUpperCase(Locale.ROOT));
-        if (ix < 0) {
+        // the commands of macro sheets have indexes of their own, which would be taken for those of other functions
+        FunctionMetadata fm = FunctionMetadataRegistry.getWorksheetFunctionByName(name.toUpperCase(Locale.ROOT));
+        if (fm == null) {
             return FUNCTION_INDEX_EXTERNAL;
         }
-        return ix;
+        return (short) fm.getIndex();
     }
 
     @Override
