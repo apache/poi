@@ -428,7 +428,7 @@ public abstract class TextFunction implements Function {
     static String foldCase(String text) {
         char[] chars = text.toCharArray();
         for (int i = 0; i < chars.length; i++) {
-            chars[i] = Character.toLowerCase(Character.toUpperCase(chars[i]));
+            chars[i] = (char) Character.toLowerCase(Character.toUpperCase((int) chars[i]));
         }
         return new String(chars);
     }
