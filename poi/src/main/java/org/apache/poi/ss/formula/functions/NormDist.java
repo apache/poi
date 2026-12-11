@@ -21,6 +21,7 @@ import org.apache.commons.math3.distribution.NormalDistribution;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
@@ -61,13 +62,10 @@ public final class NormDist extends Fixed4ArgFunction implements FreeRefFunction
             } else if (stdev.doubleValue() <= 0) {
                 return ErrorEval.NUM_ERROR;
             }
-            Boolean cumulative = OperandResolver.coerceValueToBoolean(arg4, false);
-            if (cumulative == null) {
-                return ErrorEval.VALUE_INVALID;
-            }
+            boolean cumulative = evaluateCumulative(arg4, srcRowIndex, srcColumnIndex);
 
             return new NumberEval(probability(
-                    xval.doubleValue(), mean.doubleValue(), stdev.doubleValue(), cumulative.booleanValue()));
+                    xval.doubleValue(), mean.doubleValue(), stdev.doubleValue(), cumulative));
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
@@ -80,6 +78,20 @@ public final class NormDist extends Fixed4ArgFunction implements FreeRefFunction
         }
 
         return ErrorEval.VALUE_INVALID;
+    }
+
+    /**
+     * Resolves the <code>cumulative</code> argument of NORM.DIST and NORM.S.DIST. The argument
+     * may be a cell reference or an area; as in Excel, a blank cell or an omitted argument
+     * is treated as FALSE.
+     */
+    static boolean evaluateCumulative(ValueEval arg, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
+        ValueEval ve = OperandResolver.getSingleValue(arg, srcRowIndex, srcColumnIndex);
+        if (ve == MissingArgEval.instance) {
+            return false;
+        }
+        Boolean cumulative = OperandResolver.coerceValueToBoolean(ve, false);
+        return cumulative != null && cumulative;
     }
 
     private static Double evaluateValue(ValueEval arg, int srcRowIndex, int srcColumnIndex) throws EvaluationException {

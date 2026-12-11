@@ -48,11 +48,8 @@ public final class NormSDist extends Fixed1ArgFunction implements FreeRefFunctio
      */
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg1, ValueEval arg2) {
         try {
-            Boolean cumulative = OperandResolver.coerceValueToBoolean(arg2, false);
-            if (cumulative == null) {
-                return ErrorEval.VALUE_INVALID;
-            }
-            return evaluate(srcRowIndex, srcColumnIndex, arg1, cumulative.booleanValue());
+            boolean cumulative = NormDist.evaluateCumulative(arg2, srcRowIndex, srcColumnIndex);
+            return evaluate(srcRowIndex, srcColumnIndex, arg1, cumulative);
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }

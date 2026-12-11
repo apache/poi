@@ -19,6 +19,7 @@ package org.apache.poi.ss.formula.functions;
 
 import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
+import org.apache.poi.hssf.usermodel.HSSFRow;
 import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
@@ -27,12 +28,14 @@ import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 
 import static org.apache.poi.ss.util.Utils.addRow;
 import static org.apache.poi.ss.util.Utils.assertDouble;
+import static org.apache.poi.ss.util.Utils.assertError;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -75,6 +78,30 @@ final class TestNormDist {
             HSSFCell cell = wb.getSheetAt(0).getRow(0).createCell(100);
             assertDouble(fe, cell, "NORMDIST(A2,A3,A4,TRUE)", 0.908788780274132, 0.00000000000001);
             assertDouble(fe, cell, "NORM.DIST(A2,A3,A4,TRUE)", 0.908788780274132, 0.00000000000001);
+        }
+    }
+
+    @Test
+    void testCumulativeArgumentFromCell() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            HSSFRow row = sheet.createRow(0);
+            row.createCell(1).setCellValue(true);   // B1
+            row.createCell(2).setCellValue(false);  // C1
+            row.createCell(3).setCellValue(0);      // D1
+            // E1 is blank
+            row.createCell(5).setCellValue("abc");  // F1
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = row.createCell(0);
+            assertDouble(fe, cell, "NORMDIST(42,40,1.5,B1)", 0.908788780274132, 0.00000000000001);
+            assertDouble(fe, cell, "NORM.DIST(42,40,1.5,B1)", 0.908788780274132, 0.00000000000001);
+            assertDouble(fe, cell, "NORM.DIST(42,40,1.5,B1:B1)", 0.908788780274132, 0.00000000000001);
+            assertDouble(fe, cell, "NORMDIST(42,40,1.5,C1)", 0.109340049783996, 0.00000000000001);
+            assertDouble(fe, cell, "NORM.DIST(42,40,1.5,D1)", 0.109340049783996, 0.00000000000001);
+            // a blank cell or an omitted argument is FALSE
+            assertDouble(fe, cell, "NORMDIST(42,40,1.5,E1)", 0.109340049783996, 0.00000000000001);
+            assertDouble(fe, cell, "NORM.DIST(42,40,1.5,)", 0.109340049783996, 0.00000000000001);
+            assertError(fe, cell, "NORM.DIST(42,40,1.5,F1)", FormulaError.VALUE);
         }
     }
 
