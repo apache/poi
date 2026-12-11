@@ -1059,7 +1059,7 @@ under the License.
         </jar>
     </target>
 
-    <target name="compile" depends="init, compile-main,
+    <target name="compile" depends="init, compile-main, compile-ooxml,
             compile-scratchpad, compile-examples, compile-excelant"
             description="Compiles the POI main classes, scratchpad and examples"/>
 
@@ -1425,6 +1425,8 @@ under the License.
             <!-- https://github.com/jacoco/jacoco/issues/673  ... m( -->
 
             <jacoco:agent property="jacocoagent" enabled="${coverage.enabled}" excludes="${coverage.excludes}" destfile="@{jacocodest}"/>
+
+            <echo message="-javaagent:${ooxml.lite.agent}=${ooxml.lite.report}|${ooxml.lite.includes} - exists: ${ooxml.lite.agent.exists} - ${ooxml.lite.agent}"/>
 
             <junitlauncher printsummary="false" haltonfailure="${halt.on.test.failure}" failureproperty="@{failureproperty}">
                 <classpath>
