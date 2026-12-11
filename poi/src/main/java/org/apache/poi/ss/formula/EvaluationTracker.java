@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -38,11 +39,42 @@ final class EvaluationTracker {
     private final List<CellEvaluationFrame> _evaluationFrames;
     private final Set<FormulaCellCacheEntry> _currentlyEvaluatingCells;
     private final EvaluationCache _cache;
+    private final DeepEvaluation _deepEvaluation;
 
     public EvaluationTracker(EvaluationCache cache) {
+        this(cache, null);
+    }
+
+    /**
+     * @param parent the tracker of an evaluation that this one takes place within, may be {@code null}
+     */
+    EvaluationTracker(EvaluationCache cache, EvaluationTracker parent) {
         _cache = cache;
+        _deepEvaluation = parent == null ? new DeepEvaluation() : parent._deepEvaluation;
         _evaluationFrames = new ArrayList<>();
         _currentlyEvaluatingCells = new HashSet<>();
+    }
+
+    /**
+     * Evaluates a formula cell that has no cached value, without recursing too deeply.
+     *
+     * @param evaluation evaluates the cell. May be called more than once, and not necessarily
+     *        before this method returns or throws: see {@link DeepEvaluation}
+     */
+    ValueEval evaluate(FormulaCellCacheEntry cce, Supplier<ValueEval> evaluation) {
+        if (!_deepEvaluation.isRunning()) {
+            return _deepEvaluation.run(cce, evaluation);
+        }
+        ValueEval value = _deepEvaluation.getUncachedValue(cce);
+        if (value != null) {
+            return value;
+        }
+        if (_deepEvaluation.isAbandoning()
+                || _deepEvaluation.isTooDeep() && !_currentlyEvaluatingCells.contains(cce)
+                && !_deepEvaluation.isSuspended(cce)) {
+            throw _deepEvaluation.abandonFor(cce, evaluation);
+        }
+        return evaluation.get();
     }
 
     /**
@@ -63,10 +95,11 @@ final class EvaluationTracker {
         if (cce == null) {
             throw new IllegalArgumentException("cellLoc must not be null");
         }
-        if (_currentlyEvaluatingCells.contains(cce)) {
+        if (_currentlyEvaluatingCells.contains(cce) || _deepEvaluation.isSuspended(cce)) {
             return false;
         }
         _currentlyEvaluatingCells.add(cce);
+        _deepEvaluation.startCell(cce);
         _evaluationFrames.add(new CellEvaluationFrame(cce));
         return true;
     }
@@ -77,8 +110,12 @@ final class EvaluationTracker {
         if (nFrames < 1) {
             throw new IllegalStateException("Call to endEvaluate without matching call to startEvaluate");
         }
+        if (_deepEvaluation.isAbandoning()) {
+            // a user-defined function caught the error that abandons the evaluation
+            return;
+        }
         CellEvaluationFrame frame = _evaluationFrames.get(nFrames-1);
-        if (result == ErrorEval.CIRCULAR_REF_ERROR && nFrames > 1) {
+        if (result == ErrorEval.CIRCULAR_REF_ERROR && (nFrames > 1 || _deepEvaluation.hasSuspendedCells())) {
             // Don't cache a circular ref error result if this cell is not the top evaluated cell.
             // A true circular ref error will propagate all the way around the loop.  However, it's
             // possible to have parts of the formula tree (/ parts of the loop) to evaluate to
@@ -116,6 +153,7 @@ final class EvaluationTracker {
         // else - no problems so pop current frame
         _evaluationFrames.remove(nFrames);
         _currentlyEvaluatingCells.remove(cce);
+        _deepEvaluation.endCell();
     }
 
     public void acceptFormulaDependency(CellCacheEntry cce) {
