@@ -20,6 +20,7 @@ package org.apache.poi.ss.formula.atp;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -173,11 +174,15 @@ public class WorkdayCalculator {
      */
     protected int calculateNonWeekendHolidays(double start, double end, double[] holidays) {
         int nonWeekendHolidays = 0;
-        double startDay = Math.min(start, end);
-        double endDay = Math.max(end, start);
+        // dates are whole days: a time of day in start, end or a holiday is dropped
+        double startDay = Math.floor(Math.min(start, end));
+        double endDay = Math.floor(Math.max(end, start));
+        // a day listed more than once, at the same or at another time of day, is still only one holiday
+        Set<Double> counted = new HashSet<>();
         for (double holiday : holidays) {
-            if (isInARange(startDay, endDay, holiday)) {
-                if (!isWeekend(holiday)) {
+            double holidayDay = Math.floor(holiday);
+            if (isInARange(startDay, endDay, holidayDay) && counted.add(holidayDay)) {
+                if (!isWeekend(holidayDay)) {
                     nonWeekendHolidays++;
                 }
             }

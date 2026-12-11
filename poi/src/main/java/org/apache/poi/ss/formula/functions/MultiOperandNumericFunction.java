@@ -18,6 +18,7 @@
 package org.apache.poi.ss.formula.functions;
 
 import org.apache.poi.ss.SpreadsheetVersion;
+import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.ThreeDEval;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
@@ -73,6 +74,17 @@ public abstract class MultiOperandNumericFunction implements Function {
      * @return whether to parse non-numeric cells
      */
     protected boolean treatStringsAsZero() {
+        return false;
+    }
+
+    /**
+     * Functions like MAXA() and MINA() count text in references as 0.0 (MAX() and MIN()
+     * ignore it), but still parse text passed directly as an argument.
+     * Text in an array, such as {@code {"a",-1}}, is not in a reference and is always ignored.
+     *
+     * @return whether text in references is counted as 0.0
+     */
+    protected boolean isReferenceStringCountedAsZero() {
         return false;
     }
 
@@ -139,6 +151,9 @@ public abstract class MultiOperandNumericFunction implements Function {
      * Collects values from a single argument
      */
     private void collectValues(ValueEval operand, DoubleList temp) throws EvaluationException {
+        // text counts as 0.0 only when it is read from cells: an array, whether a constant such as
+        // {"a",-1} or the result of a calculation, is not a reference and its text is ignored
+        boolean refStringAsZero = isReferenceStringCountedAsZero() && !(operand instanceof CacheAreaEval);
         if (operand instanceof ThreeDEval ae) {
             for (int sIx = ae.getFirstSheetIndex(); sIx <= ae.getLastSheetIndex(); sIx++) {
                 int width = ae.getWidth();
@@ -148,7 +163,7 @@ public abstract class MultiOperandNumericFunction implements Function {
                         ValueEval ve = ae.getValue(sIx, rrIx, rcIx);
                         if (!isSubtotalCounted() && ae.isSubTotal(rrIx, rcIx)) continue;
                         if (!isHiddenRowCounted() && ae.isRowHidden(rrIx)) continue;
-                        collectValue(ve, !treatStringsAsZero(), temp);
+                        collectValue(ve, !treatStringsAsZero(), refStringAsZero, temp);
                     }
                 }
                 // the rows that an area was cut short by are all the same: blank in an area of a
@@ -161,7 +176,7 @@ public abstract class MultiOperandNumericFunction implements Function {
                         continue;
                     }
                     for (int i = 0; i < notVisited; i++) {
-                        collectValue(ve, !treatStringsAsZero(), temp);
+                        collectValue(ve, !treatStringsAsZero(), refStringAsZero, temp);
                     }
                 }
             }
@@ -174,21 +189,21 @@ public abstract class MultiOperandNumericFunction implements Function {
                 for (int rcIx = 0; rcIx < width; rcIx++) {
                     ValueEval ve = ae.getValue(rrIx, rcIx);
                     if (!isSubtotalCounted() && ae.isSubTotal(rrIx, rcIx)) continue;
-                    collectValue(ve, !treatStringsAsZero(), temp);
+                    collectValue(ve, !treatStringsAsZero(), refStringAsZero, temp);
                 }
             }
             return;
         }
         if (operand instanceof RefEval re) {
             for (int sIx = re.getFirstSheetIndex(); sIx <= re.getLastSheetIndex(); sIx++) {
-                collectValue(re.getInnerValueEval(sIx), !treatStringsAsZero(), temp);
+                collectValue(re.getInnerValueEval(sIx), !treatStringsAsZero(), refStringAsZero, temp);
             }
             return;
         }
-        collectValue(operand, false, temp);
+        collectValue(operand, false, false, temp);
     }
 
-    private void collectValue(ValueEval ve, boolean isViaReference, DoubleList temp) throws EvaluationException {
+    private void collectValue(ValueEval ve, boolean isViaReference, boolean refStringAsZero, DoubleList temp) throws EvaluationException {
         if (ve == null) {
             throw new IllegalArgumentException("ve must not be null");
         }
@@ -206,7 +221,10 @@ public abstract class MultiOperandNumericFunction implements Function {
         }
         if (ve instanceof StringValueEval sve) {
             if (isViaReference) {
-                // ignore all ref strings
+                // ref strings are ignored, or counted as 0.0 by functions like MAXA()
+                if (refStringAsZero) {
+                    temp.add(0.0);
+                }
                 return;
             }
             if (treatStringsAsZero()) {

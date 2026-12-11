@@ -31,13 +31,13 @@ import org.apache.commons.math3.linear.SingularMatrixException;
 import org.apache.commons.math3.stat.regression.OLSMultipleLinearRegression;
 import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.eval.AreaEval;
-import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NotImplementedException;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.NumericValueEval;
+import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.RefEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 
@@ -78,7 +78,7 @@ public final class Trend implements Function {
             return ErrorEval.VALUE_INVALID;
         }
         try {
-            TrendResults tr = getNewY(args);
+            TrendResults tr = getNewY(args, srcRowIndex, srcColumnIndex);
             ValueEval[] vals = new ValueEval[tr.vals.length];
             for (int i = 0; i < tr.vals.length; i++) {
                 vals[i] = new NumberEval(tr.vals[i]);
@@ -208,7 +208,7 @@ public final class Trend implements Function {
 
     }
 
-    private static TrendResults getNewY(ValueEval[] args) throws EvaluationException {
+    private static TrendResults getNewY(ValueEval[] args, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
         double[][] xOrig;
         double[][] x;
         double[][] yOrig;
@@ -237,11 +237,16 @@ public final class Trend implements Function {
             yOrig = evalToArray(args[0]);
             xOrig = evalToArray(args[1]);
             newXOrig = evalToArray(args[2]);
-            if (!(args[3] instanceof BoolEval be)) {
-                throw new EvaluationException(ErrorEval.VALUE_INVALID);
+            if (args[3] instanceof MissingArgEval) {
+                // an empty const, as in TREND(y,x,new_x,), is the same as leaving it out: TRUE
+                break;
             }
+            // like other logical arguments, const may be a number (0 is FALSE) or a cell reference;
+            // an empty cell is FALSE
+            Boolean constant = OperandResolver.coerceValueToBoolean(
+                    OperandResolver.getSingleValue(args[3], srcRowIndex, srcColumnIndex), false);
             // The argument in Excel is false when it *should* pass through the origin.
-            passThroughOrigin = !be.getBooleanValue();
+            passThroughOrigin = constant == null || !constant;
             break;
         default:
             throw new EvaluationException(ErrorEval.VALUE_INVALID);

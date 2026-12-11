@@ -583,6 +583,11 @@ public final class FormulaParser {
         }
 
         if (look == '.') {
+            if (sheetIden == null && isFunctionNameAt(savePointer - 1)) {
+                // a dotted function name like VAR.P( or T.INV.2T( whose parts look like
+                // column or row references, not a dotted range such as A..B
+                return parseNonRange(savePointer);
+            }
             nextChar();
             int dotCount = 1;
             while (look =='.') {
@@ -979,6 +984,23 @@ public final class FormulaParser {
         // TODO - what about NameX ?
         throw new FormulaParseException("Specified name '"
                 + name + "' is not a range as expected.");
+    }
+
+    /**
+     * @param start index in the formula string of the first character of a name
+     * @return {@code true} if the defined-name characters starting at {@code start}
+     * are immediately followed by an opening parenthesis, i.e. they form a function call
+     */
+    private boolean isFunctionNameAt(int start) {
+        int i = start;
+        while (i < _formulaLength) {
+            int ch = _formulaString.codePointAt(i);
+            if (!isValidDefinedNameChar(ch)) {
+                break;
+            }
+            i += Character.charCount(ch);
+        }
+        return i > start && i < _formulaLength && _formulaString.charAt(i) == '(';
     }
 
     private String parseAsName() {
