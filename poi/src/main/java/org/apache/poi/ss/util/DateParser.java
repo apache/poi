@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.util;
 
+import org.apache.poi.util.Internal;
 import java.text.DateFormatSymbols;
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -46,7 +47,15 @@ public class DateParser {
         MD_DASHES("^(\\w+)-(\\d{1,2})( .*)?$", "md"),
         MDY_SLASHES("^(\\w+)/(\\d{1,2})/(\\d{4})( .*)?$", "mdy"),
         YMD_SLASHES("^(\\d{4})/(\\w+)/(\\d{1,2})( .*)?$", "ymd"),
-        MD_SLASHES("^(\\w+)/(\\d{1,2})( .*)?$", "md");
+        MD_SLASHES("^(\\w+)/(\\d{1,2})( .*)?$", "md"),
+        // two digits for the year
+        DMY_DASHES_SHORT("^(\\d{1,2})-(\\p{L}{3,})-(\\d{2})( .*)?$", "dmy"),
+        MDY_SLASHES_SHORT("^(\\w+)/(\\d{1,2})/(\\d{2})( .*)?$", "mdy"),
+        DM_DASHES("^(\\d{1,2})-(\\p{L}{3,})( .*)?$", "dm"),
+        DMY_SPACES("^(\\d{1,2}) (\\p{L}{3,}),? (\\d{4})( .*)?$", "dmy"),
+        MDY_SPACES("^(\\p{L}{3,}) (\\d{1,2}), ?(\\d{4})( .*)?$", "mdy"),
+        // the first day of a month
+        MY("^(\\p{L}{3,})[- ](\\d{4})()( .*)?$", "myd");
 
         private Pattern pattern;
         private boolean hasYear;
@@ -62,6 +71,11 @@ public class DateParser {
             }
             monthIndex = groupOrder.indexOf("m");
             dayIndex = groupOrder.indexOf("d");
+        }
+
+        /** the group for what comes after the date */
+        private int restIndex() {
+            return hasYear ? 3 : 2;
         }
 
     }
@@ -90,6 +104,25 @@ public class DateParser {
      * @throws EvaluationException exception upon parsing.
      */
     public static LocalDate parseLocalDate(String strVal) throws EvaluationException {
+        LocalDate date = parse(strVal, false);
+        if (date == null) {
+            throw new EvaluationException(ErrorEval.VALUE_INVALID);
+        }
+        return date;
+    }
+
+    /**
+     * Parses a date with nothing after it. The name of a month must have at least three letters.
+     *
+     * @return <code>null</code> if the text is not a date
+     * @since 6.1.0
+     */
+    @Internal
+    public static LocalDate parseOnlyDate(String text) {
+        return parse(text, true);
+    }
+
+    private static LocalDate parse(String strVal, boolean strict) {
         for (Format format : Format.values()) {
             Matcher matcher = format.pattern.matcher(strVal);
             if (matcher.find()) {
@@ -98,21 +131,36 @@ public class DateParser {
                 for (int i = 1; i <= matchResult.groupCount(); ++i) {
                     groups.add(matchResult.group(i));
                 }
+                if (strict && groups.get(format.restIndex()) != null) {
+                    return null;
+                }
+                String monthPart = groups.get(format.monthIndex);
+                if (strict && monthPart.length() < 3 && !Character.isDigit(monthPart.charAt(0))) {
+                    return null;
+                }
+                String dayPart = groups.get(format.dayIndex);
                 int year = format.hasYear
-                    ? Integer.parseInt(groups.get(format.yearIndex))
+                    ? parseYear(groups.get(format.yearIndex))
                     : LocalDate.now(LocaleUtil.getUserTimeZone().toZoneId()).getYear();
-                int month = parseMonth(groups.get(format.monthIndex));
-                int day = Integer.parseInt(groups.get(format.dayIndex));
+                int month = parseMonth(monthPart);
+                int day = dayPart.isEmpty() ? 1 : Integer.parseInt(dayPart);
                 try {
                     return LocalDate.of(year, month, day);
                 } catch (DateTimeException e) {
-                    throw new DateTimeException("Failed to parse date-string " + strVal);
+                    // there is no such day
+                    return null;
                 }
 
             }
         }
 
-        throw new EvaluationException(ErrorEval.VALUE_INVALID);
+        return null;
+    }
+
+    /** like Excel, takes two digits for a year from 1930 to 2029 */
+    private static int parseYear(String yearPart) {
+        int year = Integer.parseInt(yearPart);
+        return yearPart.length() > 2 ? year : year < 30 ? 2000 + year : 1900 + year;
     }
 
     public static Calendar parseDate(String strVal) throws EvaluationException {

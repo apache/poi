@@ -17,7 +17,7 @@
 
 package org.apache.poi.ss.formula.atp;
 
-import java.time.LocalDate;
+import org.apache.poi.ss.formula.functions.ExcelDates;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,7 +28,6 @@ import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.ss.util.DateParser;
 
 /**
  * Evaluator for formula arguments.
@@ -55,14 +54,7 @@ final class ArgumentsEvaluator {
 
         double result;
         if (ve instanceof StringEval se) {
-            String strVal = se.getStringValue();
-            Double dVal = OperandResolver.parseDouble(strVal);
-            if (dVal != null) {
-                result = dVal;
-            } else {
-                LocalDate date = DateParser.parseLocalDate(strVal);
-                result = DateUtil.getExcelDate(date, false);
-            }
+            result = ExcelDates.parseDate(se.getStringValue());
         } else {
             result = OperandResolver.coerceValueToDouble(ve);
         }
@@ -87,9 +79,7 @@ final class ArgumentsEvaluator {
             return new double[0];
         }
 
-        if (arg instanceof StringEval) {
-            return new double[]{ evaluateDateArg(arg, srcCellRow, srcCellCol) };
-        } else if (arg instanceof AreaEvalBase area) {
+        if (arg instanceof AreaEvalBase area) {
             List<Double> valuesList = new ArrayList<>();
             for (int i = area.getFirstRow(); i <= area.getLastRow(); i++) {
                 for (int j = area.getFirstColumn(); j <= area.getLastColumn(); j++) {
@@ -104,7 +94,7 @@ final class ArgumentsEvaluator {
             }
             return values;
         }
-        return new double[]{ OperandResolver.coerceValueToDouble(arg) };
+        return new double[]{ evaluateDateArg(arg, srcCellRow, srcCellCol) };
     }
 
     /**

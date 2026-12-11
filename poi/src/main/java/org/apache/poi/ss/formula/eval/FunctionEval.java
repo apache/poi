@@ -331,7 +331,7 @@ public final class FunctionEval {
         retval[347] = new Countblank();
 
         retval[350] = DepreciationFunction.ISPMT;
-        // 351: DATEDIF
+        retval[351] = new DateDif();
         // 352: DATESTRING
         // 353: NUMBERSTRING
         retval[354] = new Roman();

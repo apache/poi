@@ -36,11 +36,10 @@ import org.junit.jupiter.api.Test;
 
 class TestEOMonth {
 
-    private static final double BAD_DATE = -1.0;
 
     private static final double DATE_1900_01_01 = 1.0;
     private static final double DATE_1900_01_31 = 31.0;
-    private static final double DATE_1900_02_28 = 59.0;
+    private static final double DATE_1900_02_29 = 60.0;
     private static final double DATE_1902_09_26 = 1000.0;
     private static final double DATE_1902_09_30 = 1004.0;
     private static final double DATE_2034_06_09 = 49104.0;
@@ -54,7 +53,7 @@ class TestEOMonth {
     void testEOMonthProperValues() {
         // verify some border-case combinations of startDate and month-increase
         checkValue(DATE_1900_01_01, 0, DATE_1900_01_31);
-        checkValue(DATE_1900_01_01, 1, DATE_1900_02_28);
+        checkValue(DATE_1900_01_01, 1, DATE_1900_02_29);
         checkValue(DATE_1902_09_26, 0, DATE_1902_09_30);
         checkValue(DATE_2034_06_09, 0, DATE_2034_06_30);
         checkValue(DATE_2034_06_09, 1, DATE_2034_07_31);
@@ -62,9 +61,15 @@ class TestEOMonth {
 
     @Test
     void testEOMonthBadDateValues() {
-        checkValue(0.0, -2, BAD_DATE);
-        checkValue(0.0, -3, BAD_DATE);
-        checkValue(DATE_1900_01_31, -2, BAD_DATE);
+        // a result before 1900-01-00 is #NUM! (it used to come out as the BAD_DATE marker -1)
+        checkError(0.0, -2);
+        checkError(0.0, -3);
+        checkError(DATE_1900_01_31, -2);
+    }
+
+    private void checkError(double startDate, int monthInc) {
+        ValueEval[] ve = {new NumberEval(startDate), new NumberEval(monthInc)};
+        assertEquals(ErrorEval.NUM_ERROR, eOMonth.evaluate(ve, ec));
     }
 
     private void checkValue(double startDate, int monthInc, double expectedResult) {
@@ -79,7 +84,7 @@ class TestEOMonth {
         assertEquals(DATE_1900_01_31, result.getNumberValue(), 0, "0 startDate is 1900-01-00");
 
         result = (NumberEval) eOMonth.evaluate(new ValueEval[] {new NumberEval(0), new NumberEval(1)}, ec);
-        assertEquals(DATE_1900_02_28, result.getNumberValue(), 0, "0 startDate is 1900-01-00");
+        assertEquals(DATE_1900_02_29, result.getNumberValue(), 0, "0 startDate is 1900-01-00");
     }
 
     @Test
@@ -143,7 +148,7 @@ class TestEOMonth {
     void testEOMonthBlankRefValueEval() {
         ValueEval[] ve1 = {new RefEvalImplementation(BlankEval.instance), new NumberEval(1)};
         NumberEval result = (NumberEval) eOMonth.evaluate(ve1, ec);
-        assertEquals(DATE_1900_02_28, result.getNumberValue(), 0, "Blank is handled as 0");
+        assertEquals(DATE_1900_02_29, result.getNumberValue(), 0, "Blank is handled as 0");
 
         ValueEval[] ve2 = {new NumberEval(1), new RefEvalImplementation(BlankEval.instance)};
         result = (NumberEval) eOMonth.evaluate(ve2, ec);

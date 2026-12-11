@@ -19,10 +19,8 @@ package org.apache.poi.ss.formula.functions;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.WeekFields;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.HashSet;
 
 import org.apache.poi.ss.formula.OperationEvaluationContext;
@@ -32,7 +30,6 @@ import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
-import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.util.MathUtil;
 
 /**
@@ -51,6 +48,12 @@ import org.apache.poi.util.MathUtil;
  */
 public class WeekNum extends Fixed2ArgFunction implements FreeRefFunction {
     public static final FreeRefFunction instance = new WeekNum();
+    /**
+     * ISOWEEKNUM
+     * @since 6.1.0
+     */
+    public static final FreeRefFunction ISOWEEKNUM = (args, ec) -> args.length != 1 ? ErrorEval.VALUE_INVALID
+            : instance.evaluate(new ValueEval[]{args[0], new NumberEval(21)}, ec);
     private static final NumberEval DEFAULT_RETURN_TYPE = new NumberEval(1);
     private static final HashSet<Integer> VALID_RETURN_TYPES = new HashSet<>(
             Arrays.asList(1, 2, 11, 12, 13, 14, 15, 16, 17, 21));
@@ -65,11 +68,8 @@ public class WeekNum extends Fixed2ArgFunction implements FreeRefFunction {
         }
         LocalDate localDate;
         try {
-            Date dateToConvert = DateUtil.getJavaDate(serialNum, false);
-            localDate = dateToConvert.toInstant()
-                    .atZone(ZoneId.systemDefault())
-                    .toLocalDate();
-        } catch (Exception e) {
+            localDate = Days.getDate(serialNum);
+        } catch (EvaluationException e) {
             return ErrorEval.NUM_ERROR;
         }
         int returnType;
@@ -88,6 +88,12 @@ public class WeekNum extends Fixed2ArgFunction implements FreeRefFunction {
             return ErrorEval.NUM_ERROR;
         }
 
+        if (localDate.getYear() <= 1900 && returnType != 21) {
+            // to Excel, January 1, 1900 was a Sunday, and there was a February 29
+            int firstDay = returnType == 1 ? 6 : returnType == 2 ? 0 : (returnType - 11) % 7;
+            int daysBefore = Math.floorMod(6 - firstDay, 7);
+            return new NumberEval(Math.floorDiv((long) Math.floor(serialNum) - 1 + daysBefore, 7) + 1.);
+        }
         return new NumberEval(this.getWeekNo(localDate, returnType));
     }
 

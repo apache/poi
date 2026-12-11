@@ -24,7 +24,6 @@ import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.ss.util.DateParser;
 import org.apache.poi.util.StringUtil;
 
 import java.time.DateTimeException;
@@ -50,8 +49,6 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
     private static final Pattern EXPONENT = Pattern.compile("[eE][+-]?[0-9]+");
     private static final Pattern BRACKETS = Pattern.compile("\\(([ $0-9.].*)\\)");
     private static final Pattern FRACTION = Pattern.compile("([+-]?)([0-9]+) +([0-9]{1,5})/([0-9]{1,5})");
-    /** a date, possibly with a time after it; an abbreviated month has at least three letters */
-    private static final Pattern DATE = Pattern.compile("((?:[0-9]+|[A-Za-z]{3,})[-/]\\S+)(?: +(\\S.*))?");
     private static final int MAX_DIGITS = 15;
     private static final Double ZERO = Double.valueOf(0.0);
 
@@ -71,8 +68,7 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
         }
         Double result = convertTextToNumber(strText);
         if (result == null) result = parseBracketsOrFraction(strText.trim());
-        if (result == null) result = parseDateTime(strText);
-        if (result == null) result = parseDate(strText.trim());
+        if (result == null) result = OperandResolver.parseDateTime(strText);
         if (result == null) {
             return ErrorEval.VALUE_INVALID;
         }
@@ -108,29 +104,6 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
         }
         double number = Double.parseDouble(fraction.group(2)) + Double.parseDouble(fraction.group(3)) / denominator;
         return fraction.group(1).equals("-") ? -number : number;
-    }
-
-    /**
-     * @return the value of a date in a format that DATEVALUE accepts, possibly with a time after it
-     */
-    private static Double parseDate(String text) {
-        Matcher matcher = DATE.matcher(text);
-        if (!matcher.matches()) {
-            return null;
-        }
-        try {
-            double date = DateUtil.getExcelDate(DateParser.parseLocalDate(matcher.group(1)));
-            if (date < 0) {
-                return null;
-            }
-            if (matcher.group(2) == null) {
-                return date;
-            }
-            Double time = parseDateTime(matcher.group(2));
-            return time == null || time >= 1 ? null : Double.valueOf(date + time);
-        } catch (DateTimeException | EvaluationException e) {
-            return null;
-        }
     }
 
     /**

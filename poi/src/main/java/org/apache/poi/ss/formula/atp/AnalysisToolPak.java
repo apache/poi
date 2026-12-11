@@ -188,7 +188,9 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "IMSUM", null);
         r(m, "INTRATE", SecurityFunctions.INTRATE);
         r(m, "ISEVEN", ParityFunction.IS_EVEN);
+        r(m, "ISO.CEILING", CeilingPrecise.instance);
         r(m, "ISODD", ParityFunction.IS_ODD);
+        r(m, "ISOWEEKNUM", WeekNum.ISOWEEKNUM);
         r(m, "JIS", builtIn(CharacterFunctions.DBCS));
         r(m, "LCM", Lcm.instance);
         r(m, "LOGNORM.DIST", DistributionFunctions.LOGNORM_DIST);
@@ -201,6 +203,7 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "MULTINOMIAL", null);
         r(m, "NEGBINOM.DIST", DistributionFunctions.NEGBINOM_DIST);
         r(m, "NETWORKDAYS", NetworkdaysFunction.instance);
+        r(m, "NETWORKDAYS.INTL", NetworkdaysFunction.INTL);
         r(m, "NOMINAL", CashFlowFunctions.NOMINAL);
         r(m, "NORM.DIST", NormDist.instance);
         r(m, "NORM.S.DIST", NormSDist.instance);

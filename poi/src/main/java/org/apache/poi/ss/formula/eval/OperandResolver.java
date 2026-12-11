@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.eval;
 
+import org.apache.poi.ss.formula.functions.ExcelDates;
 import org.apache.poi.ss.formula.EvaluationCell;
 import org.apache.poi.ss.formula.LazyRefEval;
 import org.apache.poi.ss.usermodel.DateUtil;
@@ -351,6 +352,10 @@ public final class OperandResolver {
 
     public static Double parseDateTime(String pText) {
 
+        Double dateTime = ExcelDates.parseDateTime(pText);
+        if (dateTime != null) {
+            return dateTime;
+        }
         try {
             return DateUtil.parseDateTime(pText);
         } catch (DateTimeException e) {
@@ -379,7 +384,7 @@ public final class OperandResolver {
      */
     public static Boolean coerceValueToBoolean(ValueEval ve, boolean stringsAreBlanks) throws EvaluationException {
 
-        if (ve == null || ve == BlankEval.instance) {
+        if (ve == null || ve == BlankEval.instance || ve == MissingArgEval.instance) {
             // TODO - remove 've == null' condition once AreaEval is fixed
             return null;
         }
