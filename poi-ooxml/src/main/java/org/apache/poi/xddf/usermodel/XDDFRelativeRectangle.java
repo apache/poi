@@ -35,6 +35,11 @@ public class XDDFRelativeRectangle {
     }
 
     @Internal
+    public static XDDFRelativeRectangle of(CTRelativeRect rectangle) {
+        return rectangle == null ? null : new XDDFRelativeRectangle(rectangle);
+    }
+
+    @Internal
     protected CTRelativeRect getXmlObject() {
         return rect;
     }

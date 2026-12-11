@@ -15,42 +15,45 @@
    limitations under the License.
 ==================================================================== */
 
-package org.apache.poi.xslf.draw.geom;
+package org.apache.poi.xddf.usermodel.geom;
 
 import org.apache.poi.sl.draw.geom.AdjustPointIf;
-import org.apache.poi.sl.draw.geom.QuadToCommandIf;
-import org.apache.poi.util.Beta;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DQuadBezierTo;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
 
-/**
- * Wrapper / delegate for XmlBeans custom geometry
- */
-@Beta
-public class XSLFQuadTo implements QuadToCommandIf {
+final class XDDFAdjustPoint implements AdjustPointIf {
+    private final CTAdjPoint2D pnt;
 
-    private final CTPath2DQuadBezierTo bezier;
-
-    public XSLFQuadTo(CTPath2DQuadBezierTo bezier) {
-        this.bezier = bezier;
+    XDDFAdjustPoint(CTAdjPoint2D pnt) {
+        this.pnt = pnt;
     }
 
     @Override
-    public AdjustPointIf getPt1() {
-        return new XSLFAdjustPoint(bezier.getPtArray(0));
+    public String getX() {
+        return pnt.xgetX().getStringValue();
     }
 
     @Override
-    public void setPt1(AdjustPointIf pt1) {
-
+    public void setX(String value) {
+        pnt.setX(value);
     }
 
     @Override
-    public AdjustPointIf getPt2() {
-        return new XSLFAdjustPoint(bezier.getPtArray(1));
+    public boolean isSetX() {
+        return pnt.xgetX() != null;
     }
 
     @Override
-    public void setPt2(AdjustPointIf pt2) {
+    public String getY() {
+        return pnt.xgetY().getStringValue();
+    }
 
+    @Override
+    public void setY(String value) {
+        pnt.setY(value);
+    }
+
+    @Override
+    public boolean isSetY() {
+        return pnt.xgetY() != null;
     }
 }

@@ -15,41 +15,55 @@
    limitations under the License.
 ==================================================================== */
 
-package org.apache.poi.xslf.draw.geom;
+package org.apache.poi.xddf.usermodel;
 
-import org.apache.poi.sl.draw.geom.GuideIf;
 import org.apache.poi.util.Beta;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGeomGuide;
+import org.apache.poi.util.Internal;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
 
-/**
- * Wrapper / delegate for XmlBeans custom geometry
- */
 @Beta
-public class XSLFGuide implements GuideIf {
-    final CTGeomGuide guide;
+public class XDDFAdjustPoint2D {
+    private final CTAdjPoint2D point;
 
-    public XSLFGuide(CTGeomGuide guide) {
-        this.guide = guide;
+    @Internal
+    public XDDFAdjustPoint2D(CTAdjPoint2D point) {
+        this.point = point;
     }
 
-    @Override
-    public String getName() {
-        return guide.getName();
+    @Internal
+    public CTAdjPoint2D getXmlObject() {
+        return point;
     }
 
-    @Override
-    public void setName(String name) {
-        guide.setName(name);
+    public String getX() {
+        return point.xgetX().getStringValue();
     }
 
-    @Override
-    public String getFmla() {
-        return guide.getFmla();
+    public void setX(String x) {
+        point.setX(x);
     }
 
-    @Override
-    public void setFmla(String fmla) {
-        guide.setFmla(fmla);
+    public void setX(long x) {
+        point.setX(x);
     }
 
+    public boolean isSetX() {
+        return point.xgetX() != null;
+    }
+
+    public String getY() {
+        return point.xgetY().getStringValue();
+    }
+
+    public void setY(String y) {
+        point.setY(y);
+    }
+
+    public void setY(long y) {
+        point.setY(y);
+    }
+
+    public boolean isSetY() {
+        return point.xgetY() != null;
+    }
 }

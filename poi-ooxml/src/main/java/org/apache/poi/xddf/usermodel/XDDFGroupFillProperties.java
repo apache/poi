@@ -34,6 +34,11 @@ public class XDDFGroupFillProperties implements XDDFFillProperties {
     }
 
     @Internal
+    public static XDDFGroupFillProperties of(CTGroupFillProperties properties) {
+        return properties == null ? null : new XDDFGroupFillProperties(properties);
+    }
+
+    @Internal
     public CTGroupFillProperties getXmlObject() {
         return props;
     }

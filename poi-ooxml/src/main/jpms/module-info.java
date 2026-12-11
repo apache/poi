@@ -56,6 +56,7 @@ module org.apache.poi.ooxml {
     exports org.apache.poi.xddf.usermodel;
     exports org.apache.poi.xddf.usermodel.text;
     exports org.apache.poi.xddf.usermodel.chart;
+    exports org.apache.poi.xddf.usermodel.geom;
     exports org.apache.poi.openxml4j.exceptions;
     exports org.apache.poi.openxml4j.opc;
     exports org.apache.poi.openxml4j.opc.internal;
@@ -73,7 +74,6 @@ module org.apache.poi.ooxml {
     exports org.apache.poi.xssf.streaming;
     exports org.apache.poi.xssf.util;
     exports org.apache.poi.xslf.draw;
-    exports org.apache.poi.xslf.draw.geom;
     exports org.apache.poi.xslf.usermodel;
     exports org.apache.poi.xslf.model;
     exports org.apache.poi.xslf.util;

@@ -50,4 +50,8 @@ public enum PresetLineDash {
     static PresetLineDash valueOf(STPresetLineDashVal.Enum dash) {
         return reverse.get(dash);
     }
+
+    public static PresetLineDash fromOoxmlId(int ooxmlId) {
+        return valueOf(STPresetLineDashVal.Enum.forInt(ooxmlId));
+    }
 }

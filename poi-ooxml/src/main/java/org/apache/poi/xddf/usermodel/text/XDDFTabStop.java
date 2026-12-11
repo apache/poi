@@ -18,10 +18,12 @@
 package org.apache.poi.xddf.usermodel.text;
 
 import org.apache.poi.ooxml.util.POIXMLUnits;
+import org.apache.poi.sl.usermodel.TabStop.TabStopType;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.Units;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStop;
+import org.openxmlformats.schemas.drawingml.x2006.main.STTextTabAlignType;
 
 @Beta
 public class XDDFTabStop {
@@ -30,6 +32,11 @@ public class XDDFTabStop {
     @Internal
     protected XDDFTabStop(CTTextTabStop stop) {
         this.stop = stop;
+    }
+
+    @Internal
+    public static XDDFTabStop of(CTTextTabStop stop) {
+        return stop == null ? null : new XDDFTabStop(stop);
     }
 
     @Internal
@@ -71,5 +78,9 @@ public class XDDFTabStop {
         } else {
             stop.setPos(Units.toEMU(position));
         }
+    }
+
+    public TabStopType getStopType() {
+        return TabStopType.fromOoxmlId(stop.isSetAlgn() ? stop.getAlgn().intValue() : STTextTabAlignType.L.intValue());
     }
 }

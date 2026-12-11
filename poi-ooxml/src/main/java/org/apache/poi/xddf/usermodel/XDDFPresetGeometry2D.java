@@ -34,6 +34,11 @@ public class XDDFPresetGeometry2D {
     }
 
     @Internal
+    public static XDDFPresetGeometry2D of(CTPresetGeometry2D geometry) {
+        return geometry == null ? null : new XDDFPresetGeometry2D(geometry);
+    }
+
+    @Internal
     protected CTPresetGeometry2D getXmlObject() {
         return geometry;
     }

@@ -15,38 +15,48 @@
    limitations under the License.
 ==================================================================== */
 
-package org.apache.poi.xslf.draw.geom;
+package org.apache.poi.xddf.usermodel.geom;
 
 import org.apache.poi.sl.draw.geom.AdjustPointIf;
-import org.apache.poi.sl.draw.geom.LineToCommandIf;
+import org.apache.poi.sl.draw.geom.ConnectionSiteIf;
 import org.apache.poi.util.Beta;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DLineTo;
 
-/**
- * Wrapper / delegate for XmlBeans custom geometry
- */
 @Beta
-public class XSLFLineTo implements LineToCommandIf {
+public class XDDFConnectionSite implements ConnectionSiteIf {
+    private final org.apache.poi.xddf.usermodel.XDDFConnectionSite cxn;
 
-    private final CTPath2DLineTo lineTo;
-
-    public XSLFLineTo(CTPath2DLineTo lineTo) {
-        this.lineTo = lineTo;
+    public XDDFConnectionSite(org.apache.poi.xddf.usermodel.XDDFConnectionSite cxn) {
+        this.cxn = cxn;
     }
 
     @Override
-    public AdjustPointIf getPt() {
-        return new XSLFAdjustPoint(lineTo.getPt());
+    public AdjustPointIf getPos() {
+        return new XDDFAdjustPoint(cxn.getXmlObject().getPos());
     }
 
     @Override
-    public void setPt(AdjustPointIf pt) {
-        CTAdjPoint2D xpt = lineTo.getPt();
-        if (xpt == null) {
-            xpt = lineTo.addNewPt();
+    public void setPos(AdjustPointIf pos) {
+        CTAdjPoint2D p = cxn.getXmlObject().getPos();
+        if (p == null) {
+            p = cxn.getXmlObject().addNewPos();
         }
-        xpt.setX(pt.getX());
-        xpt.setY(pt.getY());
+        p.setX(pos.getX());
+        p.setY(pos.getY());
+    }
+
+    @Override
+    public String getAng() {
+        return cxn.getXmlObject().xgetAng().getStringValue();
+    }
+
+    @Override
+    public void setAng(String value) {
+        cxn.getXmlObject().setAng(value);
+    }
+
+    @Override
+    public boolean isSetAng() {
+        return cxn.getXmlObject().xgetAng() != null;
     }
 }

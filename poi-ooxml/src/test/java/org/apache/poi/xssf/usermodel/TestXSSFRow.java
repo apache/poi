@@ -16,8 +16,6 @@
 ==================================================================== */
 
 package org.apache.poi.xssf.usermodel;
-
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 

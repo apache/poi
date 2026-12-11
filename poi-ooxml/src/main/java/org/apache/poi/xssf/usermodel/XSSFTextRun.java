@@ -17,13 +17,8 @@
 package org.apache.poi.xssf.usermodel;
 
 import java.awt.Color;
-
-import org.apache.poi.ooxml.util.NumberHelper;
-import org.apache.poi.ooxml.util.POIXMLUnits;
-import org.apache.poi.sl.usermodel.TextRun;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Removal;
-import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.text.StrikeType;
 import org.apache.poi.xddf.usermodel.text.UnderlineType;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
@@ -34,9 +29,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextNormalAutofit;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextStrikeType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextUnderlineType;
 
 /**
  * Represents a run of text within the containing text body. The run element is the
@@ -160,7 +152,7 @@ public class XSSFTextRun extends XDDFTextRun {
     @Deprecated
     @Removal(version = "7.0.0")
     public void setStrikethrough(boolean strike) {
-        getRPr().setStrike(strike ? STTextStrikeType.SNG_STRIKE : STTextStrikeType.NO_STRIKE);
+        setStrikeThrough(strike ? StrikeType.SINGLE_STRIKE : StrikeType.NO_STRIKE);
     }
 
     /**

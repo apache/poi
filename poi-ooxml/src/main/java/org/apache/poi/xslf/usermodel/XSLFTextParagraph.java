@@ -37,7 +37,6 @@ import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Units;
-import org.apache.poi.xddf.usermodel.text.XDDFTabStop;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xslf.model.ParagraphPropertyFetcher;
@@ -78,7 +77,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
                     } else if (r instanceof CTTextField tf) {
                         _runs.add(newTextRun(tf));
                     } else if (r instanceof CTRegularTextRun rtr) {
-                        _runs.add(newTextRun(rtr)));
+                        _runs.add(newTextRun(rtr));
                     }
                 } while (c.toNextSibling());
             }
@@ -172,6 +171,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
      *
      * @return text run representing this line break ('\n')
      */
+    @Override
     @SuppressWarnings("WeakerAccess")
     public XSLFTextRun addLineBreak() {
         XSLFLineBreak run = new XSLFLineBreak(_p.addNewBr(), this);
@@ -529,7 +529,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
 
     @Override
     public Double getSpaceBefore() {
-        return getSpacing(props -> props::getSpcBef);
+        return super.getSpaceBeforePoints();
     }
 
     @Override
@@ -539,7 +539,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
 
     @Override
     public Double getSpaceAfter() {
-        return getSpacing(props -> props::getSpcAft);
+        return super.getSpaceAfterPoints();
     }
 
     private void setSpacing(final Double space,
@@ -860,7 +860,7 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
 
     @Override
     public String getDefaultFontFamily() {
-        String family = _runs.isEmpty() ? null : ((XSLFTextRun) _runs.get(0)).getFontFamily());
+        String family = _runs.isEmpty() ? null : ((XSLFTextRun) _runs.get(0)).getFontFamily();
         return (family == null) ? "Arial" : family;
     }
 

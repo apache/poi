@@ -15,38 +15,37 @@
    limitations under the License.
 ==================================================================== */
 
-package org.apache.poi.xslf.draw.geom;
+package org.apache.poi.xddf.usermodel.geom;
 
-import org.apache.poi.sl.draw.geom.AdjustPointIf;
-import org.apache.poi.sl.draw.geom.MoveToCommandIf;
+import org.apache.poi.sl.draw.geom.GuideIf;
 import org.apache.poi.util.Beta;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DMoveTo;
+import org.apache.poi.xddf.usermodel.XDDFGeometryGuide;
 
-/**
- * Wrapper / delegate for XmlBeans custom geometry
- */
 @Beta
-public class XSLFMoveTo implements MoveToCommandIf {
+public class XDDFGuide implements GuideIf {
+    private final XDDFGeometryGuide guide;
 
-    private final CTPath2DMoveTo moveTo;
-
-    public XSLFMoveTo(CTPath2DMoveTo moveTo) {
-        this.moveTo = moveTo;
+    public XDDFGuide(XDDFGeometryGuide guide) {
+        this.guide = guide;
     }
 
     @Override
-    public XSLFAdjustPoint getPt() {
-        return new XSLFAdjustPoint(moveTo.getPt());
+    public String getName() {
+        return guide.getName();
     }
 
     @Override
-    public void setPt(AdjustPointIf pt) {
-        CTAdjPoint2D xpt = moveTo.getPt();
-        if (xpt == null) {
-            xpt = moveTo.addNewPt();
-        }
-        xpt.setX(pt.getX());
-        xpt.setY(pt.getY());
+    public void setName(String name) {
+        guide.setName(name);
+    }
+
+    @Override
+    public String getFmla() {
+        return guide.getFormula();
+    }
+
+    @Override
+    public void setFmla(String fmla) {
+        guide.setFormula(fmla);
     }
 }

@@ -34,8 +34,17 @@ public class XDDFPictureFillProperties implements XDDFFillProperties {
     }
 
     @Internal
+    public static XDDFPictureFillProperties of(CTBlipFillProperties properties) {
+        return properties == null ? null : new XDDFPictureFillProperties(properties);
+    }
+
+    @Internal
     public CTBlipFillProperties getXmlObject() {
         return props;
+    }
+
+    public XDDFPicture getOrCreatePicture() {
+        return new XDDFPicture(props.isSetBlip() ? props.getBlip() : props.addNewBlip());
     }
 
     public XDDFPicture getPicture() {

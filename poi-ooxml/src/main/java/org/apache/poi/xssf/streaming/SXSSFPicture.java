@@ -39,7 +39,6 @@ import org.apache.poi.xssf.usermodel.XSSFDrawing;
 import org.apache.poi.xssf.usermodel.XSSFPicture;
 import org.apache.poi.xssf.usermodel.XSSFPictureData;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTPicture;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCol;
@@ -184,7 +183,7 @@ public final class SXSSFPicture implements Picture {
         anchor.setRow2(row2);
         anchor.setDy2(dy2);
 
-        CTPositiveSize2D size2d =  getCTPicture().getSpPr().getXfrm().getExt();
+        var size2d =  getCTPicture().getSpPr().getXfrm().getExt();
         size2d.setCx((long)(scaledWidth * Units.EMU_PER_PIXEL));
         size2d.setCy((long)(scaledHeight * Units.EMU_PER_PIXEL));
 

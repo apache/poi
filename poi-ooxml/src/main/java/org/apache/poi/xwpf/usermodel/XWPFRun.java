@@ -40,23 +40,17 @@ import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.opc.PackageNamespaces;
 import org.apache.poi.util.*;
 import org.apache.poi.wp.usermodel.CharacterRun;
+import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.apache.poi.xssf.usermodel.XSSFRelation;
 import org.apache.xmlbeans.*;
 import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
 import org.openxmlformats.schemas.drawingml.x2006.chart.CTChart;
 import org.openxmlformats.schemas.drawingml.x2006.chart.CTRelId;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualPictureProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
 import org.openxmlformats.schemas.drawingml.x2006.picture.CTPicture;
 import org.openxmlformats.schemas.drawingml.x2006.picture.CTPictureNonVisual;
 import org.openxmlformats.schemas.drawingml.x2006.wordprocessingDrawing.CTAnchor;
@@ -1413,14 +1407,14 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
             inline.setDistB(0);
             inline.setDistL(0);
 
-            CTNonVisualDrawingProps docPr = inline.addNewDocPr();
+            var docPr = inline.addNewDocPr();
             long id = getParent().getDocument().getDrawingIdManager().reserveNew();
             docPr.setId(id);
             /* This name is not visible in Word 2010 anywhere. */
             docPr.setName("Drawing " + id);
             docPr.setDescr(filename);
 
-            CTPositiveSize2D extent = inline.addNewExtent();
+            var extent = inline.addNewExtent();
             extent.setCx(width);
             extent.setCy(height);
 
@@ -1432,35 +1426,28 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
             // Set it up
             CTPictureNonVisual nvPicPr = pic.addNewNvPicPr();
 
-            CTNonVisualDrawingProps cNvPr = nvPicPr.addNewCNvPr();
+            var cNvPr = nvPicPr.addNewCNvPr();
             /* use "0" for the id. See ECM-576, 20.2.2.3 */
             cNvPr.setId(0L);
             /* This name is not visible in Word 2010 anywhere */
             cNvPr.setName("Picture " + id);
             cNvPr.setDescr(filename);
 
-            CTNonVisualPictureProperties cNvPicPr = nvPicPr.addNewCNvPicPr();
+            var cNvPicPr = nvPicPr.addNewCNvPicPr();
             cNvPicPr.addNewPicLocks().setNoChangeAspect(true);
 
-            CTBlipFillProperties blipFill = pic.addNewBlipFill();
-            CTBlip blip = blipFill.addNewBlip();
+            var blipFill = pic.addNewBlipFill();
+            var blip = blipFill.addNewBlip();
             blip.setEmbed(parent.getPart().getRelationId(picData));
             blipFill.addNewStretch().addNewFillRect();
 
-            CTShapeProperties spPr = pic.addNewSpPr();
-            CTTransform2D xfrm = spPr.addNewXfrm();
-
-            CTPoint2D off = xfrm.addNewOff();
-            off.setX(0);
-            off.setY(0);
-
-            CTPositiveSize2D ext = xfrm.addNewExt();
-            ext.setCx(width);
-            ext.setCy(height);
-
-            CTPresetGeometry2D prstGeom = spPr.addNewPrstGeom();
-            prstGeom.setPrst(STShapeType.RECT);
-            prstGeom.addNewAvLst();
+            var spPr = pic.addNewSpPr();
+            var props = new XDDFShapeProperties(spPr);
+            var xfrm = props.getOrCreateTransform2D();
+            xfrm.setOffset(new XDDFPoint2D(0, 0));
+            xfrm.setExtension(new XDDFPositiveSize2D(width, height));
+            props.getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.RECTANGLE);
+            spPr.getPrstGeom().addNewAvLst();
 
             // Finish up
             XWPFPicture xwpfPicture = new XWPFPicture(pic, this);
@@ -1512,7 +1499,7 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
             inline.setDistB(0);
             inline.setDistL(0);
 
-            CTNonVisualDrawingProps docPr = inline.addNewDocPr();
+            var docPr = inline.addNewDocPr();
             long id = getParent().getDocument().getDrawingIdManager().reserveNew();
             docPr.setId(id);
             //This name is not visible in Word anywhere.

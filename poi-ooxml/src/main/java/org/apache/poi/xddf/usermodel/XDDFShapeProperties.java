@@ -58,58 +58,11 @@ public class XDDFShapeProperties {
     }
 
     public XDDFFillProperties getFillProperties() {
-        if (props.isSetGradFill()) {
-            return new XDDFGradientFillProperties(props.getGradFill());
-        } else if (props.isSetGrpFill()) {
-            return new XDDFGroupFillProperties(props.getGrpFill());
-        } else if (props.isSetNoFill()) {
-            return new XDDFNoFillProperties(props.getNoFill());
-        } else if (props.isSetPattFill()) {
-            return new XDDFPatternFillProperties(props.getPattFill());
-        } else if (props.isSetBlipFill()) {
-            return new XDDFPictureFillProperties(props.getBlipFill());
-        } else if (props.isSetSolidFill()) {
-            return new XDDFSolidFillProperties(props.getSolidFill());
-        } else {
-            return null;
-        }
+        return XDDFFillChoice.get(props);
     }
 
     public void setFillProperties(XDDFFillProperties properties) {
-        if (props.isSetBlipFill()) {
-            props.unsetBlipFill();
-        }
-        if (props.isSetGradFill()) {
-            props.unsetGradFill();
-        }
-        if (props.isSetGrpFill()) {
-            props.unsetGrpFill();
-        }
-        if (props.isSetNoFill()) {
-            props.unsetNoFill();
-        }
-        if (props.isSetPattFill()) {
-            props.unsetPattFill();
-        }
-        if (props.isSetSolidFill()) {
-            props.unsetSolidFill();
-        }
-        if (properties == null) {
-            return;
-        }
-        if (properties instanceof XDDFGradientFillProperties xprops) {
-            props.setGradFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFGroupFillProperties xprops) {
-            props.setGrpFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFNoFillProperties xprops) {
-            props.setNoFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFPatternFillProperties xprops) {
-            props.setPattFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFPictureFillProperties xprops) {
-            props.setBlipFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFSolidFillProperties xprops) {
-            props.setSolidFill(xprops.getXmlObject());
-        }
+        XDDFFillChoice.set(props, properties);
     }
 
     public XDDFLineProperties getLineProperties() {
@@ -272,5 +225,68 @@ public class XDDFShapeProperties {
         } else {
             props.setXfrm(transform.getXmlObject());
         }
+    }
+
+    public XDDFLineProperties getOrCreateLineProperties() {
+        if (!props.isSetLn()) {
+            props.addNewLn();
+        }
+        return new XDDFLineProperties(props.getLn());
+    }
+
+    public XDDFCustomGeometry2D getOrCreateCustomGeometry2D() {
+        if (!props.isSetCustGeom()) {
+            props.addNewCustGeom();
+        }
+        return new XDDFCustomGeometry2D(props.getCustGeom());
+    }
+
+    public XDDFPresetGeometry2D getOrCreatePresetGeometry2D() {
+        if (!props.isSetPrstGeom()) {
+            props.addNewPrstGeom();
+        }
+        return new XDDFPresetGeometry2D(props.getPrstGeom());
+    }
+
+    public XDDFEffectContainer getOrCreateEffectContainer() {
+        if (!props.isSetEffectDag()) {
+            props.addNewEffectDag();
+        }
+        return new XDDFEffectContainer(props.getEffectDag());
+    }
+
+    public XDDFEffectList getOrCreateEffectList() {
+        if (!props.isSetEffectLst()) {
+            props.addNewEffectLst();
+        }
+        return new XDDFEffectList(props.getEffectLst());
+    }
+
+    public XDDFExtensionList getOrCreateExtensionList() {
+        if (!props.isSetExtLst()) {
+            props.addNewExtLst();
+        }
+        return new XDDFExtensionList(props.getExtLst());
+    }
+
+    public XDDFScene3D getOrCreateScene3D() {
+        if (!props.isSetScene3D()) {
+            props.addNewScene3D();
+        }
+        return new XDDFScene3D(props.getScene3D());
+    }
+
+    public XDDFShape3D getOrCreateShape3D() {
+        if (!props.isSetSp3D()) {
+            props.addNewSp3D();
+        }
+        return new XDDFShape3D(props.getSp3D());
+    }
+
+    public XDDFTransform2D getOrCreateTransform2D() {
+        if (!props.isSetXfrm()) {
+            props.addNewXfrm();
+        }
+        return new XDDFTransform2D(props.getXfrm());
     }
 }

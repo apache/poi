@@ -37,7 +37,6 @@ import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.POIXMLDocumentPart.RelationPart;
-import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.ooxml.util.XPathHelper;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
@@ -48,19 +47,17 @@ import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.XDDFExtensionList;
+import org.apache.poi.xddf.usermodel.XDDFPicture;
+import org.apache.poi.xddf.usermodel.XDDFPictureFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFRelativeRectangle;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.apache.poi.xslf.draw.SVGImageRenderer;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeArtExtension;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeArtExtensionList;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTRelativeRect;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTApplicationNonVisualDrawingProps;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPicture;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPictureNonVisual;
@@ -96,21 +93,19 @@ public class XSLFPictureShape extends XSLFSimpleShape
     static CTPicture prototype(int shapeId, String rel) {
         CTPicture ct = CTPicture.Factory.newInstance();
         CTPictureNonVisual nvSpPr = ct.addNewNvPicPr();
-        CTNonVisualDrawingProps cnv = nvSpPr.addNewCNvPr();
+        var cnv = nvSpPr.addNewCNvPr();
         cnv.setName("Picture " + shapeId);
         cnv.setId(shapeId);
         nvSpPr.addNewCNvPicPr().addNewPicLocks().setNoChangeAspect(true);
         nvSpPr.addNewNvPr();
 
-        CTBlipFillProperties blipFill = ct.addNewBlipFill();
-        CTBlip blip = blipFill.addNewBlip();
-        blip.setEmbed(rel);
-        blipFill.addNewStretch().addNewFillRect();
+        var blipFill = XDDFPictureFillProperties.of(ct.addNewBlipFill());
+        blipFill.getOrCreatePicture().setEmbedId(rel);
+        blipFill.getXmlObject().addNewStretch().addNewFillRect();
 
-        CTShapeProperties spPr = ct.addNewSpPr();
-        CTPresetGeometry2D prst = spPr.addNewPrstGeom();
-        prst.setPrst(STShapeType.RECT);
-        prst.addNewAvLst();
+        var spPr = ct.addNewSpPr();
+        new XDDFShapeProperties(spPr).getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.RECTANGLE);
+        spPr.getPrstGeom().addNewAvLst();
         return ct;
     }
 
@@ -190,49 +185,37 @@ public class XSLFPictureShape extends XSLFSimpleShape
         return (pic != null) ? pic.getBlipFill() : null;
     }
 
-    protected CTBlip getBlip(){
-        return getBlipFill() == null ? null : getBlipFill().getBlip();
+    protected XDDFPicture getBlip(){
+        CTBlipFillProperties blipFill = getBlipFill();
+        return (blipFill == null || blipFill.getBlip() == null) ? null : new XDDFPicture(blipFill.getBlip());
     }
 
     @SuppressWarnings("WeakerAccess")
     protected String getBlipLink(){
-        CTBlip blip = getBlip();
-        if (blip != null) {
-            String link = blip.getLink();
-            return (link.isEmpty()) ? null : link;
-        } else {
-            return null;
-        }
+        XDDFPicture blip = getBlip();
+        String link = blip == null ? null : blip.getLinkId();
+        return (link == null || link.isEmpty()) ? null : link;
     }
 
     @SuppressWarnings("WeakerAccess")
     protected String getBlipId(){
-        CTBlip blip = getBlip();
-        if (blip != null) {
-            String id = blip.getEmbed();
-            return (id.isEmpty()) ? null : id;
-        } else {
-            return null;
-        }
+        XDDFPicture blip = getBlip();
+        String id = blip == null ? null : blip.getEmbedId();
+        return (id == null || id.isEmpty()) ? null : id;
     }
 
     @Override
     public Insets getClipping(){
-        CTRelativeRect r = getBlipFill() == null ? null : getBlipFill().getSrcRect();
+        XDDFRelativeRectangle r = getBlipFill() == null ? null : XDDFRelativeRectangle.of(getBlipFill().getSrcRect());
 
         return (r == null) ? null : new Insets(
-            POIXMLUnits.parsePercent(r.xgetT()),
-            POIXMLUnits.parsePercent(r.xgetL()),
-            POIXMLUnits.parsePercent(r.xgetB()),
-            POIXMLUnits.parsePercent(r.xgetR()));
+            val(r.getTop()), val(r.getLeft()), val(r.getBottom()), val(r.getRight()));
     }
 
     public int getAlpha() {
-        CTBlip blip = getBlip();
-        if (blip == null) {
-            return FULLY_OPAQUE_ALPHA_VALUE;
-        }
-        return blip.sizeOfAlphaModFixArray() > 0 ? POIXMLUnits.parsePercent(blip.getAlphaModFixArray(0).xgetAmt()) : FULLY_OPAQUE_ALPHA_VALUE;
+        XDDFPicture blip = getBlip();
+        Integer alpha = blip == null ? null : blip.getAlpha();
+        return alpha == null ? FULLY_OPAQUE_ALPHA_VALUE : alpha;
     }
 
     /**
@@ -242,13 +225,12 @@ public class XSLFPictureShape extends XSLFSimpleShape
      * @since 4.1.0
      */
     public void setSvgImage(XSLFPictureData svgPic) {
-        CTBlip blip = getBlip();
-        CTOfficeArtExtensionList extLst = blip.isSetExtLst() ? blip.getExtLst() : blip.addNewExtLst();
+        XDDFPicture blip = getBlip();
+        XDDFExtensionList extLst = blip.getOrCreateExtensionList();
 
         final int bitmapId = getExt(extLst, BITMAP_URI);
-        CTOfficeArtExtension extBitmap;
         if (bitmapId == -1) {
-            extBitmap = extLst.addNewExt();
+            var extBitmap = extLst.getXmlObject().addNewExt();
             extBitmap.setUri(BITMAP_URI);
             try (XmlCursor cur = extBitmap.newCursor()) {
                 cur.toEndToken();
@@ -260,7 +242,7 @@ public class XSLFPictureShape extends XSLFSimpleShape
 
         final int svgId = getExt(extLst, SVG_URI);
         if (svgId != -1) {
-            extLst.removeExt(svgId);
+            extLst.getXmlObject().removeExt(svgId);
         }
 
         String svgRelId = getSheet().getRelationId(svgPic);
@@ -268,7 +250,7 @@ public class XSLFPictureShape extends XSLFSimpleShape
             svgRelId = getSheet().addRelation(null, XSLFRelation.IMAGE_SVG, svgPic).getRelationship().getId();
         }
 
-        CTOfficeArtExtension svgBitmap = extLst.addNewExt();
+        var svgBitmap = extLst.getXmlObject().addNewExt();
         svgBitmap.setUri(SVG_URI);
         try (XmlCursor cur = svgBitmap.newCursor()) {
             cur.toEndToken();
@@ -291,7 +273,7 @@ public class XSLFPictureShape extends XSLFSimpleShape
         String name = null;
         CTPictureNonVisual nvPicPr = getCTPictureNonVisual();
         if (nvPicPr != null) {
-            CTNonVisualDrawingProps cnvdProps = nvPicPr.getCNvPr();
+            var cnvdProps = nvPicPr.getCNvPr();
             if (cnvdProps != null) {
                 name = cnvdProps.getName();
             }
@@ -313,7 +295,7 @@ public class XSLFPictureShape extends XSLFSimpleShape
                 nvPicPr = ctPicture.addNewNvPicPr();
             }
             if (nvPicPr != null) {
-                CTNonVisualDrawingProps cnvdProps = nvPicPr.getCNvPr();
+                var cnvdProps = nvPicPr.getCNvPr();
                 if (cnvdProps == null) {
                     cnvdProps = nvPicPr.addNewCNvPr();
                 }
@@ -330,16 +312,13 @@ public class XSLFPictureShape extends XSLFSimpleShape
      * @return SVG image data -- can return null if no SVG image is found
      */
     public XSLFPictureData getSvgImage() {
-        CTBlip blip = getBlip();
-        if (blip == null) {
-            return null;
-        }
-        CTOfficeArtExtensionList extLst = blip.getExtLst();
+        XDDFPicture blip = getBlip();
+        XDDFExtensionList extLst = blip == null ? null : blip.getExtensionList();
         if (extLst == null) {
             return null;
         }
 
-        for (CTOfficeArtExtension ext : extLst.getExtArray()) {
+        for (var ext : extLst.getXmlObject().getExtArray()) {
             try (XmlCursor cur = ext.newCursor()) {
                 if (cur.toChild(MS_SVG_NS, "svgBlip")) {
                     String svgRelId = cur.getAttributeText(EMBED_TAG);
@@ -397,15 +376,18 @@ public class XSLFPictureShape extends XSLFSimpleShape
     }
 
 
-    private int getExt(CTOfficeArtExtensionList extLst, String uri) {
-        final CTOfficeArtExtension[] exts = extLst.getExtArray();
+    private int getExt(XDDFExtensionList extLst, String uri) {
+        final var exts = extLst.getXmlObject().getExtArray();
         for (int i=0; i<exts.length; i++) {
-            CTOfficeArtExtension ext = exts[i];
-            if (uri.equals(ext.getUri())) {
+            if (uri.equals(exts[i].getUri())) {
                 return i;
             }
         }
         return -1;
+    }
+
+    private static int val(Integer value) {
+        return value == null ? 0 : value;
     }
 
 
@@ -421,8 +403,8 @@ public class XSLFPictureShape extends XSLFSimpleShape
         }
 
         String relId = getSheet().importBlip(blipId, p.getSheet());
-        CTBlip blip = getBlipFill().getBlip();
-        blip.setEmbed(relId);
+        XDDFPicture blip = getBlip();
+        blip.setEmbedId(relId);
 
         CTPictureNonVisual nvPicPr = getCTPictureNonVisual();
         CTApplicationNonVisualDrawingProps nvPr = nvPicPr == null ? null : nvPicPr.getNvPr();
@@ -431,19 +413,19 @@ public class XSLFPictureShape extends XSLFSimpleShape
             // discard any custom tags associated with the picture being copied
             nvPr.unsetCustDataLst();
         }
-        if (blip.isSetExtLst()) {
-            CTOfficeArtExtensionList extLst = blip.getExtLst();
-            CTOfficeArtExtension[] exts = extLst.getExtArray();
+        XDDFExtensionList extLst = blip.getExtensionList();
+        if (extLst != null) {
+            var exts = extLst.getXmlObject().getExtArray();
             // backwards, so that an extension can be removed
             for (int i = exts.length - 1; i >= 0; i--) {
-                CTOfficeArtExtension ext = exts[i];
+                var ext = exts[i];
                 String xpath = "declare namespace a14='"+ MS_DML_NS +"' $this//a14:imgProps/a14:imgLayer";
                 boolean imported = importEmbeddedBlips(ext.selectPath(xpath), p);
                 xpath = "declare namespace asvg='"+ MS_SVG_NS +"' $this/asvg:svgBlip";
                 imported &= importEmbeddedBlips(ext.selectPath(xpath), p);
                 if (!imported) {
                     LOG.atWarn().log("dropping the blip extension {} of a copied picture, as it refers to a missing picture", ext.getUri());
-                    extLst.removeExt(i);
+                    extLst.getXmlObject().removeExt(i);
                 }
             }
         }

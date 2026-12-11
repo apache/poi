@@ -34,7 +34,11 @@ import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
 import org.apache.poi.sl.usermodel.TableCell;
 import org.apache.poi.sl.usermodel.VerticalAlignment;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.XDDFFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFGradientFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFLineProperties;
+import org.apache.poi.xddf.usermodel.XDDFPatternFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
 import org.apache.poi.xslf.usermodel.XSLFTableStyle.TablePartStyle;
@@ -861,7 +865,10 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
             } else {
                 final CTTextCharacterProperties props = this.getRPr(false);
                 final XSLFFillProperties fp = XSLFPropertiesDelegate.getFillDelegate(props);
-                if (fp != null && (fp.isSetSolidFill() || fp.isSetGradFill() || fp.isSetPattFill())) {
+                final XDDFFillProperties fill = fp == null ? null : fp.getFill();
+                if (fill instanceof XDDFSolidFillProperties
+                        || fill instanceof XDDFGradientFillProperties
+                        || fill instanceof XDDFPatternFillProperties) {
                     // If this run has style set locally, then it overrides table cell style.
                     return super.getFontColor();
                 } else {

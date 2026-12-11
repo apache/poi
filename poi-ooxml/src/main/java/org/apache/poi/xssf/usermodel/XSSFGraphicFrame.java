@@ -23,13 +23,13 @@ import javax.xml.namespace.QName;
 
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.apache.xmlbeans.XmlCursor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTGraphicalObjectFrameNonVisual;
 import org.openxmlformats.schemas.officeDocument.x2006.relationships.STRelationshipId;
@@ -91,19 +91,14 @@ public final class XSSFGraphicFrame extends XSSFShape {
             CTGraphicalObjectFrame graphicFrame = CTGraphicalObjectFrame.Factory.newInstance();
 
             CTGraphicalObjectFrameNonVisual nvGraphic = graphicFrame.addNewNvGraphicFramePr();
-            CTNonVisualDrawingProps props = nvGraphic.addNewCNvPr();
+            var props = nvGraphic.addNewCNvPr();
             props.setId(0);
             props.setName("Diagramm 1");
             nvGraphic.addNewCNvGraphicFramePr();
 
-            CTTransform2D transform = graphicFrame.addNewXfrm();
-            CTPositiveSize2D extPoint = transform.addNewExt();
-            CTPoint2D offPoint = transform.addNewOff();
-
-            extPoint.setCx(0);
-            extPoint.setCy(0);
-            offPoint.setX(0);
-            offPoint.setY(0);
+            var transform = XDDFTransform2D.of(graphicFrame.addNewXfrm());
+            transform.setExtension(new XDDFPositiveSize2D(0, 0));
+            transform.setOffset(new XDDFPoint2D(0, 0));
 
             /* CTGraphicalObject graphic = */ graphicFrame.addNewGraphic();
 

@@ -66,4 +66,18 @@ public class XDDFEffectList {
             list.unsetPrstShdw();
         }
     }
+
+    public XDDFOuterShadowEffect getOuterShadow() {
+        return list.isSetOuterShdw() ? new XDDFOuterShadowEffect(list.getOuterShdw()) : null;
+    }
+
+    public XDDFOuterShadowEffect getOrCreateOuterShadow() {
+        return new XDDFOuterShadowEffect(list.isSetOuterShdw() ? list.getOuterShdw() : list.addNewOuterShdw());
+    }
+
+    public void removeOuterShadow() {
+        if (list.isSetOuterShdw()) {
+            list.unsetOuterShdw();
+        }
+    }
 }

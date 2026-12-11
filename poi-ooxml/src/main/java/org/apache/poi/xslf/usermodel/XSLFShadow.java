@@ -23,21 +23,21 @@ import java.awt.geom.Rectangle2D;
 import org.apache.poi.sl.draw.DrawPaint;
 import org.apache.poi.sl.usermodel.PaintStyle.SolidPaint;
 import org.apache.poi.sl.usermodel.Shadow;
-import org.apache.poi.util.Units;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTOuterShadowEffect;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
+import org.apache.poi.xddf.usermodel.XDDFOuterShadowEffect;
 
 /**
  * Represents a shadow of a shape. For now supports only outer shadows.
  */
 public class XSLFShadow extends XSLFShape implements Shadow<XSLFShape,XSLFTextParagraph> {
 
-    private XSLFSimpleShape _parent;
+    private final XSLFSimpleShape _parent;
+    private final XDDFOuterShadowEffect _effect;
 
-    /* package */XSLFShadow(CTOuterShadowEffect shape, XSLFSimpleShape parentShape) {
-        super(shape, parentShape.getSheet());
+    /* package */XSLFShadow(XDDFOuterShadowEffect shape, XSLFSimpleShape parentShape) {
+        super(shape.getXmlObject(), parentShape.getSheet());
 
         _parent = parentShape;
+        _effect = shape;
     }
 
     @Override
@@ -58,8 +58,8 @@ public class XSLFShadow extends XSLFShape implements Shadow<XSLFShape,XSLFTextPa
      * @return the offset of this shadow in points
      */
     public double getDistance(){
-        CTOuterShadowEffect ct = (CTOuterShadowEffect)getXmlObject();
-        return ct.isSetDist() ? Units.toPoints(ct.getDist()) : 0;
+        Double distance = _effect.getDistance();
+        return distance == null ? 0 : distance;
     }
 
     /**
@@ -67,8 +67,8 @@ public class XSLFShadow extends XSLFShape implements Shadow<XSLFShape,XSLFTextPa
      * @return the direction to offset the shadow in angles
      */
     public double getAngle(){
-        CTOuterShadowEffect ct = (CTOuterShadowEffect)getXmlObject();
-        return ct.isSetDir() ? (double)ct.getDir() / 60000 : 0;
+        Double direction = _effect.getDirection();
+        return direction == null ? 0 : direction;
     }
 
     /**
@@ -77,8 +77,8 @@ public class XSLFShadow extends XSLFShape implements Shadow<XSLFShape,XSLFTextPa
      * TODO: figure out how to make sense of this property when rendering shadows
      */
     public double getBlur(){
-        CTOuterShadowEffect ct = (CTOuterShadowEffect)getXmlObject();
-        return ct.isSetBlurRad() ? Units.toPoints(ct.getBlurRad()) : 0;
+        Double blur = _effect.getBlurRadius();
+        return blur == null ? 0 : blur;
     }
 
     /**
@@ -88,8 +88,7 @@ public class XSLFShadow extends XSLFShape implements Shadow<XSLFShape,XSLFTextPa
      */
     @Override
     public boolean isRotateWithShape() {
-        CTOuterShadowEffect ct = (CTOuterShadowEffect)getXmlObject();
-        return !ct.isSetRotWithShape() || ct.getRotWithShape();
+        return _effect.isRotateWithShape();
     }
 
     /**
@@ -105,11 +104,9 @@ public class XSLFShadow extends XSLFShape implements Shadow<XSLFShape,XSLFTextPa
     @Override
     public SolidPaint getFillStyle() {
         XSLFTheme theme = getSheet().getTheme();
-        CTOuterShadowEffect ct = (CTOuterShadowEffect)getXmlObject();
-        if(ct == null) return null;
+        if(_effect == null) return null;
 
-        CTSchemeColor phClr = ct.getSchemeClr();
-        final XSLFColor xc = new XSLFColor(ct, theme, phClr, getSheet());
+        final XSLFColor xc = new XSLFColor(_effect.getXmlObject(), theme, _effect.getSchemeColor(), getSheet());
         return DrawPaint.createSolidPaint(xc.getColorStyle());
     }
 }

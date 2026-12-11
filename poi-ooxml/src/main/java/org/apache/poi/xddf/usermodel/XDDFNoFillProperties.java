@@ -34,6 +34,11 @@ public class XDDFNoFillProperties implements XDDFFillProperties {
     }
 
     @Internal
+    public static XDDFNoFillProperties of(CTNoFillProperties properties) {
+        return properties == null ? null : new XDDFNoFillProperties(properties);
+    }
+
+    @Internal
     public CTNoFillProperties getXmlObject() {
         return props;
     }

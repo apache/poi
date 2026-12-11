@@ -34,6 +34,11 @@ public class XDDFPatternFillProperties implements XDDFFillProperties {
     }
 
     @Internal
+    public static XDDFPatternFillProperties of(CTPatternFillProperties properties) {
+        return properties == null ? null : new XDDFPatternFillProperties(properties);
+    }
+
+    @Internal
     public CTPatternFillProperties getXmlObject() {
         return props;
     }

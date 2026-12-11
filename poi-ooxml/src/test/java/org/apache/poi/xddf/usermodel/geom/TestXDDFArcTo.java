@@ -14,7 +14,7 @@
    See the License for the specific language governing permissions and
    limitations under the License.
 ==================================================================== */
-package org.apache.poi.xslf.draw.geom;
+package org.apache.poi.xddf.usermodel.geom;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -25,7 +25,7 @@ import org.apache.poi.sl.draw.geom.Context;
 import org.apache.poi.sl.draw.geom.CustomGeometry;
 import org.junit.jupiter.api.Test;
 
-class TestXSLFArcTo {
+class TestXDDFArcTo {
     @Test
     void test() {
         ArcToCommand arc = new ArcToCommand();

@@ -15,21 +15,15 @@
    limitations under the License.
 ==================================================================== */
 
-package org.apache.poi.xslf.draw.geom;
+package org.apache.poi.xddf.usermodel.geom;
 
-import org.apache.poi.sl.draw.geom.AdjustHandle;
+import org.apache.poi.sl.draw.geom.AdjustValueIf;
 import org.apache.poi.util.Beta;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTXYAdjustHandle;
+import org.apache.poi.xddf.usermodel.XDDFGeometryGuide;
 
-/**
- * Wrapper / delegate for XmlBeans custom geometry
- */
 @Beta
-public class XSLFXYAdjustHandle implements AdjustHandle {
-    final CTXYAdjustHandle xobj;
-    public XSLFXYAdjustHandle(CTXYAdjustHandle xobj) {
-        this.xobj = xobj;
+public class XDDFAdjustValue extends XDDFGuide implements AdjustValueIf {
+    public XDDFAdjustValue(XDDFGeometryGuide guide) {
+        super(guide);
     }
-
-    // define more getter/setter when needed
 }

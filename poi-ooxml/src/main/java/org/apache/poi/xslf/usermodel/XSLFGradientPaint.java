@@ -24,9 +24,9 @@ import org.apache.poi.sl.usermodel.ColorStyle;
 import org.apache.poi.sl.usermodel.Insets2D;
 import org.apache.poi.sl.usermodel.PaintStyle;
 import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.XDDFRelativeRectangle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGradientFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGradientStop;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTRelativeRect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.STPathShadeType;
 
@@ -113,14 +113,18 @@ public class XSLFGradientPaint implements PaintStyle.GradientPaint {
     public Insets2D getFillToInsets() {
         if (gradFill.isSetPath() && gradFill.getPath().isSetFillToRect()) {
             final double base = 100_000;
-            CTRelativeRect rect = gradFill.getPath().getFillToRect();
+            XDDFRelativeRectangle rect = XDDFRelativeRectangle.of(gradFill.getPath().getFillToRect());
             return new Insets2D(
-                POIXMLUnits.parsePercent(rect.xgetT())/base,
-                POIXMLUnits.parsePercent(rect.xgetL())/base,
-                POIXMLUnits.parsePercent(rect.xgetB())/base,
-                POIXMLUnits.parsePercent(rect.xgetR())/base
+                val(rect.getTop())/base,
+                val(rect.getLeft())/base,
+                val(rect.getBottom())/base,
+                val(rect.getRight())/base
             );
         }
         return null;
+    }
+
+    private static int val(Integer value) {
+        return value == null ? 0 : value;
     }
 }

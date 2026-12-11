@@ -19,6 +19,7 @@ package org.apache.poi.xddf.usermodel;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontReference;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTHslColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTOuterShadowEffect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetShadowEffect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
@@ -140,6 +141,60 @@ final class XDDFColorChoice {
             style.setSrgbClr((CTSRgbColor) color.getXmlObject());
         } else if (color instanceof XDDFColorSystemDefined) {
             style.setSysClr((CTSystemColor) color.getXmlObject());
+        }
+    }
+
+    static XDDFColor get(CTOuterShadowEffect effect) {
+        if (effect.isSetHslClr()) {
+            return new XDDFColorHsl(effect.getHslClr());
+        } else if (effect.isSetPrstClr()) {
+            return new XDDFColorPreset(effect.getPrstClr());
+        } else if (effect.isSetSchemeClr()) {
+            return new XDDFColorSchemeBased(effect.getSchemeClr());
+        } else if (effect.isSetScrgbClr()) {
+            return new XDDFColorRgbPercent(effect.getScrgbClr());
+        } else if (effect.isSetSrgbClr()) {
+            return new XDDFColorRgbBinary(effect.getSrgbClr());
+        } else if (effect.isSetSysClr()) {
+            return new XDDFColorSystemDefined(effect.getSysClr());
+        }
+        return null;
+    }
+
+    static void set(CTOuterShadowEffect effect, XDDFColor color) {
+        if (effect.isSetHslClr()) {
+            effect.unsetHslClr();
+        }
+        if (effect.isSetPrstClr()) {
+            effect.unsetPrstClr();
+        }
+        if (effect.isSetSchemeClr()) {
+            effect.unsetSchemeClr();
+        }
+        if (effect.isSetScrgbClr()) {
+            effect.unsetScrgbClr();
+        }
+        if (effect.isSetSrgbClr()) {
+            effect.unsetSrgbClr();
+        }
+        if (effect.isSetSysClr()) {
+            effect.unsetSysClr();
+        }
+        if (color == null) {
+            return;
+        }
+        if (color instanceof XDDFColorHsl) {
+            effect.setHslClr((CTHslColor) color.getXmlObject());
+        } else if (color instanceof XDDFColorPreset) {
+            effect.setPrstClr((CTPresetColor) color.getXmlObject());
+        } else if (color instanceof XDDFColorSchemeBased) {
+            effect.setSchemeClr((CTSchemeColor) color.getXmlObject());
+        } else if (color instanceof XDDFColorRgbPercent) {
+            effect.setScrgbClr((CTScRgbColor) color.getXmlObject());
+        } else if (color instanceof XDDFColorRgbBinary) {
+            effect.setSrgbClr((CTSRgbColor) color.getXmlObject());
+        } else if (color instanceof XDDFColorSystemDefined) {
+            effect.setSysClr((CTSystemColor) color.getXmlObject());
         }
     }
 

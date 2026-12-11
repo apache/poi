@@ -44,57 +44,10 @@ public class XDDFFillOverlayEffect {
     }
 
     public XDDFFillProperties getFillProperties() {
-        if (effect.isSetGradFill()) {
-            return new XDDFGradientFillProperties(effect.getGradFill());
-        } else if (effect.isSetGrpFill()) {
-            return new XDDFGroupFillProperties(effect.getGrpFill());
-        } else if (effect.isSetNoFill()) {
-            return new XDDFNoFillProperties(effect.getNoFill());
-        } else if (effect.isSetPattFill()) {
-            return new XDDFPatternFillProperties(effect.getPattFill());
-        } else if (effect.isSetBlipFill()) {
-            return new XDDFPictureFillProperties(effect.getBlipFill());
-        } else if (effect.isSetSolidFill()) {
-            return new XDDFSolidFillProperties(effect.getSolidFill());
-        } else {
-            return null;
-        }
+        return XDDFFillChoice.get(effect);
     }
 
     public void setFillProperties(XDDFFillProperties properties) {
-        if (effect.isSetBlipFill()) {
-            effect.unsetBlipFill();
-        }
-        if (effect.isSetGradFill()) {
-            effect.unsetGradFill();
-        }
-        if (effect.isSetGrpFill()) {
-            effect.unsetGrpFill();
-        }
-        if (effect.isSetNoFill()) {
-            effect.unsetNoFill();
-        }
-        if (effect.isSetPattFill()) {
-            effect.unsetPattFill();
-        }
-        if (effect.isSetSolidFill()) {
-            effect.unsetSolidFill();
-        }
-        if (properties == null) {
-            return;
-        }
-        if (properties instanceof XDDFGradientFillProperties xprops) {
-            effect.setGradFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFGroupFillProperties xprops) {
-            effect.setGrpFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFNoFillProperties xprops) {
-            effect.setNoFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFPatternFillProperties xprops) {
-            effect.setPattFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFPictureFillProperties xprops) {
-            effect.setBlipFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFSolidFillProperties xprops) {
-            effect.setSolidFill(xprops.getXmlObject());
-        }
+        XDDFFillChoice.set(effect, properties);
     }
 }

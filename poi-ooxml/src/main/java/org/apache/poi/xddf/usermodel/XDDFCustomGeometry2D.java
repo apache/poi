@@ -34,6 +34,11 @@ public class XDDFCustomGeometry2D {
     }
 
     @Internal
+    public static XDDFCustomGeometry2D of(CTCustomGeometry2D geometry) {
+        return geometry == null ? null : new XDDFCustomGeometry2D(geometry);
+    }
+
+    @Internal
     protected CTCustomGeometry2D getXmlObject() {
         return geometry;
     }
@@ -257,22 +262,33 @@ public class XDDFCustomGeometry2D {
     }
 
     public XDDFPath addNewPath() {
+        if (geometry.getPathLst() == null) {
+            geometry.addNewPathLst();
+        }
         return new XDDFPath(geometry.getPathLst().addNewPath());
     }
 
     public XDDFPath insertNewPath(int index) {
+        if (geometry.getPathLst() == null) {
+            geometry.addNewPathLst();
+        }
         return new XDDFPath(geometry.getPathLst().insertNewPath(index));
     }
 
     public void removePath(int index) {
-        geometry.getPathLst().removePath(index);
+        if (geometry.getPathLst() != null) {
+            geometry.getPathLst().removePath(index);
+        }
     }
 
     public XDDFPath getPath(int index) {
-        return new XDDFPath(geometry.getPathLst().getPathArray(index));
+        return geometry.getPathLst() != null ? new XDDFPath(geometry.getPathLst().getPathArray(index)) : null;
     }
 
     public List<XDDFPath> getPaths() {
+        if (geometry.getPathLst() == null) {
+            return Collections.emptyList();
+        }
         return Collections.unmodifiableList(Arrays.stream(geometry
             .getPathLst()
             .getPathArray())

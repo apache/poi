@@ -23,13 +23,11 @@ import java.util.Spliterator;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.ss.usermodel.ShapeContainer;
 import org.apache.poi.util.Internal;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFGroupShapeProperties;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTConnector;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTGroupShape;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTGroupShapeNonVisual;
@@ -66,24 +64,16 @@ public final class XSSFShapeGroup extends XSSFShape implements ShapeContainer<XS
             CTGroupShape shape = CTGroupShape.Factory.newInstance();
 
             CTGroupShapeNonVisual nv = shape.addNewNvGrpSpPr();
-            CTNonVisualDrawingProps nvpr = nv.addNewCNvPr();
+            var nvpr = nv.addNewCNvPr();
             nvpr.setId(0);
             nvpr.setName("Group 0");
             nv.addNewCNvGrpSpPr();
-            CTGroupShapeProperties sp = shape.addNewGrpSpPr();
-            CTGroupTransform2D t2d = sp.addNewXfrm();
-            CTPositiveSize2D p1 = t2d.addNewExt();
-            p1.setCx(0);
-            p1.setCy(0);
-            CTPoint2D p2 = t2d.addNewOff();
-            p2.setX(0);
-            p2.setY(0);
-            CTPositiveSize2D p3 = t2d.addNewChExt();
-            p3.setCx(0);
-            p3.setCy(0);
-            CTPoint2D p4 = t2d.addNewChOff();
-            p4.setX(0);
-            p4.setY(0);
+            var props = new XDDFGroupShapeProperties(shape.addNewGrpSpPr());
+            var t2d = props.getOrCreateGroupTransform2D();
+            t2d.setExtension(new XDDFPositiveSize2D(0, 0));
+            t2d.setOffset(new XDDFPoint2D(0, 0));
+            t2d.setChildExtension(new XDDFPositiveSize2D(0, 0));
+            t2d.setChildOffset(new XDDFPoint2D(0, 0));
 
             prototype = shape;
         }
@@ -183,14 +173,15 @@ public final class XSSFShapeGroup extends XSSFShape implements ShapeContainer<XS
 
         // TODO: calculate bounding rectangle on anchor and set off/ext correctly
 
-        CTGroupTransform2D xfrm = shape.getCTGroupShape().getGrpSpPr().getXfrm();
-        CTTransform2D t2 = anchor.getCTTransform2D();
-        xfrm.setOff(t2.getOff());
-        xfrm.setExt(t2.getExt());
+        var xfrm = new XDDFGroupShapeProperties(shape.getCTGroupShape().getGrpSpPr()).getOrCreateGroupTransform2D();
+        var anchorXfrm = anchor.getCTTransform2D();
+        var t2 = XDDFTransform2D.of(anchorXfrm);
+        xfrm.setOffset(t2.getOffset());
+        xfrm.setExtension(t2.getExtension());
         // child offset is left to 0,0
-        xfrm.setChExt(t2.getExt());
-        xfrm.setFlipH(t2.getFlipH());
-        xfrm.setFlipV(t2.getFlipV());
+        xfrm.setChildExtension(t2.getExtension());
+        xfrm.setFlipHorizontal(anchorXfrm.getFlipH());
+        xfrm.setFlipVertical(anchorXfrm.getFlipV());
 
         return shape;
     }
@@ -205,20 +196,11 @@ public final class XSSFShapeGroup extends XSSFShape implements ShapeContainer<XS
      * to these coordinates.
      */
     public void setCoordinates(int x1, int y1, int x2, int y2) {
-        CTGroupTransform2D t2d = ctGroup.getGrpSpPr().getXfrm();
-        CTPoint2D off = t2d.getOff();
-        off.setX(x1);
-        off.setY(y1);
-        CTPositiveSize2D ext = t2d.getExt();
-        ext.setCx(x2);
-        ext.setCy(y2);
-
-        CTPoint2D chOff = t2d.getChOff();
-        chOff.setX(x1);
-        chOff.setY(y1);
-        CTPositiveSize2D chExt = t2d.getChExt();
-        chExt.setCx(x2);
-        chExt.setCy(y2);
+        var t2d = new XDDFGroupShapeProperties(ctGroup.getGrpSpPr()).getOrCreateGroupTransform2D();
+        t2d.setOffset(new XDDFPoint2D(x1, y1));
+        t2d.setExtension(new XDDFPositiveSize2D(x2, y2));
+        t2d.setChildOffset(new XDDFPoint2D(x1, y1));
+        t2d.setChildExtension(new XDDFPositiveSize2D(x2, y2));
     }
 
     @Override

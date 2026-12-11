@@ -32,18 +32,18 @@ import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
+import org.apache.poi.xddf.usermodel.PresetGeometry;
 import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.XDDFColorRgbBinary;
 import org.apache.poi.xddf.usermodel.XDDFFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
 import org.apache.poi.xddf.usermodel.text.TextContainer;
 import org.apache.poi.xddf.usermodel.text.XDDFRunProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
@@ -55,7 +55,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextAnchoringType;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextHorzOverflowType;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextUnderlineType;
@@ -120,23 +119,18 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
             CTShape shape = CTShape.Factory.newInstance();
 
             CTShapeNonVisual nv = shape.addNewNvSpPr();
-            CTNonVisualDrawingProps nvp = nv.addNewCNvPr();
+            var nvp = nv.addNewCNvPr();
             nvp.setId(1);
             nvp.setName("Shape 1");
             nv.addNewCNvSpPr();
 
-            CTShapeProperties sp = shape.addNewSpPr();
-            CTTransform2D t2d = sp.addNewXfrm();
-            CTPositiveSize2D p1 = t2d.addNewExt();
-            p1.setCx(0);
-            p1.setCy(0);
-            CTPoint2D p2 = t2d.addNewOff();
-            p2.setX(0);
-            p2.setY(0);
-
-            CTPresetGeometry2D geom = sp.addNewPrstGeom();
-            geom.setPrst(STShapeType.RECT);
-            geom.addNewAvLst();
+            var spPr = shape.addNewSpPr();
+            var props = new XDDFShapeProperties(spPr);
+            var t2d = props.getOrCreateTransform2D();
+            t2d.setExtension(new XDDFPositiveSize2D(0, 0));
+            t2d.setOffset(new XDDFPoint2D(0, 0));
+            props.getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.RECTANGLE);
+            spPr.getPrstGeom().addNewAvLst();
 
             XDDFTextBody body = new XDDFTextBody(null, shape.addNewTxBody());
             XDDFTextParagraph p = body.initialize();
@@ -934,7 +928,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      * @see org.apache.poi.ss.usermodel.ShapeTypes
      */
     public int getShapeType() {
-        return ctShape.getSpPr().getPrstGeom().getPrst().intValue();
+        return getXDDFShapeProperties().getPresetGeometry2D().getGeometry().getOoxmlId();
     }
 
     /**
@@ -946,7 +940,10 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      * @see org.apache.poi.ss.usermodel.ShapeTypes
      */
     public void setShapeType(int type) {
-        ctShape.getSpPr().getPrstGeom().setPrst(STShapeType.Enum.forInt(type));
+        PresetGeometry preset = PresetGeometry.fromOoxmlId(type);
+        if (preset != null) {
+            getXDDFShapeProperties().getOrCreatePresetGeometry2D().setGeometry(preset);
+        }
     }
 
     @Override

@@ -34,6 +34,10 @@ public enum RectangleAlignment {
 
     final STRectAlignment.Enum underlying;
 
+    public String getOoxmlName() {
+        return underlying.toString();
+    }
+
     RectangleAlignment(STRectAlignment.Enum alignment) {
         this.underlying = alignment;
     }

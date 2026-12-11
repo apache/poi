@@ -61,13 +61,13 @@ import org.apache.poi.util.Internal;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.XDDFColorMapping;
+import org.apache.poi.xddf.usermodel.XDDFExtensionList;
 import org.apache.poi.xddf.usermodel.chart.XDDFChart;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.XmlOptions;
 import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMapping;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMappingOverride;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTHyperlink;
@@ -814,12 +814,12 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
      * @param blipId the id of the main image of the picture, whose relation is handled by the caller
      */
     private void removeBlipExtensionRelations(XSLFPictureShape pictureShape, String blipId) {
-        CTBlip blip = pictureShape.getBlip();
+        XDDFExtensionList extLst = pictureShape.getBlip() == null ? null : pictureShape.getBlip().getExtensionList();
         // the relationship ids of a picture of another sheet are not the ones of this sheet
-        if (pictureShape.getSheet() != this || blip == null || !blip.isSetExtLst()) {
+        if (pictureShape.getSheet() != this || extLst == null) {
             return;
         }
-        Map<String, Integer> extRefs = countRelationIds(blip.getExtLst());
+        Map<String, Integer> extRefs = countRelationIds(extLst.getXmlObject());
         if (extRefs.isEmpty()) {
             return;
         }

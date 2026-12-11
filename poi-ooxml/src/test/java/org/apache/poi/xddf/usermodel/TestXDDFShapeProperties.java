@@ -1,0 +1,169 @@
+/* ====================================================================
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+==================================================================== */
+
+package org.apache.poi.xddf.usermodel;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.apache.poi.sl.usermodel.ShapeType;
+import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupShapeProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
+
+class TestXDDFShapeProperties {
+    @Test
+    void testShapePropertiesGetOrCreate() {
+        XDDFShapeProperties props = new XDDFShapeProperties(CTShapeProperties.Factory.newInstance());
+        assertNull(props.getTransform2D());
+        assertNull(props.getPresetGeometry2D());
+        assertNull(props.getCustomGeometry2D());
+
+        XDDFTransform2D transform = props.getOrCreateTransform2D();
+        assertNotNull(transform);
+        assertSame(transform.getXmlObject(), props.getOrCreateTransform2D().getXmlObject());
+
+        transform.setOffset(new XDDFPoint2D(12700, 25400));
+        transform.setExtension(new XDDFPositiveSize2D(100000, 200000));
+        transform.setRotation(45.0);
+        transform.setFlipHorizontal(true);
+
+        assertEquals(12700, props.getTransform2D().getOffset().getX());
+        assertEquals(25400, props.getTransform2D().getOffset().getY());
+        assertEquals(100000, props.getTransform2D().getExtension().getX());
+        assertEquals(200000, props.getTransform2D().getExtension().getY());
+        assertEquals(45.0, props.getTransform2D().getRotation(), 0.001);
+        assertEquals(Boolean.TRUE, props.getTransform2D().getFlipHorizontal());
+
+        XDDFPresetGeometry2D preset = props.getOrCreatePresetGeometry2D();
+        preset.setGeometry(PresetGeometry.RECTANGLE);
+        assertSame(preset.getXmlObject(), props.getOrCreatePresetGeometry2D().getXmlObject());
+        assertEquals(PresetGeometry.RECTANGLE, props.getPresetGeometry2D().getGeometry());
+
+        assertNotNull(props.getOrCreateCustomGeometry2D());
+        assertNotNull(props.getOrCreateLineProperties());
+        assertNotNull(props.getOrCreateEffectList());
+    }
+
+    @Test
+    void testPathCommands() {
+        XDDFShapeProperties props = new XDDFShapeProperties(CTShapeProperties.Factory.newInstance());
+        XDDFPath path = props.getOrCreateCustomGeometry2D().addNewPath();
+        path.setWidth(1000);
+        path.setHeight(2000);
+
+        path.addMoveTo().getPoint(0).setX(1);
+        path.addMoveTo().getPoint(0).setY(2);
+        path.addLineTo().getPoint(0).setX(3);
+        path.addQuadBezierTo();
+        path.addCubicBezierTo();
+        path.addClosePath();
+
+        assertEquals(1000, path.getWidth());
+        assertEquals(2000, path.getHeight());
+        assertEquals(6, path.countCommands());
+        assertEquals(XDDFPathCommand.Type.MOVE_TO, path.getCommand(0).getType());
+        assertEquals(XDDFPathCommand.Type.LINE_TO, path.getCommand(2).getType());
+        assertEquals(XDDFPathCommand.Type.QUAD_BEZIER_TO, path.getCommand(3).getType());
+        assertEquals(2, path.getCommand(3).getPoints().size());
+        assertEquals(XDDFPathCommand.Type.CUBIC_BEZIER_TO, path.getCommand(4).getType());
+        assertEquals(3, path.getCommand(4).getPoints().size());
+        assertEquals(XDDFPathCommand.Type.CLOSE, path.getCommand(5).getType());
+
+        assertEquals("1", path.getCommand(0).getPoint(0).getX());
+        assertEquals("2", path.getCommand(1).getPoint(0).getY());
+        assertEquals("3", path.getCommand(2).getPoint(0).getX());
+
+        path.removeCommand(5);
+        assertEquals(5, path.countCommands());
+    }
+
+    @Test
+    void testGroupTransform() {
+        XDDFGroupShapeProperties props = new XDDFGroupShapeProperties();
+        assertNull(props.getGroupTransform2D());
+
+        XDDFGroupTransform2D transform = props.getOrCreateGroupTransform2D();
+        assertSame(transform.getXmlObject(), props.getOrCreateGroupTransform2D().getXmlObject());
+
+        transform.setOffset(new XDDFPoint2D(100, 200));
+        transform.setExtension(new XDDFPositiveSize2D(300, 400));
+        transform.setChildOffset(new XDDFPoint2D(500, 600));
+        transform.setChildExtension(new XDDFPositiveSize2D(700, 800));
+        transform.setRotation(90.0);
+        transform.setFlipVertical(true);
+
+        XDDFGroupTransform2D reread = props.getGroupTransform2D();
+        assertEquals(100, reread.getOffset().getX());
+        assertEquals(200, reread.getOffset().getY());
+        assertEquals(300, reread.getExtension().getX());
+        assertEquals(400, reread.getExtension().getY());
+        assertEquals(500, reread.getChildOffset().getX());
+        assertEquals(600, reread.getChildOffset().getY());
+        assertEquals(700, reread.getChildExtension().getX());
+        assertEquals(800, reread.getChildExtension().getY());
+        assertEquals(90.0, reread.getRotation(), 0.001);
+        assertEquals(Boolean.TRUE, reread.getFlipVertical());
+
+        transform.setChildOffset(null);
+        assertNull(props.getGroupTransform2D().getChildOffset());
+    }
+
+    @Test
+    void testGroupShapeProperties() {
+        XDDFGroupShapeProperties props = new XDDFGroupShapeProperties(CTGroupShapeProperties.Factory.newInstance());
+        assertNull(props.getBlackWhiteMode());
+        assertNull(props.getFillProperties());
+
+        props.setBlackWhiteMode(BlackWhiteMode.BLACK_WHITE);
+        assertEquals(BlackWhiteMode.BLACK_WHITE, props.getBlackWhiteMode());
+
+        props.setFillProperties(new XDDFSolidFillProperties(XDDFColor.from(PresetColor.RED)));
+        assertTrue(props.getFillProperties() instanceof XDDFSolidFillProperties);
+
+        props.setFillProperties(new XDDFNoFillProperties());
+        assertTrue(props.getFillProperties() instanceof XDDFNoFillProperties);
+
+        props.setFillProperties(null);
+        assertNull(props.getFillProperties());
+
+        assertNotNull(props.getOrCreateEffectList());
+        assertNotNull(props.getOrCreateEffectContainer());
+        assertNotNull(props.getOrCreateScene3D());
+        assertNotNull(props.getOrCreateExtensionList());
+    }
+
+    @Test
+    void testPresetGeometryConversion() {
+        assertEquals(PresetGeometry.RECTANGLE, PresetGeometry.fromShapeType(ShapeType.RECT));
+        assertEquals(PresetGeometry.LINE, PresetGeometry.fromShapeType(ShapeType.LINE));
+        assertEquals(PresetGeometry.ROUND_RECTANGLE, PresetGeometry.fromShapeType(ShapeType.ROUND_RECT));
+        assertNull(PresetGeometry.fromShapeType(ShapeType.NOT_PRIMITIVE));
+        assertNull(PresetGeometry.fromShapeType(null));
+
+        assertEquals(ShapeType.RECT, PresetGeometry.RECTANGLE.toShapeType());
+        assertEquals(ShapeType.LINE, PresetGeometry.LINE.toShapeType());
+        assertEquals(ShapeType.SMILEY_FACE, PresetGeometry.SMILEY_FACE.toShapeType());
+
+        assertEquals(ShapeType.RECT.ooxmlId, PresetGeometry.RECTANGLE.getOoxmlId());
+        assertEquals(PresetGeometry.LINE, PresetGeometry.fromOoxmlId(ShapeType.LINE.ooxmlId));
+        assertNull(PresetGeometry.fromOoxmlId(-1));
+    }
+}

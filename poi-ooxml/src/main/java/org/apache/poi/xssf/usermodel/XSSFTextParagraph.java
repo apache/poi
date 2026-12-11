@@ -18,12 +18,9 @@ package org.apache.poi.xssf.usermodel;
 
 
 import java.awt.Color;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
-
-import org.apache.poi.ooxml.util.NumberHelper;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
@@ -31,16 +28,12 @@ import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.text.TextAlignment;
 import org.apache.poi.xddf.usermodel.text.TextContainer;
-import org.apache.poi.xddf.usermodel.text.XDDFSpacing;
-import org.apache.poi.xddf.usermodel.text.XDDFSpacingPercent;
-import org.apache.poi.xddf.usermodel.text.XDDFSpacingPoints;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
 import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xssf.model.ParagraphPropertyFetcher;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.*;
-import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShape;
 
 /**
  * Represents a paragraph of text within the containing text body.

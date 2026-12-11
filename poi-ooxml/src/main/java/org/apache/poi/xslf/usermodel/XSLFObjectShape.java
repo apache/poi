@@ -42,17 +42,15 @@ import org.apache.poi.sl.usermodel.ObjectMetaData;
 import org.apache.poi.sl.usermodel.ObjectMetaData.Application;
 import org.apache.poi.sl.usermodel.ObjectShape;
 import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.XDDFPicture;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrameNonVisual;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
@@ -133,16 +131,15 @@ public class XSLFObjectShape extends XSLFGraphicFrame implements ObjectShape<XSL
         return _data;
     }
 
-    protected CTBlip getBlip(){
-        return getBlipFill().getBlip();
+    protected XDDFPicture getBlip(){
+        var blipFill = getBlipFill();
+        return (blipFill == null || blipFill.getBlip() == null) ? null : new XDDFPicture(blipFill.getBlip());
     }
 
     protected String getBlipId(){
-        String id = getBlip().getEmbed();
-        if (id.isEmpty()) {
-            return null;
-        }
-        return id;
+        XDDFPicture blip = getBlip();
+        String id = blip == null ? null : blip.getEmbedId();
+        return (id == null || id.isEmpty()) ? null : id;
     }
 
     protected CTBlipFillProperties getBlipFill() {
@@ -237,7 +234,7 @@ public class XSLFObjectShape extends XSLFGraphicFrame implements ObjectShape<XSL
         CTGraphicalObjectFrame frame = CTGraphicalObjectFrame.Factory.newInstance();
         CTGraphicalObjectFrameNonVisual nvGr = frame.addNewNvGraphicFramePr();
 
-        CTNonVisualDrawingProps cnv = nvGr.addNewCNvPr();
+        var cnv = nvGr.addNewCNvPr();
         // usually the shape name has its index based on the n-th embeding, but having
         // the prototype separate from the actual updating of the object, we use the shape id
         cnv.setName("Object " + shapeId);
@@ -258,7 +255,7 @@ public class XSLFObjectShape extends XSLFGraphicFrame implements ObjectShape<XSL
             CTGroupShape grpShp = CTGroupShape.Factory.newInstance();
             CTPicture pic = grpShp.addNewPic();
             CTPictureNonVisual nvPicPr = pic.addNewNvPicPr();
-            CTNonVisualDrawingProps cNvPr = nvPicPr.addNewCNvPr();
+            var cNvPr = nvPicPr.addNewCNvPr();
             cNvPr.setName("");
             cNvPr.setId(0);
             nvPicPr.addNewCNvPicPr();
@@ -269,16 +266,12 @@ public class XSLFObjectShape extends XSLFGraphicFrame implements ObjectShape<XSL
             blip.addNewBlip().setEmbed(picRel);
             blip.addNewStretch().addNewFillRect();
 
-            CTShapeProperties spPr = pic.addNewSpPr();
-            CTTransform2D xfrm = spPr.addNewXfrm();
-            CTPoint2D off = xfrm.addNewOff();
-            off.setX(1270000);
-            off.setY(1270000);
-            CTPositiveSize2D xext = xfrm.addNewExt();
-            xext.setCx(1270000);
-            xext.setCy(1270000);
-
-            spPr.addNewPrstGeom().setPrst(STShapeType.RECT);
+            var spPr = pic.addNewSpPr();
+            var props = new XDDFShapeProperties(spPr);
+            var xfrm = props.getOrCreateTransform2D();
+            xfrm.setOffset(new XDDFPoint2D(1270000, 1270000));
+            xfrm.setExtension(new XDDFPositiveSize2D(1270000, 1270000));
+            props.getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.RECTANGLE);
 
             try (XmlCursor picCur = grpShp.newCursor()) {
                 picCur.toStartDoc();

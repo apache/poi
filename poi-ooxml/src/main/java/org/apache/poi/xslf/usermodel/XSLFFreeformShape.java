@@ -23,29 +23,24 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Rectangle2D;
+import java.util.List;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
-import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.sl.draw.geom.CustomGeometry;
 import org.apache.poi.sl.usermodel.FreeformShape;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Units;
-import org.apache.poi.xslf.draw.geom.XSLFCustomGeometry;
-import org.apache.xmlbeans.XmlCursor;
+import org.apache.poi.xddf.usermodel.XDDFAdjustPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFCustomGeometry2D;
+import org.apache.poi.xddf.usermodel.XDDFPath;
+import org.apache.poi.xddf.usermodel.XDDFPathCommand;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
+import org.apache.poi.xddf.usermodel.geom.XDDFGeometryConverter;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTCustomGeometry2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGeomRect;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DClose;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DCubicBezierTo;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DLineTo;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DMoveTo;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DQuadBezierTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTShapeNonVisual;
 
@@ -65,44 +60,50 @@ public class XSLFFreeformShape extends XSLFAutoShape
 
     @Override
     public int setPath(final Path2D path) {
-        final CTPath2D ctPath = CTPath2D.Factory.newInstance();
+        final XDDFShapeProperties props = getXDDFShapeProperties();
+        if (props == null) {
+            return -1;
+        }
 
         final Rectangle2D bounds = path.getBounds2D();
         final int x0 = Units.toEMU(bounds.getX());
         final int y0 = Units.toEMU(bounds.getY());
         final PathIterator it = path.getPathIterator(new AffineTransform());
         int numPoints = 0;
-        ctPath.setH(Units.toEMU(bounds.getHeight()));
-        ctPath.setW(Units.toEMU(bounds.getWidth()));
+
+        final XDDFCustomGeometry2D geom = props.getOrCreateCustomGeometry2D();
+        for (int i = geom.getPaths().size() - 1; i >= 0; i--) {
+            geom.removePath(i);
+        }
+        final XDDFPath xddfPath = geom.addNewPath();
+        xddfPath.setHeight(Units.toEMU(bounds.getHeight()));
+        xddfPath.setWidth(Units.toEMU(bounds.getWidth()));
 
         final double[] vals = new double[6];
         while (!it.isDone()) {
             final int type = it.currentSegment(vals);
-            final CTAdjPoint2D[] points = switch (type) {
-                case PathIterator.SEG_MOVETO -> addMoveTo(ctPath);
-                case PathIterator.SEG_LINETO -> addLineTo(ctPath);
-                case PathIterator.SEG_QUADTO -> addQuadBezierTo(ctPath);
-                case PathIterator.SEG_CUBICTO -> addCubicBezierTo(ctPath);
-                case PathIterator.SEG_CLOSE -> addClosePath(ctPath);
+            final List<XDDFAdjustPoint2D> points = switch (type) {
+                case PathIterator.SEG_MOVETO -> xddfPath.addMoveTo().getPoints();
+                case PathIterator.SEG_LINETO -> xddfPath.addLineTo().getPoints();
+                case PathIterator.SEG_QUADTO -> xddfPath.addQuadBezierTo().getPoints();
+                case PathIterator.SEG_CUBICTO -> xddfPath.addCubicBezierTo().getPoints();
+                case PathIterator.SEG_CLOSE -> {
+                    xddfPath.addClosePath();
+                    yield List.of();
+                }
                 default -> throw new IllegalStateException("Unrecognized path segment type: " + type);
             };
 
             int i=0;
-            for (final CTAdjPoint2D point : points) {
+            for (final XDDFAdjustPoint2D point : points) {
                 point.setX(Units.toEMU(vals[i++])-x0);
                 point.setY(Units.toEMU(vals[i++])-y0);
             }
 
-            numPoints += Math.max(points.length, 1);
+            numPoints += Math.max(points.size(), 1);
             it.next();
         }
 
-        XmlObject xo = getShapeProperties();
-        if (!(xo instanceof CTShapeProperties spr)) {
-            return -1;
-        }
-
-        spr.getCustGeom().getPathLst().setPathArray(new CTPath2D[]{ctPath});
         setAnchor(bounds);
         return numPoints;
     }
@@ -117,7 +118,7 @@ public class XSLFFreeformShape extends XSLFAutoShape
             return null;
         }
 
-        return XSLFCustomGeometry.convertCustomGeometry(spr.getCustGeom());
+        return XDDFGeometryConverter.convert(XDDFCustomGeometry2D.of(spr.getCustGeom()));
     }
 
     @Override
@@ -129,26 +130,32 @@ public class XSLFFreeformShape extends XSLFAutoShape
             return null;
         }
 
-        final CTCustomGeometry2D geom = spr.getCustGeom();
-        for(CTPath2D spPath : geom.getPathLst().getPathArray()) {
-            try (XmlCursor cursor = spPath.newCursor()) {
-                if (cursor.toFirstChild()) {
-                    do {
-                        final XmlObject ch = cursor.getObject();
-                        if (ch instanceof CTPath2DMoveTo moveTo) {
-                            addMoveTo(path, moveTo);
-                        } else if (ch instanceof CTPath2DLineTo lineTo) {
-                            addLineTo(path, lineTo);
-                        } else if (ch instanceof CTPath2DQuadBezierTo quadBezierTo) {
-                            addQuadBezierTo(path, quadBezierTo);
-                        } else if (ch instanceof CTPath2DCubicBezierTo cubicBezierTo) {
-                            addCubicBezierTo(path, cubicBezierTo);
-                        } else if (ch instanceof CTPath2DClose) {
-                            addClosePath(path);
-                        } else {
-                            LOG.atWarn().log("can't handle path of type {}", xo.getClass());
-                        }
-                    } while (cursor.toNextSibling());
+        final XDDFCustomGeometry2D geom = XDDFCustomGeometry2D.of(spr.getCustGeom());
+        if (geom != null) {
+            for (XDDFPath spPath : geom.getPaths()) {
+                for (XDDFPathCommand command : spPath.getCommands()) {
+                    switch (command.getType()) {
+                        case MOVE_TO -> path.moveTo(
+                            Double.parseDouble(command.getPoint(0).getX()),
+                            Double.parseDouble(command.getPoint(0).getY()));
+                        case LINE_TO -> path.lineTo(
+                            Double.parseDouble(command.getPoint(0).getX()),
+                            Double.parseDouble(command.getPoint(0).getY()));
+                        case QUAD_BEZIER_TO -> path.quadTo(
+                            Double.parseDouble(command.getPoint(0).getX()),
+                            Double.parseDouble(command.getPoint(0).getY()),
+                            Double.parseDouble(command.getPoint(1).getX()),
+                            Double.parseDouble(command.getPoint(1).getY()));
+                        case CUBIC_BEZIER_TO -> path.curveTo(
+                            Double.parseDouble(command.getPoint(0).getX()),
+                            Double.parseDouble(command.getPoint(0).getY()),
+                            Double.parseDouble(command.getPoint(1).getX()),
+                            Double.parseDouble(command.getPoint(1).getY()),
+                            Double.parseDouble(command.getPoint(2).getX()),
+                            Double.parseDouble(command.getPoint(2).getY()));
+                        case CLOSE -> path.closePath();
+                        default -> LOG.atWarn().log("can't handle path of type {}", command.getType());
+                    }
                 }
             }
         }
@@ -158,9 +165,9 @@ public class XSLFFreeformShape extends XSLFAutoShape
         // but now the dimensions/relations are kept as-is
         final AffineTransform at = new AffineTransform();
 
-        final CTTransform2D xfrm = getXfrm(false);
+        final var xfrm = getXDDFXfrm(false);
         final Rectangle2D xfrm2d = new Rectangle2D.Double
-                (POIXMLUnits.parseLength(xfrm.getOff().xgetX()), POIXMLUnits.parseLength(xfrm.getOff().xgetY()), xfrm.getExt().getCx(), xfrm.getExt().getCy());
+                (xfrm.getOffset().getX(), xfrm.getOffset().getY(), xfrm.getExtension().getX(), xfrm.getExtension().getY());
 
         final Rectangle2D bounds = getAnchor();
         at.translate(bounds.getX()+bounds.getCenterX(), bounds.getY()+bounds.getCenterY());
@@ -169,66 +176,13 @@ public class XSLFFreeformShape extends XSLFAutoShape
         return new Path2D.Double(at.createTransformedShape(path));
     }
 
-    private static CTAdjPoint2D[] addMoveTo(final CTPath2D path) {
-        return new CTAdjPoint2D[]{path.addNewMoveTo().addNewPt()};
-    }
-
-    private static void addMoveTo(final Path2D path, final CTPath2DMoveTo xo) {
-        final CTAdjPoint2D pt = xo.getPt();
-        path.moveTo((Long)pt.getX(), (Long)pt.getY());
-    }
-
-    private static CTAdjPoint2D[] addLineTo(final CTPath2D path) {
-        return new CTAdjPoint2D[]{path.addNewLnTo().addNewPt()};
-    }
-
-    private static void addLineTo(final Path2D path, final CTPath2DLineTo xo) {
-        final CTAdjPoint2D pt = xo.getPt();
-        path.lineTo((Long)pt.getX(), (Long)pt.getY());
-    }
-
-    private static CTAdjPoint2D[] addQuadBezierTo(final CTPath2D path) {
-        final CTPath2DQuadBezierTo bez = path.addNewQuadBezTo();
-        return new CTAdjPoint2D[]{ bez.addNewPt(), bez.addNewPt() };
-    }
-
-    private static void addQuadBezierTo(final Path2D path, final CTPath2DQuadBezierTo xo) {
-        final CTAdjPoint2D pt1 = xo.getPtArray(0);
-        final CTAdjPoint2D pt2 = xo.getPtArray(1);
-        path.quadTo((Long)pt1.getX(), (Long)pt1.getY(),
-                (Long)pt2.getX(), (Long)pt2.getY());
-    }
-
-    private static CTAdjPoint2D[] addCubicBezierTo(final CTPath2D path) {
-        final CTPath2DCubicBezierTo bez = path.addNewCubicBezTo();
-        return new CTAdjPoint2D[]{ bez.addNewPt(), bez.addNewPt(), bez.addNewPt() };
-    }
-
-    private static void addCubicBezierTo(final Path2D path, final CTPath2DCubicBezierTo xo) {
-        final CTAdjPoint2D pt1 = xo.getPtArray(0);
-        final CTAdjPoint2D pt2 = xo.getPtArray(1);
-        final CTAdjPoint2D pt3 = xo.getPtArray(2);
-        path.curveTo((Long)pt1.getX(), (Long)pt1.getY(),
-                (Long)pt2.getX(), (Long)pt2.getY(),
-                (Long)pt3.getX(), (Long)pt3.getY());
-    }
-
-    private static CTAdjPoint2D[] addClosePath(final CTPath2D path) {
-        path.addNewClose();
-        return new CTAdjPoint2D[0];
-    }
-
-    private static void addClosePath(final Path2D path) {
-        path.closePath();
-    }
-
     /**
      * @param shapeId 1-based shapeId
      */
     static CTShape prototype(int shapeId) {
         CTShape ct = CTShape.Factory.newInstance();
         CTShapeNonVisual nvSpPr = ct.addNewNvSpPr();
-        CTNonVisualDrawingProps cnv = nvSpPr.addNewCNvPr();
+        var cnv = nvSpPr.addNewCNvPr();
         cnv.setName("Freeform " + shapeId);
         cnv.setId(shapeId);
         nvSpPr.addNewCNvSpPr();

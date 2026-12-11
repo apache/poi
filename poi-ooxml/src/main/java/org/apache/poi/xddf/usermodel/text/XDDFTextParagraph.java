@@ -29,7 +29,6 @@ import java.util.function.Predicate;
 import org.apache.commons.collections4.iterators.IteratorIterable;
 import org.apache.commons.collections4.iterators.ReverseListIterator;
 import org.apache.poi.ooxml.util.POIXMLUnits;
-import org.apache.poi.sl.usermodel.TextRun;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.LocaleUtil;
@@ -78,6 +77,11 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         addAfterLastRunProperties();
     }
 
+    @org.apache.poi.util.Internal
+    public org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph getXmlObject() {
+        return _p;
+    }
+
     public void setText(String text) {
         // keep the properties of current last run
         XmlObject existing = null;
@@ -118,7 +122,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
     }
 
     @Override
-    public Iterator<? extends XDDFTextRun> iterator() {
+    public Iterator<XDDFTextRun> iterator() {
         return _runs.iterator();
     }
 
@@ -135,7 +139,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *
      * @return text run representing this line break ('\n').
      */
-    public XDDFTextRun appendLineBreak() {
+    public <T extends XDDFTextRun> T appendLineBreak() {
         CTTextLineBreak br = _p.addNewBr();
         // by default, line break has the font properties of the last text run
         for (XDDFTextRun tr : new IteratorIterable<>(new ReverseListIterator<>(_runs))) {
@@ -146,7 +150,8 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
                 break;
             }
         }
-        XDDFTextRun run = new XDDFTextRun(br, this);
+        @SuppressWarnings("unchecked")
+        T run = (T) new XDDFTextRun(br, this);
         _runs.add(run);
         return run;
     }
@@ -173,12 +178,13 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *
      * @return the new run of text.
      */
-    public XDDFTextRun appendRegularRun(String text) {
+    public <T extends XDDFTextRun> T appendRegularRun(String text) {
         CTRegularTextRun r = _p.addNewR();
         r.setT(text);
         CTTextCharacterProperties rPr = r.addNewRPr();
         rPr.setLang(LocaleUtil.getUserLocale().toLanguageTag());
-        XDDFTextRun run = new XDDFTextRun(r, this);
+        @SuppressWarnings("unchecked")
+        T run = (T) new XDDFTextRun(r, this);
         _runs.add(run);
         return run;
     }
@@ -544,6 +550,14 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      * @param spaceBefore
      *            the vertical white space before the paragraph.
      */
+    /**
+     * @return spacing before in points, or null if unset/not point-based
+     */
+    public Double getSpaceBeforePoints() {
+        XDDFSpacing spacing = getSpaceBefore();
+        return spacing instanceof XDDFSpacingPoints points ? points.getPoints() : null;
+    }
+
     public void setSpaceBefore(XDDFSpacing spaceBefore) {
         if (spaceBefore != null || _p.isSetPPr()) {
             getOrCreateProperties().setSpaceBefore(spaceBefore);
@@ -594,6 +608,14 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      * @param spaceAfter
      *            the vertical white space after the paragraph.
      */
+    /**
+     * @return spacing after in points, or null if unset/not point-based
+     */
+    public Double getSpaceAfterPoints() {
+        XDDFSpacing spacing = getSpaceAfter();
+        return spacing instanceof XDDFSpacingPoints points ? points.getPoints() : null;
+    }
+
     public void setSpaceAfter(XDDFSpacing spaceAfter) {
         if (spaceAfter != null || _p.isSetPPr()) {
             getOrCreateProperties().setSpaceAfter(spaceAfter);
