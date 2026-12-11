@@ -127,6 +127,24 @@ final class OperationEvaluatorFactory {
                 if (eval != null) {
                     return eval;
                 }
+                if (ArrayEvaluator.isConditional(ptg, args)) {
+                    return func.evaluateArray(args, ec.getRowIndex(), ec.getColumnIndex());
+                }
+                if (!(ptg instanceof AbstractFunctionPtg)) {
+                    eval = ArrayEvaluator.evaluateOperator(func, args, ec);
+                    if (eval != null) {
+                        return eval;
+                    }
+                }
+            }
+
+            if (ptg instanceof AbstractFunctionPtg fptg) {
+                Function function = result;
+                ValueEval eval = ArrayEvaluator.evaluateFunction(fptg, args, ec,
+                        values -> function.evaluate(values, ec.getRowIndex(), ec.getColumnIndex()));
+                if (eval != null) {
+                    return eval;
+                }
             }
 
             if (result instanceof Offset offset) {

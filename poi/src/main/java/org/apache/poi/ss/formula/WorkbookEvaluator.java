@@ -57,6 +57,12 @@ public final class WorkbookEvaluator {
 
     private static final Logger LOG = PoiLogManager.getLogger(WorkbookEvaluator.class);
 
+    private static final int FUNCTION_INDEX_LOOKUP = 28;
+    private static final int FUNCTION_INDEX_LINEST = 49;
+    private static final int FUNCTION_INDEX_TREND = 50;
+    private static final int FUNCTION_INDEX_LOGEST = 51;
+    private static final int FUNCTION_INDEX_GROWTH = 52;
+
     private final EvaluationWorkbook _workbook;
     private EvaluationCache _cache;
     /**
@@ -437,7 +443,7 @@ public final class WorkbookEvaluator {
         ArrayDeque<ValueEval> stack = new ArrayDeque<>();
         // for each token, whether its value ends up in an ArrayMode function; worked out on the
         // first operation with an area operand, as most formulas never need it
-        boolean[] arrayModeOperands = null;
+        ArrayModes arrayModes = null;
         for (int i = 0, iSize = ptgs.length; i < iSize; i++) {
             // since we don't know how to handle these yet :(
             Ptg ptg = ptgs[i];
@@ -449,6 +455,14 @@ public final class WorkbookEvaluator {
                     // Excel prefers to encode 'SUM()' as a tAttr token, but this evaluator
                     // expects the equivalent function token
                     ptg = FuncVarPtg.SUM;
+                }
+                if ((attrPtg.isOptimizedChoose() || attrPtg.isOptimizedIf()) && ArrayEvaluator.isArray(stack.peek())) {
+                    // there may be a different branch for each value
+                    if (arrayModes == null) {
+                        arrayModes = new ArrayModes(ptgs);
+                    }
+                    arrayModes.setArrayMode(i);
+                    continue;
                 }
                 if (attrPtg.isOptimizedChoose()) {
                     ValueEval arg0 = stack.pop();
@@ -474,13 +488,13 @@ public final class WorkbookEvaluator {
                     continue;
                 }
                 if (attrPtg.isOptimizedIf()) {
-                    if (arrayModeOperands == null) {
-                        arrayModeOperands = findArrayModeOperands(ptgs);
+                    if (arrayModes == null) {
+                        arrayModes = new ArrayModes(ptgs);
                     }
                     // the shortcut evaluates the condition as a single value and only one branch;
                     // an IF whose result feeds an ArrayMode function (as in an array formula) is
                     // evaluated element-wise by IfFunc instead, with all its arguments
-                    if (!evalCell.isPartOfArrayFormulaGroup() && !arrayModeOperands[i]) {
+                    if (!evalCell.isPartOfArrayFormulaGroup() && !arrayModes.arrayMode[i]) {
                         ValueEval arg0 = stack.pop();
                         boolean evaluatedPredicate;
 
@@ -515,7 +529,7 @@ public final class WorkbookEvaluator {
                     continue;
                 }
                 if (attrPtg.isSkip() && !evalCell.isPartOfArrayFormulaGroup()
-                        && !(arrayModeOperands != null && arrayModeOperands[i])) {
+                        && !(arrayModes != null && arrayModes.arrayMode[i])) {
                     int dist = attrPtg.getData() + 1;
                     i += countTokensToBeSkipped(ptgs, i, dist);
                     if (stack.peek() == MissingArgEval.instance) {
@@ -560,10 +574,10 @@ public final class WorkbookEvaluator {
                 }
 
                 if (areaArg) {
-                    if (arrayModeOperands == null) {
-                        arrayModeOperands = findArrayModeOperands(ptgs);
+                    if (arrayModes == null) {
+                        arrayModes = new ArrayModes(ptgs);
                     }
-                    ec.setArrayMode(arrayModeOperands[i]);
+                    ec.setArrayMode(arrayModes.arrayMode[i]);
                 }
 
 //                logDebug("invoke " + operation + " (nAgs=" + numops + ")");
@@ -612,7 +626,8 @@ public final class WorkbookEvaluator {
     /**
      * Works out, for every token of a formula, whether the value it produces ends up (possibly via
      * enclosing operators or functions) as an argument of a function that evaluates its arguments
-     * in array mode (an {@link ArrayMode} function such as SUMPRODUCT, INDEX or XLOOKUP). An
+     * in array mode (an {@link ArrayMode} function such as SUMPRODUCT, INDEX or XLOOKUP, or one with an
+     * argument that is an array, such as MMULT). An
      * operator with an area operand is then evaluated element-wise instead of being reduced to
      * the single value for the formula's row.
      * <p>
@@ -629,63 +644,108 @@ public final class WorkbookEvaluator {
      * @return one flag per token; only the flags of {@link OperationPtg}s and IF attribute tokens are used
      */
     /* package */ boolean[] findArrayModeOperands(Ptg[] ptgs) {
-        int n = ptgs.length;
-        int[] consumer = new int[n];
-        Arrays.fill(consumer, -1);
-        int[] attrOperand = new int[n]; // for tAttrIf/tAttrSkip: the IF operand just pushed
-        Arrays.fill(attrOperand, -1);
-        boolean[] arrayModeFunction = new boolean[n];
-        int[] producers = new int[n]; // stack of the tokens whose values are on the evaluation stack
-        int sp = 0;
-        for (int k = 0; k < n; k++) {
-            Ptg ptg = ptgs[k];
-            int numops;
-            boolean function = false;
-            if (ptg instanceof AttrPtg attrPtg) {
-                if ((attrPtg.isOptimizedIf() || attrPtg.isSkip()) && sp > 0) {
-                    attrOperand[k] = producers[sp - 1];
-                }
-                if (!attrPtg.isSum()) {
+        return new ArrayModes(ptgs).arrayMode;
+    }
+
+    /**
+     * The result of {@link #findArrayModeOperands(Ptg[])}
+     */
+    private final class ArrayModes {
+        private final boolean[] arrayMode;
+        /** for tAttrIf, tAttrChoose and tAttrSkip tokens, the index of the function, otherwise -1 */
+        private final int[] attrFunction;
+
+        ArrayModes(Ptg[] ptgs) {
+            int n = ptgs.length;
+            int[] consumer = new int[n];
+            Arrays.fill(consumer, -1);
+            int[] attrOperand = new int[n]; // for the attribute tokens: the operand just pushed
+            Arrays.fill(attrOperand, -1);
+            // whether the value of a token is an argument that is evaluated in array mode
+            boolean[] arrayArgument = new boolean[n];
+            int[] producers = new int[n]; // stack of the tokens whose values are on the evaluation stack
+            int sp = 0;
+            for (int k = 0; k < n; k++) {
+                Ptg ptg = ptgs[k];
+                int numops;
+                boolean function = false;
+                if (ptg instanceof AttrPtg attrPtg) {
+                    if ((attrPtg.isOptimizedIf() || attrPtg.isOptimizedChoose() || attrPtg.isSkip()) && sp > 0) {
+                        attrOperand[k] = producers[sp - 1];
+                    }
+                    if (!attrPtg.isSum()) {
+                        continue;
+                    }
+                    numops = 1; // tAttrSum stands for SUM(), which is not an ArrayMode function
+                } else if (ptg instanceof ControlPtg || ptg instanceof MemFuncPtg || ptg instanceof MemAreaPtg
+                        || ptg instanceof MemErrPtg) {
+                    continue;
+                } else if (ptg instanceof OperationPtg optg) {
+                    numops = optg.getNumberOfOperands();
+                    function = optg instanceof AbstractFunctionPtg;
+                } else {
+                    producers[sp++] = k;
                     continue;
                 }
-                numops = 1; // tAttrSum stands for SUM(), which is not an ArrayMode function
-            } else if (ptg instanceof ControlPtg || ptg instanceof MemFuncPtg || ptg instanceof MemAreaPtg
-                    || ptg instanceof MemErrPtg) {
-                continue;
-            } else if (ptg instanceof OperationPtg optg) {
-                numops = optg.getNumberOfOperands();
-                function = optg instanceof AbstractFunctionPtg;
-            } else {
+                int first = Math.max(0, sp - numops);
+                for (int j = first; j < sp; j++) {
+                    consumer[producers[j]] = k;
+                }
+                if (function && first < sp) {
+                    AbstractFunctionPtg fptg = (AbstractFunctionPtg) ptg;
+                    boolean all = isArrayModeFunction(fptg, ptgs[producers[first]]);
+                    for (int j = first; j < sp; j++) {
+                        arrayArgument[producers[j]] = all || isArrayParameter(fptg, j - first);
+                    }
+                }
+                sp = first;
                 producers[sp++] = k;
-                continue;
             }
-            int first = Math.max(0, sp - numops);
-            for (int j = first; j < sp; j++) {
-                consumer[producers[j]] = k;
-            }
-            if (function) {
-                Ptg firstOperand = first < sp ? ptgs[producers[first]] : null;
-                arrayModeFunction[k] = isArrayModeFunction((AbstractFunctionPtg) ptg, firstOperand);
-            }
-            sp = first;
-            producers[sp++] = k;
-        }
-        boolean[] result = new boolean[n];
-        // consumers come after their operands, so walking backwards has each consumer's flag ready
-        for (int k = n - 1; k >= 0; k--) {
-            int c = consumer[k];
-            if (c >= 0) {
-                result[k] = arrayModeFunction[c] || result[c];
-            }
-            if (attrOperand[k] >= 0) {
-                // the attribute belongs to the function consuming that operand - an IF, unless the
-                // skip is part of a CHOOSE, whose jumps must stay as they are
-                int fn = consumer[attrOperand[k]];
-                result[k] = fn >= 0 && result[fn] && ptgs[fn] instanceof FuncVarPtg fvp
-                        && fvp.getFunctionIndex() == FunctionMetadataRegistry.FUNCTION_INDEX_IF;
+            arrayMode = new boolean[n];
+            attrFunction = new int[n];
+            // consumers come after their operands, so walking backwards has each consumer's flag ready
+            for (int k = n - 1; k >= 0; k--) {
+                int c = consumer[k];
+                if (c >= 0) {
+                    arrayMode[k] = arrayArgument[k] || arrayMode[c];
+                }
+                attrFunction[k] = attrOperand[k] < 0 ? -1 : consumer[attrOperand[k]];
+                if (attrFunction[k] >= 0) {
+                    // the attribute belongs to the function consuming that operand - an IF, unless the
+                    // skip is part of a CHOOSE, whose jumps must stay as they are
+                    int fn = attrFunction[k];
+                    arrayMode[k] = arrayMode[fn] && ptgs[fn] instanceof FuncVarPtg fvp
+                            && fvp.getFunctionIndex() == FunctionMetadataRegistry.FUNCTION_INDEX_IF;
+                }
             }
         }
-        return result;
+
+        /**
+         * Evaluates the IF or CHOOSE of an attribute token in array mode, because what it depends on is an array
+         */
+        void setArrayMode(int attr) {
+            int function = attrFunction[attr];
+            arrayMode[function] = true;
+            for (int k = attr; k < function; k++) {
+                if (attrFunction[k] == function) {
+                    arrayMode[k] = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * @return whether the argument of a built-in function is an array according to the function's metadata, or also
+     * because Excel evaluates the function without having to make the formula an array formula
+     */
+    private static boolean isArrayParameter(AbstractFunctionPtg fptg, int index) {
+        int functionIndex = fptg.getFunctionIndex();
+        return switch (functionIndex) {
+            case FunctionMetadataRegistry.FUNCTION_INDEX_EXTERNAL -> false;
+            case FUNCTION_INDEX_LOOKUP -> index > 0;
+            case FUNCTION_INDEX_LINEST, FUNCTION_INDEX_TREND, FUNCTION_INDEX_LOGEST, FUNCTION_INDEX_GROWTH -> true;
+            default -> fptg.getParameterClass(index) == Ptg.CLASS_ARRAY;
+        };
     }
 
     private boolean isArrayModeFunction(AbstractFunctionPtg fptg, Ptg firstOperand) {

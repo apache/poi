@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.eval;
 
+import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.functions.ExcelDates;
 import org.apache.poi.ss.formula.EvaluationCell;
 import org.apache.poi.ss.formula.LazyRefEval;
@@ -197,6 +198,10 @@ public final class OperandResolver {
 //         */
 //        }
 
+        if (ae instanceof CacheAreaEval) {
+            // an array is not a range of cells, so the row and column of the formula do not matter
+            return ae.getRelativeValue(0, 0);
+        }
         if (ae.isColumn()) {
             if(ae.isRow()) {
                 return ae.getRelativeValue(0, 0);
