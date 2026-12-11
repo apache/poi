@@ -80,7 +80,7 @@ public final class AnalysisToolPak implements UDFFinder {
 
         r(m, "ACCRINT", SecurityFunctions.ACCRINT);
         r(m, "ACCRINTM", SecurityFunctions.ACCRINTM);
-        r(m, "AMORDEGRC", null);
+        r(m, "AMORDEGRC", CashFlowFunctions.AMORDEGRC);
         r(m, "AMORLINC", CashFlowFunctions.AMORLINC);
         r(m, "ARRAYTOTEXT", ToTextFunctions.ARRAYTOTEXT);
         r(m, "AVERAGEIF", AverageIf.instance);
@@ -213,10 +213,10 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "OCT2BIN", null);
         r(m, "OCT2DEC", Oct2Dec.instance);
         r(m, "OCT2HEX", null);
-        r(m, "ODDFPRICE", null);
-        r(m, "ODDFYIELD", null);
-        r(m, "ODDLPRICE", null);
-        r(m, "ODDLYIELD", null);
+        r(m, "ODDFPRICE", SecurityFunctions.ODDFPRICE);
+        r(m, "ODDFYIELD", SecurityFunctions.ODDFYIELD);
+        r(m, "ODDLPRICE", SecurityFunctions.ODDLPRICE);
+        r(m, "ODDLYIELD", SecurityFunctions.ODDLYIELD);
         r(m, "PDURATION", CashFlowFunctions.PDURATION);
         r(m, "PERCENTILE.EXC", SampleFunctions.PERCENTILE_EXC);
         r(m, "PERCENTILE.INC", SampleFunctions.PERCENTILE_INC);

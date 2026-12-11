@@ -119,9 +119,9 @@ public final class FunctionEval {
         retval[46] = AggregateFunction.VAR;
         retval[47] = new DStarRunner(DStarRunner.DStarAlgorithmEnum.DVAR);
         retval[48] = TextFunction.TEXT;
-        // 49: LINEST
+        retval[49] = LinEst.LINEST;
         retval[50] = new Trend();
-        // 51: LOGEST
+        retval[51] = LinEst.LOGEST;
         retval[52] = Trend.GROWTH;
 
         retval[56] = FinanceFunction.PV;

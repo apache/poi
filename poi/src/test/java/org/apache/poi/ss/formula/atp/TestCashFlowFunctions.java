@@ -46,6 +46,31 @@ final class TestCashFlowFunctions {
         wb.close();
     }
 
+    @Test
+    void testAmordegrc() {
+        // Microsoft's example
+        confirm("AMORDEGRC(2400,39679,39813,300,1,0.15,1)", 776, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,0,0.15,1)", 330, 0);
+        // checked in Excel: the life of 6.67 years is taken as 7, and the last two periods depreciate half of the
+        // rest and the rest, unless it is less than the salvage value
+        confirm("AMORDEGRC(2400,39679,39813,300,3,0.15,1)", 303, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,4,0.15,1)", 190, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,5,0.15,1)", 158, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,6,0.15,1)", 0, 0);
+        confirm("AMORDEGRC(2400,39679,39813,0,6,0.15,1)", 158, 0);
+        confirm("AMORDEGRC(2400,39679,39813,0,7,0.15,1)", 0, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,1,1/2.5,1)", 937, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,1,1/3,1)", 981, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,1,1/4,1)", 776, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,1,1/4.2,1)", 944, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,1,1/4.5,1)", 893, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,1,1/6,1)", 702, 0);
+        confirmError("AMORDEGRC(2400,39679,39813,300,1,1,1)", FormulaError.NUM);
+        confirmError("AMORDEGRC(2400,39679,39813,300,1,0.5,1)", FormulaError.NUM);
+        confirmError("AMORDEGRC(2400,39679,39813,300,1,0.15,2)", FormulaError.NUM);
+        confirmError("AMORDEGRC(2400,39813,39679,300,1,0.15,1)", FormulaError.NUM);
+    }
+
     private void confirm(String formula, double expected, double tolerance) {
         assertDouble(fe, cell, formula, expected, tolerance);
     }

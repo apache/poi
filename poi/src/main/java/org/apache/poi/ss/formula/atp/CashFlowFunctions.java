@@ -23,12 +23,15 @@ import static org.apache.poi.ss.formula.atp.FinancialArgs.function;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.functions.FinanceLib;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
+import org.apache.poi.ss.util.ExcelArithmetic;
 
 /**
  * Excel's functions for interest rates, loans and irregular cash flows, and AMORLINC.
  */
 final class CashFlowFunctions {
 
+    /** AMORDEGRC(cost, date_purchased, first_period, salvage, period, rate, [basis]) */
+    static final FreeRefFunction AMORDEGRC = function(6, 7, CashFlowFunctions::amordegrc);
     /** AMORLINC(cost, date_purchased, first_period, salvage, period, rate, [basis]) */
     static final FreeRefFunction AMORLINC = function(6, 7, CashFlowFunctions::amorlinc);
     /** CUMIPMT(rate, nper, pv, start_period, end_period, type) */
@@ -113,6 +116,40 @@ final class CashFlowFunctions {
         }
         double before = first + (period - 1.0) * perPeriod;
         return Math.max(0, Math.min(perPeriod, total - before));
+    }
+
+    private static double amordegrc(FinancialArgs args) throws EvaluationException {
+        double cost = args.number(0);
+        int purchased = args.date(1);
+        int firstPeriod = args.date(2);
+        double salvage = args.number(3);
+        int period = args.integer(4, 0);
+        double rate = args.number(5);
+        int basis = args.basis(6);
+        // like for AMORLINC, a basis of 2 is not supported by Excel
+        check(basis != 2 && purchased <= firstPeriod);
+        check(cost > 0 && salvage >= 0 && salvage <= cost && period >= 0 && rate > 0);
+        // in years, of which the first may be a part
+        double life = Math.ceil(ExcelArithmetic.approxValue(1 / rate));
+        check(life >= 3);
+        double degressiveRate = rate * (life <= 4 ? 1.5 : life <= 6 ? 2 : 2.5);
+
+        double depreciation = roundHalfUp(
+                degressiveRate * YearFracCalculator.calculate(purchased, firstPeriod, basis) * cost);
+        double value = cost - depreciation;
+        for (int i = 1; i <= period; i++) {
+            if (i >= life || value < salvage) {
+                return 0;
+            }
+            // half of the rest in the last but one period, and all of it in the last
+            depreciation = i == life - 1 ? value : roundHalfUp(value * (i == life - 2 ? 0.5 : degressiveRate));
+            value -= depreciation;
+        }
+        return depreciation;
+    }
+
+    private static double roundHalfUp(double value) {
+        return Math.floor(value + 0.5);
     }
 
     /** The interest and the principal that are paid in some of the periods of a loan. */

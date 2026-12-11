@@ -54,6 +54,64 @@ final class TestSecurityFunctions {
     }
 
     @Test
+    void testOddFirstPeriod() {
+        // Microsoft's examples
+        confirm("ODDFPRICE(DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0785,0.0625,100,2,1)",
+                113.597717, 1e-06);
+        confirm("ODDFYIELD(DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0575,84.5,100,2,0)",
+                0.077245542, 1e-09);
+        // a long first period
+        String dates = "(DATE(1990,6,1),DATE(1995,12,31),DATE(1990,1,1),DATE(1990,12,31),";
+        confirm("ODDFPRICE" + dates + "10%,5%,100,2)", 123.959071625, 1e-09);
+        confirm("ODDFPRICE" + dates + "6%,5%,1000,1,1)", 790.113232219, 1e-09);
+        confirm("ODDFPRICE" + dates + "6%,3.5%,1000,1,3)", 855.173129165, 1e-09);
+        confirm("ODDFPRICE" + dates + "10%,5%,100,4,0)", 124.051999184, 1e-09);
+        confirm("ODDFPRICE" + dates + "6%,5%,1000,2,1)", 787.959637188, 1e-09);
+        confirm("ODDFPRICE" + dates + "6%,5%,1000,4,1)", 786.8146179, 1e-09);
+        confirm("ODDFPRICE" + dates + "6%,3.5%,1000,4,2)", 853.464549056, 1e-09);
+        confirm("ODDFPRICE" + dates + "6%,3.5%,1000,2,3)", 854.11249843, 1e-09);
+        // checked in Excel: settlement in the last part of a long first period
+        confirm("ODDFPRICE" + dates + "6%,3.5%,1000,1,2)", 825.983477953, 1e-09);
+        String october = "(DATE(1990,10,1),DATE(1995,12,31),DATE(1990,1,1),DATE(1990,12,31),";
+        confirm("ODDFPRICE" + october + "6%,3.5%,1000,2,0)", 847.1465978, 1e-07);
+        confirm("ODDFPRICE" + october + "6%,3.5%,1000,2,2)", 846.948685, 1e-06);
+        // checked in Excel: 30/360 without the 31st
+        confirm("ODDFPRICE" + dates + "15%,3.5%,1000,1,4)", 900.1232778, 1e-07);
+        confirm("ODDFYIELD" + dates + "10%,124,100,2)", 0.04992596833, 1e-10);
+        confirm("ODDFYIELD" + dates + "10%,ODDFPRICE" + dates + "10%,5%,100,4,1),100,4,1)", 0.05, 1e-12);
+        confirmError("ODDFPRICE(DATE(1990,6,1),DATE(1995,12,31),DATE(1990,6,1),DATE(1990,12,31),0.1,0.05,100,2)",
+                FormulaError.NUM);
+        confirmError("ODDFPRICE(DATE(1990,6,1),DATE(1990,12,31),DATE(1990,1,1),DATE(1990,12,31),0.1,0.05,100,2)",
+                FormulaError.NUM);
+        confirmError("ODDFPRICE(DATE(1991,6,1),DATE(1995,12,31),DATE(1990,1,1),DATE(1990,12,31),0.1,0.05,100,2)",
+                FormulaError.NUM);
+        confirmError("ODDFPRICE" + dates + "-1%,5%,100,2)", FormulaError.NUM);
+        confirmError("ODDFPRICE" + dates + "1%,-5%,100,2)", FormulaError.NUM);
+        confirmError("ODDFPRICE" + dates + "1%,5%,100,3)", FormulaError.NUM);
+        confirmError("ODDFYIELD" + dates + "1%,0,100,2)", FormulaError.NUM);
+    }
+
+    @Test
+    void testOddLastPeriod() {
+        // Microsoft's examples
+        confirm("ODDLPRICE(DATE(2008,2,7),DATE(2008,6,15),DATE(2007,10,15),0.0375,0.0405,100,2,0)", 99.87828601, 1e-08);
+        confirm("ODDLYIELD(DATE(2008,4,20),DATE(2008,6,15),DATE(2007,12,24),0.0375,99.875,100,2,0)",
+                0.0451922356, 1e-10);
+        // several coupon periods
+        String dates = "(DATE(1990,6,1),DATE(1995,12,31),DATE(1990,1,1),";
+        confirm("ODDLPRICE" + dates + "3%,5%,100,2)", 90.991042345, 1e-09);
+        confirm("ODDLPRICE" + dates + "2%,1.5%,100,2,1)", 102.510143853, 1e-09);
+        confirm("ODDLPRICE" + dates + "2%,1.5%,100,4,2)", 102.509884509, 1e-09);
+        confirm("ODDLPRICE" + dates + "3%,5%,1000,2,3)", 794.671729071, 1e-09);
+        confirm("ODDLPRICE" + dates + "2%,1.5%,1000,1,4)", 932.992137337, 1e-09);
+        confirm("ODDLYIELD" + dates + "2%,103,100,2,1)", 0.01408379719, 1e-10);
+        confirm("ODDLYIELD" + dates + "2%,ODDLPRICE" + dates + "2%,1.5%,100,2),100,2)", 0.015, 1e-12);
+        confirmError("ODDLPRICE(DATE(1990,1,1),DATE(1995,12,31),DATE(1990,1,1),0.1,0.05,100,2)", FormulaError.NUM);
+        confirmError("ODDLPRICE(DATE(1996,1,1),DATE(1995,12,31),DATE(1990,1,1),0.1,0.05,100,2)", FormulaError.NUM);
+        confirmError("ODDLYIELD" + dates + "1%,0,100,2)", FormulaError.NUM);
+    }
+
+    @Test
     void testAccrint() {
         confirm("ACCRINT(DATE(2008,3,1),DATE(2008,8,31),DATE(2008,5,1),0.1,1000,2,0)", 16.666667, 1e-06);
         confirm("ACCRINT(DATE(2008,3,5),DATE(2008,8,31),DATE(2008,5,1),0.1,1000,2,0,FALSE)", 15.555556, 1e-06);

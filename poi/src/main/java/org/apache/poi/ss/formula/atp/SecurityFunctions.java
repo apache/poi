@@ -21,6 +21,7 @@ import static org.apache.poi.ss.formula.atp.FinancialArgs.check;
 import static org.apache.poi.ss.formula.atp.FinancialArgs.function;
 
 import java.time.LocalDate;
+import java.util.function.DoubleUnaryOperator;
 
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
@@ -54,6 +55,16 @@ final class SecurityFunctions {
     static final FreeRefFunction PRICE = function(6, 7, SecurityFunctions::price);
     /** YIELD(settlement, maturity, rate, pr, redemption, frequency, [basis]) */
     static final FreeRefFunction YIELD = function(6, 7, SecurityFunctions::yield);
+    /** ODDFPRICE(settlement, maturity, issue, first_coupon, rate, yld, redemption, frequency, [basis]) */
+    static final FreeRefFunction ODDFPRICE =
+            function(8, 9, a -> new OddFirstBond(a).price(notNegative(a, 5)));
+    /** ODDFYIELD(settlement, maturity, issue, first_coupon, rate, pr, redemption, frequency, [basis]) */
+    static final FreeRefFunction ODDFYIELD = function(8, 9, SecurityFunctions::oddFirstYield);
+    /** ODDLPRICE(settlement, maturity, last_interest, rate, yld, redemption, frequency, [basis]) */
+    static final FreeRefFunction ODDLPRICE = function(7, 8, a -> new OddLastBond(a).price(notNegative(a, 4)));
+    /** ODDLYIELD(settlement, maturity, last_interest, rate, pr, redemption, frequency, [basis]) */
+    static final FreeRefFunction ODDLYIELD = function(7, 8, a -> new OddLastBond(a).yield(positive(a, 4)));
+
     /** DURATION(settlement, maturity, coupon, yld, frequency, [basis]) */
     static final FreeRefFunction DURATION = function(5, 6, SecurityFunctions::duration);
     /** MDURATION(settlement, maturity, coupon, yld, frequency, [basis]) */
@@ -229,26 +240,7 @@ final class SecurityFunctions {
                 double paid = price + coupon * elapsed;
                 return (redemption + coupon - paid) / paid * frequency / (1 - elapsed);
             }
-            // the price falls as the yield rises
-            double low = -frequency * (1 - 1e-6);
-            double high = 1;
-            while (price(high) > price) {
-                low = high;
-                high *= 2;
-                check(high < 1e12);
-            }
-            check(price(low) >= price);
-            while (true) {
-                double middle = low + (high - low) / 2;
-                if (middle <= low || middle >= high) {
-                    return middle;
-                }
-                if (price(middle) > price) {
-                    low = middle;
-                } else {
-                    high = middle;
-                }
-            }
+            return solveYield(this::price, price, frequency);
         }
 
         /** the Macaulay duration in years */
@@ -266,6 +258,168 @@ final class SecurityFunctions {
                 discount *= v;
             }
             return weighted / value / frequency;
+        }
+    }
+
+    /** finds the yield that makes a price, which falls as the yield rises */
+    private static double solveYield(DoubleUnaryOperator priceFunction, double price, int frequency)
+            throws EvaluationException {
+        double low = -frequency * (1 - 1e-6);
+        double high = 1;
+        while (priceFunction.applyAsDouble(high) > price) {
+            low = high;
+            high *= 2;
+            check(high < 1e12);
+        }
+        check(priceFunction.applyAsDouble(low) >= price);
+        while (true) {
+            double middle = low + (high - low) / 2;
+            if (middle <= low || middle >= high) {
+                return middle;
+            }
+            if (priceFunction.applyAsDouble(middle) > price) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+    }
+
+    /** A security whose first coupon period is shorter or longer than the others. Times are in coupon periods. */
+    private static final class OddFirstBond {
+        private final int frequency;
+        private final double coupon;
+        private final double redemption;
+        /** from issue to the first coupon */
+        private final double firstPeriod;
+        /** from issue to settlement */
+        private final double accrued;
+        /** from settlement to the first coupon */
+        private final double toFirstCoupon;
+        /** the number of coupons after the first */
+        private final int count;
+
+        OddFirstBond(FinancialArgs args) throws EvaluationException {
+            int settlement = args.date(0);
+            int maturity = args.date(1);
+            int issue = args.date(2);
+            int firstCoupon = args.date(3);
+            double rate = notNegative(args, 4);
+            redemption = positive(args, 6);
+            frequency = args.frequency(7);
+            int basis = args.basis(8);
+            check(issue < settlement && settlement < firstCoupon && firstCoupon < maturity);
+            coupon = 100 * rate / frequency;
+
+            // the quasi-coupon periods, from the last to the first. Like Excel, get each date from the one after it,
+            // without keeping to the last day of the month: before June 30 is March 30.
+            double total = 0;
+            double before = 0;
+            int months = 12 / frequency;
+            LocalDate anchor = CouponSchedule.toDate(firstCoupon);
+            int end = firstCoupon;
+            while (end > issue) {
+                int start = CouponSchedule.toSerial(CouponSchedule.toDate(end).minusMonths(months));
+                double length = CouponSchedule.periodDays(start, end, frequency, basis);
+                int from = Math.max(start, issue);
+                // a whole period is 1 even if it has not the normal length
+                total += start >= issue ? 1 : CouponSchedule.dayCount(from, end, basis) / length;
+                if (settlement > from) {
+                    before += CouponSchedule.dayCount(from, Math.min(settlement, end), basis) / length;
+                }
+                end = start;
+            }
+            firstPeriod = total;
+            accrued = before;
+
+            CouponSchedule coupons = new CouponSchedule(settlement, firstCoupon, frequency, basis);
+            double untilNext = basis == 2 || basis == 3 ? coupons.next() - settlement
+                    : coupons.days() - coupons.daysBeforeSettlement();
+            int wholePeriods = coupons.count() - 1;
+            if (firstPeriod > 1) {
+                // as Excel does it, although there is none if settlement is in the last part of a long first period
+                wholePeriods = Math.max(1, wholePeriods);
+            }
+            toFirstCoupon = wholePeriods + untilNext / coupons.days();
+
+            LocalDate maturityDate = CouponSchedule.toDate(maturity);
+            int n = 0;
+            while (!CouponSchedule.addMonths(maturityDate, -(n + 1) * months).isBefore(anchor)) {
+                n++;
+            }
+            count = n;
+        }
+
+        double price(double yield) {
+            double v = 1 / (1 + yield / frequency);
+            double discount = Math.pow(v, toFirstCoupon);
+            double sum = coupon * firstPeriod * discount;
+            for (int i = 0; i < count; i++) {
+                discount *= v;
+                sum += coupon * discount;
+            }
+            return sum + redemption * discount - coupon * accrued;
+        }
+    }
+
+    private static double oddFirstYield(FinancialArgs args) throws EvaluationException {
+        OddFirstBond bond = new OddFirstBond(args);
+        return solveYield(bond::price, positive(args, 5), bond.frequency);
+    }
+
+    /** A security whose last coupon period is shorter or longer than the others, after the coupon before it. */
+    private static final class OddLastBond {
+        private final int frequency;
+        private final double redemption;
+        /** the interest from the last coupon to maturity, and to settlement */
+        private final double interest;
+        private final double accrued;
+        /** the coupon periods from settlement to maturity */
+        private final double periods;
+
+        OddLastBond(FinancialArgs args) throws EvaluationException {
+            int settlement = args.date(0);
+            int maturity = args.date(1);
+            int lastInterest = args.date(2);
+            double rate = notNegative(args, 3);
+            redemption = positive(args, 5);
+            frequency = args.frequency(6);
+            int basis = args.basis(7);
+            check(lastInterest < settlement && settlement < maturity);
+
+            double total = 0;
+            double before = 0;
+            double after = 0;
+            int months = 12 / frequency;
+            LocalDate anchor = CouponSchedule.toDate(lastInterest);
+            int start = lastInterest;
+            for (int n = 1; start < maturity; n++) {
+                int end = CouponSchedule.toSerial(CouponSchedule.addMonths(anchor, n * months));
+                double length = basis == 0 || basis == 4 ? 360.0 / frequency : end - start;
+                int to = Math.min(end, maturity);
+                // for a basis of 0, Excel counts the 31st as the 30th here, but not from settlement to maturity
+                total += CouponSchedule.dayCount(start, to, basis == 0 ? 4 : basis) / length;
+                if (settlement > start) {
+                    before += CouponSchedule.dayCount(start, Math.min(settlement, to), basis) / length;
+                }
+                if (settlement < to) {
+                    after += CouponSchedule.dayCount(Math.max(settlement, start), to, basis) / length;
+                }
+                start = end;
+            }
+            double coupon = 100 * rate / frequency;
+            interest = coupon * total;
+            accrued = coupon * before;
+            periods = after;
+        }
+
+        double price(double yield) {
+            return (redemption + interest) / (1 + periods * yield / frequency) - accrued;
+        }
+
+        double yield(double price) {
+            double paid = price + accrued;
+            return (redemption + interest - paid) / paid * frequency / periods;
         }
     }
 
