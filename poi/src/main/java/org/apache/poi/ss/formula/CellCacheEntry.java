@@ -17,6 +17,8 @@
 
 package org.apache.poi.ss.formula;
 
+import java.util.ArrayDeque;
+
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -111,17 +113,22 @@ abstract class CellCacheEntry implements ICacheEntry {
     }
 
     /**
-     * Calls formulaCell.setFormulaResult(null, null) recursively all the way up the tree of
+     * Calls formulaCell.clearFormulaEntry() all the way up the tree of
      * dependencies. Calls usedCell.clearConsumingCell(fc) for each child of a cell that is
      * cleared along the way.
      */
     protected final void recurseClearCachedFormulaResults() {
-        FormulaCellCacheEntry[] formulaCells = getConsumingCells();
-
-        for (FormulaCellCacheEntry fc : formulaCells) {
-            fc.clearFormulaEntry();
-            if (fc != this) {
-                fc.recurseClearCachedFormulaResults();
+        // a loop rather than recursion: a chain of dependent cells can be as long as a sheet
+        ArrayDeque<CellCacheEntry> pending = new ArrayDeque<>();
+        pending.push(this);
+        while (!pending.isEmpty()) {
+            CellCacheEntry entry = pending.pop();
+            for (FormulaCellCacheEntry fc : entry.getConsumingCells()) {
+                // this also unregisters the cell from everything it reads, so it comes up only once
+                fc.clearFormulaEntry();
+                if (fc != entry) {
+                    pending.push(fc);
+                }
             }
         }
     }

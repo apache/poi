@@ -103,6 +103,7 @@
             <action type="fix" fixes-bug="github-1634" context="POIFS">XOREncryptor: fix the obfuscation of a record that lies across two 4096 byte chunks</action>
             <action type="fix" fixes-bug="github-1641" context="DDF">EscherBSERecord: keep reading the drawing group when one embedded blip cannot be read</action>
             <action type="fix" fixes-bug="github-1642" context="HWPF">Range.getTable: limit the table to the range it is called on, e.g. a header or footer story</action>
+            <action type="fix" fixes-bug="66152" context="SS_Common">Formula evaluation: avoid StackOverflowError when formula cells refer to each other in a long chain</action>
         </actions>
     </release>
 

@@ -278,52 +278,63 @@ public final class WorkbookEvaluator {
         if (shouldCellDependencyBeRecorded || cce.isInputSensitive()) {
             tracker.acceptFormulaDependency(cce);
         }
+        ValueEval cached = cce.getValue();
+        if (cached != null) {
+            if (_evaluationListener != null) {
+                _evaluationListener.onCacheHit(sheetIndex, rowIndex, columnIndex, cached);
+            }
+            return cached;
+        }
+        return tracker.evaluate(cce,
+                () -> evaluateFormulaCell(srcCell, cce, sheetIndex, rowIndex, columnIndex, tracker));
+    }
+
+    /**
+     * Evaluates a formula cell that has no cached value.
+     *
+     * @return never {@code null}, never {@link BlankEval}
+     */
+    private ValueEval evaluateFormulaCell(EvaluationCell srcCell, FormulaCellCacheEntry cce, int sheetIndex,
+                                          int rowIndex, int columnIndex, EvaluationTracker tracker) {
         IEvaluationListener evalListener = _evaluationListener;
         ValueEval result;
-        if (cce.getValue() == null) {
-            if (!tracker.startEvaluate(cce)) {
-                return ErrorEval.CIRCULAR_REF_ERROR;
+        if (!tracker.startEvaluate(cce)) {
+            return ErrorEval.CIRCULAR_REF_ERROR;
+        }
+
+        try {
+
+            Ptg[] ptgs = _workbook.getFormulaTokens(srcCell);
+            OperationEvaluationContext ec = new OperationEvaluationContext
+                    (this, _workbook, sheetIndex, rowIndex, columnIndex, tracker);
+            if (evalListener == null) {
+                result = evaluateFormula(ec, ptgs);
+            } else {
+                evalListener.onStartEvaluate(srcCell, cce);
+                result = evaluateFormula(ec, ptgs);
+                evalListener.onEndEvaluate(cce, result);
             }
 
-            try {
-
-                Ptg[] ptgs = _workbook.getFormulaTokens(srcCell);
-                OperationEvaluationContext ec = new OperationEvaluationContext
-                        (this, _workbook, sheetIndex, rowIndex, columnIndex, tracker);
-                if (evalListener == null) {
-                    result = evaluateFormula(ec, ptgs);
-                } else {
-                    evalListener.onStartEvaluate(srcCell, cce);
-                    result = evaluateFormula(ec, ptgs);
-                    evalListener.onEndEvaluate(cce, result);
-                }
-
-                tracker.updateCacheResult(result);
-            } catch (NotImplementedException e) {
-                throw addExceptionInfo(e, sheetIndex, rowIndex, columnIndex);
-            } catch (RuntimeException re) {
-                if (re.getCause() instanceof WorkbookNotFoundException && _ignoreMissingWorkbooks) {
-                    LOG.atInfo().log("{} - Continuing with cached value!", re.getCause().getMessage());
-                    result = switch (srcCell.getCachedFormulaResultType()) {
-                        case NUMERIC -> new NumberEval(srcCell.getNumericCellValue());
-                        case STRING -> new StringEval(srcCell.getStringCellValue());
-                        case BLANK -> BlankEval.instance;
-                        case BOOLEAN -> BoolEval.valueOf(srcCell.getBooleanCellValue());
-                        case ERROR -> ErrorEval.valueOf(srcCell.getErrorCellValue());
-                        default ->
-                                throw new IllegalStateException("Unexpected cell type '" + srcCell.getCellType() + "' found!");
-                    };
-                } else {
-                    throw re;
-                }
-            } finally {
-                tracker.endEvaluate(cce);
+            tracker.updateCacheResult(result);
+        } catch (NotImplementedException e) {
+            throw addExceptionInfo(e, sheetIndex, rowIndex, columnIndex);
+        } catch (RuntimeException re) {
+            if (re.getCause() instanceof WorkbookNotFoundException && _ignoreMissingWorkbooks) {
+                LOG.atInfo().log("{} - Continuing with cached value!", re.getCause().getMessage());
+                result = switch (srcCell.getCachedFormulaResultType()) {
+                    case NUMERIC -> new NumberEval(srcCell.getNumericCellValue());
+                    case STRING -> new StringEval(srcCell.getStringCellValue());
+                    case BLANK -> BlankEval.instance;
+                    case BOOLEAN -> BoolEval.valueOf(srcCell.getBooleanCellValue());
+                    case ERROR -> ErrorEval.valueOf(srcCell.getErrorCellValue());
+                    default ->
+                            throw new IllegalStateException("Unexpected cell type '" + srcCell.getCellType() + "' found!");
+                };
+            } else {
+                throw re;
             }
-        } else {
-            if (evalListener != null) {
-                evalListener.onCacheHit(sheetIndex, rowIndex, columnIndex, cce.getValue());
-            }
-            return cce.getValue();
+        } finally {
+            tracker.endEvaluate(cce);
         }
         if (LOG.isDebugEnabled()) {
             // guarded so no capturing lambda is allocated per evaluated cell when debug is off
@@ -922,7 +933,8 @@ public final class WorkbookEvaluator {
             return getEvalForPtg(ptgs[0], ec);
         }
 
-        OperationEvaluationContext anyValueContext = new OperationEvaluationContext(this, ec.getWorkbook(), ec.getSheetIndex(), ec.getRowIndex(), ec.getColumnIndex(), new EvaluationTracker(_cache), false);
+        OperationEvaluationContext anyValueContext = new OperationEvaluationContext(this, ec.getWorkbook(), ec.getSheetIndex(), ec.getRowIndex(), ec.getColumnIndex(),
+                new EvaluationTracker(_cache, ec.getEvaluationTracker()), false);
         return evaluateFormula(anyValueContext, ptgs);
     }
 
