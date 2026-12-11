@@ -22,14 +22,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.poi.ss.ITestDataProvider;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.CellReference;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests formula evaluation against hidden rows. Hidden rows are the one piece of sheet state
  * besides cell contents that the evaluator consults: {@code SUBTOTAL} with a function code above
- * 100 skips values in hidden rows (via {@code EvaluationSheet.isRowHidden}), while every other
- * function, and {@code SUBTOTAL} with codes 1-11, counts them.
+ * 100 skips values in hidden rows (via {@code EvaluationSheet.isRowHidden}), as does {@code SUBTOTAL}
+ * with codes 1-11 if the sheet is filtered, while every other function counts them.
  * <p>
  * Hiding a row changes results without any cell changing, so no {@code notify*} call describes
  * it; like a shift, it needs {@link FormulaEvaluator#clearAllCachedResultValues()} (see
@@ -63,6 +64,9 @@ public abstract class BaseTestFormulaEvaluatorHiddenRows extends BaseTestFormula
         fe.notifySetFormula(cell);
         return cell;
     }
+
+    /** applies a filter to the first column of A1:B4 of a sheet, without hiding any rows */
+    protected abstract void applyFilter(Sheet sheet);
 
     protected void hideRow(Sheet sheet, int rowIndex, boolean hidden) {
         sheet.getRow(rowIndex).setZeroHeight(hidden);
@@ -120,6 +124,66 @@ public abstract class BaseTestFormulaEvaluatorHiddenRows extends BaseTestFormula
         formula("A3", "SUBTOTAL(9,C2)");
         formula("E6", "SUBTOTAL(109,A2,A3)");
         assertEquals(10, num("E6"), DELTA);
+    }
+
+    @Test
+    void subtotalSkipsHiddenRowsOfFilteredSheets() {
+        double[] all = {20, 3, 3, 30, 10, 6000, 10, Math.sqrt(200 / 3.0), 60, 100, 200 / 3.0};
+        double[] visible = {20, 2, 2, 30, 10, 300, Math.sqrt(200), 10, 40, 200, 100};
+        hideRow(data, 2, true);
+        afterVisibilityChange();
+        for (int i = 0; i < all.length; i++) {
+            formula("E6", "SUBTOTAL(" + (i + 1) + ",A2:A4)");
+            assertEquals(all[i], num("E6"), DELTA, "function " + (i + 1));
+        }
+        applyFilter(data);
+        afterVisibilityChange();
+        for (int i = 0; i < all.length; i++) {
+            for (int code : new int[]{i + 1, i + 101}) {
+                formula("E6", "SUBTOTAL(" + code + ",A2:A4)");
+                assertEquals(visible[i], num("E6"), DELTA, "function " + code);
+                formula("E6", "SUBTOTAL(" + code + ",A2,A3,A4)");
+                assertEquals(visible[i], num("E6"), DELTA, "function " + code);
+            }
+        }
+        // other functions do not
+        assertEquals(60, num("A6"), DELTA);
+    }
+
+    @Test
+    void filtersHaveNoEffectOnVisibleRowsOrOtherSheets() {
+        formula("E6", "SUBTOTAL(9,A2:A4)");
+        formula("E7", "SUBTOTAL(9,Prices!B2:B4)");
+        formula("E8", "SUBTOTAL(9,Prices!B3)");
+        applyFilter(data);
+        hideRow(prices, 2, true);
+        afterVisibilityChange();
+        assertEquals(60, num("E6"), DELTA);
+        assertEquals(7.5, num("E7"), DELTA);
+        assertEquals(2.5, num("E8"), DELTA);
+    }
+
+    @Test
+    void rowsOutsideTheRangeOfAFilter() {
+        // in Excel, they are skipped too if they are hidden, as long as the filter is applied
+        data.createRow(20).createCell(0).setCellValue(1);
+        data.createRow(21).createCell(0).setCellValue(2);
+        formula("E6", "SUBTOTAL(9,A21:A22)");
+        hideRow(data, 21, true);
+        afterVisibilityChange();
+        assertEquals(3, num("E6"), DELTA);
+        applyFilter(data);
+        afterVisibilityChange();
+        assertEquals(1, num("E6"), DELTA);
+    }
+
+    @Test
+    void filterButtonsWithoutCriteria() {
+        data.setAutoFilter(CellRangeAddress.valueOf("A1:B4"));
+        hideRow(data, 2, true);
+        formula("E6", "SUBTOTAL(9,A2:A4)");
+        afterVisibilityChange();
+        assertEquals(60, num("E6"), DELTA);
     }
 
     @Test

@@ -76,6 +76,18 @@ final class SheetRefEvaluator {
     }
 
     /**
+     * Files do not say why a row is hidden. While a sheet is filtered, Excel treats all of its hidden rows as
+     * filtered, even those that are not in the range of the filter.
+     * @see org.apache.poi.ss.formula.functions.Subtotal
+     * @param rowIndex The 0-based row-index to check
+     * @return true if the row is hidden, and the sheet is filtered
+     */
+    boolean isRowFiltered(int rowIndex) {
+        EvaluationSheet sheet = getSheet();
+        return sheet.isRowHidden(rowIndex) && sheet.isFiltered();
+    }
+
+    /**
      * @return The last used row in this sheet
      */
     public int getLastRowNum() {

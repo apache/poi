@@ -27,6 +27,9 @@ import org.apache.poi.util.Internal;
 @Internal
 final class HSSFEvaluationSheet implements EvaluationSheet {
 
+    /** the sid of the FilterMode record, which a sheet has if a filter is applied to it */
+    private static final short FILTERMODE_SID = 0x9B;
+
     private final HSSFSheet _hs;
 
     public HSSFEvaluationSheet(HSSFSheet hs) {
@@ -55,6 +58,11 @@ final class HSSFEvaluationSheet implements EvaluationSheet {
         HSSFRow row = _hs.getRow(rowIndex);
         if (row == null) return false;
         return row.getZeroHeight();
+    }
+
+    @Override
+    public boolean isFiltered() {
+        return _hs.getSheet().findFirstRecordBySid(FILTERMODE_SID) != null;
     }
 
     @Override

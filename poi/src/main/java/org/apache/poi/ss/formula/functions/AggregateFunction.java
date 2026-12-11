@@ -181,6 +181,11 @@ public abstract class AggregateFunction extends MultiOperandNumericFunction {
             public boolean isHiddenRowCounted() {
                 return countHiddenRows;
             }
+
+            @Override
+            boolean isFilteredRowCounted() {
+                return false;
+            }
         };
     }
 
