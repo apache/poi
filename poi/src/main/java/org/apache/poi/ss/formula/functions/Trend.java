@@ -362,6 +362,12 @@ public final class Trend implements Function {
 
         int resultHeight = resultSize.length;
         int resultWidth = resultSize[0].length;
+        if (resultHeight * resultWidth != newX.length) {
+            // several x variables: the result is one row or column, like the y values
+            boolean isRow = yOrig.length == 1;
+            resultHeight = isRow ? 1 : newX.length;
+            resultWidth = isRow ? newX.length : 1;
+        }
 
         if(isAllColumnsSame(x)){
             double[] result = new double[newX.length];

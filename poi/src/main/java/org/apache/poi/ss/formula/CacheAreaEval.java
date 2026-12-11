@@ -122,7 +122,7 @@ public final class CacheAreaEval extends AreaEvalBase {
                     // one of the rows that the array was cut short by
                     temp = _restOfRows[startCol + i];
                 }
-                else if (startRow + j > getLastRow() || startCol + i > getLastColumn()) {
+                else if (startRow + j >= getHeight() || startCol + i >= getWidth()) {
                     temp = BlankEval.instance;
                 }
                 else {

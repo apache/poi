@@ -21,6 +21,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -33,6 +34,7 @@ import org.apache.poi.ss.formula.function.FunctionMetadata;
 import org.apache.poi.ss.formula.function.FunctionMetadataRegistry;
 import org.apache.poi.ss.formula.functions.*;
 import org.apache.poi.ss.formula.udf.UDFFinder;
+import org.apache.poi.util.Internal;
 
 /**
  * Analysis Toolpack Function Definitions
@@ -317,6 +319,32 @@ public final class AnalysisToolPak implements UDFFinder {
     private static void r(Map<String, FreeRefFunction> m, String functionName, FreeRefFunction pFunc) {
         FreeRefFunction func = pFunc == null ? new NotImplemented(functionName) : pFunc;
         m.put(functionName, func);
+    }
+
+    /**
+     * The functions that Excel evaluates once for each value of an array, also if it is a range of cells. The functions
+     * of the original Analysis ToolPak, such as EDATE, do not take ranges.
+     */
+    private static final Set<String> FUNCTIONS_OF_SINGLE_VALUES = Set.of(
+            "ACOT", "ACOTH", "ARABIC", "BASE", "BETA.DIST", "BETA.INV", "BINOM.DIST", "BINOM.INV", "BITAND",
+            "BITLSHIFT", "BITOR", "BITRSHIFT", "BITXOR", "CEILING.MATH", "CEILING.PRECISE", "CHISQ.DIST",
+            "CHISQ.DIST.RT", "CHISQ.INV", "CHISQ.INV.RT", "COMBINA", "CONFIDENCE.NORM", "CONFIDENCE.T", "COT",
+            "COTH", "CSC", "CSCH", "DAYS", "DECIMAL", "ERF.PRECISE", "ERFC.PRECISE", "EXPON.DIST", "F.DIST",
+            "F.DIST.RT", "F.INV", "F.INV.RT", "FLOOR.MATH", "FLOOR.PRECISE", "GAMMA", "GAMMA.DIST", "GAMMA.INV",
+            "GAMMALN.PRECISE", "GAUSS", "HYPGEOM.DIST", "IFERROR", "IFNA", "ISO.CEILING", "ISOWEEKNUM",
+            "LOGNORM.DIST", "LOGNORM.INV", "NEGBINOM.DIST", "NORM.DIST", "NORM.INV", "NORM.S.DIST",
+            "NORM.S.INV", "NUMBERVALUE", "PDURATION", "PERMUTATIONA", "PHI", "POISSON.DIST", "RRI", "SEC",
+            "SECH", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T",
+            "UNICHAR", "UNICODE", "WEIBULL.DIST");
+
+    /**
+     * @param function the function that has this name, which may not be POI's one
+     * @return whether it is a function of POI whose arguments all have to be single values, so that it is evaluated
+     * once for each value of an array
+     */
+    @Internal
+    public static boolean isFunctionOfSingleValues(String name, FreeRefFunction function) {
+        return FUNCTIONS_OF_SINGLE_VALUES.contains(toKey(name)) && instance.findFunction(name) == function;
     }
 
     public static boolean isATPFunction(String name){

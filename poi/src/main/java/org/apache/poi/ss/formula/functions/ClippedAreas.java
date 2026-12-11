@@ -134,7 +134,15 @@ final class ClippedAreas {
             if (width == 1) {
                 return ae.getRelativeValue(i, 0);
             }
-            return j < width ? ae.getRelativeValue(i, j) : ErrorEval.VALUE_INVALID;
+            return j < width ? ae.getRelativeValue(i, j) : ErrorEval.NA;
+        }
+        if (arg instanceof AreaEval ae && (ae.getReferencedHeight() > 1 && i >= ae.getReferencedHeight()
+                || ae.getWidth() > 1 && j >= ae.getWidth())) {
+            // the other arrays are larger
+            return ErrorEval.NA;
+        }
+        if (arg instanceof CacheAreaEval ae) {
+            return ae.getRelativeValue(ae.getReferencedHeight() == 1 ? 0 : i, ae.getWidth() == 1 ? 0 : j);
         }
         try {
             return OperandResolver.getSingleValue(arg, firstRow + i, firstCol + j);
