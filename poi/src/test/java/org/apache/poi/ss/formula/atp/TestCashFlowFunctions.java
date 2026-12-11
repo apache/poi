@@ -46,6 +46,23 @@ final class TestCashFlowFunctions {
         wb.close();
     }
 
+    @Test
+    void testAmordegrc() {
+        // Microsoft's example
+        confirm("AMORDEGRC(2400,39679,39813,300,1,0.15,1)", 776, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,0,0.15,1)", 330, 0);
+        // 2070, 1294, 809, 506 and 316 are left: 316 - 300 is less than the next depreciation
+        confirm("AMORDEGRC(2400,39679,39813,300,4,0.15,1)", 190, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,5,0.15,1)", 158, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,6,0.15,1)", 158, 0);
+        confirm("AMORDEGRC(2400,39679,39813,300,7,0.15,1)", 0, 0);
+        confirmError("AMORDEGRC(2400,39679,39813,300,1,0.15,2)", FormulaError.NUM);
+        confirmError("AMORDEGRC(2400,39813,39679,300,1,0.15,1)", FormulaError.NUM);
+        // lives of 2 and of 4.5 years
+        confirmError("AMORDEGRC(2400,39679,39813,300,1,0.5,1)", FormulaError.NUM);
+        confirmError("AMORDEGRC(2400,39679,39813,300,1,1/4.5,1)", FormulaError.NUM);
+    }
+
     private void confirm(String formula, double expected, double tolerance) {
         assertDouble(fe, cell, formula, expected, tolerance);
     }

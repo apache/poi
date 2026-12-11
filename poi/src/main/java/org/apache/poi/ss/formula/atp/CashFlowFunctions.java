@@ -29,6 +29,8 @@ import org.apache.poi.ss.formula.functions.FreeRefFunction;
  */
 final class CashFlowFunctions {
 
+    /** AMORDEGRC(cost, date_purchased, first_period, salvage, period, rate, [basis]) */
+    static final FreeRefFunction AMORDEGRC = function(6, 7, CashFlowFunctions::amordegrc);
     /** AMORLINC(cost, date_purchased, first_period, salvage, period, rate, [basis]) */
     static final FreeRefFunction AMORLINC = function(6, 7, CashFlowFunctions::amorlinc);
     /** CUMIPMT(rate, nper, pv, start_period, end_period, type) */
@@ -113,6 +115,41 @@ final class CashFlowFunctions {
         }
         double before = first + (period - 1.0) * perPeriod;
         return Math.max(0, Math.min(perPeriod, total - before));
+    }
+
+    private static double amordegrc(FinancialArgs args) throws EvaluationException {
+        double cost = args.number(0);
+        int purchased = args.date(1);
+        int firstPeriod = args.date(2);
+        double salvage = args.number(3);
+        int period = args.integer(4, 0);
+        double rate = args.number(5);
+        int basis = args.basis(6);
+        // like for AMORLINC, a basis of 2 is not supported by Excel
+        check(basis != 2 && purchased <= firstPeriod);
+        check(cost > 0 && salvage >= 0 && salvage <= cost && period >= 0 && rate > 0);
+        double life = 1 / rate;
+        // according to Microsoft's documentation, these lives are not valid
+        check(life >= 3 && !(life > 4 && life < 5));
+        double coefficient = life < 5 ? 1.5 : life <= 6 ? 2 : 2.5;
+        double degressiveRate = rate * coefficient;
+
+        double depreciation = roundHalfUp(
+                degressiveRate * YearFracCalculator.calculate(purchased, firstPeriod, basis) * cost);
+        double value = cost - depreciation;
+        for (int i = 1; i <= period; i++) {
+            depreciation = roundHalfUp(degressiveRate * value);
+            if (value - salvage < depreciation) {
+                // in each of the last two periods, half of what was left before them
+                return period - i <= 1 ? roundHalfUp(value * 0.5) : 0;
+            }
+            value -= depreciation;
+        }
+        return depreciation;
+    }
+
+    private static double roundHalfUp(double value) {
+        return Math.floor(value + 0.5);
     }
 
     /** The interest and the principal that are paid in some of the periods of a loan. */

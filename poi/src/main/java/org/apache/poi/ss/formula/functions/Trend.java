@@ -107,7 +107,7 @@ public final class Trend implements Function {
         }
     }
 
-    private static double[][] evalToArray(ValueEval arg) throws EvaluationException {
+    static double[][] evalToArray(ValueEval arg) throws EvaluationException {
         double[][] ar;
         ValueEval eval;
         if (arg instanceof MissingArgEval) {
@@ -132,6 +132,9 @@ public final class Trend implements Function {
             for (int i = 0; i < h; i++) {
                 for (int j = 0; j < w; j++) {
                     ValueEval ve = ae.getRelativeValue(i, j);
+                    if (ve instanceof ErrorEval error) {
+                        throw new EvaluationException(error);
+                    }
                     if (!(ve instanceof NumericValueEval nve)) {
                         throw new EvaluationException(ErrorEval.VALUE_INVALID);
                     }
@@ -141,6 +144,8 @@ public final class Trend implements Function {
         } else if (eval instanceof NumericValueEval nve) {
             ar = new double[1][1];
             ar[0][0] = nve.getNumberValue();
+        } else if (eval instanceof ErrorEval error) {
+            throw new EvaluationException(error);
         } else {
             throw new EvaluationException(ErrorEval.VALUE_INVALID);
         }
