@@ -91,7 +91,7 @@ class TestWeekNumFunc {
         assertEvaluateEquals("too many args", ErrorEval.VALUE_INVALID, new NumberEval(1.0), new NumberEval(1.0), new NumberEval(1.0));
         assertEvaluateEquals("negative date", ErrorEval.NUM_ERROR, new NumberEval(-1.0));
         assertEvaluateEquals("cannot coerce serial_number to number", ErrorEval.VALUE_INVALID, new StringEval(""));
-        assertEvaluateEquals("cannot coerce return_type to number",   ErrorEval.NUM_ERROR, new NumberEval(1.0), new StringEval(""));
+        assertEvaluateEquals("cannot coerce return_type to number",   ErrorEval.VALUE_INVALID, new NumberEval(1.0), new StringEval(""));
         assertEvaluateEquals("return_type is blank",   ErrorEval.NUM_ERROR, new StringEval("2"), BlankEval.instance);
         assertEvaluateEquals("invalid return_type",    ErrorEval.NUM_ERROR, new NumberEval(1.0), new NumberEval(18.0));
     }

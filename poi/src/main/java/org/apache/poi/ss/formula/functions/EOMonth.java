@@ -22,6 +22,7 @@ import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.OperandResolver;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DateUtil;
@@ -49,6 +50,10 @@ public class EOMonth implements FreeRefFunction {
             return ErrorEval.VALUE_INVALID;
         }
 
+        if (args[0] == MissingArgEval.instance || args[1] == MissingArgEval.instance) {
+            return ErrorEval.NA;
+        }
+
         try {
             double startDateAsNumber = NumericFunction.singleOperandEvaluate(args[0], ec.getRowIndex(), ec.getColumnIndex());
             int months = OperandResolver.coerceDoubleToInt(
@@ -58,7 +63,9 @@ public class EOMonth implements FreeRefFunction {
                 return ErrorEval.NUM_ERROR;
             }
             int[] fields = ExcelDates.toFields(startDateAsNumber);
-            double result = ExcelDates.toSerial(fields[0], (long) fields[1] + months + 1, 0);
+            // unlike other functions, Excel's EOMONTH does not take 1900 for a leap year
+            long month = (long) fields[1] + months;
+            double result = ExcelDates.toSerial(fields[0], month, ExcelDates.lengthOfMonth(fields[0], month));
 
             if (result < 0 || result >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
 

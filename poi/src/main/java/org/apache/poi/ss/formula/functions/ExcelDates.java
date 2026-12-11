@@ -85,7 +85,7 @@ public final class ExcelDates {
     static int lengthOfMonth(long year, long month) {
         long y = year + Math.floorDiv(month - 1, 12);
         int m = Math.floorMod(month - 1, 12) + 1;
-        return y == 1900 && m == 2 ? 29 : YearMonth.of(Math.toIntExact(y), m).lengthOfMonth();
+        return YearMonth.of(Math.toIntExact(y), m).lengthOfMonth();
     }
 
     /**

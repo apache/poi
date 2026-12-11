@@ -64,7 +64,7 @@ public class WeekNum extends Fixed2ArgFunction implements FreeRefFunction {
         try {
             serialNum = NumericFunction.singleOperandEvaluate(serialNumVE, srcRowIndex, srcColumnIndex);
         } catch (EvaluationException e) {
-            return ErrorEval.VALUE_INVALID;
+            return e.getErrorEval();
         }
         LocalDate localDate;
         try {
@@ -81,7 +81,7 @@ public class WeekNum extends Fixed2ArgFunction implements FreeRefFunction {
                 returnType = OperandResolver.coerceValueToInt(ve);
             }
         } catch (EvaluationException e) {
-            return ErrorEval.NUM_ERROR;
+            return e.getErrorEval();
         }
 
         if (!VALID_RETURN_TYPES.contains(returnType)) {

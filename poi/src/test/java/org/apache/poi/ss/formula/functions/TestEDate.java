@@ -71,7 +71,8 @@ class TestEDate {
     @Test
     void testEDateIncrease() {
         EDate eDate = new EDate();
-        Date startDate = new Date();
+        // the time of day is dropped
+        Date startDate = DateUtil.getJavaDate(Math.floor(DateUtil.getExcelDate(new Date())));
         int offset = 2;
         NumberEval result = (NumberEval) eDate.evaluate(new ValueEval[]{new NumberEval(DateUtil.getExcelDate(startDate)), new NumberEval(offset)}, null);
         Date resultDate = DateUtil.getJavaDate(result.getNumberValue());
@@ -85,7 +86,8 @@ class TestEDate {
     @Test
     void testEDateDecrease() {
         EDate eDate = new EDate();
-        Date startDate = new Date();
+        // the time of day is dropped
+        Date startDate = DateUtil.getJavaDate(Math.floor(DateUtil.getExcelDate(new Date())));
         int offset = -2;
         NumberEval result = (NumberEval) eDate.evaluate(new ValueEval[]{new NumberEval(DateUtil.getExcelDate(startDate)), new NumberEval(offset)}, null);
         Date resultDate = DateUtil.getJavaDate(result.getNumberValue());

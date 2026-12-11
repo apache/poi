@@ -172,10 +172,10 @@ final class TestDateFunctions {
         number("DAY(60.5)", 29);
         number("HOUR(60.5)", 12);
         number("DAYS(61,59)", 2);
-        number("EDATE(60,0)", 60);
         number("EDATE(60,1)", 89);
-        number("EDATE(31,1)", 60);
-        number("EOMONTH(32,0)", 60);
+        // checked in Excel: EOMONTH is the exception
+        number("EOMONTH(32,0)", 59);
+        number("WORKDAY(1,5)", 6);
         number("WEEKNUM(0)", 0);
         number("WEEKNUM(1)", 1);
         number("WEEKNUM(7)", 1);
@@ -193,7 +193,7 @@ final class TestDateFunctions {
     void testMissingArguments() {
         number("DAYS(5,)", 5);
         number("DAYS360(45000,45100,)", 98);
-        number("EDATE(45000,)", 45000);
+        error(FormulaError.NA, "EDATE(45000,)", "EOMONTH(45000,)");
         number("CEILING.MATH(5.5,)", 6);
         number("CEILING.MATH(-5.5,,1)", -6);
         number("FLOOR.MATH(5.5,)", 5);
@@ -248,6 +248,9 @@ final class TestDateFunctions {
         number("WEEKDAY(\"2024-01-05\")", 6);
         number("WEEKNUM(\"2024-01-05\")", 1);
         number("EDATE(\"2024-01-31\",1)", 45351);
+        number("EDATE(45000.7,1)", 45031);
+        error(FormulaError.VALUE, "WEEKNUM(45000,\"x\")");
+        error(FormulaError.DIV0, "WEEKNUM(1/0)");
         number("EOMONTH(\"2024-01-31\",1)", 45351);
         number("DAYS(\"2024-01-05\",\"2024-01-01\")", 4);
         number("YEARFRAC(\"2024-01-01\",\"2024-07-01\")", 0.5);

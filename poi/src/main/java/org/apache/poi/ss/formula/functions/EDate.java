@@ -49,7 +49,7 @@ public class EDate implements FreeRefFunction {
             int[] fields = ExcelDates.toFields(startDateAsNumber);
             long month = (long) fields[1] + offsetInMonthAsNumber;
             int day = Math.min(fields[2], ExcelDates.lengthOfMonth(fields[0], month));
-            double result = ExcelDates.toSerial(fields[0], month, day) + startDateAsNumber % 1;
+            double result = ExcelDates.toSerial(fields[0], month, day);
             if (result < 0 || result >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
                 return ErrorEval.NUM_ERROR;
             }
@@ -60,10 +60,12 @@ public class EDate implements FreeRefFunction {
     }
 
     private static double getValue(ValueEval arg, OperationEvaluationContext ec) throws EvaluationException {
+        if (arg == MissingArgEval.instance) {
+            throw new EvaluationException(ErrorEval.NA);
+        }
         ValueEval ve = OperandResolver.getSingleValue(arg, ec == null ? 0 : ec.getRowIndex(),
                 ec == null ? 0 : ec.getColumnIndex());
-        if (ve instanceof NumberEval || ve instanceof StringEval || ve instanceof BlankEval
-                || ve instanceof MissingArgEval) {
+        if (ve instanceof NumberEval || ve instanceof StringEval || ve instanceof BlankEval) {
             return OperandResolver.coerceValueToDouble(ve);
         }
         // as in Excel, this function does not take a logical value
