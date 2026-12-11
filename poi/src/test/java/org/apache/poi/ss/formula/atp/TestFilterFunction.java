@@ -49,7 +49,12 @@ class TestFilterFunction {
             assertEquals("FILTER(A2:D7,C2:C7=\"East\",\"\")", cell.getCellFormula());
             assertString(fe, cell, "FILTER(A2:D7,C2:C7=\"North\",\"\")", "");
             assertString(fe, cell, "FILTER(A2:D7,C2:C7=\"North\",\"none\")", "none");
-            assertError(fe, cell, "FILTER(A2:D7,C2:C7=\"North\")", FormulaError.VALUE);
+            assertError(fe, cell, "FILTER(A2:D7,C2:C7=\"North\")", FormulaError.CALC);
+            assertError(fe, cell, "FILTER(A2:D7,C2:C7=\"North\",)", FormulaError.CALC);
+            // empty cells exclude
+            assertError(fe, cell, "FILTER(D2:D7,E2:E7)", FormulaError.CALC);
+            assertDouble(fe, cell, "ERROR.TYPE(FILTER(D2:D7,E2:E7))", 14);
+            assertString(fe, cell, "IFERROR(FILTER(D2:D7,E2:E7),\"x\")", "x");
             // the command of macro sheets with this name
             assertEquals(0, FunctionMetadataRegistry.getFunctionByName("FILTER").getMaxParams());
         }

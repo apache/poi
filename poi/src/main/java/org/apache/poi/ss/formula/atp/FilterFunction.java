@@ -44,8 +44,7 @@ import org.apache.poi.ss.formula.functions.FreeRefFunction;
  * <b>FILTER</b>(<b>array</b>, <b>include</b>, <b>[if_empty]</b>)
  * <p>
  * <b>include</b> is a column as high as the array, to choose its rows, or a row as wide as the array, to choose its
- * columns. Excel gives #CALC! when nothing is included and there is no <b>if_empty</b>: POI has no such error and
- * gives #VALUE!.
+ * columns. When nothing is included and there is no <b>if_empty</b>, it gives #CALC!.
  *
  * @see <a href="https://support.microsoft.com/en-us/office/filter-function-f4f7cb66-82eb-4767-8f7c-4877ad80c759">FILTER function</a>
  * @since 6.1.0
@@ -90,7 +89,7 @@ final class FilterFunction implements FreeRefFunction, ArrayFunction, ArrayMode 
             }
             if (included.isEmpty()) {
                 if (args.length < 3 || args[2] == MissingArgEval.instance) {
-                    return ErrorEval.VALUE_INVALID;
+                    return ErrorEval.CALC;
                 }
                 return args[2] instanceof RefEval
                         ? OperandResolver.getSingleValue(args[2], srcRowIndex, srcColumnIndex) : args[2];
