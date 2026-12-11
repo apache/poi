@@ -98,6 +98,12 @@ final class TestSampleFunctions {
     }
 
     @Test
+    void testCheckedInExcel() {
+        check("PROB({0,1,2},{0,0.5,0.5},1)", 0.5, 0);
+        error(FormulaError.NA, "HARMEAN(Z1:Z3)");
+    }
+
+    @Test
     void testQuartiles() {
         check("QUARTILE({1,2,4,7,8,9,10,12},0)", 1, 0);
         check("QUARTILE({1,2,4,7,8,9,10,12},4)", 12, 0);

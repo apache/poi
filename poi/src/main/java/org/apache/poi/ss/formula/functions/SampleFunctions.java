@@ -129,7 +129,7 @@ public final class SampleFunctions {
         double result = 0;
         for (int i = 0; i < pairs[0].length; i++) {
             double p = pairs[1][i];
-            check(p > 0 && p <= 1);
+            check(p >= 0 && p <= 1);
             total += p;
             if (pairs[0][i] >= low && pairs[0][i] <= high) {
                 result += p;

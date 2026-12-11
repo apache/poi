@@ -90,8 +90,10 @@ public final class DistributionFunctions {
     public static final StatisticalFunction BINOM_INV = function(3, 3, args -> {
         int trials = args.count(0, 0);
         double p = args.probability(1);
+        double alpha = args.positive(2);
+        check(alpha < 1);
         // the cumulative probability is calculated to about this precision
-        double target = args.probability(2) * (1 - 1e-13);
+        double target = alpha * (1 - 1e-13);
         int low = 0;
         int high = trials;
         while (low < high) {
@@ -237,12 +239,16 @@ public final class DistributionFunctions {
 
     private static double hypergeometric(Args args, boolean cumulative) throws EvaluationException {
         int sampleSuccesses = args.count(0, 0);
-        int sample = args.count(1, 1);
-        int successes = args.count(2, 1);
-        int population = args.count(3, 1);
+        int sample = args.count(1, 0);
+        int successes = args.count(2, 0);
+        int population = args.count(3, 0);
         int lowest = Math.max(0, sample - (population - successes));
         check(sample <= population && successes <= population);
-        check(sampleSuccesses >= lowest && sampleSuccesses <= Math.min(sample, successes));
+        // fewer successes than are possible have a probability of 0, but more of them are an error
+        check(sampleSuccesses <= Math.min(sample, successes));
+        if (population == 0) {
+            return 1;
+        }
         HypergeometricDistribution distribution =
                 new HypergeometricDistribution(null, population, successes, sample);
         double sum = 0;
@@ -282,7 +288,7 @@ public final class DistributionFunctions {
     public static final StatisticalFunction PERMUT = function(2, 2, args -> {
         double number = args.integer(0);
         double chosen = args.integer(1);
-        check(number > 0 && chosen >= 0 && chosen <= number);
+        check(chosen >= 0 && chosen <= number);
         double result = 1;
         for (double i = 0; i < chosen && !Double.isInfinite(result); i++) {
             result *= number - i;

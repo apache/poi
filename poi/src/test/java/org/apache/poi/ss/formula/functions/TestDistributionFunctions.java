@@ -186,6 +186,17 @@ final class TestDistributionFunctions {
     }
 
     @Test
+    void testCheckedInExcel() {
+        check("HYPGEOMDIST(0,4,4,6)", 0, 0);
+        check("HYPGEOMDIST(0,0,0,0)", 1, 0);
+        check("PERMUT(0,0)", 1, 0);
+        error(FormulaError.NUM, "BETAINV(0,3,4)", "CRITBINOM(10,0.5,1)", "GAMMADIST(0,0.5,1,FALSE)", "CHIINV(0,2)");
+        // not checked, but these follow from the others
+        check("HYPGEOM.DIST(0,4,4,6,TRUE)", 0, 0);
+        check("HYPGEOMDIST(0,0,3,6)", 1, 1e-15);
+    }
+
+    @Test
     void testLargeParameters() {
         check("CHISQ.DIST(10000000000,10000000000,TRUE)", 0.5, 1e-5);
         check("T.INV(0.975,10000000000)", 1.959964, 1e-5);
@@ -199,9 +210,9 @@ final class TestDistributionFunctions {
                 "BETADIST(2,3,4)", "BETADIST(0.5,0,4)", "BETADIST(0.5,3,4,1,1)", "BETAINV(0,3,4)",
                 "BINOMDIST(11,10,0.5,TRUE)", "BINOMDIST(1,10,1.1,TRUE)", "BINOM.DIST.RANGE(10,0.5,3,2)",
                 "CHIDIST(-1,2)", "CHIDIST(1,0.5)", "CHIINV(0,2)", "CHISQ.INV(1,2)", "CONFIDENCE(1,1,1)",
-                "CRITBINOM(10,0.5,1.1)", "EXPONDIST(-1,1,TRUE)", "EXPONDIST(1,0,TRUE)", "FDIST(-1,4,5)",
+                "CRITBINOM(10,0.5,1)", "EXPONDIST(-1,1,TRUE)", "EXPONDIST(1,0,TRUE)", "FDIST(-1,4,5)",
                 "FINV(0,4,5)", "FISHER(1)", "FISHER(-1)", "GAMMA(0)", "GAMMA(-2)", "GAMMA(172)", "GAMMADIST(1,0,1,TRUE)",
-                "GAMMADIST(0,0.5,1,FALSE)", "GAMMALN(0)", "HYPGEOMDIST(4,3,3,6)", "HYPGEOMDIST(0,4,4,6)",
+                "GAMMADIST(0,0.5,1,FALSE)", "GAMMALN(0)", "HYPGEOMDIST(4,3,3,6)",
                 "LOGNORMDIST(0,0,1)", "LOGINV(1,0,1)", "NEGBINOMDIST(1,0,0.5)", "PERMUT(2,3)", "PERMUT(1000,500)",
                 "PERMUTATIONA(-1,2)", "TINV(0,3)", "TINV(2,3)", "T.INV(1,3)", "WEIBULL(-1,3,4,TRUE)");
         error(FormulaError.VALUE, "CHIDIST(\"a\",2)", "ERF(1,2,3)", "BINOM.DIST(1,2,0.5)");
