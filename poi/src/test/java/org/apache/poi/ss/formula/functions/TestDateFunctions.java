@@ -173,8 +173,11 @@ final class TestDateFunctions {
         number("HOUR(60.5)", 12);
         number("DAYS(61,59)", 2);
         number("EDATE(60,1)", 89);
-        // checked in Excel: EOMONTH is the exception
+        // checked in Excel: EDATE and EOMONTH do not take 1900 for a leap year
+        number("EDATE(31,1)", 59);
+        number("EDATE(60,0)", 59);
         number("EOMONTH(32,0)", 59);
+        number("EOMONTH(60,0)", 59);
         number("WORKDAY(1,5)", 6);
         number("WEEKNUM(0)", 0);
         number("WEEKNUM(1)", 1);

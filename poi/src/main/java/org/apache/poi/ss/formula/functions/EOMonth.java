@@ -63,7 +63,7 @@ public class EOMonth implements FreeRefFunction {
                 return ErrorEval.NUM_ERROR;
             }
             int[] fields = ExcelDates.toFields(startDateAsNumber);
-            // unlike other functions, Excel's EOMONTH does not take 1900 for a leap year
+            // unlike other functions, EDATE and EOMONTH in Excel do not take 1900 for a leap year
             long month = (long) fields[1] + months;
             double result = ExcelDates.toSerial(fields[0], month, ExcelDates.lengthOfMonth(fields[0], month));
 
