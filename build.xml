@@ -1461,6 +1461,7 @@ under the License.
 
                         <!--jvmarg line="-verbose:module"/-->
                         <jvmarg line="--add-opens java.base/java.lang=net.bytebuddy"/>
+                        <jvmarg line="--add-reads org.apache.poi.@{module1}=ALL-UNNAMED" if:set="use_module1"/>
 
                         <jvmarg line="--add-modules org.junit.platform.launcher"/>
                         <jvmarg line="--add-modules org.junit.jupiter.params"/>
