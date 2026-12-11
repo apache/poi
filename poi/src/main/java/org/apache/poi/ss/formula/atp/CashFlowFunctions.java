@@ -23,6 +23,7 @@ import static org.apache.poi.ss.formula.atp.FinancialArgs.function;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.functions.FinanceLib;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
+import org.apache.poi.ss.util.ExcelArithmetic;
 
 /**
  * Excel's functions for interest rates, loans and irregular cash flows, and AMORLINC.
@@ -128,21 +129,20 @@ final class CashFlowFunctions {
         // like for AMORLINC, a basis of 2 is not supported by Excel
         check(basis != 2 && purchased <= firstPeriod);
         check(cost > 0 && salvage >= 0 && salvage <= cost && period >= 0 && rate > 0);
-        double life = 1 / rate;
-        // according to Microsoft's documentation, these lives are not valid
-        check(life >= 3 && !(life > 4 && life < 5));
-        double coefficient = life < 5 ? 1.5 : life <= 6 ? 2 : 2.5;
-        double degressiveRate = rate * coefficient;
+        // in years, of which the first may be a part
+        double life = Math.ceil(ExcelArithmetic.approxValue(1 / rate));
+        check(life >= 3);
+        double degressiveRate = rate * (life <= 4 ? 1.5 : life <= 6 ? 2 : 2.5);
 
         double depreciation = roundHalfUp(
                 degressiveRate * YearFracCalculator.calculate(purchased, firstPeriod, basis) * cost);
         double value = cost - depreciation;
         for (int i = 1; i <= period; i++) {
-            depreciation = roundHalfUp(degressiveRate * value);
-            if (value - salvage < depreciation) {
-                // in each of the last two periods, half of what was left before them
-                return period - i <= 1 ? roundHalfUp(value * 0.5) : 0;
+            if (i >= life || value < salvage) {
+                return 0;
             }
+            // half of the rest in the last but one period, and all of it in the last
+            depreciation = i == life - 1 ? value : roundHalfUp(value * (i == life - 2 ? 0.5 : degressiveRate));
             value -= depreciation;
         }
         return depreciation;

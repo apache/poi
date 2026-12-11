@@ -335,7 +335,12 @@ final class SecurityFunctions {
             CouponSchedule coupons = new CouponSchedule(settlement, firstCoupon, frequency, basis);
             double untilNext = basis == 2 || basis == 3 ? coupons.next() - settlement
                     : coupons.days() - coupons.daysBeforeSettlement();
-            toFirstCoupon = coupons.count() - 1 + untilNext / coupons.days();
+            int wholePeriods = coupons.count() - 1;
+            if (firstPeriod > 1) {
+                // as Excel does it, although there is none if settlement is in the last part of a long first period
+                wholePeriods = Math.max(1, wholePeriods);
+            }
+            toFirstCoupon = wholePeriods + untilNext / coupons.days();
 
             LocalDate maturityDate = CouponSchedule.toDate(maturity);
             int n = 0;

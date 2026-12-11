@@ -70,6 +70,13 @@ final class TestSecurityFunctions {
         confirm("ODDFPRICE" + dates + "6%,5%,1000,4,1)", 786.8146179, 1e-09);
         confirm("ODDFPRICE" + dates + "6%,3.5%,1000,4,2)", 853.464549056, 1e-09);
         confirm("ODDFPRICE" + dates + "6%,3.5%,1000,2,3)", 854.11249843, 1e-09);
+        // checked in Excel: settlement in the last part of a long first period
+        confirm("ODDFPRICE" + dates + "6%,3.5%,1000,1,2)", 825.983477953, 1e-09);
+        String october = "(DATE(1990,10,1),DATE(1995,12,31),DATE(1990,1,1),DATE(1990,12,31),";
+        confirm("ODDFPRICE" + october + "6%,3.5%,1000,2,0)", 847.1465978, 1e-07);
+        confirm("ODDFPRICE" + october + "6%,3.5%,1000,2,2)", 846.948685, 1e-06);
+        // checked in Excel: 30/360 without the 31st
+        confirm("ODDFPRICE" + dates + "15%,3.5%,1000,1,4)", 900.1232778, 1e-07);
         confirm("ODDFYIELD" + dates + "10%,124,100,2)", 0.04992596833, 1e-10);
         confirm("ODDFYIELD" + dates + "10%,ODDFPRICE" + dates + "10%,5%,100,4,1),100,4,1)", 0.05, 1e-12);
         confirmError("ODDFPRICE(DATE(1990,6,1),DATE(1995,12,31),DATE(1990,6,1),DATE(1990,12,31),0.1,0.05,100,2)",

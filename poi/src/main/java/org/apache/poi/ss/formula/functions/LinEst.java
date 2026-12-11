@@ -43,7 +43,7 @@ public final class LinEst implements Function {
     public static final Function LINEST = new LinEst(false);
     public static final Function LOGEST = new LinEst(true);
 
-    /** a variable is redundant if less of it than this is independent of the ones before it */
+    /** a variable is redundant if less of it than this is independent of the others */
     private static final double REDUNDANT = 1e-9;
 
     private final boolean isExponential;
@@ -151,56 +151,72 @@ public final class LinEst implements Function {
             double[] xMeans = new double[k];
 
             // the Gram-Schmidt process makes orthonormal vectors q of the variables, less their means, so that
-            // each variable is the sum of r[i][j] * q[i]. Redundant variables have none.
-            double[][] q = new double[k][];
-            double[][] r = new double[k][k];
-            int vectors = 0;
+            // each variable is the sum of r[i][j] * q[i]. Like Excel, always take the longest vector that is left
+            // next, which decides which of the variables are redundant.
+            double[][] rest = new double[k][n];
+            double[] minimum = new double[k];
             for (int j = 0; j < k; j++) {
                 xMeans[j] = hasConstant ? mean(variables[j]) : 0;
-                double[] v = new double[n];
                 for (int i = 0; i < n; i++) {
-                    v[i] = variables[j][i] - xMeans[j];
+                    rest[j][i] = variables[j][i] - xMeans[j];
                 }
-                double length = Math.sqrt(dot(variables[j], variables[j]));
-                double before = Math.sqrt(dot(v, v));
-                // the second time is for what rounding left
-                for (int pass = 0; pass < 2; pass++) {
-                    for (int i = 0; i < j; i++) {
-                        if (q[i] != null) {
-                            double part = dot(q[i], v);
-                            r[i][j] += part;
-                            addTimes(v, -part, q[i]);
+                minimum[j] = Math.max(length(variables[j]) * 1e-14, length(rest[j]) * REDUNDANT);
+            }
+            double[][] q = new double[k][];
+            double[][] r = new double[k][k];
+            // the variables that are not redundant, in the order of the vectors
+            int[] order = new int[k];
+            int vectors = 0;
+            while (vectors < k) {
+                int longest = -1;
+                double longestLength = 0;
+                for (int j = 0; j < k; j++) {
+                    double length = rest[j] == null ? 0 : length(rest[j]);
+                    if (length <= (rest[j] == null ? 0 : minimum[j])) {
+                        rest[j] = null;
+                    } else if (length > longestLength) {
+                        longest = j;
+                        longestLength = length;
+                    }
+                }
+                if (longest < 0) {
+                    break;
+                }
+                double[] v = rest[longest];
+                rest[longest] = null;
+                for (int i = 0; i < n; i++) {
+                    v[i] /= longestLength;
+                }
+                r[vectors][longest] = longestLength;
+                q[vectors] = v;
+                order[vectors] = longest;
+                vectors++;
+                for (int j = 0; j < k; j++) {
+                    if (rest[j] != null) {
+                        // the second time is for what rounding left
+                        for (int pass = 0; pass < 2; pass++) {
+                            for (int i = 0; i < vectors; i++) {
+                                double part = dot(q[i], rest[j]);
+                                r[i][j] += part;
+                                addTimes(rest[j], -part, q[i]);
+                            }
                         }
                     }
-                }
-                double rest = Math.sqrt(dot(v, v));
-                if (before > length * 1e-14 && rest > before * REDUNDANT) {
-                    r[j][j] = rest;
-                    for (int i = 0; i < n; i++) {
-                        v[i] /= rest;
-                    }
-                    q[j] = v;
-                    vectors++;
                 }
             }
             rank = vectors;
             degreesOfFreedom = n - rank - (hasConstant ? 1 : 0);
 
-            // the inverse of r, without the redundant variables
-            double[][] inverse = new double[k][k];
-            for (int j = 0; j < k; j++) {
-                if (q[j] == null) {
-                    continue;
-                }
-                inverse[j][j] = 1 / r[j][j];
+            // the inverse of r, with the variables in the order of the vectors
+            double[][] inverse = new double[rank][rank];
+            for (int j = 0; j < rank; j++) {
+                inverse[j][j] = 1 / r[j][order[j]];
                 for (int i = j - 1; i >= 0; i--) {
-                    if (q[i] != null) {
-                        double sum = 0;
-                        for (int m = i + 1; m <= j; m++) {
-                            sum += r[i][m] * inverse[m][j];
-                        }
-                        inverse[i][j] = -sum / r[i][i];
+                    double sum = 0;
+                    for (int m = i + 1; m <= j; m++) {
+                        sum += r[i][order[m]] * inverse[m][j];
                     }
+                    inverse[i][j] = -sum / r[i][order[i]];
                 }
             }
 
@@ -212,18 +228,15 @@ public final class LinEst implements Function {
             }
             double meanError = hasConstant ? 1.0 / n : 0;
             double constantValue = yMean;
-            for (int j = 0; j < k; j++) {
-                if (q[j] == null) {
-                    continue;
-                }
+            for (int j = 0; j < rank; j++) {
                 double part = dot(q[j], residuals);
                 addTimes(residuals, -part, q[j]);
                 regressionSum += part * part;
                 double meanPart = 0;
                 for (int i = 0; i <= j; i++) {
-                    coefficients[i] += inverse[i][j] * part;
-                    errors[i] += inverse[i][j] * inverse[i][j];
-                    meanPart += inverse[i][j] * xMeans[i];
+                    coefficients[order[i]] += inverse[i][j] * part;
+                    errors[order[i]] += inverse[i][j] * inverse[i][j];
+                    meanPart += inverse[i][j] * xMeans[order[i]];
                 }
                 meanError += meanPart * meanPart;
             }
@@ -252,7 +265,8 @@ public final class LinEst implements Function {
                     rows[1][k - 1 - j] = number(errors[j] * yError);
                 }
                 rows[1][k] = hasConstant ? number(constantError * yError) : ErrorEval.NA;
-                rows[2][0] = number(regressionSum / (regressionSum + residualSum));
+                double total = regressionSum + residualSum;
+                rows[2][0] = number(total == 0 ? 1 : regressionSum / total);
                 rows[2][1] = number(yError);
                 rows[3][0] = number(regressionSum / rank / (residualSum / degreesOfFreedom));
                 rows[3][1] = number(degreesOfFreedom);
@@ -268,6 +282,10 @@ public final class LinEst implements Function {
 
         private static double mean(double[] values) {
             return Arrays.stream(values).average().orElse(0);
+        }
+
+        private static double length(double[] vector) {
+            return Math.sqrt(dot(vector, vector));
         }
 
         private static double dot(double[] a, double[] b) {

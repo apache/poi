@@ -143,17 +143,24 @@ final class TestLinEst {
 
     @Test
     void testRedundantVariable() {
-        // the second variable is twice the first
-        String linest = "LINEST({1;2;4;7},{1,2;2,4;3,6;4,8},TRUE,TRUE)";
+        // checked in Excel: of two variables where one is twice the other, the smaller one is redundant
+        String linest = "LINEST({1;2;4;7},{2,1;4,2;6,3;8,4},TRUE,TRUE)";
         confirm(linest, 1, 1, 0, 0);
-        confirm(linest, 1, 2, 2, 1e-12);
+        confirm(linest, 1, 2, 1, 1e-12);
+        linest = "LINEST({1;2;4;7},{1,2;2,4;3,6;4,8},TRUE,TRUE)";
+        confirm(linest, 1, 1, 1, 1e-12);
+        confirm(linest, 1, 2, 0, 0);
         confirm(linest, 1, 3, -1.5, 1e-12);
-        confirm(linest, 2, 1, 0, 0);
+        confirm(linest, 2, 2, 0, 0);
         confirm(linest, 4, 2, 2, 0);
         // a variable that is always the same
         confirm("LINEST({1;2;6},{5;5;5})", 1, 1, 0, 0);
         confirm("LINEST({1;2;6},{5;5;5})", 1, 2, 3, 1e-12);
+        // checked in Excel: values that are always the same
+        confirm("LINEST({5;5;5},{1;2;3},TRUE,TRUE)", 3, 1, 1, 0);
+        confirmError("LINEST({5;5;5},{1;2;3},TRUE,TRUE)", 4, 1, FormulaError.NUM);
         // as many variables as values
+        confirmError("LINEST({1;3},{1;2},TRUE,TRUE)", 4, 1, FormulaError.NUM);
         confirm("LINEST({1;3},{1;2},TRUE,TRUE)", 4, 2, 0, 0);
         confirm("LINEST({1;3},{1;2},TRUE,TRUE)", 5, 2, 0, 0);
         confirm("LINEST({5})", 1, 2, 5, 0);
