@@ -20,7 +20,10 @@ package org.apache.poi.ss.formula.eval;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
+import org.apache.logging.log4j.Logger;
+import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ss.formula.atp.AnalysisToolPak;
 import org.apache.poi.ss.formula.function.FunctionMetadata;
 import org.apache.poi.ss.formula.function.FunctionMetadataRegistry;
@@ -34,6 +37,8 @@ public final class FunctionEval {
     private FunctionEval() {
         // no instances of this class
     }
+
+    private static final Logger LOG = PoiLogManager.getLogger(FunctionEval.class);
 
     /**
      * Some function IDs that require special treatment
@@ -56,7 +61,7 @@ public final class FunctionEval {
     /**
      * Array elements corresponding to unimplemented functions are <code>null</code>
      */
-    private static final Function[] functions = produceFunctions();
+    private static final AtomicReferenceArray<Function> functions = new AtomicReferenceArray<>(produceFunctions());
 
     /**
      * See <a href="https://www.openoffice.org/sc/excelfileformat.pdf">Apache Open Office Excel File Format,
@@ -364,7 +369,7 @@ public final class FunctionEval {
             return null;
         }
         // else - must be plain function
-        Function result = functions[functionIndex];
+        Function result = functions.get(functionIndex);
         if (result == null) {
             throw new NotImplementedException("FuncIx=" + functionIndex);
         }
@@ -381,7 +386,7 @@ public final class FunctionEval {
      * @since 6.0.0
      */
     public static Function getBasicFunctionOrNull(int functionIndex) {
-        if (functionIndex < 0 || functionIndex >= functions.length) {
+        if (functionIndex < 0 || functionIndex >= functions.length()) {
             return null;
         }
         switch (functionIndex) {
@@ -389,7 +394,7 @@ public final class FunctionEval {
         case FunctionID.EXTERNAL_FUNC:
             return null;
         }
-        return functions[functionIndex];
+        return functions.get(functionIndex);
     }
 
     /**
@@ -401,7 +406,33 @@ public final class FunctionEval {
      * @since 3.8 beta6
      */
     public static void registerFunction(String name, Function func){
-        FunctionMetadata metaData = FunctionMetadataRegistry.getFunctionByName(name);
+        registerFunction(name, func, false);
+    }
+
+    /**
+     * Register a new function in runtime, or replace the implementation of one.
+     * <ul>
+     *   <li>This affects all the workbooks of the JVM. Register functions before evaluating formulas, as
+     *   the results that an evaluator has cached do not change.</li>
+     *   <li>The number of arguments that a function accepts cannot be changed.</li>
+     *   <li>IF, CHOOSE and INDIRECT cannot be replaced, as formulas that use them are not
+     *   evaluated by calling a {@link Function}.</li>
+     *   <li>Functions that do the work of another one, as SUBTOTAL does that of SUM, do not call its
+     *   replacement.</li>
+     * </ul>
+     *
+     * @param name  the function name
+     * @param func  the function to register
+     * @param force force registration even if the function is already registered or POI implements it
+     * @throws IllegalArgumentException if the function is unknown, cannot be replaced, or is already registered
+     *      (and {@code force} is not true).
+     * @since 6.1.0
+     */
+    public static void registerFunction(String name, Function func, boolean force){
+        if (func == null) {
+            throw new IllegalArgumentException("func must not be null");
+        }
+        FunctionMetadata metaData = getMetadata(name);
         if(metaData == null) {
             if(AnalysisToolPak.isATPFunction(name)) {
                 throw new IllegalArgumentException(name + " is a function from the Excel Analysis Toolpack. " +
@@ -412,12 +443,37 @@ public final class FunctionEval {
         }
 
         int idx = metaData.getIndex();
-        if(functions[idx] instanceof NotImplementedFunction) {
-            functions[idx] = func;
+        switch (idx) {
+            case FunctionID.IF:
+            case FunctionID.CHOOSE:
+            case FunctionID.INDIRECT:
+            case FunctionID.EXTERNAL_FUNC:
+                // the evaluator would ignore the function
+                throw new IllegalArgumentException("POI already implements " + name +
+                        ". Its implementation cannot be replaced");
+        }
+        if (functions.get(idx) instanceof NotImplementedFunction) {
+            functions.set(idx, func);
+        } else if (force) {
+            LOG.info("POI already implements {}. You are overriding the implementation.", name);
+            functions.set(idx, func);
         } else {
             throw new IllegalArgumentException("POI already implements " + name +
                     ". You cannot override POI's implementations of Excel functions");
         }
+    }
+
+    /**
+     * @return <code>null</code> if the name is not that of one of {@link #functions}
+     */
+    private static FunctionMetadata getMetadata(String name) {
+        FunctionMetadata metaData = FunctionMetadataRegistry.getFunctionByName(name);
+        if (metaData == null || metaData.getIndex() >= functions.length()) {
+            return null;
+        }
+        // the functions of the Cetab have indexes of their own, which are those of other functions here
+        FunctionMetadata atIndex = FunctionMetadataRegistry.getFunctionByIndex(metaData.getIndex());
+        return atIndex != null && atIndex.getName().equals(metaData.getName()) ? metaData : null;
     }
 
     /**
@@ -428,8 +484,8 @@ public final class FunctionEval {
      */
     public static Collection<String> getSupportedFunctionNames() {
         Collection<String> lst = new TreeSet<>();
-        for (int i = 0; i < functions.length; i++) {
-            Function func = functions[i];
+        for (int i = 0; i < functions.length(); i++) {
+            Function func = functions.get(i);
             FunctionMetadata metaData = FunctionMetadataRegistry.getFunctionByIndex(i);
             if (func != null && !(func instanceof NotImplementedFunction)) {
                 lst.add(metaData.getName());
@@ -447,8 +503,8 @@ public final class FunctionEval {
      */
     public static Collection<String> getNotSupportedFunctionNames() {
         Collection<String> lst = new TreeSet<>();
-        for (int i = 0; i < functions.length; i++) {
-            Function func = functions[i];
+        for (int i = 0; i < functions.length(); i++) {
+            Function func = functions.get(i);
             if ((func instanceof NotImplementedFunction)) {
                 FunctionMetadata metaData = FunctionMetadataRegistry.getFunctionByIndex(i);
                 lst.add(metaData.getName());
