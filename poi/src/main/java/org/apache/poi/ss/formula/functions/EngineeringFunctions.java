@@ -67,7 +67,10 @@ public final class EngineeringFunctions {
         // the sum, and the number of coefficients
         double[] state = new double[2];
         args.forEach(3, value -> {
-            state[0] += EngineeringArgs.strictNumber(value) * Math.pow(x, n + state[1] * m);
+            double exponent = n + state[1] * m;
+            // like POWER, 0 to the power of 0 is an error
+            check(x != 0 || exponent != 0);
+            state[0] += EngineeringArgs.strictNumber(value) * Math.pow(x, exponent);
             state[1]++;
         });
         return state[0];

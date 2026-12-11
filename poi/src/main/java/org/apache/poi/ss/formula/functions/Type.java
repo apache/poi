@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -33,6 +34,12 @@ import org.apache.poi.ss.formula.eval.ValueEval;
  */
 public final class Type extends Fixed1ArgFunction {
 
+    /** an array is one even if it only has one element, but a reference to one cell is not */
+    private static boolean isArray(ValueEval arg) {
+        return arg instanceof CacheAreaEval
+                || arg instanceof TwoDEval area && (area.getWidth() > 1 || area.getReferencedHeight() > 1);
+    }
+
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0) {
         ValueEval arg = arg0;
@@ -40,7 +47,7 @@ public final class Type extends Fixed1ArgFunction {
             arg = ref.getInnerValueEval(ref.getFirstSheetIndex());
         }
         int type;
-        if (arg instanceof TwoDEval area && (area.getWidth() > 1 || area.getReferencedHeight() > 1)) {
+        if (isArray(arg)) {
             type = 64;
         } else {
             if (arg instanceof TwoDEval area) {

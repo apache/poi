@@ -79,7 +79,8 @@ public final class Convert {
         unit(Category.MASS, POUND * 2000, "ton");
         unit(Category.MASS, POUND * 2240, "uk_ton", "LTON", "brton");
         unit(Category.MASS, POUND * 9.80665 / FOOT, "sg");
-        metric(Category.MASS, 1.66053906660e-24, "u");
+        // Excel has the values of 2006 for this and for the electronvolt
+        metric(Category.MASS, 1.660538782e-24, "u");
 
         metric(Category.DISTANCE, 1, "m");
         unit(Category.DISTANCE, MILE, "mi");
@@ -116,7 +117,7 @@ public final class Convert {
         metric(Category.ENERGY, 1e-7, "e");
         metric(Category.ENERGY, 4.184, "c");
         metric(Category.ENERGY, 4.1868, "cal");
-        metric(Category.ENERGY, 1.602176634e-19, "eV", "ev");
+        metric(Category.ENERGY, 1.602176487e-19, "eV", "ev");
         unit(Category.ENERGY, HORSEPOWER * HOUR, "HPh", "hh");
         metric(Category.ENERGY, HOUR, "Wh", "wh");
         unit(Category.ENERGY, FOOT * POUND_FORCE, "flb");

@@ -22,6 +22,7 @@ import static org.apache.poi.ss.formula.functions.EngineeringArgs.function;
 import static org.apache.poi.ss.formula.functions.EngineeringArgs.numberFunction;
 
 import java.util.function.BinaryOperator;
+import java.util.function.ToDoubleFunction;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
@@ -31,6 +32,7 @@ import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
+import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.util.NumberToTextConverter;
@@ -189,6 +191,27 @@ public final class ComplexFunctions {
                 text.append(suffix == 0 ? 'i' : suffix);
             }
             return new StringEval(text.toString());
+        }
+    }
+
+    /** @return the real part of the complex number in an argument, as IMREAL has it */
+    static ValueEval real(ValueEval arg, int srcRowIndex, int srcColumnIndex) {
+        return part(arg, srcRowIndex, srcColumnIndex, ComplexNumber::re);
+    }
+
+    /** @return the imaginary part of the complex number in an argument, as IMAGINARY has it */
+    static ValueEval imaginary(ValueEval arg, int srcRowIndex, int srcColumnIndex) {
+        return part(arg, srcRowIndex, srcColumnIndex, ComplexNumber::im);
+    }
+
+    private static ValueEval part(ValueEval arg, int srcRowIndex, int srcColumnIndex,
+                                  ToDoubleFunction<ComplexNumber> part) {
+        try {
+            ComplexNumber z = ComplexNumber.from(OperandResolver.getSingleValue(arg, srcRowIndex, srcColumnIndex));
+            // not -0
+            return new NumberEval(part.applyAsDouble(z) + 0.0);
+        } catch (EvaluationException e) {
+            return e.getErrorEval();
         }
     }
 

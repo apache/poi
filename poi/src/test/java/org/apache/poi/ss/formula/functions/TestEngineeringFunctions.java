@@ -296,6 +296,27 @@ final class TestEngineeringFunctions {
     }
 
     @Test
+    void testCheckedInExcel() {
+        assertAll(
+            () -> number("CONVERT(1,\"u\",\"g\")", 1.660538782e-24),
+            () -> number("CONVERT(1,\"eV\",\"J\")", 1.602176487e-19),
+            () -> number("CONVERT(1,\"ell\",\"in\")", 45),
+            () -> error("CONVERT(1,\"kha\",\"ha\")", FormulaError.NA),
+            () -> error("CONVERT(1,\"kyr\",\"yr\")", FormulaError.NA),
+            () -> number("IMREAL(\"3+4i\")", 3),
+            () -> number("IMAGINARY(\"3+4i\")", 4),
+            () -> number("ARABIC(\"IIX\")", 8),
+            () -> number("BITLSHIFT(4,1.5)", 8),
+            () -> text("BIN2HEX(1,)", "1"),
+            () -> error("SERIESSUM(0,0,1,{1,2})", FormulaError.NUM),
+            () -> number("COMBINA(0,0)", 1),
+            () -> number("DECIMAL(\"0xFF\",16)", 255),
+            () -> error("BESSELY(1,1000000)", FormulaError.NUM),
+            () -> number("TYPE({1})", 64),
+            () -> number("TYPE(A1:A1)", 1));
+    }
+
+    @Test
     void testImPower() {
         // Excel also shows the rounding error
         text("IMPOWER(\"2+3i\",3)", "-46+9.00000000000001i");

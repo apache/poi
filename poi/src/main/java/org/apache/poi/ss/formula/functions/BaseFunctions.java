@@ -75,7 +75,8 @@ public final class BaseFunctions {
         check(text.length() <= MAX_LENGTH, ErrorEval.VALUE_INVALID);
         int radix = evaluateRadix(args);
         double result = 0;
-        for (int i = 0; i < text.length(); i++) {
+        int start = radix == HEXADECIMAL && (text.startsWith("0x") || text.startsWith("0X")) ? 2 : 0;
+        for (int i = start; i < text.length(); i++) {
             char c = text.charAt(i);
             // not the digits of other scripts, or full-width letters
             int digit = c < 0x80 ? Character.digit(c, radix) : -1;
@@ -91,14 +92,14 @@ public final class BaseFunctions {
         text = text.trim().toUpperCase(Locale.ROOT);
         boolean negative = text.startsWith("-");
         int result = 0;
-        int next = 0;
+        int largest = 0;
         // a digit counts as negative if a larger one is after it
         for (int i = text.length() - 1; i >= (negative ? 1 : 0); i--) {
             int digit = ROMAN_DIGITS.indexOf(text.charAt(i));
             check(digit >= 0, ErrorEval.VALUE_INVALID);
             int value = ROMAN_VALUES[digit];
-            result += value < next ? -value : value;
-            next = value;
+            result += value < largest ? -value : value;
+            largest = Math.max(largest, value);
         }
         return negative ? -result : result;
     });
