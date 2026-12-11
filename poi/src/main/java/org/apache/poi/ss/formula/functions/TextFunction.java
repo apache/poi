@@ -35,7 +35,6 @@ import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.StringValueEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DataFormatter;
-import org.apache.poi.ss.usermodel.DateUtil;
 
 public abstract class TextFunction implements Function {
     protected static final DataFormatter formatter = new DataFormatter();
@@ -383,7 +382,7 @@ public abstract class TextFunction implements Function {
                         valueDouble = OperandResolver.parseDouble(evaluated);
                         if (valueDouble == null) {
                             try {
-                                valueDouble = DateUtil.parseDateTime(evaluated);
+                                valueDouble = OperandResolver.parseDateTime(evaluated);
                             } catch (Exception ignored) {
                             }
                         }

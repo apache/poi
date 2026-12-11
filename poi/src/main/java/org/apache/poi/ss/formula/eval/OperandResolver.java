@@ -21,6 +21,7 @@ import org.apache.poi.ss.formula.functions.ExcelDates;
 import org.apache.poi.ss.formula.EvaluationCell;
 import org.apache.poi.ss.formula.LazyRefEval;
 import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.util.DateParser;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.StringUtil;
@@ -47,6 +48,7 @@ public final class OperandResolver {
                  "(\\."+Digits+Exp+"))"+
                  "[\\x00-\\x20]*+");
     private static final Pattern fpPattern = Pattern.compile(fpRegex);
+    private static final Pattern MONTH_OR_DAY = Pattern.compile("\\s*\\d{1,2}/");
 
     private OperandResolver() {
         // no instances of this class
@@ -355,6 +357,10 @@ public final class OperandResolver {
         Double dateTime = ExcelDates.parseDateTime(pText);
         if (dateTime != null) {
             return dateTime;
+        }
+        if (MONTH_OR_DAY.matcher(pText).lookingAt() && DateParser.isDayFirst()) {
+            // DateUtil takes the first number for the month
+            return null;
         }
         try {
             return DateUtil.parseDateTime(pText);
