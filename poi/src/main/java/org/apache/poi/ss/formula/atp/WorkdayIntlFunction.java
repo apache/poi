@@ -17,15 +17,14 @@
 
 package org.apache.poi.ss.formula.atp;
 
+import java.util.Arrays;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
-import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
-import org.apache.poi.ss.usermodel.DateUtil;
 
 /**
  * Implementation of Excel 'Analysis ToolPak' function WORKDAY.INTL()<br>
@@ -40,6 +39,8 @@ import org.apache.poi.ss.usermodel.DateUtil;
 final class WorkdayIntlFunction implements FreeRefFunction {
 
     public static final FreeRefFunction instance = new WorkdayIntlFunction(ArgumentsEvaluator.instance);
+
+    private static final boolean[] EVERY_DAY = {true, true, true, true, true, true, true};
 
     private ArgumentsEvaluator evaluator;
 
@@ -65,29 +66,19 @@ final class WorkdayIntlFunction implements FreeRefFunction {
 
         double start;
         int days;
-        int weekendType = 1;
         double[] holidays;
         try {
             start = this.evaluator.evaluateDateArg(args[0], srcCellRow, srcCellCol);
             days = OperandResolver.coerceDoubleToInt(
                     Math.floor(this.evaluator.evaluateNumberArg(args[1], srcCellRow, srcCellCol)));
-            if (args.length >= 3) {
-                if (args[2] != BlankEval.instance) {
-                    weekendType = OperandResolver.coerceDoubleToInt(
-                            this.evaluator.evaluateNumberArg(args[2], srcCellRow, srcCellCol));
-                }
-                if (!WorkdayCalculator.instance.getValidWeekendTypes().contains(weekendType)) {
-                   return ErrorEval.NUM_ERROR;
-                }
+            boolean[] weekend = args.length < 3 ? WorkdayCalculator.standardWeekend()
+                    : WorkdayCalculator.evaluateWeekendArg(args[2], srcCellRow, srcCellCol);
+            if (Arrays.equals(weekend, EVERY_DAY)) {
+                return ErrorEval.VALUE_INVALID;
             }
             ValueEval holidaysCell = args.length >= 4 ? args[3] : null;
             holidays = this.evaluator.evaluateDatesArg(holidaysCell, srcCellRow, srcCellCol);
-            double result = DateUtil.getExcelDate(
-                    WorkdayCalculator.instance.calculateWorkdays(start, days, weekendType, holidays));
-            if (result >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
-                return ErrorEval.NUM_ERROR;
-            }
-            return new NumberEval(result);
+            return new NumberEval(WorkdayCalculator.workday(start, days, weekend, holidays));
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }

@@ -20,8 +20,6 @@ package org.apache.poi.ss.formula.functions;
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ss.formula.eval.*;
-import org.apache.poi.ss.util.DateParser;
-import org.apache.poi.ss.usermodel.DateUtil;
 
 import java.time.DateTimeException;
 
@@ -57,7 +55,12 @@ public class DateValue extends Fixed1ArgFunction {
                 return ErrorEval.VALUE_INVALID;
             }
 
-            return new NumberEval(DateUtil.getExcelDate(DateParser.parseLocalDate(dateText)));
+            Double dateTime = ExcelDates.parseDateTime(dateText);
+            if (dateTime == null) {
+                return ErrorEval.VALUE_INVALID;
+            }
+            // text with only a time has the date 0, like a time of 24 hours or more
+            return new NumberEval(ExcelDates.isTime(dateText) ? 0 : Math.floor(dateTime));
         } catch (DateTimeException dte) {
             LOG.atInfo().log("Failed to parse date", dte);
             return ErrorEval.VALUE_INVALID;

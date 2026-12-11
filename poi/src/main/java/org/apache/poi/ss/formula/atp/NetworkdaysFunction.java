@@ -36,8 +36,11 @@ import org.apache.poi.ss.formula.functions.FreeRefFunction;
  */
 final class NetworkdaysFunction implements FreeRefFunction {
 
-    public static final FreeRefFunction instance = new NetworkdaysFunction(ArgumentsEvaluator.instance);
+    public static final FreeRefFunction instance = new NetworkdaysFunction(ArgumentsEvaluator.instance, false);
+    /** NETWORKDAYS.INTL, which has a weekend argument before the holidays */
+    static final FreeRefFunction INTL = new NetworkdaysFunction(ArgumentsEvaluator.instance, true);
 
+    private final boolean isIntl;
     private ArgumentsEvaluator evaluator;
 
     /**
@@ -45,9 +48,10 @@ final class NetworkdaysFunction implements FreeRefFunction {
      *
      * @param anEvaluator an injected {@link ArgumentsEvaluator}.
      */
-    private NetworkdaysFunction(ArgumentsEvaluator anEvaluator) {
+    private NetworkdaysFunction(ArgumentsEvaluator anEvaluator, boolean isIntl) {
         // enforces singleton
         this.evaluator = anEvaluator;
+        this.isIntl = isIntl;
     }
 
     /**
@@ -57,7 +61,7 @@ final class NetworkdaysFunction implements FreeRefFunction {
      * @return {@link ValueEval} for the number of days between two dates.
      */
     public ValueEval evaluate(ValueEval[] args, OperationEvaluationContext ec) { // NOSONAR
-        if (args.length < 2 || args.length > 3) {
+        if (args.length < 2 || args.length > (isIntl ? 4 : 3)) {
             return ErrorEval.VALUE_INVALID;
         }
 
@@ -69,13 +73,13 @@ final class NetworkdaysFunction implements FreeRefFunction {
         try {
             start = this.evaluator.evaluateDateArg(args[0], srcCellRow, srcCellCol);
             end = this.evaluator.evaluateDateArg(args[1], srcCellRow, srcCellCol);
-            ValueEval holidaysCell = args.length == 3 ? args[2] : null;
+            boolean[] weekend = isIntl && args.length > 2
+                    ? WorkdayCalculator.evaluateWeekendArg(args[2], srcCellRow, srcCellCol)
+                    : WorkdayCalculator.standardWeekend();
+            int holidaysIndex = isIntl ? 3 : 2;
+            ValueEval holidaysCell = args.length > holidaysIndex ? args[holidaysIndex] : null;
             holidays = this.evaluator.evaluateDatesArg(holidaysCell, srcCellRow, srcCellCol);
-            if (start > end) {
-                // Excel returns the negative number of workdays when start_date is after end_date
-                return new NumberEval(-WorkdayCalculator.instance.calculateWorkdays(end, start, holidays));
-            }
-            return new NumberEval(WorkdayCalculator.instance.calculateWorkdays(start, end, holidays));
+            return new NumberEval(WorkdayCalculator.networkdays(start, end, weekend, holidays));
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }

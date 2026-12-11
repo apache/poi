@@ -36,7 +36,6 @@ import org.junit.jupiter.api.Test;
 
 class TestEOMonth {
 
-    private static final double BAD_DATE = -1.0;
 
     private static final double DATE_1900_01_01 = 1.0;
     private static final double DATE_1900_01_31 = 31.0;
@@ -62,9 +61,15 @@ class TestEOMonth {
 
     @Test
     void testEOMonthBadDateValues() {
-        checkValue(0.0, -2, BAD_DATE);
-        checkValue(0.0, -3, BAD_DATE);
-        checkValue(DATE_1900_01_31, -2, BAD_DATE);
+        // a result before 1900-01-00 is #NUM! (it used to come out as the BAD_DATE marker -1)
+        checkError(0.0, -2);
+        checkError(0.0, -3);
+        checkError(DATE_1900_01_31, -2);
+    }
+
+    private void checkError(double startDate, int monthInc) {
+        ValueEval[] ve = {new NumberEval(startDate), new NumberEval(monthInc)};
+        assertEquals(ErrorEval.NUM_ERROR, eOMonth.evaluate(ve, ec));
     }
 
     private void checkValue(double startDate, int monthInc, double expectedResult) {

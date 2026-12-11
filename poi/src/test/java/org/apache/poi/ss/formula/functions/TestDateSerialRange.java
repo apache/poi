@@ -101,7 +101,7 @@ final class TestDateSerialRange {
             assertDouble(fe, cell, "EOMONTH(0,0)", 31, 0);
             assertDouble(fe, cell, "EDATE(0,0)", 0, 0);
             assertDouble(fe, cell, "NETWORKDAYS(0,0)", 0, 0);
-            assertDouble(fe, cell, "WORKDAY(0,1)", 1, 0);
+            assertDouble(fe, cell, "WORKDAY(0,1)", 2, 0);
             // 9999-12-31, a Friday
             assertDouble(fe, cell, "DAY(2958465)", 31, 0);
             assertDouble(fe, cell, "DAY(2958465.9)", 31, 0);

@@ -19,7 +19,6 @@
 
 package org.apache.poi.ss.formula.functions;
 
-import java.util.Calendar;
 
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -72,8 +71,8 @@ public final class WeekdayFunc implements Function {
             if (!DateUtil.isValidExcelDate(serialDate) || serialDate >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
                 return ErrorEval.NUM_ERROR;                     // EXCEL uses this and no VALUE_ERROR
             }
-            Calendar date = DateUtil.getJavaCalendar(serialDate, false);        // (XXX 1904-windowing not respected)
-            int weekday = date.get(Calendar.DAY_OF_WEEK);       // => sunday = 1, monday = 2, ..., saturday = 7
+            // (XXX 1904-windowing not respected)
+            int weekday = (ExcelDates.dayOfWeek(serialDate) + 1) % 7 + 1;       // => sunday = 1, monday = 2, ..., saturday = 7
 
             // extract second parameter
             int returnOption = 1;                   // default value

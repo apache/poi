@@ -24,7 +24,6 @@ import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
-import org.apache.poi.ss.usermodel.DateUtil;
 
 /**
  * Implementation of Excel 'Analysis ToolPak' function WORKDAY()<br>
@@ -69,11 +68,7 @@ final class WorkdayFunction implements FreeRefFunction {
                     Math.floor(this.evaluator.evaluateNumberArg(args[1], srcCellRow, srcCellCol)));
             ValueEval holidaysCell = args.length == 3 ? args[2] : null;
             holidays = this.evaluator.evaluateDatesArg(holidaysCell, srcCellRow, srcCellCol);
-            double result = DateUtil.getExcelDate(WorkdayCalculator.instance.calculateWorkdays(start, days, holidays));
-            if (result >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
-                return ErrorEval.NUM_ERROR;
-            }
-            return new NumberEval(result);
+            return new NumberEval(WorkdayCalculator.workday(start, days, WorkdayCalculator.standardWeekend(), holidays));
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
