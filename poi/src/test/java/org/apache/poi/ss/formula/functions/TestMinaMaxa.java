@@ -91,6 +91,24 @@ final class TestMinaMaxa {
     }
 
     @Test
+    void testTextInArraysIsIgnored() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, "Hello", -1);
+            addRow(sheet, 1, "World", 1);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(12);
+            // an array is not a reference: Excel gives -1 for MAXA({"a",-1}), not 0
+            assertDouble(fe, cell, "MAXA({\"a\",-1})", -1.0);
+            assertDouble(fe, cell, "MINA({\"a\",1})", 1.0);
+            assertDouble(fe, cell, "MAXA({\"a\";-1})", -1.0);
+            // the same cells read as a reference
+            assertDouble(fe, cell, "MAXA(A1:B1)", 0.0);
+            assertDouble(fe, cell, "MINA(A2:B2)", 0.0);
+        }
+    }
+
+    @Test
     void testTextArguments() throws IOException {
         try (HSSFWorkbook wb = new HSSFWorkbook()) {
             HSSFSheet sheet = wb.createSheet();

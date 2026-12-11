@@ -60,6 +60,8 @@ final class TestTrend {
             assertDouble(fe, cell, "TREND(" + DATA + ",B1)", WITH_CONSTANT, TOLERANCE);
             assertDouble(fe, cell, "TREND(" + DATA + ",C1)", WITH_CONSTANT, TOLERANCE);
             assertDouble(fe, cell, "TREND(" + DATA + ",D1)", THROUGH_ORIGIN, TOLERANCE);
+            // an empty const is the same as leaving it out (checked in Excel)
+            assertDouble(fe, cell, "TREND(" + DATA + ",)", WITH_CONSTANT, TOLERANCE);
             assertError(fe, cell, "TREND(" + DATA + ",\"abc\")", FormulaError.VALUE);
         }
     }

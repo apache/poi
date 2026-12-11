@@ -85,6 +85,9 @@ final class TestDollarFr {
             assertDouble(fe, cell, "DOLLARFR(-1.1,10)", -1.1, tolerance);
             assertDouble(fe, cell, "DOLLARFR(1.25,100)", 1.25, tolerance);
             assertDouble(fe, cell, "DOLLARFR(1.5,1000)", 1.5, tolerance);
+            // fraction 1 has scale 10^0 and leaves the number as it is: Excel gives 1.5 for DOLLARFR(1.5,1)
+            assertDouble(fe, cell, "DOLLARFR(1.5,1)", 1.5, tolerance);
+            assertDouble(fe, cell, "DOLLARFR(-1.5,1)", -1.5, tolerance);
             // 10^ceil(log10(fraction)) is 100 for fraction 11
             assertDouble(fe, cell, "DOLLARFR(1.5,11)", 1 + 0.5 * 11 / 100, tolerance);
         }

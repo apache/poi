@@ -238,7 +238,8 @@ public final class Trend implements Function {
             xOrig = evalToArray(args[1]);
             newXOrig = evalToArray(args[2]);
             if (args[3] instanceof MissingArgEval) {
-                throw new EvaluationException(ErrorEval.VALUE_INVALID);
+                // an empty const, as in TREND(y,x,new_x,), is the same as leaving it out: TRUE
+                break;
             }
             // like other logical arguments, const may be a number (0 is FALSE) or a cell reference;
             // an empty cell is FALSE
