@@ -72,6 +72,11 @@ final class ForkedEvaluationSheet implements EvaluationSheet {
     }
 
     @Override
+    public boolean isFiltered() {
+        return _masterSheet.isFiltered();
+    }
+
+    @Override
     public EvaluationCell getCell(int rowIndex, int columnIndex) {
         RowColKey key = new RowColKey(rowIndex, columnIndex);
 

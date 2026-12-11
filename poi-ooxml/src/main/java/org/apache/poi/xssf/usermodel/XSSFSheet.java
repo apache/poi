@@ -4525,6 +4525,38 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
 
     }
 
+    /**
+     * @return whether a filter is applied to this sheet or to one of its tables: not only are there filter buttons,
+     * but there are criteria for the rows to be shown
+     * @since 6.1.0
+     */
+    @Internal
+    public boolean isFiltered() {
+        if (worksheet.isSetSheetPr() && worksheet.getSheetPr().getFilterMode()) {
+            return true;
+        }
+        if (worksheet.isSetAutoFilter() && hasCriteria(worksheet.getAutoFilter())) {
+            return true;
+        }
+        for (XSSFTable table : tables.values()) {
+            CTTable ctTable = table.getCTTable();
+            if (ctTable.isSetAutoFilter() && hasCriteria(ctTable.getAutoFilter())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasCriteria(CTAutoFilter filter) {
+        for (CTFilterColumn column : filter.getFilterColumnList()) {
+            if (column.isSetFilters() || column.isSetTop10() || column.isSetCustomFilters()
+                    || column.isSetDynamicFilter() || column.isSetColorFilter() || column.isSetIconFilter()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public XSSFAutoFilter setAutoFilter(CellRangeAddress range) {
         CTAutoFilter af = worksheet.getAutoFilter();

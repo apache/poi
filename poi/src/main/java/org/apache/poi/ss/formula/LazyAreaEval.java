@@ -139,4 +139,9 @@ final class LazyAreaEval extends AreaEvalBase {
         SheetRefEvaluator _sre = _evaluator.getSheetEvaluator(_evaluator.getFirstSheetIndex());
         return _sre.isRowHidden(getFirstRow() + rowIndex);
     }
+
+    @Override
+    public boolean isRowFiltered(int rowIndex) {
+        return _evaluator.getSheetEvaluator(_evaluator.getFirstSheetIndex()).isRowFiltered(getFirstRow() + rowIndex);
+    }
 }

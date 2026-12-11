@@ -88,4 +88,13 @@ public interface TwoDEval extends ValueEval {
      */
     boolean isRowHidden(int rowIndex);
 
+    /**
+     * @return true if the row is hidden, and it is in a sheet that is filtered
+     * @see Subtotal
+     * @since 6.1.0
+     */
+    default boolean isRowFiltered(int rowIndex) {
+        return false;
+    }
+
 }

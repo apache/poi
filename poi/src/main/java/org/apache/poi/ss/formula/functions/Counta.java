@@ -82,10 +82,10 @@ public final class Counta implements Function {
         }
 
         /**
-         * don't count cells that are subtotals
+         * don't count cells that are subtotals or in filtered rows
          */
         public boolean matches(TwoDEval areEval, int rowIndex, int columnIndex) {
-            return !areEval.isSubTotal(rowIndex, columnIndex);
+            return !areEval.isSubTotal(rowIndex, columnIndex) && !areEval.isRowFiltered(rowIndex);
         }
     };
 

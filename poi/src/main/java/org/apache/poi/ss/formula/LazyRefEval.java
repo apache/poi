@@ -75,6 +75,14 @@ public final class LazyRefEval extends RefEvalBase {
         return _sre.isRowHidden(getRow());
     }
 
+    /**
+     * @return whether the row is hidden, and it is in a sheet that is filtered
+     * @since 6.1.0
+     */
+    public boolean isRowFiltered() {
+        return _evaluator.getSheetEvaluator(_evaluator.getFirstSheetIndex()).isRowFiltered(getRow());
+    }
+
     public String toString() {
         CellReference cr = new CellReference(getRow(), getColumn());
         return getClass().getName() + "[" +

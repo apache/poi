@@ -148,6 +148,14 @@ public abstract class MultiOperandNumericFunction implements Function {
     }
 
     /**
+     * @return true if values in hidden rows of a sheet that is filtered are counted
+     * @see Subtotal
+     */
+    boolean isFilteredRowCounted() {
+        return true;
+    }
+
+    /**
      * Collects values from a single argument
      */
     private void collectValues(ValueEval operand, DoubleList temp) throws EvaluationException {
@@ -163,6 +171,7 @@ public abstract class MultiOperandNumericFunction implements Function {
                         ValueEval ve = ae.getValue(sIx, rrIx, rcIx);
                         if (!isSubtotalCounted() && ae.isSubTotal(rrIx, rcIx)) continue;
                         if (!isHiddenRowCounted() && ae.isRowHidden(rrIx)) continue;
+                        if (!isFilteredRowCounted() && ae.isRowFiltered(rrIx)) continue;
                         collectValue(ve, !treatStringsAsZero(), refStringAsZero, temp);
                     }
                 }
