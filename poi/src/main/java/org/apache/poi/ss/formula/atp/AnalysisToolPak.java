@@ -82,6 +82,7 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "ACCRINTM", SecurityFunctions.ACCRINTM);
         r(m, "AMORDEGRC", null);
         r(m, "AMORLINC", CashFlowFunctions.AMORLINC);
+        r(m, "ARRAYTOTEXT", ToTextFunctions.ARRAYTOTEXT);
         r(m, "AVERAGEIF", AverageIf.instance);
         r(m, "AVERAGEIFS", Averageifs.instance);
         r(m, "BAHTTEXT", null);
@@ -188,7 +189,7 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "INTRATE", SecurityFunctions.INTRATE);
         r(m, "ISEVEN", ParityFunction.IS_EVEN);
         r(m, "ISODD", ParityFunction.IS_ODD);
-        r(m, "JIS", null);
+        r(m, "JIS", builtIn(CharacterFunctions.DBCS));
         r(m, "LCM", Lcm.instance);
         r(m, "LOGNORM.DIST", DistributionFunctions.LOGNORM_DIST);
         r(m, "LOGNORM.INV", DistributionFunctions.LOGNORM_INV);
@@ -250,7 +251,13 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "T.DIST", TDistLt.instance);
         r(m, "T.DIST.2T", TDist2t.instance);
         r(m, "T.DIST.RT", TDistRt.instance);
+        r(m, "TEXTAFTER", DelimiterFunctions.TEXTAFTER);
+        r(m, "TEXTBEFORE", DelimiterFunctions.TEXTBEFORE);
         r(m, "TEXTJOIN", TextJoinFunction.instance);
+        r(m, "TEXTSPLIT", DelimiterFunctions.TEXTSPLIT);
+        r(m, "UNICHAR", CharacterFunctions.UNICHAR);
+        r(m, "UNICODE", CharacterFunctions.UNICODE);
+        r(m, "VALUETOTEXT", ToTextFunctions.VALUETOTEXT);
         r(m, "WEEKNUM", WeekNum.instance);
         r(m, "WEIBULL.DIST", DistributionFunctions.WEIBULL_DIST);
         r(m, "WORKDAY", WorkdayFunction.instance);

@@ -45,7 +45,7 @@ public class Code extends Fixed1ArgFunction {
             return ErrorEval.VALUE_INVALID;
         }
 
-        int code = text.charAt(0);
+        int code = CharacterFunctions.toAnsi(text.charAt(0));
 
         return new NumberEval(code);
     }
