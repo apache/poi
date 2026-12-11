@@ -218,17 +218,18 @@ public final class FunctionEval {
         retval[199] = new DStarRunner(DStarRunner.DStarAlgorithmEnum.DCOUNTA);
 
         //204: USDOLLAR (YEN in BIFF3)
-        //205: FINDB
-        //206: SEARCHB
-        //207: REPLACEB
-        //208: LEFTB
-        //209: RIGHTB
-        //210: MIDB
-        //211: LENB
+        // a character only counts as two bytes if the default language of Excel is Chinese, Japanese or Korean
+        retval[205] = TextFunction.FIND; // FINDB
+        retval[206] = TextFunction.SEARCH; // SEARCHB
+        retval[207] = new Replace(); // REPLACEB
+        retval[208] = TextFunction.LEFT; // LEFTB
+        retval[209] = TextFunction.RIGHT; // RIGHTB
+        retval[210] = TextFunction.MID; // MIDB
+        retval[211] = TextFunction.LEN; // LENB
         retval[212] = NumericFunction.ROUNDUP;
         retval[213] = NumericFunction.ROUNDDOWN;
-        //214: ASC
-        //215: DBCS (JIS in BIFF3)
+        retval[214] = CharacterFunctions.ASC;
+        retval[215] = CharacterFunctions.DBCS;
         retval[216] = new Rank();
         retval[219] = new Address();
         retval[220] = new Days360();

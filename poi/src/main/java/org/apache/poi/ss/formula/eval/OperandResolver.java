@@ -287,7 +287,7 @@ public final class OperandResolver {
      */
     public static double coerceValueToDouble(ValueEval ev) throws EvaluationException {
 
-        if (ev == BlankEval.instance) {
+        if (ev == BlankEval.instance || ev == MissingArgEval.instance) {
             return 0.0;
         }
         if (ev instanceof NumericValueEval num) {
@@ -367,7 +367,7 @@ public final class OperandResolver {
         if (ve instanceof StringValueEval sve) {
             return sve.getStringValue();
         }
-        if (ve == BlankEval.instance) {
+        if (ve == BlankEval.instance || ve == MissingArgEval.instance) {
             return "";
         }
         throw new IllegalArgumentException("Unexpected eval class (" + ve.getClass().getName() + ")");
