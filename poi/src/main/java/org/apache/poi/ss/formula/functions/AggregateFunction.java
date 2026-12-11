@@ -246,7 +246,8 @@ public abstract class AggregateFunction extends MultiOperandNumericFunction {
     public static final Function SMALL = new LargeSmall(false);
     public static final Function STDEV = new AggregateFunction() {
         protected double evaluate(double[] values) throws EvaluationException {
-            if (values.length < 1) {
+            if (values.length < 2) {
+                // a sample needs at least two values, as in Excel
                 throw new EvaluationException(ErrorEval.DIV_ZERO);
             }
             return StatsLib.stdev(values);
@@ -257,13 +258,18 @@ public abstract class AggregateFunction extends MultiOperandNumericFunction {
             if (values.length < 1) {
                 throw new EvaluationException(ErrorEval.DIV_ZERO);
             }
+            if (values.length == 1) {
+                // the population standard deviation of a single value is 0, as in Excel
+                return 0;
+            }
             return StatsLib.stdevp(values);
         }
     };
     public static final Function STDEVA = new AggregateFunctionA() {
         @Override
         protected double evaluate(double[] values) throws EvaluationException {
-            if (values.length < 1) {
+            if (values.length < 2) {
+                // a sample needs at least two values, as in Excel
                 throw new EvaluationException(ErrorEval.DIV_ZERO);
             }
             return StatsLib.stdev(values);
@@ -274,6 +280,10 @@ public abstract class AggregateFunction extends MultiOperandNumericFunction {
         protected double evaluate(double[] values) throws EvaluationException {
             if (values.length < 1) {
                 throw new EvaluationException(ErrorEval.DIV_ZERO);
+            }
+            if (values.length == 1) {
+                // the population standard deviation of a single value is 0, as in Excel
+                return 0;
             }
             return StatsLib.stdevp(values);
         }
@@ -290,7 +300,8 @@ public abstract class AggregateFunction extends MultiOperandNumericFunction {
     };
     public static final Function VAR = new AggregateFunction() {
         protected double evaluate(double[] values) throws EvaluationException {
-            if (values.length < 1) {
+            if (values.length < 2) {
+                // a sample needs at least two values, as in Excel
                 throw new EvaluationException(ErrorEval.DIV_ZERO);
             }
             return StatsLib.var(values);
@@ -301,13 +312,18 @@ public abstract class AggregateFunction extends MultiOperandNumericFunction {
             if (values.length < 1) {
                 throw new EvaluationException(ErrorEval.DIV_ZERO);
             }
+            if (values.length == 1) {
+                // the population variance of a single value is 0, as in Excel
+                return 0;
+            }
             return StatsLib.varp(values);
         }
     };
     public static final Function VARA = new AggregateFunctionA() {
         @Override
         protected double evaluate(double[] values) throws EvaluationException {
-            if (values.length < 1) {
+            if (values.length < 2) {
+                // a sample needs at least two values, as in Excel
                 throw new EvaluationException(ErrorEval.DIV_ZERO);
             }
             return StatsLib.var(values);
@@ -318,6 +334,10 @@ public abstract class AggregateFunction extends MultiOperandNumericFunction {
         protected double evaluate(double[] values) throws EvaluationException {
             if (values.length < 1) {
                 throw new EvaluationException(ErrorEval.DIV_ZERO);
+            }
+            if (values.length == 1) {
+                // the population variance of a single value is 0, as in Excel
+                return 0;
             }
             return StatsLib.varp(values);
         }

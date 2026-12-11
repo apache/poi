@@ -21,12 +21,14 @@ import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
 import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 
 import static org.apache.poi.ss.util.Utils.addRow;
 import static org.apache.poi.ss.util.Utils.assertDouble;
+import static org.apache.poi.ss.util.Utils.assertError;
 
 /**
  * Testcase for functions: STDEV(), STDEVP(), STDEV.S(), STDEV.P(), STDEVA(), STDEVPA()
@@ -75,6 +77,27 @@ public class TestStdev {
             assertDouble(fe, cell, "STDEV(A2:A7)", 3.559026084010437, 0.00000000001);
             assertDouble(fe, cell, "STDEVPA(A2:A7)", 4.149966532662911, 0.00000000001);
             assertDouble(fe, cell, "STDEVP(A2:A7)", 3.082207001484488, 0.00000000001);
+        }
+    }
+
+    @Test
+    void testSingleValue() throws IOException {
+        try (HSSFWorkbook wb = initWorkbook1()) {
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = wb.getSheetAt(0).getRow(0).createCell(12);
+            // the population standard deviation of a single value is 0
+            assertDouble(fe, cell, "STDEVP(5)", 0);
+            assertDouble(fe, cell, "STDEV.P(5)", 0);
+            assertDouble(fe, cell, "STDEVPA(5)", 0);
+            assertDouble(fe, cell, "STDEVP(A3)", 0);
+            assertDouble(fe, cell, "STDEVPA(A3)", 0);
+            assertDouble(fe, cell, "SUBTOTAL(8,A3)", 0);
+            // the sample standard deviation needs at least two values
+            assertError(fe, cell, "STDEV(5)", FormulaError.DIV0);
+            assertError(fe, cell, "STDEV.S(5)", FormulaError.DIV0);
+            assertError(fe, cell, "STDEVA(5)", FormulaError.DIV0);
+            assertError(fe, cell, "STDEV(A3)", FormulaError.DIV0);
+            assertError(fe, cell, "SUBTOTAL(7,A3)", FormulaError.DIV0);
         }
     }
 

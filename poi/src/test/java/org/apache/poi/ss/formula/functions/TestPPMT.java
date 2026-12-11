@@ -20,12 +20,17 @@
 package org.apache.poi.ss.formula.functions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import org.apache.poi.hssf.HSSFTestDataSamples;
 import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
 import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.formula.eval.ErrorEval;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
+import org.apache.poi.ss.formula.eval.NumberEval;
+import org.apache.poi.ss.formula.eval.ValueEval;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -53,5 +58,45 @@ final class TestPPMT {
         fe.evaluate(ex1cell2);
         assertEquals(-27598.05, ex1cell2.getNumericCellValue(), 0.1);
 
+    }
+
+    @Test
+    void testFutureValueAndType() {
+        // Microsoft PPMT examples and the OpenFormula PPMT test cases
+        confirmValue(-299.41014550087743, 0.08, 10, 24, 10000);
+        confirmValue(-203.77351404932824, 0.08, 5, 24, 10000, 0);
+        confirmValue(-359.2921746010529, 0.08, 10, 24, 10000, 2000);
+        confirmValue(-277.2316162045156, 0.08, 10, 24, 10000, 0, 1);
+        confirmValue(-332.6779394454188, 0.08, 10, 24, 10000, 2000, 1);
+        // any non-zero type means payment at the beginning of the period
+        confirmValue(-332.6779394454188, 0.08, 10, 24, 10000, 2000, -1);
+        // with payments in advance the whole first payment is principal: PPMT = PMT
+        confirmValue(-907.1625363357336, 0.08, 1, 24, 10000, 2000, 1);
+    }
+
+    @Test
+    void testMissingOptionalArguments() {
+        ValueEval[] args = { new NumberEval(0.08), new NumberEval(10), new NumberEval(24),
+                new NumberEval(10000), MissingArgEval.instance, new NumberEval(1) };
+        NumberEval result = assertInstanceOf(NumberEval.class, new PPMT().evaluate(args, 0, 0));
+        assertEquals(-277.2316162045156, result.getNumberValue(), 1e-9);
+    }
+
+    @Test
+    void testWrongNumberOfArguments() {
+        ValueEval[] three = { new NumberEval(0.08), new NumberEval(10), new NumberEval(24) };
+        assertEquals(ErrorEval.VALUE_INVALID, new PPMT().evaluate(three, 0, 0));
+        ValueEval[] seven = { new NumberEval(0.08), new NumberEval(10), new NumberEval(24),
+                new NumberEval(10000), new NumberEval(0), new NumberEval(0), new NumberEval(0) };
+        assertEquals(ErrorEval.VALUE_INVALID, new PPMT().evaluate(seven, 0, 0));
+    }
+
+    private static void confirmValue(double expected, double... args) {
+        ValueEval[] evals = new ValueEval[args.length];
+        for (int i = 0; i < args.length; i++) {
+            evals[i] = new NumberEval(args[i]);
+        }
+        NumberEval result = assertInstanceOf(NumberEval.class, new PPMT().evaluate(evals, 0, 0));
+        assertEquals(expected, result.getNumberValue(), 1e-9);
     }
 }
