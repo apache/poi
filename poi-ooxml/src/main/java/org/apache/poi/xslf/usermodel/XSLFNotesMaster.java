@@ -25,6 +25,7 @@ import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.sl.usermodel.MasterSheet;
 import org.apache.poi.util.Beta;
+import org.apache.poi.xddf.usermodel.XDDFColorMapping;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMaster;
 import org.openxmlformats.schemas.presentationml.x2006.main.NotesMasterDocument;
@@ -101,6 +102,14 @@ import org.openxmlformats.schemas.presentationml.x2006.main.NotesMasterDocument;
     @Override
     boolean isSupportTheme() {
         return true;
+    }
+
+    /**
+     * @return the color mapping of this notes master, or null if none is defined
+     * @since 6.1.0
+     */
+    public XDDFColorMapping getColorMapping() {
+        return getColorMapping(_slide.getClrMap());
     }
 
     @Override

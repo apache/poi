@@ -2666,3 +2666,11 @@ org/openxmlformats/schemas/drawingml/x2006/main/impl/STEffectContainerTypeImpl
 org/openxmlformats/schemas/drawingml/x2006/main/impl/CTPresetTextShapeImpl
 org/openxmlformats/schemas/drawingml/x2006/main/CTPresetTextShape
 org/openxmlformats/schemas/drawingml/x2006/main/impl/STTextShapeTypeImpl
+org/openxmlformats/schemas/drawingml/x2006/main/CTPresetShadowEffect
+org/openxmlformats/schemas/drawingml/x2006/main/impl/CTPresetShadowEffectImpl
+org/openxmlformats/schemas/drawingml/x2006/main/impl/STPresetShadowValImpl
+org/openxmlformats/schemas/drawingml/x2006/main/impl/CTFillOverlayEffectImpl
+org/openxmlformats/schemas/drawingml/x2006/main/CTFillOverlayEffect
+org/openxmlformats/schemas/drawingml/x2006/main/impl/STBlendModeImpl
+org/openxmlformats/schemas/drawingml/x2006/main/CTBlendEffect
+org/openxmlformats/schemas/drawingml/x2006/main/impl/CTBlendEffectImpl

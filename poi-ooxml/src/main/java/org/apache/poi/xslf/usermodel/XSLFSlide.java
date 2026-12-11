@@ -34,6 +34,7 @@ import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.sl.usermodel.Slide;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.NotImplemented;
+import org.apache.poi.xddf.usermodel.XDDFColorMapping;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupTransform2D;
@@ -433,6 +434,22 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
     public String getSlideName() {
         final CTCommonSlideData cSld = getXmlObject().getCSld();
         return cSld.isSetName() ? cSld.getName() : "Slide"+getSlideNumber();
+    }
+
+    /**
+     * @return the color mapping override, or null if this slide inherits the master mapping
+     * @since 6.1.0
+     */
+    public XDDFColorMapping getColorMappingOverride() {
+        return getColorMappingOverride(_slide.getClrMapOvr());
+    }
+
+    /**
+     * @return the color mapping override, creating one if this slide inherits the master mapping
+     * @since 6.1.0
+     */
+    public XDDFColorMapping getOrCreateColorMappingOverride() {
+        return getOrCreateColorMappingOverride(_slide.getClrMapOvr(), _slide::addNewClrMapOvr);
     }
 
     @Override

@@ -29,6 +29,7 @@ import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.sl.usermodel.MasterSheet;
 import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.util.Beta;
+import org.apache.poi.xddf.usermodel.XDDFColorMapping;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextListStyle;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackground;
@@ -155,6 +156,14 @@ import org.openxmlformats.schemas.presentationml.x2006.main.SldMasterDocument;
         } else {
             return null;
         }
+    }
+
+    /**
+     * @return the color mapping of this slide master, or null if none is defined
+     * @since 6.1.0
+     */
+    public XDDFColorMapping getColorMapping() {
+        return getColorMapping(_slide.getClrMap());
     }
 
     @Override

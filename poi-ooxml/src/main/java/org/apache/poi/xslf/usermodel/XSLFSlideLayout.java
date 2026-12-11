@@ -27,6 +27,7 @@ import org.apache.poi.sl.usermodel.MasterSheet;
 import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.XDDFColorMapping;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackground;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideLayout;
@@ -143,6 +144,22 @@ implements MasterSheet<XSLFShape,XSLFTextParagraph> {
         return SlideLayout.values()[ordinal];
     }
 
+
+    /**
+     * @return the color mapping override, or null if this layout inherits the master mapping
+     * @since 6.1.0
+     */
+    public XDDFColorMapping getColorMappingOverride() {
+        return getColorMappingOverride(_layout.getClrMapOvr());
+    }
+
+    /**
+     * @return the color mapping override, creating one if this layout inherits the master mapping
+     * @since 6.1.0
+     */
+    public XDDFColorMapping getOrCreateColorMappingOverride() {
+        return getOrCreateColorMappingOverride(_layout.getClrMapOvr(), _layout::addNewClrMapOvr);
+    }
 
     @Override
     String mapSchemeColor(String schemeColor) {

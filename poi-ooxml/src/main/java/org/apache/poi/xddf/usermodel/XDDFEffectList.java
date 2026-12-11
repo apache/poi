@@ -20,6 +20,8 @@ package org.apache.poi.xddf.usermodel;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectList;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTFillOverlayEffect;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetShadowEffect;
 
 @Beta
 public class XDDFEffectList {
@@ -33,5 +35,35 @@ public class XDDFEffectList {
     @Internal
     public CTEffectList getXmlObject() {
         return list;
+    }
+
+    public XDDFFillOverlayEffect getFillOverlay() {
+        return list.isSetFillOverlay() ? new XDDFFillOverlayEffect(list.getFillOverlay()) : null;
+    }
+
+    public XDDFFillOverlayEffect getOrCreateFillOverlay() {
+        CTFillOverlayEffect effect = list.isSetFillOverlay() ? list.getFillOverlay() : list.addNewFillOverlay();
+        return new XDDFFillOverlayEffect(effect);
+    }
+
+    public void removeFillOverlay() {
+        if (list.isSetFillOverlay()) {
+            list.unsetFillOverlay();
+        }
+    }
+
+    public XDDFPresetShadowEffect getPresetShadow() {
+        return list.isSetPrstShdw() ? new XDDFPresetShadowEffect(list.getPrstShdw()) : null;
+    }
+
+    public XDDFPresetShadowEffect getOrCreatePresetShadow() {
+        CTPresetShadowEffect effect = list.isSetPrstShdw() ? list.getPrstShdw() : list.addNewPrstShdw();
+        return new XDDFPresetShadowEffect(effect);
+    }
+
+    public void removePresetShadow() {
+        if (list.isSetPrstShdw()) {
+            list.unsetPrstShdw();
+        }
     }
 }

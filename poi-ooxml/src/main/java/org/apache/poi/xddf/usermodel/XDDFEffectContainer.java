@@ -17,6 +17,9 @@
 
 package org.apache.poi.xddf.usermodel;
 
+import java.util.Arrays;
+import java.util.List;
+
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectContainer;
@@ -51,5 +54,19 @@ public class XDDFEffectContainer {
         } else {
             container.setType(type.underlying);
         }
+    }
+
+    public List<XDDFBlendEffect> getBlendEffects() {
+        return Arrays.stream(container.getBlendArray())
+            .map(XDDFBlendEffect::new)
+            .toList();
+    }
+
+    public XDDFBlendEffect addNewBlend() {
+        return new XDDFBlendEffect(container.addNewBlend());
+    }
+
+    public void removeBlend(int index) {
+        container.removeBlend(index);
     }
 }

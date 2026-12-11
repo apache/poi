@@ -19,6 +19,7 @@
 
 package org.apache.poi.xslf.usermodel;
 
+import org.apache.poi.xddf.usermodel.XDDFTableStyleTextStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTablePartStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyle;
 
@@ -46,6 +47,18 @@ public class XSLFTableStyle {
 
     public String getStyleId(){
         return _tblStyle.getStyleId();
+    }
+
+    /**
+     * @param part the table part to read
+     * @return the text style of the given table part, or null if none is defined
+     * @since 6.1.0
+     */
+    public XDDFTableStyleTextStyle getTextStyle(TablePartStyle part) {
+        CTTablePartStyle tps = getTablePartStyle(part);
+        return (tps == null || !tps.isSetTcTxStyle())
+            ? null
+            : new XDDFTableStyleTextStyle(tps.getTcTxStyle());
     }
 
     /**

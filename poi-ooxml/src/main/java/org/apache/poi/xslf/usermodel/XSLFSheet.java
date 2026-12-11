@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 import javax.xml.namespace.QName;
 
@@ -59,6 +60,7 @@ import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.XDDFColorMapping;
 import org.apache.poi.xddf.usermodel.chart.XDDFChart;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
@@ -989,5 +991,30 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
             };
         }
         return (schemeMap == null) ? null : schemeMap.toString();
+    }
+
+    protected XDDFColorMapping getColorMapping(CTColorMapping cmap) {
+        return cmap == null ? null : new XDDFColorMapping(cmap);
+    }
+
+    protected XDDFColorMapping getColorMappingOverride(CTColorMappingOverride cmapOver) {
+        return (cmapOver == null || !cmapOver.isSetOverrideClrMapping())
+            ? null
+            : new XDDFColorMapping(cmapOver.getOverrideClrMapping());
+    }
+
+    protected XDDFColorMapping getOrCreateColorMappingOverride(
+            CTColorMappingOverride cmapOver, Supplier<CTColorMappingOverride> creator) {
+        CTColorMappingOverride override = cmapOver;
+        if (override == null) {
+            override = creator.get();
+        }
+        if (override.isSetMasterClrMapping()) {
+            override.unsetMasterClrMapping();
+        }
+        CTColorMapping mapping = override.isSetOverrideClrMapping()
+            ? override.getOverrideClrMapping()
+            : override.addNewOverrideClrMapping();
+        return new XDDFColorMapping(mapping);
     }
 }
