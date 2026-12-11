@@ -24,6 +24,33 @@ import org.apache.poi.ss.formula.eval.RefEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 
 public final class Column {
+
+    /**
+     * COLUMN, which returns all the columns of an area in an array formula, or as part of the argument of an
+     * {@link ArrayMode} function
+     * @since 6.1.0
+     */
+    public static final Function instance = new ArrayInstance();
+
+    private static final class ArrayInstance implements Function, ArrayFunction {
+        @Override
+        public ValueEval evaluate(ValueEval[] args, int srcRowIndex, int srcColumnIndex) {
+            return Column.evaluate(args, srcRowIndex, srcColumnIndex);
+        }
+
+        @Override
+        public ValueEval evaluateArray(ValueEval[] args, int srcRowIndex, int srcColumnIndex) {
+            if (args.length == 1 && args[0] instanceof AreaEval area && area.getWidth() > 1) {
+                ValueEval[] columns = new ValueEval[area.getWidth()];
+                for (int i = 0; i < columns.length; i++) {
+                    columns[i] = new NumberEval(area.getFirstColumn() + i + 1.);
+                }
+                return ClippedAreas.result(srcRowIndex, srcColumnIndex, 1, columns.length, 1, columns);
+            }
+            return evaluate(args, srcRowIndex, srcColumnIndex);
+        }
+    }
+
     public static ValueEval evaluate(ValueEval[] args, int srcRowIndex, int srcColumnIndex) {
         if (args.length > 1) {
             return ErrorEval.VALUE_INVALID;

@@ -939,8 +939,8 @@ public final class WorkbookEvaluator {
     }
 
     /**
-     * Whether the formula of the given cell calls {@code SUBTOTAL}, so that an enclosing
-     * {@code SUBTOTAL} skips it. Working that out means looking at the cell's tokens, which for
+     * Whether the formula of the given cell calls {@code SUBTOTAL} or {@code AGGREGATE}, so that an enclosing
+     * one of these skips it. Working that out means looking at the cell's tokens, which for
      * XSSF means parsing its formula, so the answer is kept with the cell's cache entry and
      * forgotten when the cell is notified as changed.
      *
@@ -953,7 +953,7 @@ public final class WorkbookEvaluator {
         if (known == null) {
             boolean subtotal = false;
             for (Ptg ptg : _workbook.getFormulaTokens(cell)) {
-                if (ptg instanceof FuncVarPtg f && "SUBTOTAL".equals(f.getName())) {
+                if (ptg instanceof FuncVarPtg f && "SUBTOTAL".equals(f.getName()) || isAggregate(ptg)) {
                     subtotal = true;
                     break;
                 }
@@ -962,6 +962,14 @@ public final class WorkbookEvaluator {
             cce.setSubTotal(known);
         }
         return known;
+    }
+
+    private boolean isAggregate(Ptg ptg) {
+        if (ptg instanceof NamePtg || ptg instanceof NameXPtg || ptg instanceof NameXPxg) {
+            String name = localFunctionName(ptg);
+            return name != null && findUserDefinedFunction(name) == Aggregate.instance;
+        }
+        return false;
     }
 
     /**

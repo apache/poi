@@ -82,6 +82,7 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "ACCRINTM", SecurityFunctions.ACCRINTM);
         r(m, "ACOT", EngineeringFunctions.ACOT);
         r(m, "ACOTH", EngineeringFunctions.ACOTH);
+        r(m, "AGGREGATE", Aggregate.instance);
         r(m, "AMORDEGRC", CashFlowFunctions.AMORDEGRC);
         r(m, "AMORLINC", CashFlowFunctions.AMORLINC);
         r(m, "ARABIC", BaseFunctions.ARABIC);
