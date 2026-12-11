@@ -125,7 +125,7 @@ public class OOXMLLiteAgent {
                     write(logPath, className.substring(0, className.length() - "$Enum".length()), hashes);
                 }
             }
-            return bytes;
+            return null;
         }
     }
 
