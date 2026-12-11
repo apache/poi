@@ -55,6 +55,7 @@ import org.apache.poi.sl.usermodel.PlaceableShape;
 import org.apache.poi.sl.usermodel.PlaceholderDetails;
 import org.apache.poi.sl.usermodel.SimpleShape;
 import org.apache.poi.sl.usermodel.Slide;
+import org.apache.poi.sl.usermodel.StrokeStyle;
 import org.apache.poi.sl.usermodel.TextParagraph;
 import org.apache.poi.sl.usermodel.TextParagraph.BulletStyle;
 import org.apache.poi.sl.usermodel.TextParagraph.TextAlign;
@@ -502,6 +503,12 @@ public class DrawTextParagraph implements Drawable {
         Insets2D insets = ts.getInsets();
         double leftInset = insets.left;
         double rightInset = insets.right;
+        StrokeStyle strokeStyle = ts.getStrokeStyle();
+        if (strokeStyle != null && strokeStyle.getPaint() != null) {
+            double halfLineWidth = strokeStyle.getLineWidth() / 2;
+            leftInset += halfLineWidth;
+            rightInset += halfLineWidth;
+        }
 
         int indentLevel = paragraph.getIndentLevel();
         if (indentLevel == -1) {
