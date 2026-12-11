@@ -73,6 +73,9 @@ public final class AnalysisToolPak implements UDFFinder {
         final String prefix = "_xlfn.";
         // case-sensitive
         if(name.startsWith(prefix)) name = name.substring(prefix.length());
+        // and some worksheet functions, like FILTER, also _xlws.
+        final String worksheetPrefix = "_xlws.";
+        if(name.startsWith(worksheetPrefix)) name = name.substring(worksheetPrefix.length());
 
         return name.toUpperCase(Locale.ROOT);
     }
@@ -171,6 +174,7 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "FACTDOUBLE", FactDouble.instance);
         r(m, "FLOOR.MATH", FloorMath.instance);
         r(m, "FLOOR.PRECISE", FloorPrecise.instance);
+        r(m, "FILTER", FilterFunction.instance);
         r(m, "FORECAST.LINEAR", Forecast.instance);
         r(m, "FVSCHEDULE", CashFlowFunctions.FVSCHEDULE);
         r(m, "GAMMA", DistributionFunctions.GAMMA);
