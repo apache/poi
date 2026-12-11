@@ -75,6 +75,22 @@ final class TestMinaMaxa {
     }
 
     @Test
+    void testEmptyCellsAreIgnored() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, -1, null, 2);
+            addRow(sheet, 2, 1);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(12);
+            assertDouble(fe, cell, "MAXA(A1:A2)", -1.0);
+            assertDouble(fe, cell, "MAXA(A1:B1)", -1.0);
+            assertDouble(fe, cell, "MINA(A3:A5)", 1.0);
+            // no values at all
+            assertDouble(fe, cell, "MAXA(A4:A5)", 0.0);
+        }
+    }
+
+    @Test
     void testTextArguments() throws IOException {
         try (HSSFWorkbook wb = new HSSFWorkbook()) {
             HSSFSheet sheet = wb.createSheet();
