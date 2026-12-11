@@ -29,6 +29,7 @@ import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.MissingArgEval;
+import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.RefEval;
 import org.apache.poi.ss.formula.eval.RefListEval;
@@ -128,6 +129,10 @@ public final class Aggregate implements FreeRefFunction, ArrayMode {
             }
             for (int i = 2; i < args.length; i++) {
                 values.addReference(args[i]);
+            }
+            if (function instanceof Counta) {
+                // COUNTA counts every value of an array, also the empty one that stands for nothing
+                return new NumberEval(values.list.size());
             }
             return function.evaluate(new ValueEval[]{values.toArea()}, row, column);
         } catch (EvaluationException e) {

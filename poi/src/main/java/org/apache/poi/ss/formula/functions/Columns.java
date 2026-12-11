@@ -33,10 +33,11 @@ public final class Columns extends Fixed1ArgFunction {
         int result;
         if (arg0 instanceof TwoDEval twoDEval) {
             result = twoDEval.getWidth();
-        } else if (arg0 instanceof RefEval) {
+        } else if (arg0 instanceof ErrorEval) {
+            return arg0;
+        } else {
+            // like Excel, a single value is an array of one row and one column
             result = 1;
-        } else { // anything else is not valid argument
-            return ErrorEval.VALUE_INVALID;
         }
         return new NumberEval(result);
     }
