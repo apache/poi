@@ -1164,6 +1164,20 @@ public final class WorkbookEvaluator {
     }
 
     /**
+     * Register an ATP function in runtime.
+     *
+     * @param name the function name
+     * @param func the function to register
+     * @param force force registration even if the function is already registered or unknown to POI
+     * @throws IllegalArgumentException if the function is unknown or already registered (and {@code force} is not true).
+     * @see AnalysisToolPak#registerFunction(String, FreeRefFunction, boolean)
+     * @since 6.1.0
+     */
+    public static void registerFunction(String name, FreeRefFunction func, boolean force) {
+        AnalysisToolPak.registerFunction(name, func, force);
+    }
+
+    /**
      * Register a function in runtime.
      *
      * @param name the function name
@@ -1173,6 +1187,21 @@ public final class WorkbookEvaluator {
      */
     public static void registerFunction(String name, Function func) {
         FunctionEval.registerFunction(name, func);
+    }
+
+    /**
+     * Register a function in runtime, or replace the implementation of one.
+     *
+     * @param name the function name
+     * @param func the function to register
+     * @param force force registration even if the function is already registered or POI implements it
+     * @throws IllegalArgumentException if the function is unknown, cannot be replaced, or is already registered
+     *      (and {@code force} is not true).
+     * @see FunctionEval#registerFunction(String, Function, boolean)
+     * @since 6.1.0
+     */
+    public static void registerFunction(String name, Function func, boolean force) {
+        FunctionEval.registerFunction(name, func, force);
     }
 
     public void setDebugEvaluationOutputForNextEval(boolean value) {

@@ -19,10 +19,10 @@ package org.apache.poi.ss.formula.atp;
 
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
@@ -62,18 +62,21 @@ public final class AnalysisToolPak implements UDFFinder {
     }
 
     public FreeRefFunction findFunction(String name) {
+        return _functionsByName.get(toKey(name));
+    }
+
+    private static String toKey(String name) {
         // functions that are available in Excel 2007+ have a prefix _xlfn.
         // if you save such a .xlsx workbook as .xls
         final String prefix = "_xlfn.";
         // case-sensitive
         if(name.startsWith(prefix)) name = name.substring(prefix.length());
 
-        // FIXME: inconsistent case-sensitivity
-        return _functionsByName.get(name.toUpperCase(Locale.ROOT));
+        return name.toUpperCase(Locale.ROOT);
     }
 
     private Map<String, FreeRefFunction> createFunctionsMap() {
-        Map<String, FreeRefFunction> m = new HashMap<>(127);
+        Map<String, FreeRefFunction> m = new ConcurrentHashMap<>();
 
         r(m, "ACCRINT", SecurityFunctions.ACCRINT);
         r(m, "ACCRINTM", SecurityFunctions.ACCRINTM);
@@ -278,8 +281,7 @@ public final class AnalysisToolPak implements UDFFinder {
 
     public static boolean isATPFunction(String name){
         AnalysisToolPak inst = (AnalysisToolPak)instance;
-        // FIXME: inconsistent case-sensitivity
-        return inst._functionsByName.containsKey(name);
+        return inst._functionsByName.containsKey(toKey(name));
     }
 
     /**
@@ -332,9 +334,12 @@ public final class AnalysisToolPak implements UDFFinder {
 
     /**
      * Register an ATP function in runtime.
+     * <p>
+     * This affects all the workbooks of the JVM. Register functions before evaluating formulas, as the
+     * results that an evaluator has cached do not change.
      *
      * @param name  the function name
-     * @param func  the function to register
+     * @param func  the function to register; <code>null</code> removes a function
      * @param force force registration even if the function is already registered or unknown to POI
      * @throws IllegalArgumentException if the function is unknown or already registered (and `force` is not true).
      * @since 5.5.0
@@ -366,8 +371,11 @@ public final class AnalysisToolPak implements UDFFinder {
             }
         }
 
-        // FIXME: inconsistent case-sensitivity
-        inst._functionsByName.put(name, func);
+        if (func == null) {
+            inst._functionsByName.remove(toKey(name));
+        } else {
+            inst._functionsByName.put(toKey(name), func);
+        }
     }
 
 }
