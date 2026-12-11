@@ -23,6 +23,11 @@ public abstract class MinaMaxa extends MultiOperandNumericFunction {
         super(true, true);
     }
 
+    @Override
+    protected boolean isReferenceStringCountedAsZero() {
+        return true;
+    }
+
     public static final Function MAXA = new MinaMaxa() {
         protected double evaluate(double[] values) {
             return values.length > 0 ? MathX.max(values) : 0;

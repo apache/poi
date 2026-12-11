@@ -76,6 +76,16 @@ public abstract class MultiOperandNumericFunction implements Function {
         return false;
     }
 
+    /**
+     * Functions like MAXA() and MINA() count text in references as 0.0 (MAX() and MIN()
+     * ignore it), but still parse text passed directly as an argument.
+     *
+     * @return whether text in references is counted as 0.0
+     */
+    protected boolean isReferenceStringCountedAsZero() {
+        return false;
+    }
+
     public final ValueEval evaluate(ValueEval[] args, int srcCellRow, int srcCellCol) {
         try {
             double[] values = getNumberArray(args);
@@ -206,7 +216,10 @@ public abstract class MultiOperandNumericFunction implements Function {
         }
         if (ve instanceof StringValueEval sve) {
             if (isViaReference) {
-                // ignore all ref strings
+                // ref strings are ignored, or counted as 0.0 by functions like MAXA()
+                if (isReferenceStringCountedAsZero()) {
+                    temp.add(0.0);
+                }
                 return;
             }
             if (treatStringsAsZero()) {
