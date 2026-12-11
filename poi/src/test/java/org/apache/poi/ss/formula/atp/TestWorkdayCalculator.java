@@ -68,6 +68,14 @@ class TestWorkdayCalculator {
     }
 
     @Test
+    void testCalculateWorkdaysShouldCountARepeatedHolidayOnce() {
+        final double A_MONDAY = DateUtil.getExcelDate(d(2011, 12, 12));
+        final double A_FRIDAY = DateUtil.getExcelDate(d(2011, 12, 16));
+        final double A_WEDNESDAY = DateUtil.getExcelDate(d(2011, 12, 14));
+        assertEquals(4, WorkdayCalculator.instance.calculateWorkdays(A_MONDAY, A_FRIDAY, new double[]{ A_WEDNESDAY, A_WEDNESDAY }));
+    }
+
+    @Test
     void testCalculateWorkdaysOnSameDayShouldReturn1ForWeekdays() {
         final double A_MONDAY = DateUtil.getExcelDate(d(2017, 1, 2));
         assertEquals(1, WorkdayCalculator.instance.calculateWorkdays(A_MONDAY, A_MONDAY, new double[0]));

@@ -19,6 +19,7 @@ package org.apache.poi.ss.formula.atp;
 
 import static org.apache.poi.ss.formula.eval.ErrorEval.VALUE_INVALID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.AreaEvalBase;
+import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.NumericValueEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
@@ -97,6 +99,22 @@ class TestNetworkdaysFunction {
         assertEquals(105, (int) ((NumericValueEval) NetworkdaysFunction.instance.evaluate(new ValueEval[]{
                 new StringEval(STARTING_DATE), new StringEval(END_DATE),
                 new MockAreaEval(FIRST_HOLIDAY, SECOND_HOLIDAY, THIRD_HOLIDAY)}, EC)).getNumberValue());
+    }
+
+    @Test
+    void testReturnNetworkdaysWithARepeatedHoliday() {
+        // 2024-01-15 is one working day, even when it is listed twice
+        ValueEval result = NetworkdaysFunction.instance.evaluate(new ValueEval[]{
+                new StringEval("2024/01/01"), new StringEval("2024/01/31"),
+                new MockAreaEval("2024/01/15", "2024/01/15")}, EC);
+        assertInstanceOf(NumberEval.class, result);
+        assertEquals(22, ((NumberEval) result).getNumberValue(), 0);
+
+        result = NetworkdaysFunction.instance.evaluate(new ValueEval[]{
+                new StringEval(STARTING_DATE), new StringEval(END_DATE),
+                new MockAreaEval(FIRST_HOLIDAY, SECOND_HOLIDAY, FIRST_HOLIDAY, THIRD_HOLIDAY, SECOND_HOLIDAY)}, EC);
+        assertInstanceOf(NumberEval.class, result);
+        assertEquals(105, ((NumberEval) result).getNumberValue(), 0);
     }
 
     private static class MockAreaEval extends AreaEvalBase {
