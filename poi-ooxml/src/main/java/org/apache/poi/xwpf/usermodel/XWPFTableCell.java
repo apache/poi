@@ -174,12 +174,35 @@ public class XWPFTableCell implements IBody, ICell {
      * removes a paragraph of this tablecell
      *
      * @param pos The position in the list of paragraphs, 0-based
+     * @see #removeParagraph(int, boolean)
      */
     public void removeParagraph(int pos) {
+        removeParagraph(pos, false);
+    }
+
+    /**
+     * Removes a paragraph of this table cell.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures, hyperlink targets, footnotes, endnotes and
+     * comments that only the removed paragraph referred to are removed as well, in the same way as
+     * with {@link XWPFDocument#removeBodyElement(int, boolean)}.
+     *
+     * @param pos The position in the list of paragraphs, 0-based
+     * @param removeUnusedParts whether to remove the relations, parts and notes only the paragraph used
+     * @since 6.1.0
+     */
+    public void removeParagraph(int pos, boolean removeUnusedParts) {
         XWPFParagraph removedParagraph = paragraphs.get(pos);
+        XWPFRemovedContent removed = XWPFRemovedContent.of(this, removeUnusedParts);
+        if (removed != null) {
+            removed.collect(removedParagraph.getCTP());
+        }
         paragraphs.remove(pos);
         ctTc.removeP(pos);
         bodyElements.remove(removedParagraph);
+        if (removed != null) {
+            removed.release();
+        }
     }
 
     @Override
@@ -414,12 +437,35 @@ public class XWPFTableCell implements IBody, ICell {
      * removes a table of this table cell
      *
      * @param pos The position in the list of tables, 0-based
+     * @see #removeTable(int, boolean)
      */
     public void removeTable(int pos) {
+        removeTable(pos, false);
+    }
+
+    /**
+     * Removes a table of this table cell.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures, hyperlink targets, footnotes, endnotes and
+     * comments that only the removed table referred to are removed as well, in the same way as
+     * with {@link XWPFDocument#removeBodyElement(int, boolean)}.
+     *
+     * @param pos The position in the list of tables, 0-based
+     * @param removeUnusedParts whether to remove the relations, parts and notes only the table used
+     * @since 6.1.0
+     */
+    public void removeTable(int pos, boolean removeUnusedParts) {
         XWPFTable removedTable = tables.get(pos);
+        XWPFRemovedContent removed = XWPFRemovedContent.of(this, removeUnusedParts);
+        if (removed != null) {
+            removed.collect(removedTable.getCTTbl());
+        }
         tables.remove(pos);
         ctTc.removeTbl(pos);
         bodyElements.remove(removedTable);
+        if (removed != null) {
+            removed.release();
+        }
     }
 
     public String getText() {

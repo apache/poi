@@ -1227,19 +1227,44 @@ public class XWPFTable implements IBodyElement, ISDTContents {
      * Remove a row at position pos from the table
      *
      * @param pos position the Row in the Table
+     * @see #removeRow(int, boolean)
      */
     public boolean removeRow(int pos) throws IndexOutOfBoundsException {
+        return removeRow(pos, false);
+    }
+
+    /**
+     * Removes the row at position pos from the table.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures, hyperlink targets, footnotes, endnotes and
+     * comments that only the removed row referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}.
+     *
+     * @param pos position the Row in the Table
+     * @param removeUnusedParts whether to remove the relations, parts and notes only the row used
+     * @return true if the row was removed
+     * @since 6.1.0
+     */
+    public boolean removeRow(int pos, boolean removeUnusedParts) throws IndexOutOfBoundsException {
         if (pos >= 0 && pos < tableRows.size()) {
             CTRow ctRow = tableRows.get(pos).getCtRow();
             // the row is either a direct child of a table or inside an SDT or custom XML row
             XmlObject parent = getParent(ctRow);
+            XWPFRemovedContent removed = null;
             if (isRowContainer(parent)) {
+                removed = XWPFRemovedContent.of(part, removeUnusedParts);
+                if (removed != null) {
+                    removed.collect(ctRow);
+                }
                 try (XmlCursor cursor = ctRow.newCursor()) {
                     cursor.removeXml();
                 }
                 removeEmptyRowWrappers(parent);
             }
             tableRows.remove(pos);
+            if (removed != null) {
+                removed.release();
+            }
             return true;
         }
         return false;
