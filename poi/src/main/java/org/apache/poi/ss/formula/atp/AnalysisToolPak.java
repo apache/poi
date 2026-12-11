@@ -86,13 +86,25 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "BESSELJ", BesselJ.instance);
         r(m, "BESSELK", null);
         r(m, "BESSELY", null);
+        r(m, "BETA.DIST", DistributionFunctions.BETA_DIST);
+        r(m, "BETA.INV", DistributionFunctions.BETA_INV);
         r(m, "BIN2DEC", Bin2Dec.instance);
         r(m, "BIN2HEX", null);
         r(m, "BIN2OCT", null);
+        r(m, "BINOM.DIST", DistributionFunctions.BINOM_DIST);
+        r(m, "BINOM.DIST.RANGE", DistributionFunctions.BINOM_DIST_RANGE);
+        r(m, "BINOM.INV", DistributionFunctions.BINOM_INV);
+        r(m, "CHISQ.DIST", DistributionFunctions.CHISQ_DIST);
+        r(m, "CHISQ.DIST.RT", DistributionFunctions.CHISQ_DIST_RT);
+        r(m, "CHISQ.INV", DistributionFunctions.CHISQ_INV);
+        r(m, "CHISQ.INV.RT", DistributionFunctions.CHISQ_INV_RT);
+        r(m, "CHISQ.TEST", SampleFunctions.CHISQ_TEST);
         r(m, "COMPLEX", Complex.instance);
         r(m, "CEILING.MATH", CeilingMath.instance);
         r(m, "CEILING.PRECISE", CeilingPrecise.instance);
         r(m, "CONCAT", TextFunction.CONCAT);
+        r(m, "CONFIDENCE.NORM", DistributionFunctions.CONFIDENCE_NORM);
+        r(m, "CONFIDENCE.T", DistributionFunctions.CONFIDENCE_T);
         r(m, "CONVERT", null);
         r(m, "COUNTIFS", Countifs.instance);
         r(m, "COUPDAYBS", SecurityFunctions.COUPDAYBS);
@@ -124,18 +136,32 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "EDATE", EDate.instance);
         r(m, "EFFECT", CashFlowFunctions.EFFECT);
         r(m, "EOMONTH", EOMonth.instance);
-        r(m, "ERF", null);
-        r(m, "ERFC", null);
+        r(m, "ERF", DistributionFunctions.ERF);
+        r(m, "ERF.PRECISE", DistributionFunctions.ERF_PRECISE);
+        r(m, "ERFC", DistributionFunctions.ERFC);
+        r(m, "ERFC.PRECISE", DistributionFunctions.ERFC);
+        r(m, "EXPON.DIST", DistributionFunctions.EXPON_DIST);
+        r(m, "F.DIST", DistributionFunctions.F_DIST);
+        r(m, "F.DIST.RT", DistributionFunctions.F_DIST_RT);
+        r(m, "F.INV", DistributionFunctions.F_INV);
+        r(m, "F.INV.RT", DistributionFunctions.F_INV_RT);
+        r(m, "F.TEST", SampleFunctions.F_TEST);
         r(m, "FACTDOUBLE", FactDouble.instance);
         r(m, "FLOOR.MATH", FloorMath.instance);
         r(m, "FLOOR.PRECISE", FloorPrecise.instance);
         r(m, "FORECAST.LINEAR", Forecast.instance);
         r(m, "FVSCHEDULE", CashFlowFunctions.FVSCHEDULE);
+        r(m, "GAMMA", DistributionFunctions.GAMMA);
+        r(m, "GAMMA.DIST", DistributionFunctions.GAMMA_DIST);
+        r(m, "GAMMA.INV", DistributionFunctions.GAMMA_INV);
+        r(m, "GAMMALN.PRECISE", DistributionFunctions.GAMMALN);
+        r(m, "GAUSS", DistributionFunctions.GAUSS);
         r(m, "GCD", Gcd.instance);
         r(m, "GESTEP", null);
         r(m, "HEX2BIN", null);
         r(m, "HEX2DEC", Hex2Dec.instance);
         r(m, "HEX2OCT", null);
+        r(m, "HYPGEOM.DIST", DistributionFunctions.HYPGEOM_DIST);
         r(m, "IFERROR", IfError.instance);
         r(m, "IFNA", IfNa.instance);
         r(m, "IFS", Ifs.instance);
@@ -161,11 +187,15 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "ISODD", ParityFunction.IS_ODD);
         r(m, "JIS", null);
         r(m, "LCM", Lcm.instance);
+        r(m, "LOGNORM.DIST", DistributionFunctions.LOGNORM_DIST);
+        r(m, "LOGNORM.INV", DistributionFunctions.LOGNORM_INV);
         r(m, "MAXIFS", Maxifs.instance);
         r(m, "MDURATION", SecurityFunctions.MDURATION);
         r(m, "MINIFS", Minifs.instance);
+        r(m, "MODE.SNGL", builtIn(new Mode()));
         r(m, "MROUND", MRound.instance);
         r(m, "MULTINOMIAL", null);
+        r(m, "NEGBINOM.DIST", DistributionFunctions.NEGBINOM_DIST);
         r(m, "NETWORKDAYS", NetworkdaysFunction.instance);
         r(m, "NOMINAL", CashFlowFunctions.NOMINAL);
         r(m, "NORM.DIST", NormDist.instance);
@@ -181,25 +211,36 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "ODDLPRICE", null);
         r(m, "ODDLYIELD", null);
         r(m, "PDURATION", CashFlowFunctions.PDURATION);
+        r(m, "PERCENTILE.EXC", SampleFunctions.PERCENTILE_EXC);
+        r(m, "PERCENTILE.INC", SampleFunctions.PERCENTILE_INC);
         r(m, "PERCENTRANK.EXC", PercentRankExcFunction.instance);
         r(m, "PERCENTRANK.INC", PercentRankIncFunction.instance);
+        r(m, "PERMUTATIONA", DistributionFunctions.PERMUTATIONA);
+        r(m, "PHI", DistributionFunctions.PHI);
         r(m, "POISSON.DIST", Poisson.instance);
         r(m, "PRICE", SecurityFunctions.PRICE);
         r(m, "PRICEDISC", SecurityFunctions.PRICEDISC);
         r(m, "PRICEMAT", SecurityFunctions.PRICEMAT);
+        r(m, "QUARTILE.EXC", SampleFunctions.QUARTILE_EXC);
+        r(m, "QUARTILE.INC", SampleFunctions.QUARTILE_INC);
         r(m, "QUOTIENT", Quotient.instance);
         r(m, "RANDBETWEEN", RandBetween.instance);
+        r(m, "RANK.EQ", builtIn(new Rank()));
         r(m, "RECEIVED", SecurityFunctions.RECEIVED);
         r(m, "RRI", CashFlowFunctions.RRI);
         r(m, "RTD", null);
         r(m, "SERIESSUM", null);
         r(m, "SHEET", Sheet.instance);
         r(m, "SINGLE", Single.instance);
+        r(m, "SKEW.P", builtIn(AggregateFunction.SKEW_P));
         r(m, "SQRTPI", Sqrtpi.instance);
         r(m, "STDEV.S", Stdevs.instance);
         r(m, "STDEV.P", Stdevp.instance);
         r(m, "SUMIFS", Sumifs.instance);
         r(m, "SWITCH", Switch.instance);
+        r(m, "T.INV", DistributionFunctions.T_INV);
+        r(m, "T.INV.2T", DistributionFunctions.T_INV_2T);
+        r(m, "T.TEST", SampleFunctions.T_TEST);
         r(m, "TBILLEQ", SecurityFunctions.TBILLEQ);
         r(m, "TBILLPRICE", SecurityFunctions.TBILLPRICE);
         r(m, "TBILLYIELD", SecurityFunctions.TBILLYIELD);
@@ -208,6 +249,7 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "T.DIST.RT", TDistRt.instance);
         r(m, "TEXTJOIN", TextJoinFunction.instance);
         r(m, "WEEKNUM", WeekNum.instance);
+        r(m, "WEIBULL.DIST", DistributionFunctions.WEIBULL_DIST);
         r(m, "WORKDAY", WorkdayFunction.instance);
         r(m, "WORKDAY.INTL", WorkdayIntlFunction.instance);
         r(m, "XIRR", CashFlowFunctions.XIRR);
@@ -220,8 +262,13 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "YIELDMAT", SecurityFunctions.YIELDMAT);
         r(m, "VAR.S", Vars.instance);
         r(m, "VAR.P", Varp.instance);
+        r(m, "Z.TEST", SampleFunctions.Z_TEST);
 
         return m;
+    }
+
+    private static FreeRefFunction builtIn(Function function) {
+        return (args, ec) -> function.evaluate(args, ec.getRowIndex(), ec.getColumnIndex());
     }
 
     private static void r(Map<String, FreeRefFunction> m, String functionName, FreeRefFunction pFunc) {

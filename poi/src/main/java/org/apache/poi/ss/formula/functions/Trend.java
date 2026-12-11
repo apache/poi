@@ -43,7 +43,7 @@ import org.apache.poi.ss.formula.eval.ValueEval;
 
 
 /**
- * Implementation for the Excel function TREND<p>
+ * Implementation for the Excel functions TREND and GROWTH<p>
  *
  * Syntax:<br>
  * TREND(known_y's, known_x's, new_x's, constant)
@@ -60,6 +60,19 @@ import org.apache.poi.ss.formula.eval.ValueEval;
  */
 
 public final class Trend implements Function {
+    /** GROWTH: an exponential curve, which is a line through the logarithms of the y values */
+    public static final Function GROWTH = new Trend(true);
+
+    private final boolean isExponential;
+
+    public Trend() {
+        this(false);
+    }
+
+    private Trend(boolean isExponential) {
+        this.isExponential = isExponential;
+    }
+
     private static final class TrendResults {
         private final double[] vals;
         private final int resultWidth;
@@ -78,10 +91,12 @@ public final class Trend implements Function {
             return ErrorEval.VALUE_INVALID;
         }
         try {
-            TrendResults tr = getNewY(args, srcRowIndex, srcColumnIndex);
+            TrendResults tr = getNewY(args, srcRowIndex, srcColumnIndex, isExponential);
             ValueEval[] vals = new ValueEval[tr.vals.length];
             for (int i = 0; i < tr.vals.length; i++) {
-                vals[i] = new NumberEval(tr.vals[i]);
+                double value = isExponential ? Math.exp(tr.vals[i]) : tr.vals[i];
+                NumericFunction.checkValue(value);
+                vals[i] = new NumberEval(value);
             }
             if (tr.vals.length == 1) {
                 return vals[0];
@@ -208,7 +223,7 @@ public final class Trend implements Function {
 
     }
 
-    private static TrendResults getNewY(ValueEval[] args, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
+    private static TrendResults getNewY(ValueEval[] args, int srcRowIndex, int srcColumnIndex, boolean isExponential) throws EvaluationException {
         double[][] xOrig;
         double[][] x;
         double[][] yOrig;
@@ -256,6 +271,14 @@ public final class Trend implements Function {
             throw new EvaluationException(ErrorEval.VALUE_INVALID);
         }
         y = flattenArray(yOrig);
+        if (isExponential) {
+            for (int i = 0; i < y.length; i++) {
+                if (y[i] <= 0) {
+                    throw new EvaluationException(ErrorEval.NUM_ERROR);
+                }
+                y[i] = Math.log(y[i]);
+            }
+        }
         newX = newXOrig;
 
         if (newXOrig.length > 0) {

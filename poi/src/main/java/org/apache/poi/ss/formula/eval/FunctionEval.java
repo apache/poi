@@ -117,7 +117,7 @@ public final class FunctionEval {
         // 49: LINEST
         retval[50] = new Trend();
         // 51: LOGEST
-        // 52: GROWTH
+        retval[52] = Trend.GROWTH;
 
         retval[56] = FinanceFunction.PV;
         retval[57] = FinanceFunction.FV;
@@ -250,69 +250,69 @@ public final class FunctionEval {
         retval[261] = new Errortype();
 
         retval[269] = AggregateFunction.AVEDEV;
-        // 270: BETADIST
-        // 271: GAMMALN
-        // 272: BETAINV
-        // 273: BINOMDIST
-        // 274: CHIDIST
-        // 275: CHIINV
+        retval[270] = DistributionFunctions.BETADIST;
+        retval[271] = DistributionFunctions.GAMMALN;
+        retval[272] = DistributionFunctions.BETA_INV;
+        retval[273] = DistributionFunctions.BINOM_DIST;
+        retval[274] = DistributionFunctions.CHISQ_DIST_RT;
+        retval[275] = DistributionFunctions.CHISQ_INV_RT;
         retval[276] = NumericFunction.COMBIN;
-        // 277: CONFIDENCE
-        // 278: CRITBINOM
+        retval[277] = DistributionFunctions.CONFIDENCE_NORM;
+        retval[278] = DistributionFunctions.BINOM_INV;
         retval[279] = NumericFunction.EVEN;
-        // 280: EXPONDIST
-        // 281: FDIST
-        // 282: FINV
-        // 283: FISHER
-        // 284: FISHERINV
+        retval[280] = DistributionFunctions.EXPON_DIST;
+        retval[281] = DistributionFunctions.F_DIST_RT;
+        retval[282] = DistributionFunctions.F_INV_RT;
+        retval[283] = DistributionFunctions.FISHER;
+        retval[284] = DistributionFunctions.FISHERINV;
         retval[285] = NumericFunction.FLOOR;
-        // 286: GAMMADIST
-        // 287: GAMMAINV
+        retval[286] = DistributionFunctions.GAMMA_DIST;
+        retval[287] = DistributionFunctions.GAMMA_INV;
         retval[288] = NumericFunction.CEILING;
-        // 289: HYPGEOMDIST
-        // 290: LOGNORMDIST
-        // 291: LOGINV
-        // 292: NEGBINOMDIST
+        retval[289] = DistributionFunctions.HYPGEOMDIST;
+        retval[290] = DistributionFunctions.LOGNORMDIST;
+        retval[291] = DistributionFunctions.LOGNORM_INV;
+        retval[292] = DistributionFunctions.NEGBINOMDIST;
         retval[293] = NormDist.instance;
         retval[294] = NormSDist.instance;
         retval[295] = NormInv.instance;
         retval[296] = NormSInv.instance;
         retval[297] = Standardize.instance;
         retval[298] = NumericFunction.ODD;
-        // 299: PERMUT
+        retval[299] = DistributionFunctions.PERMUT;
         retval[300] = NumericFunction.POISSON;
         retval[301] = TDist.instance;
-        // 302: WEIBULL
+        retval[302] = DistributionFunctions.WEIBULL_DIST;
         retval[303] = new Sumxmy2();
         retval[304] = new Sumx2my2();
         retval[305] = new Sumx2py2();
-        // 306: CHITEST
+        retval[306] = SampleFunctions.CHISQ_TEST;
         retval[307] = Correl.instance;
         retval[308] = Covar.instanceP;
         retval[309] = Forecast.instance;
-        // 310: FTEST
+        retval[310] = SampleFunctions.F_TEST;
         retval[311] = new Intercept();
         retval[312] = Correl.instance;
-        // 313: RSQ
-        // 314: STEYX
+        retval[313] = SampleFunctions.RSQ;
+        retval[314] = SampleFunctions.STEYX;
         retval[315] = new Slope();
-        // 316: TTEST
-        // 317: PROB
+        retval[316] = SampleFunctions.T_TEST;
+        retval[317] = SampleFunctions.PROB;
         retval[318] = AggregateFunction.DEVSQ;
         retval[319] = AggregateFunction.GEOMEAN;
-        // 320: HARMEAN
+        retval[320] = AggregateFunction.HARMEAN;
         retval[321] = AggregateFunction.SUMSQ;
-        // 322: KURT
-        // 323: SKEW
-        // 324: ZTEST
+        retval[322] = AggregateFunction.KURT;
+        retval[323] = AggregateFunction.SKEW;
+        retval[324] = SampleFunctions.Z_TEST;
         retval[325] = AggregateFunction.LARGE;
         retval[326] = AggregateFunction.SMALL;
-        // 327: QUARTILE
+        retval[327] = SampleFunctions.QUARTILE_INC;
         retval[328] = AggregateFunction.PERCENTILE;
         retval[329] = PercentRank.instance;
         retval[330] = new Mode();
-        // 331: TRIMMEAN
-        // 332: TINV
+        retval[331] = SampleFunctions.TRIMMEAN;
+        retval[332] = DistributionFunctions.T_INV_2T;
 
         retval[336] = TextFunction.CONCATENATE;
         retval[337] = NumericFunction.POWER;

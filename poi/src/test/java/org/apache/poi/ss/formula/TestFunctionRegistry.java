@@ -70,15 +70,15 @@ class TestFunctionRegistry {
     @Test
     void testRegisterInRuntimeA() {
         HSSFCell cellA = row.createCell(0);
-        cellA.setCellFormula("FISHER(A5)");
+        cellA.setCellFormula("LOGEST(A5)");
         assertThrows(NotImplementedException.class, () -> fe.evaluate(cellA));
     }
 
     @Test
     void testRegisterInRuntimeB() {
         HSSFCell cellA = row.createCell(0);
-        cellA.setCellFormula("FISHER(A5)");
-        FunctionEval.registerFunction("FISHER", (args, srcRowIndex, srcColumnIndex) -> ErrorEval.NA);
+        cellA.setCellFormula("LOGEST(A5)");
+        FunctionEval.registerFunction("LOGEST", (args, srcRowIndex, srcColumnIndex) -> ErrorEval.NA);
         CellValue cv = fe.evaluate(cellA);
         assertEquals(ErrorEval.NA.getErrorCode(), cv.getErrorValue());
     }
