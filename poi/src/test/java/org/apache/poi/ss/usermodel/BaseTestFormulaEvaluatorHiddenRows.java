@@ -96,6 +96,33 @@ public abstract class BaseTestFormulaEvaluatorHiddenRows extends BaseTestFormula
     }
 
     @Test
+    void aggregateSkipsHiddenRowsAndNestedTotals() {
+        formula("E5", "AGGREGATE(9,0,A2:A4)");
+        hideRow(data, 2, true);
+        afterVisibilityChange();
+        for (int option = 0; option <= 7; option++) {
+            boolean hidden = option % 2 == 1;
+            formula("E6", "AGGREGATE(9," + option + ",A2:A4)");
+            assertEquals(hidden ? 40 : 60, num("E6"), DELTA, "option " + option);
+            formula("E6", "AGGREGATE(9," + option + ",A2,A3,A4)");
+            assertEquals(hidden ? 40 : 60, num("E6"), DELTA, "option " + option);
+            formula("E6", "AGGREGATE(15," + option + ",A2:A4,2)");
+            assertEquals(hidden ? 30 : 20, num("E6"), DELTA, "option " + option);
+            // a calculated array does not have hidden rows
+            formula("E6", "AGGREGATE(15," + option + ",A2:A4*1,2)");
+            assertEquals(20, num("E6"), DELTA, "option " + option);
+            formula("E6", "AGGREGATE(9," + option + ",E5:E5)");
+            assertEquals(option < 4 ? 0 : 60, num("E6"), DELTA, "option " + option);
+        }
+        formula("E6", "SUBTOTAL(9,E5:E5)");
+        assertEquals(0, num("E6"), DELTA);
+        // a subtotal in a hidden row
+        formula("A3", "SUBTOTAL(9,C2)");
+        formula("E6", "SUBTOTAL(109,A2,A3)");
+        assertEquals(10, num("E6"), DELTA);
+    }
+
+    @Test
     void everyAggregateCodeAboveHundredSkipsHiddenRows() {
         formula("E2", "SUBTOTAL(101,A2:A4)"); // AVERAGE
         formula("E3", "SUBTOTAL(102,A2:A4)"); // COUNT

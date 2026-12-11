@@ -130,8 +130,7 @@ public class Subtotal implements Function {
             if(eval instanceof LazyRefEval lazyRefEval) {
                 if(lazyRefEval.isSubTotal()) {
                     it.remove();
-                }
-                if (functionCode > 100 && lazyRefEval.isRowHidden()) {
+                } else if (functionCode > 100 && lazyRefEval.isRowHidden()) {
                     it.remove();
                 }
             }

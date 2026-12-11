@@ -78,8 +78,8 @@ public final class FunctionEval {
         retval[5] = AggregateFunction.AVERAGE;
         retval[6] = AggregateFunction.MIN;
         retval[7] = AggregateFunction.MAX;
-        retval[8] = RowFunc::evaluate; // ROW
-        retval[9] = Column::evaluate;
+        retval[8] = RowFunc.instance; // ROW
+        retval[9] = Column.instance;
         retval[10] = Na::evaluate;
         retval[11] = new Npv();
         retval[12] = AggregateFunction.STDEV;
