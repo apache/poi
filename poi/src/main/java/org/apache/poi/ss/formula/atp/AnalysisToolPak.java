@@ -118,6 +118,8 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "CHISQ.INV", DistributionFunctions.CHISQ_INV);
         r(m, "CHISQ.INV.RT", DistributionFunctions.CHISQ_INV_RT);
         r(m, "CHISQ.TEST", SampleFunctions.CHISQ_TEST);
+        r(m, "CHOOSECOLS", ArrayShapeFunctions.CHOOSECOLS);
+        r(m, "CHOOSEROWS", ArrayShapeFunctions.CHOOSEROWS);
         r(m, "COMBINA", EngineeringFunctions.COMBINA);
         r(m, "COMPLEX", Complex.instance);
         r(m, "CEILING.MATH", CeilingMath.instance);
@@ -157,6 +159,7 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "DISC", SecurityFunctions.DISC);
         r(m, "DOLLARDE", DollarDe.instance);
         r(m, "DOLLARFR", DollarFr.instance);
+        r(m, "DROP", ArrayShapeFunctions.DROP);
         r(m, "DURATION", SecurityFunctions.DURATION);
         r(m, "EDATE", EDate.instance);
         r(m, "EFFECT", CashFlowFunctions.EFFECT);
@@ -165,6 +168,7 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "ERF.PRECISE", DistributionFunctions.ERF_PRECISE);
         r(m, "ERFC", DistributionFunctions.ERFC);
         r(m, "ERFC.PRECISE", DistributionFunctions.ERFC);
+        r(m, "EXPAND", ArrayShapeFunctions.EXPAND);
         r(m, "EXPON.DIST", DistributionFunctions.EXPON_DIST);
         r(m, "F.DIST", DistributionFunctions.F_DIST);
         r(m, "F.DIST.RT", DistributionFunctions.F_DIST_RT);
@@ -187,6 +191,7 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "HEX2BIN", BaseFunctions.HEX2BIN);
         r(m, "HEX2DEC", Hex2Dec.instance);
         r(m, "HEX2OCT", BaseFunctions.HEX2OCT);
+        r(m, "HSTACK", ArrayShapeFunctions.HSTACK);
         r(m, "HYPGEOM.DIST", DistributionFunctions.HYPGEOM_DIST);
         r(m, "IFERROR", IfError.instance);
         r(m, "IFNA", IfNa.instance);
@@ -283,6 +288,7 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "T.INV", DistributionFunctions.T_INV);
         r(m, "T.INV.2T", DistributionFunctions.T_INV_2T);
         r(m, "T.TEST", SampleFunctions.T_TEST);
+        r(m, "TAKE", ArrayShapeFunctions.TAKE);
         r(m, "TBILLEQ", SecurityFunctions.TBILLEQ);
         r(m, "TBILLPRICE", SecurityFunctions.TBILLPRICE);
         r(m, "TBILLYIELD", SecurityFunctions.TBILLYIELD);
@@ -293,13 +299,18 @@ public final class AnalysisToolPak implements UDFFinder {
         r(m, "TEXTBEFORE", DelimiterFunctions.TEXTBEFORE);
         r(m, "TEXTJOIN", TextJoinFunction.instance);
         r(m, "TEXTSPLIT", DelimiterFunctions.TEXTSPLIT);
+        r(m, "TOCOL", ArrayShapeFunctions.TOCOL);
+        r(m, "TOROW", ArrayShapeFunctions.TOROW);
         r(m, "UNICHAR", CharacterFunctions.UNICHAR);
         r(m, "UNICODE", CharacterFunctions.UNICODE);
         r(m, "VALUETOTEXT", ToTextFunctions.VALUETOTEXT);
+        r(m, "VSTACK", ArrayShapeFunctions.VSTACK);
         r(m, "WEEKNUM", WeekNum.instance);
         r(m, "WEIBULL.DIST", DistributionFunctions.WEIBULL_DIST);
         r(m, "WORKDAY", WorkdayFunction.instance);
         r(m, "WORKDAY.INTL", WorkdayIntlFunction.instance);
+        r(m, "WRAPCOLS", ArrayShapeFunctions.WRAPCOLS);
+        r(m, "WRAPROWS", ArrayShapeFunctions.WRAPROWS);
         r(m, "XIRR", CashFlowFunctions.XIRR);
         r(m, "XLOOKUP", XLookupFunction.instance);
         r(m, "XMATCH", XMatchFunction.instance);
