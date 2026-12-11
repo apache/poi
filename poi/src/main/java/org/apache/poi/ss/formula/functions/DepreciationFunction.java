@@ -110,19 +110,26 @@ public abstract class DepreciationFunction extends NumericFunction {
             double rate = Math.min(1, factor / life);
             double value = cost;
             double total = 0;
-            for (int period = 0; period < end; period++) {
+            // Excel counts whole periods from the fractional part of start: with a start of 4.875 there is a first
+            // period of 0.875, and then ones that end at 1.875, 2.875 and so on
+            double wholeStart = Math.floor(start);
+            double fraction = start - wholeStart;
+            double time = 0;
+            for (int period = fraction > 0 ? -1 : 0; time < end; period++) {
                 // the last period is a shorter one if life is not a whole number
-                double length = Math.min(1, life - period);
+                double length = Math.min(1, life - time);
+                double periodEnd = period < 0 ? fraction : Math.min(end, time + length);
                 double depreciation = decliningBalance(value, salvage, rate);
                 if (isSwitching) {
                     // switch to straight line depreciation of what is left, once that is more
-                    depreciation = Math.max(depreciation, (value - salvage) / (life - period) * length);
+                    depreciation = Math.max(depreciation, (value - salvage) / (life - time) * length);
                 }
-                double overlap = Math.min(end, period + length) - Math.max(start, period);
-                if (overlap > 0) {
-                    total += depreciation * (overlap / length);
+                depreciation *= (periodEnd - time) / length;
+                if (period >= wholeStart) {
+                    total += depreciation;
                 }
                 value -= depreciation;
+                time = period < 0 ? fraction : fraction + period + 1;
             }
             return total;
         }

@@ -78,7 +78,8 @@ final class CashFlowFunctions {
     /** XNPV(rate, values, dates) */
     static final FreeRefFunction XNPV = function(3, 3, a -> {
         double rate = a.number(0);
-        check(rate > -1);
+        // Excel does not accept a rate of 0
+        check(rate > 0);
         return new DatedCashFlows(a, 1).presentValue(rate);
     });
     /** XIRR(values, dates, [guess]) */

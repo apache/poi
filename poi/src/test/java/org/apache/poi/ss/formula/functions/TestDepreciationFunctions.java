@@ -113,6 +113,19 @@ final class TestDepreciationFunctions {
     }
 
     @Test
+    void testVdbFractionalStart() {
+        confirm("VDB(10000,600,10,0.875,1.875,1.5)", 1303.125, 1e-9);
+        confirm("VDB(10000,600,10,3.875,4.875,1.5)", 800.28, 0.005);
+        // Excel gives 767.79: straight line depreciation, of what is left at 4.875, over the remaining 5.125
+        confirm("VDB(10000,600,10,4.875,5.875,1.5)", 767.79, 0.005);
+        confirm("VDB(10000,600,10,8.875,9.875,1.5)", 767.79, 0.005);
+        confirm("VDB(10000,600,10,9.875,10,1.5)", 95.97, 0.005);
+        // within the first period, and to the end of a life that is not a whole number
+        confirm("VDB(10000,600,10,0.25,0.75,1.5)", (10000 - 1500 * 0.25) * 0.15 * 0.5, 1e-9);
+        confirm("VDB(2400,300,9.5,0.5,9.5)", 2100 - 2400 * 2 / 9.5 * 0.5, 1e-9);
+    }
+
+    @Test
     void testIspmt() {
         confirm("ISPMT(0.1/12,1,3*12,8000000)", -64814.8148148148, 1e-09);
         confirm("ISPMT(0.1,1,3,8000000)", -533333.333333333, 1e-08);

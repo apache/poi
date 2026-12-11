@@ -62,7 +62,8 @@ final class TestCashFlowFunctions {
         addRow(sheet, 3, 3250, 39859);
         addRow(sheet, 4, 2750, 39904);
         confirm("XNPV(0.09,A1:A5,B1:B5)", 2086.6476020315367, 1e-09);
-        confirm("XNPV(-0.5,{-100,50},{43831,44196})", 0, 1e-12);
+        // checked in Excel
+        confirmError("XNPV(0,{-100,110},{43831,44197})", FormulaError.NUM);
         confirmError("XNPV(-1,A1:A5,B1:B5)", FormulaError.NUM);
         confirmError("XNPV(0.09,A1:A5,B1:B4)", FormulaError.NUM);
         confirmError("XNPV(0.09,{1,2},{100,99})", FormulaError.NUM);

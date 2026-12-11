@@ -139,6 +139,8 @@ final class TestSecurityFunctions {
         confirm("PRICEDISC(DATE(2008,2,16),DATE(2008,3,1),0.0525,100,2)", 99.79583333, 1e-08);
         confirm("RECEIVED(DATE(2008,2,15),DATE(2008,5,15),1000000,0.0575,2)", 1014584.654, 0.001);
         confirm("YIELDDISC(DATE(2008,2,16),DATE(2008,3,1),99.795,100,2)", 0.052822572, 1e-09);
+        // checked in Excel
+        confirm("INTRATE(DATE(1995,10,5),DATE(2002,6,8),100000,200000,1)", 0.149815422, 5e-10);
         confirmError("DISC(DATE(2048,1,1),DATE(2018,7,1),97.975,100,1)", FormulaError.NUM);
         confirmError("DISC(DATE(2018,7,1),DATE(2048,1,1),0,100,1)", FormulaError.NUM);
         confirmError("DISC(DATE(2020,1,30),DATE(2020,1,31),99,100,0)", FormulaError.NUM);
@@ -160,6 +162,8 @@ final class TestSecurityFunctions {
         confirm("TBILLYIELD(DATE(2008,3,31),DATE(2008,6,1),98.45)", 0.091416963, 1e-09);
         // more than half a year: 2 * (sqrt(1 / price) - 1) for exactly a year
         confirm("TBILLEQ(DATE(2023,1,1),DATE(2024,1,1),0.05)", 2 * (Math.sqrt(1 / (1 - 0.05 * 365 / 360)) - 1), 1e-12);
+        // checked in Excel
+        confirm("TBILLEQ(DATE(1996,1,1),DATE(1996,12,31),5%)", 0.0527071, 5e-8);
         confirmError("TBILLPRICE(DATE(2023,1,1),DATE(2024,1,2),0.05)", FormulaError.NUM);
         confirmError("TBILLEQ(DATE(2008,3,31),DATE(2008,6,1),0)", FormulaError.NUM);
         confirmError("TBILLYIELD(DATE(2008,6,1),DATE(2008,3,31),98)", FormulaError.NUM);
