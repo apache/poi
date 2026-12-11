@@ -17,7 +17,6 @@
 
 package org.apache.poi.ss.formula.functions;
 
-import org.apache.commons.math3.distribution.TDistribution;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.*;
 
@@ -53,12 +52,11 @@ public final class TDist extends Fixed3ArgFunction implements FreeRefFunction {
     public static final TDist instance = new TDist();
 
     static double tdistOneTail(double x, int degreesOfFreedom) {
-        TDistribution tdist = new TDistribution(null, degreesOfFreedom);
-        return 1.0 - tdist.cumulativeProbability(x);
+        return Distributions.tUpper(x, degreesOfFreedom);
     }
 
     static double tdistTwoTails(double x, int degreesOfFreedom) {
-        return 2 * tdistOneTail(x, degreesOfFreedom);
+        return Distributions.tTwoTails(x, degreesOfFreedom);
     }
 
     @Override

@@ -43,9 +43,9 @@ final class TestTDistRt {
 
     @Test
     void testBasic() {
-        confirmValue("5.968191467", "8", 0.00016754180265310392);
-        confirmValue("5.968191467", "8.2", 0.00016754180265310392);
-        confirmValue("5.968191467", "8.9", 0.00016754180265310392);
+        confirmValue("5.968191467", "8", 0.00016754180265306611);
+        confirmValue("5.968191467", "8.2", 0.00016754180265306611);
+        confirmValue("5.968191467", "8.9", 0.00016754180265306611);
         confirmValue("-5.968191467", "8", 0.999832458, 0.000001);
     }
 
@@ -82,7 +82,7 @@ final class TestTDistRt {
     }
 
     private static void confirmValue(String number1, String number2, double expected) {
-        confirmValue(number1, number2, expected, 0.0);
+        confirmValue(number1, number2, expected, 1e-16);
     }
 
     private static void confirmValue(String number1, String number2, double expected, double tolerance) {

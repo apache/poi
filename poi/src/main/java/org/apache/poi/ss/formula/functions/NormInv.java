@@ -37,8 +37,37 @@ public final class NormInv extends Fixed3ArgFunction implements FreeRefFunction 
     public static final NormInv instance = new NormInv();
 
     static double inverse(double probability, double mean, double stdev) {
+        double tail = Math.min(probability, 1 - probability);
+        if (tail < 0.01) {
+            // the library has little precision in the tails
+            double z = inverseOfLowerTail(tail);
+            return probability < 0.5 ? mean + stdev * z : mean - stdev * z;
+        }
         NormalDistribution normalDistribution = new NormalDistribution(mean, stdev);
         return normalDistribution.inverseCumulativeProbability(probability);
+    }
+
+    /**
+     * Newton's method on the logarithm of the probability, which is concave: from a start that is too low
+     * it gets nearer with each step without going past the result.
+     */
+    private static double inverseOfLowerTail(double probability) {
+        NormalDistribution normal = new NormalDistribution(null, 0, 1);
+        double target = Math.log(probability);
+        double z = -Math.sqrt(-2 * target);
+        for (int i = 0; i < 100; i++) {
+            double p = normal.cumulativeProbability(z);
+            if (p == 0) {
+                // too small for a double
+                break;
+            }
+            double step = (target - Math.log(p)) * p / normal.density(z);
+            z += step;
+            if (Math.abs(step) < 1e-14 * Math.abs(z)) {
+                break;
+            }
+        }
+        return z;
     }
 
     private NormInv() {}

@@ -343,6 +343,47 @@ public abstract class AggregateFunction extends MultiOperandNumericFunction {
         }
     };
     public static final Function GEOMEAN = new Geomean();
+    public static final Function HARMEAN = new Harmean();
+    public static final Function KURT = new AggregateFunction() {
+        @Override
+        protected double evaluate(double[] values) throws EvaluationException {
+            double n = values.length;
+            double stdev = n < 4 ? 0 : StatsLib.stdev(values);
+            return n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * standardizedMoment(values, stdev, 4)
+                    - 3 * (n - 1) * (n - 1) / ((n - 2) * (n - 3));
+        }
+    };
+    public static final Function SKEW = new AggregateFunction() {
+        @Override
+        protected double evaluate(double[] values) throws EvaluationException {
+            double n = values.length;
+            double stdev = n < 3 ? 0 : StatsLib.stdev(values);
+            return n / ((n - 1) * (n - 2)) * standardizedMoment(values, stdev, 3);
+        }
+    };
+    public static final Function SKEW_P = new AggregateFunction() {
+        @Override
+        protected double evaluate(double[] values) throws EvaluationException {
+            double stdev = values.length < 3 ? 0 : StatsLib.stdevp(values);
+            return standardizedMoment(values, stdev, 3) / values.length;
+        }
+    };
+
+    /**
+     * @return the sum of a power of the distances from the mean, in standard deviations
+     * @throws EvaluationException (#DIV/0!) if the standard deviation is 0
+     */
+    private static double standardizedMoment(double[] values, double stdev, int power) throws EvaluationException {
+        if (stdev == 0) {
+            throw new EvaluationException(ErrorEval.DIV_ZERO);
+        }
+        double mean = MathX.average(values);
+        double sum = 0;
+        for (double value : values) {
+            sum += Math.pow((value - mean) / stdev, power);
+        }
+        return sum;
+    }
 
     private static class Product extends AggregateFunction {
         Product() {
@@ -352,6 +393,27 @@ public abstract class AggregateFunction extends MultiOperandNumericFunction {
         @Override
         protected double evaluate(double[] values) throws EvaluationException {
             return MathX.product(values);
+        }
+    }
+
+    private static class Harmean extends AggregateFunction {
+        Harmean() {
+            setMissingArgPolicy(Policy.COERCE);
+        }
+
+        @Override
+        protected double evaluate(double[] values) throws EvaluationException {
+            if (values.length == 0) {
+                throw new EvaluationException(ErrorEval.NA);
+            }
+            double sum = 0;
+            for (double value : values) {
+                if (value <= 0) {
+                    throw new EvaluationException(ErrorEval.NUM_ERROR);
+                }
+                sum += 1 / value;
+            }
+            return values.length / sum;
         }
     }
 

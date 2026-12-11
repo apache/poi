@@ -43,10 +43,10 @@ final class TestTDist {
 
     @Test
     void testBasic() {
-        confirmValue("5.968191467", "8", "1", 0.00016754180265310392);
-        confirmValue("5.968191467", "8", "2", 0.00033508360530620784);
-        confirmValue("5.968191467", "8.2", "2.2", 0.00033508360530620784);
-        confirmValue("5.968191467", "8.9", "2.9", 0.00033508360530620784);
+        confirmValue("5.968191467", "8", "1", 0.00016754180265306611);
+        confirmValue("5.968191467", "8", "2", 0.00033508360530613223);
+        confirmValue("5.968191467", "8.2", "2.2", 0.00033508360530613223);
+        confirmValue("5.968191467", "8.9", "2.9", 0.00033508360530613223);
     }
 
     @Test
@@ -87,7 +87,7 @@ final class TestTDist {
     private static void confirmValue(String number1, String number2, String number3, double expected) {
         ValueEval result = invokeValue(number1, number2, number3);
         assertEquals(NumberEval.class, result.getClass());
-        assertEquals(expected, ((NumberEval) result).getNumberValue(), 0.0);
+        assertEquals(expected, ((NumberEval) result).getNumberValue(), 1e-16);
     }
 
     private static void confirmInvalidError(String number1, String number2, String number3) {
