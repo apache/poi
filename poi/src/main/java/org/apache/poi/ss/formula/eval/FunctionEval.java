@@ -151,7 +151,7 @@ public final class FunctionEval {
         retval[82] = TextFunction.SEARCH;
         retval[83] = MatrixFunction.TRANSPOSE;
 
-        // 86: TYPE
+        retval[86] = new Type();
 
         retval[97] = NumericFunction.ATAN2;
         retval[98] = NumericFunction.ASIN;
@@ -184,7 +184,7 @@ public final class FunctionEval {
         retval[128] = LogicalFunction.ISNUMBER;
         retval[129] = LogicalFunction.ISBLANK;
         retval[130] = new T();
-        // 131: N
+        retval[131] = new N();
         retval[140] = new DateValue();
         retval[141] = new TimeValue();
         retval[142] = DepreciationFunction.SLN;
