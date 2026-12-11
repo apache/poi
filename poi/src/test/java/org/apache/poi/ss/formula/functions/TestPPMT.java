@@ -19,12 +19,14 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import static org.apache.poi.ss.util.Utils.assertDouble;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import org.apache.poi.hssf.HSSFTestDataSamples;
 import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
+import org.apache.poi.hssf.usermodel.HSSFRow;
 import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -32,6 +34,8 @@ import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
 
 /**
  * Test cases for PPMT()
@@ -80,6 +84,21 @@ final class TestPPMT {
                 new NumberEval(10000), MissingArgEval.instance, new NumberEval(1) };
         NumberEval result = assertInstanceOf(NumberEval.class, new PPMT().evaluate(args, 0, 0));
         assertEquals(-277.2316162045156, result.getNumberValue(), 1e-9);
+    }
+
+    @Test
+    void testOptionalArgumentsInFormula() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFRow row = wb.createSheet().createRow(0);
+            // B1 (fv) is blank
+            row.createCell(2).setCellValue(1);      // C1, type
+            row.createCell(3).setCellValue(2000);   // D1, fv
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = row.createCell(0);
+            assertDouble(fe, cell, "PPMT(0.08,10,24,10000,,1)", -277.2316162045156, 1e-9);
+            assertDouble(fe, cell, "PPMT(0.08,10,24,10000,B1,C1)", -277.2316162045156, 1e-9);
+            assertDouble(fe, cell, "PPMT(0.08,10,24,10000,D1)", -359.2921746010529, 1e-9);
+        }
     }
 
     @Test
