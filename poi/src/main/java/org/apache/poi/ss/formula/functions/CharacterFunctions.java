@@ -22,6 +22,7 @@ import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.util.LocaleUtil;
 
 /**
  * Functions that convert characters: UNICHAR, UNICODE, ASC and DBCS (which is called JIS in Japanese).
@@ -78,7 +79,7 @@ public final class CharacterFunctions {
         }
     };
 
-    /** full-width characters to half-width ones */
+    /** full-width characters to half-width ones, if the language of the user is Chinese, Japanese or Korean */
     public static final Function ASC = new Fixed1ArgFunction() {
         @Override
         public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0) {
@@ -90,7 +91,7 @@ public final class CharacterFunctions {
         }
     };
 
-    /** half-width characters to full-width ones */
+    /** half-width characters to full-width ones, if the language of the user is Chinese, Japanese or Korean */
     public static final Function DBCS = new Fixed1ArgFunction() {
         @Override
         public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0) {
@@ -102,7 +103,41 @@ public final class CharacterFunctions {
         }
     };
 
+    /**
+     * @param code from 1 to 255
+     * @return the character that has this code in Windows-1252, as in Excel for Windows in most languages
+     */
+    static char fromAnsi(int code) {
+        return isSameInAnsi(code) ? (char) code
+                : new String(new byte[]{(byte) code}, LocaleUtil.CHARSET_1252).charAt(0);
+    }
+
+    /**
+     * @return the code of a character in Windows-1252, or that of a question mark if it has none
+     */
+    static int toAnsi(char c) {
+        return isSameInAnsi(c) ? c : String.valueOf(c).getBytes(LocaleUtil.CHARSET_1252)[0] & 0xFF;
+    }
+
+    /** Windows uses the codes that Windows-1252 leaves undefined for control characters */
+    private static boolean isSameInAnsi(int c) {
+        return c < 0x80 || c >= 0xA0 && c <= 0xFF || c == 0x81 || c == 0x8D || c == 0x8F || c == 0x90 || c == 0x9D;
+    }
+
+    /**
+     * In other languages, ASC and DBCS return the text as it is.
+     */
+    private static boolean isLanguageWithWidths() {
+        return switch (LocaleUtil.getUserLocale().getLanguage()) {
+            case "ja", "ko", "zh" -> true;
+            default -> false;
+        };
+    }
+
     private static String toHalfWidth(String text) {
+        if (!isLanguageWithWidths()) {
+            return text;
+        }
         StringBuilder sb = new StringBuilder(text.length());
         for (char c : text.toCharArray()) {
             if (c == IDEOGRAPHIC_SPACE) {
@@ -129,6 +164,9 @@ public final class CharacterFunctions {
     }
 
     private static String toFullWidth(String text) {
+        if (!isLanguageWithWidths()) {
+            return text;
+        }
         StringBuilder sb = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);

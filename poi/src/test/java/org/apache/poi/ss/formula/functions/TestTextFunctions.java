@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
 import java.util.Calendar;
+import java.util.Locale;
 
 import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
@@ -142,24 +143,64 @@ final class TestTextFunctions {
 
     @Test
     void testWidth() {
-        // ABC 1
-        text("DBCS(\"ABC 1\")", "\uff21\uff22\uff23\u3000\uff11");
-        text("JIS(\"ABC 1\")", "\uff21\uff22\uff23\u3000\uff11");
-        text("ASC(\"\uff21\uff22\uff23\u3000\uff11\")", "ABC 1");
-        // EXCEL in katakana, as in Microsoft's documentation, and then GA PA VU
-        text("ASC(\"\u30a8\u30af\u30bb\u30eb\")", "\uff74\uff78\uff7e\uff99");
-        text("DBCS(\"\uff74\uff78\uff7e\uff99\")", "\u30a8\u30af\u30bb\u30eb");
-        text("ASC(\"\u30ac\u30d1\u30f4\")", "\uff76\uff9e\uff8a\uff9f\uff73\uff9e");
-        text("DBCS(\"\uff76\uff9e\uff8a\uff9f\uff73\uff9e\")", "\u30ac\u30d1\u30f4");
-        // a mark after a character that does not have a voiced form
-        text("DBCS(\"\uff71\uff9e\")", "\u30a2\u309b");
-        // neither has another width
-        text("ASC(\"\u4e2d\u00e9\")", "\u4e2d\u00e9");
-        text("DBCS(\"\u4e2d\u00e9\")", "\u4e2d\u00e9");
-        // every half-width character comes back
-        for (char c = '\uff61'; c <= '\uff9f'; c++) {
-            text("ASC(DBCS(\"" + c + "\"))", String.valueOf(c));
+        Locale locale = LocaleUtil.getUserLocale();
+        try {
+            LocaleUtil.setUserLocale(Locale.ENGLISH);
+            // checked in Excel
+            text("ASC(\"\uff21\uff22\uff23\")", "\uff21\uff22\uff23");
+            text("DBCS(\"ABC\")", "ABC");
+
+            LocaleUtil.setUserLocale(Locale.JAPANESE);
+            // ABC 1
+            text("DBCS(\"ABC 1\")", "\uff21\uff22\uff23\u3000\uff11");
+            text("JIS(\"ABC 1\")", "\uff21\uff22\uff23\u3000\uff11");
+            text("ASC(\"\uff21\uff22\uff23\u3000\uff11\")", "ABC 1");
+            // EXCEL in katakana, as in Microsoft's documentation, and then GA PA VU
+            text("ASC(\"\u30a8\u30af\u30bb\u30eb\")", "\uff74\uff78\uff7e\uff99");
+            text("DBCS(\"\uff74\uff78\uff7e\uff99\")", "\u30a8\u30af\u30bb\u30eb");
+            text("ASC(\"\u30ac\u30d1\u30f4\")", "\uff76\uff9e\uff8a\uff9f\uff73\uff9e");
+            text("DBCS(\"\uff76\uff9e\uff8a\uff9f\uff73\uff9e\")", "\u30ac\u30d1\u30f4");
+            // a mark after a character that does not have a voiced form
+            text("DBCS(\"\uff71\uff9e\")", "\u30a2\u309b");
+            // neither has another width
+            text("ASC(\"\u4e2d\u00e9\")", "\u4e2d\u00e9");
+            text("DBCS(\"\u4e2d\u00e9\")", "\u4e2d\u00e9");
+            // every half-width character comes back
+            for (char c = '\uff61'; c <= '\uff9f'; c++) {
+                text("ASC(DBCS(\"" + c + "\"))", String.valueOf(c));
+            }
+        } finally {
+            LocaleUtil.setUserLocale(locale);
         }
+    }
+
+    @Test
+    void testUpper() {
+        // checked in Excel
+        text("UPPER(\"stra\u00dfe\")", "STRA\u00dfE");
+        text("UPPER(\"caf\u00e9 \ud801\udc28\")", "CAF\u00c9 \ud801\udc00");
+    }
+
+    @Test
+    void testAnsi() {
+        // checked in Excel
+        number("UNICODE(CHAR(128))", 8364);
+        number("CODE(\"\u20ac\")", 128);
+        number("CODE(\"\u4e2d\")", 63);
+        text("CHAR(153)", "\u2122");
+        text("CHAR(233)", "\u00e9");
+        for (int i = 1; i < 256; i++) {
+            number("CODE(CHAR(" + i + "))", i);
+        }
+    }
+
+    @Test
+    void testValueHas15Digits() {
+        // checked in Excel: 67 is not rounded up
+        number("VALUE(\"12345678901234567\")", 12345678901234500d);
+        number("VALUE(\"-0.0012345678901234567\")", -0.00123456789012345);
+        number("VALUE(\"1.2345678901234567E3\")", 1234.56789012345);
+        number("VALUE(\"123456789012345\")", 123456789012345d);
     }
 
     @Test

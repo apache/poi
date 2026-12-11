@@ -107,7 +107,7 @@ public abstract class TextFunction implements Function {
             } catch (EvaluationException e) {
                 return e.getErrorEval();
             }
-            return new StringEval(String.valueOf((char)arg));
+            return new StringEval(String.valueOf(CharacterFunctions.fromAnsi(arg)));
         }
     };
 
@@ -128,7 +128,10 @@ public abstract class TextFunction implements Function {
     public static final Function UPPER = new SingleArgTextFunc() {
         @Override
         protected ValueEval evaluate(String arg) {
-            return new StringEval(arg.toUpperCase(Locale.ROOT));
+            // each character on its own: in Excel, unlike in Java, the upper case of "\u00df" is not "SS"
+            StringBuilder sb = new StringBuilder(arg.length());
+            arg.codePoints().map(Character::toUpperCase).forEach(sb::appendCodePoint);
+            return new StringEval(sb.toString());
         }
     };
 

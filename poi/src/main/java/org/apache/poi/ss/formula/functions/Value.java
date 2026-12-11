@@ -52,6 +52,7 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
     private static final Pattern FRACTION = Pattern.compile("([+-]?)([0-9]+) +([0-9]{1,5})/([0-9]{1,5})");
     /** a date, possibly with a time after it; an abbreviated month has at least three letters */
     private static final Pattern DATE = Pattern.compile("((?:[0-9]+|[A-Za-z]{3,})[-/]\\S+)(?: +(\\S.*))?");
+    private static final int MAX_DIGITS = 15;
     private static final Double ZERO = Double.valueOf(0.0);
 
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0) {
@@ -264,7 +265,7 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
         }
         double d;
         try {
-            d = Double.parseDouble(sb.toString());
+            d = Double.parseDouble(to15Digits(sb));
         } catch (NumberFormatException e) {
             // still a problem parsing the number - probably out of range
             return null;
@@ -275,6 +276,24 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
         }
         double result = foundUnaryMinus ? -d : d;
         return foundPercentage ? result / 100. : result;
+    }
+
+    /**
+     * Excel reads 15 significant digits: it replaces the ones after them with 0.
+     */
+    private static String to15Digits(CharSequence number) {
+        StringBuilder sb = new StringBuilder(number);
+        int digits = 0;
+        for (int i = 0; i < sb.length(); i++) {
+            char c = sb.charAt(i);
+            if (c == 'e' || c == 'E') {
+                break;
+            }
+            if (c != '.' && (digits > 0 || c != '0') && ++digits > MAX_DIGITS) {
+                sb.setCharAt(i, '0');
+            }
+        }
+        return sb.toString();
     }
 
     public static Double parseDateTime(String pText) {
