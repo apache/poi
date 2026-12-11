@@ -34,6 +34,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectContainer;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectList;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFillOverlayEffect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontReference;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTOuterShadowEffect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetShadowEffect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyleTextStyle;
 
@@ -50,8 +51,35 @@ class TestXDDFEffectsAndColorMapping {
         assertEquals(FontCollectionIndex.MAJOR, reference.getIndex());
         assertPresetColor(PresetColor.RED, reference.getColor());
 
+        // resetting with the currently attached object must not throw
+        reference.setColor(reference.getColor());
+        assertPresetColor(PresetColor.RED, reference.getColor());
+
         reference.setColor(null);
         assertNull(reference.getColor());
+    }
+
+    @Test
+    void testOuterShadowScale() {
+        XDDFOuterShadowEffect shadow = new XDDFOuterShadowEffect(CTOuterShadowEffect.Factory.newInstance());
+        assertNull(shadow.getScaleHorizontal());
+        assertNull(shadow.getScaleVertical());
+
+        // the percentage union accepts both the fixed form and a percent string
+        shadow.getXmlObject().setSx("50%");
+        assertEquals(0.5, shadow.getScaleHorizontal(), 0);
+        shadow.getXmlObject().setSy(50_000);
+        assertEquals(0.5, shadow.getScaleVertical(), 0);
+
+        shadow.setScaleHorizontal(0.75);
+        assertEquals(0.75, shadow.getScaleHorizontal(), 0);
+        assertEquals("75000", shadow.getXmlObject().getSx().toString());
+
+        shadow.setScaleVertical(1.25);
+        assertEquals(1.25, shadow.getScaleVertical(), 0);
+
+        shadow.setScaleHorizontal(null);
+        assertNull(shadow.getScaleHorizontal());
     }
 
     @Test

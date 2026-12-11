@@ -140,21 +140,21 @@ class TestXSSFTextParagraph {
             text.setIndent(-1.0);
             assertEquals(0.0, text.getIndent(), 0.01);
 
-            assertEquals(0.0, text.getLeftMargin(), 0.01);
+            assertNull(text.getLeftMargin());
             text.setLeftMargin(3.0);
             assertEquals(3.0, text.getLeftMargin(), 0.01);
             text.setLeftMargin(-1.0);
-            assertEquals(0.0, text.getLeftMargin(), 0.01);
+            assertNull(text.getLeftMargin());
             text.setLeftMargin(-1.0);
-            assertEquals(0.0, text.getLeftMargin(), 0.01);
+            assertNull(text.getLeftMargin());
 
-            assertEquals(0.0, text.getRightMargin(), 0.01);
+            assertNull(text.getRightMargin());
             text.setRightMargin(4.5);
             assertEquals(4.5, text.getRightMargin(), 0.01);
             text.setRightMargin(-1.0);
-            assertEquals(0.0, text.getRightMargin(), 0.01);
+            assertNull(text.getRightMargin());
             text.setRightMargin(-1.0);
-            assertEquals(0.0, text.getRightMargin(), 0.01);
+            assertNull(text.getRightMargin());
 
             assertNull(text.getDefaultTabSize());
 
@@ -162,7 +162,7 @@ class TestXSSFTextParagraph {
             text.addTabStop(3.14);
             assertEquals(3.14, text.getTabStop(0), 0.01);
 
-            assertEquals(100.0, text.getLineSpacing(), 0.01);
+            assertNull(text.getLineSpacing());
             text.setLineSpacing(3.15);
             assertEquals(3.15, text.getLineSpacing(), 0.01);
             text.setLineSpacing(-2.13);
@@ -217,7 +217,9 @@ class TestXSSFTextParagraph {
 
             assertNotNull(text.toString());
 
-            new XSSFTextParagraph(text.getXmlObject(), shape.getCTShape());
+            XSSFTextParagraph internal = new XSSFTextParagraph(text.getXmlObject(), shape.getCTShape());
+            assertNotNull(internal.getParentShape());
+            assertSame(shape.getCTShape(), internal.getParentShape().getCTShape());
         }
     }
 

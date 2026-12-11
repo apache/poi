@@ -24,7 +24,12 @@ import java.util.List;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.Units;
+import org.apache.xmlbeans.XmlObject;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTGradientFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTNoFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTPatternFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 
 @Beta
 public class XDDFLineProperties {
@@ -207,6 +212,8 @@ public class XDDFLineProperties {
     }
 
     public void setFillProperties(XDDFFillProperties properties) {
+        // copy before unsetting: the unset disconnects the object if it is the current fill
+        XmlObject xml = properties == null ? null : properties.getXmlObject().copy();
         if (props.isSetGradFill()) {
             props.unsetGradFill();
         }
@@ -222,14 +229,14 @@ public class XDDFLineProperties {
         if (properties == null) {
             return;
         }
-        if (properties instanceof XDDFGradientFillProperties xprops) {
-            props.setGradFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFNoFillProperties xprops) {
-            props.setNoFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFPatternFillProperties xprops) {
-            props.setPattFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFSolidFillProperties xprops) {
-            props.setSolidFill(xprops.getXmlObject());
+        if (properties instanceof XDDFGradientFillProperties) {
+            props.setGradFill((CTGradientFillProperties) xml);
+        } else if (properties instanceof XDDFNoFillProperties) {
+            props.setNoFill((CTNoFillProperties) xml);
+        } else if (properties instanceof XDDFPatternFillProperties) {
+            props.setPattFill((CTPatternFillProperties) xml);
+        } else if (properties instanceof XDDFSolidFillProperties) {
+            props.setSolidFill((CTSolidColorFillProperties) xml);
         }
     }
 

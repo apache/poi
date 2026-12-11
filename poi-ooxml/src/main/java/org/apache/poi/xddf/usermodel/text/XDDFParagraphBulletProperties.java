@@ -21,6 +21,10 @@ import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextAutonumberBullet;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBlipBullet;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharBullet;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextNoBullet;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
 
 @Beta
@@ -51,6 +55,21 @@ public class XDDFParagraphBulletProperties {
     }
 
     public void setBulletStyle(XDDFBulletStyle style) {
+        // copy before unsetting: the unset disconnects the object if it is the current style
+        CTTextAutonumberBullet autoNum = null;
+        CTTextBlipBullet blip = null;
+        CTTextCharBullet character = null;
+        CTTextNoBullet none = null;
+        if (style instanceof XDDFBulletStyleAutoNumbered xstyle) {
+            autoNum = (CTTextAutonumberBullet) xstyle.getXmlObject().copy();
+        } else if (style instanceof XDDFBulletStyleCharacter xstyle) {
+            character = (CTTextCharBullet) xstyle.getXmlObject().copy();
+        } else if (style instanceof XDDFBulletStyleNone xstyle) {
+            none = (CTTextNoBullet) xstyle.getXmlObject().copy();
+        } else if (style instanceof XDDFBulletStylePicture xstyle) {
+            blip = (CTTextBlipBullet) xstyle.getXmlObject().copy();
+        }
+
         if (props.isSetBuAutoNum()) {
             props.unsetBuAutoNum();
         }
@@ -63,16 +82,15 @@ public class XDDFParagraphBulletProperties {
         if (props.isSetBuNone()) {
             props.unsetBuNone();
         }
-        if (style != null) {
-            if (style instanceof XDDFBulletStyleAutoNumbered xstyle) {
-                props.setBuAutoNum(xstyle.getXmlObject());
-            } else if (style instanceof XDDFBulletStyleCharacter xstyle) {
-                props.setBuChar(xstyle.getXmlObject());
-            } else if (style instanceof XDDFBulletStyleNone xstyle) {
-                props.setBuNone(xstyle.getXmlObject());
-            } else if (style instanceof XDDFBulletStylePicture xstyle) {
-                props.setBuBlip(xstyle.getXmlObject());
-            }
+
+        if (autoNum != null) {
+            props.setBuAutoNum(autoNum);
+        } else if (character != null) {
+            props.setBuChar(character);
+        } else if (none != null) {
+            props.setBuNone(none);
+        } else if (blip != null) {
+            props.setBuBlip(blip);
         }
     }
 

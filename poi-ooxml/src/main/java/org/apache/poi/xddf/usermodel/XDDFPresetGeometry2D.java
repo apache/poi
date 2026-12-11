@@ -48,6 +48,10 @@ public class XDDFPresetGeometry2D {
     }
 
     public void setGeometry(PresetGeometry preset) {
+        if (preset == null) {
+            // the prst attribute is required, so it can't be unset
+            throw new IllegalArgumentException("preset must not be null");
+        }
         geometry.setPrst(preset.underlying);
     }
 

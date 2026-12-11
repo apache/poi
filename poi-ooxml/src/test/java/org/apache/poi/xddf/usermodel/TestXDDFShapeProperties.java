@@ -17,14 +17,18 @@
 
 package org.apache.poi.xddf.usermodel;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTCustomGeometry2D;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectContainer;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectList;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
@@ -89,6 +93,73 @@ class TestXDDFShapeProperties {
         assertNotNull(props.getCustomGeometry2D());
         props.setCustomGeometry2D(null);
         assertNull(props.getCustomGeometry2D());
+    }
+
+    @Test
+    void testSetFillPropertiesWithCurrentObject() {
+        XDDFShapeProperties props = new XDDFShapeProperties(CTShapeProperties.Factory.newInstance());
+        props.setFillProperties(new XDDFSolidFillProperties(XDDFColor.from(PresetColor.RED)));
+
+        // resetting with the currently attached object must not throw
+        props.setFillProperties(props.getFillProperties());
+
+        assertTrue(props.getFillProperties() instanceof XDDFSolidFillProperties);
+    }
+
+    @Test
+    void testEffectChoiceIsExclusive() {
+        XDDFShapeProperties props = new XDDFShapeProperties(CTShapeProperties.Factory.newInstance());
+
+        props.getOrCreateEffectList();
+        assertNotNull(props.getEffectList());
+        props.getOrCreateEffectContainer();
+        assertNull(props.getEffectList());
+        assertNotNull(props.getEffectContainer());
+        props.getOrCreateEffectList();
+        assertNull(props.getEffectContainer());
+        assertNotNull(props.getEffectList());
+
+        props.setEffectContainer(new XDDFEffectContainer(CTEffectContainer.Factory.newInstance()));
+        assertNull(props.getEffectList());
+        props.setEffectList(new XDDFEffectList(CTEffectList.Factory.newInstance()));
+        assertNull(props.getEffectContainer());
+
+        // resetting with the currently attached object must not throw
+        props.setEffectList(props.getEffectList());
+        props.setEffectContainer(props.getEffectContainer());
+
+        props.setEffectList(null);
+        assertNull(props.getEffectList());
+        props.setEffectContainer(null);
+        assertNull(props.getEffectContainer());
+    }
+
+    @Test
+    void testArcCommandAccessors() {
+        XDDFShapeProperties props = new XDDFShapeProperties(CTShapeProperties.Factory.newInstance());
+        XDDFPath path = props.getOrCreateCustomGeometry2D().addNewPath();
+
+        XDDFPathCommand arc = path.addArcTo();
+        assertDoesNotThrow(arc::getHorizontalRadius);
+        arc.setHorizontalRadius("1");
+        arc.setVerticalRadius("2");
+        arc.setStartAngle("3");
+        arc.setSwingAngle("4");
+        assertEquals("1", arc.getHorizontalRadius());
+        assertEquals("2", arc.getVerticalRadius());
+        assertEquals("3", arc.getStartAngle());
+        assertEquals("4", arc.getSwingAngle());
+
+        // the arc accessors are only valid for arcTo commands
+        XDDFPathCommand move = path.addMoveTo();
+        assertThrows(IllegalStateException.class, move::getHorizontalRadius);
+    }
+
+    @Test
+    void testPresetGeometryRejectsNull() {
+        XDDFShapeProperties props = new XDDFShapeProperties(CTShapeProperties.Factory.newInstance());
+        XDDFPresetGeometry2D preset = props.getOrCreatePresetGeometry2D();
+        assertThrows(IllegalArgumentException.class, () -> preset.setGeometry(null));
     }
 
     @Test
@@ -175,6 +246,8 @@ class TestXDDFShapeProperties {
 
         assertNotNull(props.getOrCreateEffectList());
         assertNotNull(props.getOrCreateEffectContainer());
+        // effectLst and effectDag are a choice
+        assertNull(props.getEffectList());
         assertNotNull(props.getOrCreateScene3D());
         assertNotNull(props.getOrCreateExtensionList());
     }

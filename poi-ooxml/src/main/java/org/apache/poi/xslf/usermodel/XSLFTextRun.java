@@ -213,6 +213,8 @@ public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorS
     /**
      * @return the spacing between characters within a text run,
      * If this attribute is omitted than a value of 0 or no adjustment is assumed.
+     *         The inherited {@link XDDFTextRun#getCharacterSpacing()} returns
+     *         {@code null} when unset, this override keeps the historical 0 default.
      */
     @Override
     @SuppressWarnings("WeakerAccess")

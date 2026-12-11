@@ -2674,3 +2674,4 @@ org/openxmlformats/schemas/drawingml/x2006/main/CTFillOverlayEffect
 org/openxmlformats/schemas/drawingml/x2006/main/impl/STBlendModeImpl
 org/openxmlformats/schemas/drawingml/x2006/main/CTBlendEffect
 org/openxmlformats/schemas/drawingml/x2006/main/impl/CTBlendEffectImpl
+org/openxmlformats/schemas/drawingml/x2006/main/impl/CTPatternFillPropertiesImpl

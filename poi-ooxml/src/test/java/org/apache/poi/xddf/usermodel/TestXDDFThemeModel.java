@@ -20,7 +20,9 @@ package org.apache.poi.xddf.usermodel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 
@@ -66,6 +68,35 @@ class TestXDDFThemeModel {
         assertEquals("Test Fonts", copy.getTheme().getThemeElements().getFontScheme().getName());
         assertEquals("Japanese", copy.getTheme().getThemeElements().getFontScheme()
             .getMajorFont().getTypeface("Jpan"));
+    }
+
+    @Test
+    void testGetOrCreateColorInitializesEmptySchemeColor() {
+        XDDFThemeDocument document = XDDFThemeDocument.newInstance();
+        XDDFColorScheme colors = document.getOrCreateTheme()
+            .getOrCreateThemeElements().getOrCreateColorScheme();
+
+        // a missing scheme color is created with a black placeholder
+        XDDFColor color = colors.getOrCreateColor(ColorSchemeIndex.ACCENT_1);
+        assertNotNull(color);
+        assertTrue(color instanceof XDDFColorRgbBinary);
+        assertEquals(new Color(0, 0, 0), ((XDDFColorRgbBinary) color).toAWTColor());
+
+        // the returned color can be modified
+        ((XDDFColorRgbBinary) color).setValue(new byte[] {1, 2, 3});
+        assertEquals(new Color(1, 2, 3), ((XDDFColorRgbBinary) colors.getColor(ColorSchemeIndex.ACCENT_1)).toAWTColor());
+
+        // an existing color is not reset to the placeholder
+        XDDFColor existing = colors.getOrCreateColor(ColorSchemeIndex.ACCENT_1);
+        assertEquals(new Color(1, 2, 3), ((XDDFColorRgbBinary) existing).toAWTColor());
+
+        // a pre-existing empty color container is initialized, too
+        colors.getXmlObject().addNewAccent2();
+        XDDFColor initialized = colors.getOrCreateColor(ColorSchemeIndex.ACCENT_2);
+        assertNotNull(initialized);
+        assertTrue(initialized instanceof XDDFColorRgbBinary);
+
+        assertNull(colors.getOrCreateColor(null));
     }
 
     @Test

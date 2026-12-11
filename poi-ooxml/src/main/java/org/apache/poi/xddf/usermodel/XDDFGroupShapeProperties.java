@@ -100,6 +100,7 @@ public class XDDFGroupShapeProperties {
 
     public XDDFEffectContainer getOrCreateEffectContainer() {
         if (!props.isSetEffectDag()) {
+            unsetEffectList();
             props.addNewEffectDag();
         }
         return new XDDFEffectContainer(props.getEffectDag());
@@ -111,7 +112,20 @@ public class XDDFGroupShapeProperties {
                 props.unsetEffectDag();
             }
         } else {
+            unsetEffectList();
             props.setEffectDag(container.getXmlObject());
+        }
+    }
+
+    private void unsetEffectList() {
+        if (props.isSetEffectLst()) {
+            props.unsetEffectLst();
+        }
+    }
+
+    private void unsetEffectContainer() {
+        if (props.isSetEffectDag()) {
+            props.unsetEffectDag();
         }
     }
 
@@ -125,6 +139,7 @@ public class XDDFGroupShapeProperties {
 
     public XDDFEffectList getOrCreateEffectList() {
         if (!props.isSetEffectLst()) {
+            unsetEffectContainer();
             props.addNewEffectLst();
         }
         return new XDDFEffectList(props.getEffectLst());

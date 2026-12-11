@@ -86,7 +86,7 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
             return body;
         }
         CTShape ctShape = shape.getCTShape();
-        return new XSSFTextBody(ctShape,
+        return new XSSFTextBody(shape,
             ctShape.isSetTxBody() ? ctShape.getTxBody() : ctShape.addNewTxBody());
     }
 
@@ -116,6 +116,10 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
      * @return the shape containing this paragraph
      */
     public XSSFSimpleShape getParentShape() {
+        if (_xssfParentShape == null && _shape != null) {
+            // internal, shape-less text bodies only provide the CTShape
+            _xssfParentShape = new XSSFSimpleShape(null, _shape);
+        }
         return _xssfParentShape;
     }
 
@@ -777,15 +781,10 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
     @Removal(version = "8.0.0")
     public String getBulletFont() { return getBulletFontName(); }
 
-    /** @deprecated use {@link #setLineSpacingValue(Double)} */
+    /** @deprecated use {@link #setLineSpacing(Double)} */
     @Deprecated
     @Removal(version = "8.0.0")
-    public void setLineSpacing(Double lineSpacing) { setLineSpacingValue(lineSpacing); }
-
-    /** @deprecated use {@link #getLineSpacingValue()} */
-    @Deprecated
-    @Removal(version = "8.0.0")
-    public double getLineSpacing() { return getLineSpacingValue() == null ? 100.0 : getLineSpacingValue(); }
+    public void setLineSpacing(double lineSpacing) { super.setLineSpacing(Double.valueOf(lineSpacing)); }
 
     @Override
     public String toString() {

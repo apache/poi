@@ -455,16 +455,6 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
     }
 
     @Override
-    public Double getLineSpacing() {
-        return getLineSpacingValue();
-    }
-
-    @Override
-    public void setLineSpacing(Double lineSpacing) {
-        setLineSpacingValue(lineSpacing);
-    }
-
-    @Override
     public Double getSpaceBefore() {
         return getSpacing(props -> props::getSpcBef);
     }
@@ -789,9 +779,9 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
             setSpaceBefore(spaceBefore);
         }
 
-        Double lineSpacing = other.getLineSpacingValue();
-        if (doubleNotEquals(lineSpacing, getLineSpacingValue())) {
-            setLineSpacingValue(lineSpacing);
+        Double lineSpacing = other.getLineSpacing();
+        if (doubleNotEquals(lineSpacing, getLineSpacing())) {
+            setLineSpacing(lineSpacing);
         }
     }
 

@@ -97,7 +97,14 @@ public class XDDFColorScheme {
                 case FOLLOWED_LINK -> scheme.addNewFolHlink();
             };
         }
-        return XDDFColor.forColorContainer(color);
+        XDDFColor result = XDDFColor.forColorContainer(color);
+        if (result == null) {
+            // an empty color container has no color choice yet - initialize it,
+            // so that the color can be modified via its setter
+            color.addNewSrgbClr().setVal(new byte[]{0, 0, 0});
+            result = XDDFColor.forColorContainer(color);
+        }
+        return result;
     }
 
     public void setColor(ColorSchemeIndex index, XDDFColor color) {

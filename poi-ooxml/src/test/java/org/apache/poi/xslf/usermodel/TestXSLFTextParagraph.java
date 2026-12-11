@@ -94,6 +94,7 @@ class TestXSLFTextParagraph {
         assertEquals(7.2, rightInset, 0);
 
         Double leftMargin = p.getLeftMargin();
+        // the margin is inherited from the slide master's default paragraph style
         assertEquals(0.0, leftMargin, 0);
 
         Double indent = p.getIndent();
@@ -367,11 +368,11 @@ class TestXSLFTextParagraph {
         p.setIndentLevel(2);
         assertEquals(2, p.getIndentLevel());
 
-        assertNull(p.getLineSpacingValue());
-        p.setLineSpacingValue(200.);
-        assertEquals(200.0, p.getLineSpacingValue(), 0);
-        p.setLineSpacingValue(-15.);
-        assertEquals(-15.0, p.getLineSpacingValue(), 0);
+        assertNull(p.getLineSpacing());
+        p.setLineSpacing(200.);
+        assertEquals(200.0, p.getLineSpacing(), 0);
+        p.setLineSpacing(-15.);
+        assertEquals(-15.0, p.getLineSpacing(), 0);
 
         assertNull(p.getSpaceAfter());
         p.setSpaceAfter(200.);

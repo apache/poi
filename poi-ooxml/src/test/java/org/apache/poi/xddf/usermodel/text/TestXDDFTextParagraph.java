@@ -32,6 +32,7 @@ import org.apache.poi.xslf.usermodel.XSLFShape;
 import org.apache.poi.xslf.usermodel.XSLFTextParagraph;
 import org.apache.poi.xslf.usermodel.XSLFTextShape;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBody;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
 
@@ -78,6 +79,29 @@ class TestXDDFTextParagraph {
     }
 
     @Test
+    void testMarginUnsetVsZero() {
+        XDDFTextBody body = new XDDFTextBody(null, CTTextBody.Factory.newInstance());
+        XDDFTextParagraph p = new XDDFTextParagraph(CTTextParagraph.Factory.newInstance(), body);
+
+        // an unset margin is distinguishable from an explicit zero margin
+        assertNull(p.getMarginLeft());
+        assertNull(p.getMarginRight());
+
+        p.setMarginLeft(0.0);
+        assertEquals(0.0, p.getMarginLeft(), 0);
+        p.setMarginRight(0.0);
+        assertEquals(0.0, p.getMarginRight(), 0);
+
+        p.setMarginLeft(12.5);
+        assertEquals(12.5, p.getMarginLeft(), 0);
+
+        p.setMarginLeft(null);
+        assertNull(p.getMarginLeft());
+        p.setMarginRight(null);
+        assertNull(p.getMarginRight());
+    }
+
+    @Test
     void testExplicitSpaceBeforeAndAfter() throws IOException {
         onNewParagraph((p, pPr) -> {
             p.setSpaceBeforePoints(12.5);
@@ -118,6 +142,59 @@ class TestXDDFTextParagraph {
     }
 
     @Test
+    void testLineSpacingPercentWithAutoFitReduction() throws IOException {
+        onNewParagraph((p, pPr) -> {
+            XDDFBodyProperties bodyProps = p.getParentBody().getBodyProperties();
+            bodyProps.setAutoFit(new XDDFNormalAutoFit());
+            ((XDDFNormalAutoFit) bodyProps.getAutoFit()).setLineSpaceReduction(20_000);
+
+            p.setLineSpacingPercent(120.0);
+            // the reduction is applied exactly once: 120% * (1 - 20000/100000)
+            assertEquals(96.0, p.getLineSpacing(), 0);
+        });
+    }
+
+    @Test
+    void testFontAccessWithoutBodyProperties() {
+        XDDFTextBody body = new XDDFTextBody(null, CTTextBody.Factory.newInstance());
+        XDDFTextParagraph p = new XDDFTextParagraph(CTTextParagraph.Factory.newInstance(), body);
+        XDDFTextRun run = p.appendRegularRun("x");
+
+        // the text body has no bodyPr element - the default autofit values are used
+        assertEquals(11.0, run.getFontSize(), 0);
+
+        p.setLineSpacingPercent(120.0);
+        assertEquals(120.0, p.getLineSpacing(), 0);
+    }
+
+    @Test
+    void testCharacterSpacingNullWhenUnset() {
+        XDDFTextBody body = new XDDFTextBody(null, CTTextBody.Factory.newInstance());
+        XDDFTextParagraph p = new XDDFTextParagraph(CTTextParagraph.Factory.newInstance(), body);
+        XDDFTextRun run = p.appendRegularRun("x");
+
+        // follows the null-when-unset convention of the other optional run properties
+        assertNull(run.getCharacterSpacing());
+        run.setCharacterSpacing(3.0);
+        assertEquals(3.0, run.getCharacterSpacing(), 0);
+        run.setCharacterSpacing(null);
+        assertNull(run.getCharacterSpacing());
+    }
+
+    @Test
+    void testSetTextWithoutRunProperties() {
+        XDDFTextBody body = new XDDFTextBody(null, CTTextBody.Factory.newInstance());
+        CTTextParagraph ctParagraph = CTTextParagraph.Factory.newInstance();
+        ctParagraph.addNewR().setT("hi");
+        XDDFTextParagraph p = new XDDFTextParagraph(ctParagraph, body);
+
+        // the last run has no rPr and the paragraph has no default run properties
+        p.setText("bye");
+
+        assertEquals("bye", p.getText());
+    }
+
+    @Test
     void testWrappingDoesNotModifyParagraph() throws IOException {
         // bug: the constructor created defRPr and endParaRPr while wrapping existing paragraphs
         POIDataSamples pds = POIDataSamples.getSlideShowInstance();
@@ -139,6 +216,17 @@ class TestXDDFTextParagraph {
             }
             assertTrue(wrapped > 0);
         }
+    }
+
+    @Test
+    void testSetBulletStyleWithCurrentObject() throws IOException {
+        onNewParagraph((p, pPr) -> {
+            XDDFParagraphBulletProperties bullet = p.getOrCreateBulletProperties();
+            bullet.setBulletStyle(new XDDFBulletStyleCharacter("\u2022"));
+            // resetting with the currently attached object must not throw
+            bullet.setBulletStyle(bullet.getBulletStyle());
+            assertEquals("\u2022", ((XDDFBulletStyleCharacter) bullet.getBulletStyle()).getCharacter());
+        });
     }
 
     @Test

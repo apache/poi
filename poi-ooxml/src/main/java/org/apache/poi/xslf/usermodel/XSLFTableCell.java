@@ -543,16 +543,25 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
     public void setFillColor(Color color) {
         XDDFTableCellProperties spPr = getDrawingCellProperties(true);
         if (color == null) {
-            spPr.setFillProperties(null);
-        } else {
-            XDDFSolidFillProperties fill = spPr.getFillProperties() instanceof XDDFSolidFillProperties solid
-                    ? solid : new XDDFSolidFillProperties();
-            spPr.setFillProperties(fill);
-            XDDFColor fillColor = fill.getColor();
-            CTSchemeColor phClr = fillColor instanceof XDDFColorSchemeBased scheme ? scheme.getSchemeColor() : null;
-            XSLFColor c = new XSLFColor(fill.getXmlObject(), getSheet().getTheme(), phClr, getSheet());
-            c.setColor(color);
+            if (spPr.getFillProperties() instanceof XDDFSolidFillProperties) {
+                spPr.setFillProperties(null);
+            }
+            return;
         }
+
+        XDDFSolidFillProperties fill;
+        if (spPr.getFillProperties() instanceof XDDFSolidFillProperties solid) {
+            fill = solid;
+        } else {
+            spPr.setFillProperties(new XDDFSolidFillProperties());
+            // XmlBeans copies the fill into the document, so operate on the attached
+            // copy instead of the detached original
+            fill = (XDDFSolidFillProperties) spPr.getFillProperties();
+        }
+        XDDFColor fillColor = fill.getColor();
+        CTSchemeColor phClr = fillColor instanceof XDDFColorSchemeBased scheme ? scheme.getSchemeColor() : null;
+        XSLFColor c = new XSLFColor(fill.getXmlObject(), getSheet().getTheme(), phClr, getSheet());
+        c.setColor(color);
     }
 
     /**

@@ -17,8 +17,10 @@
 
 package org.apache.poi.xddf.usermodel;
 
+import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
+import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Units;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTOuterShadowEffect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
@@ -93,7 +95,7 @@ public class XDDFOuterShadowEffect {
     }
 
     public Double getScaleHorizontal() {
-        return effect.isSetSx() ? Double.parseDouble(effect.getSx().toString()) / 100_000d : null;
+        return effect.isSetSx() ? POIXMLUnits.parsePercent(effect.xgetSx()) / 100_000d : null;
     }
 
     public void setScaleHorizontal(Double scale) {
@@ -102,12 +104,12 @@ public class XDDFOuterShadowEffect {
                 effect.unsetSx();
             }
         } else {
-            effect.setSx(scale * 100_000);
+            effect.setSx(MathUtil.safeDoubleToInt(scale * 100_000));
         }
     }
 
     public Double getScaleVertical() {
-        return effect.isSetSy() ? Double.parseDouble(effect.getSy().toString()) / 100_000d : null;
+        return effect.isSetSy() ? POIXMLUnits.parsePercent(effect.xgetSy()) / 100_000d : null;
     }
 
     public void setScaleVertical(Double scale) {
@@ -116,7 +118,7 @@ public class XDDFOuterShadowEffect {
                 effect.unsetSy();
             }
         } else {
-            effect.setSy(scale * 100_000);
+            effect.setSy(MathUtil.safeDoubleToInt(scale * 100_000));
         }
     }
 

@@ -19,7 +19,6 @@ package org.apache.poi.xslf.usermodel;
 
 import java.awt.geom.Path2D;
 
-import org.apache.poi.sl.draw.geom.AdjustHandle;
 import org.apache.poi.sl.draw.geom.AdjustPointIf;
 import org.apache.poi.sl.draw.geom.AdjustValueIf;
 import org.apache.poi.sl.draw.geom.ArcToCommandIf;
@@ -44,6 +43,8 @@ import org.apache.poi.xddf.usermodel.XDDFGeometryGuide;
 import org.apache.poi.xddf.usermodel.PathFillMode;
 import org.apache.poi.xddf.usermodel.XDDFGeometryRectangle;
 import org.apache.poi.xddf.usermodel.XDDFPath;
+import org.apache.poi.xslf.draw.geom.XSLFPolarAdjustHandle;
+import org.apache.poi.xslf.draw.geom.XSLFXYAdjustHandle;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
@@ -60,6 +61,7 @@ public final class XSLFGeometryConverter {
     private XSLFGeometryConverter() {
     }
 
+    @SuppressWarnings("deprecation")
     public static CustomGeometry convert(XDDFCustomGeometry2D custGeom) {
         CustomGeometry cg = new CustomGeometry();
         if (custGeom == null) {
@@ -67,10 +69,10 @@ public final class XSLFGeometryConverter {
         }
 
         for (XDDFAdjustHandleXY xy : custGeom.getXYAdjustHandles()) {
-            cg.addAdjustHandle(new XYAdjustHandle());
+            cg.addAdjustHandle(new XSLFXYAdjustHandle(xy.getXmlObject()));
         }
         for (XDDFAdjustHandlePolar pol : custGeom.getPolarAdjustHandles()) {
-            cg.addAdjustHandle(new PolarAdjustHandle());
+            cg.addAdjustHandle(new XSLFPolarAdjustHandle(pol.getXmlObject()));
         }
 
         for (XDDFGeometryGuide gg : custGeom.getAdjustValues()) {
@@ -100,12 +102,6 @@ public final class XSLFGeometryConverter {
         }
 
         return cg;
-    }
-
-    private static final class XYAdjustHandle implements AdjustHandle {
-    }
-
-    private static final class PolarAdjustHandle implements AdjustHandle {
     }
 
     private static class Guide implements GuideIf {
@@ -277,7 +273,8 @@ public final class XSLFGeometryConverter {
         public PaintStyle.PaintModifier getFill() {
             PathFillMode fill = path.getFill();
             if (fill == null) {
-                return PaintStyle.PaintModifier.NONE;
+                // the fill attribute defaults to "norm"
+                return PaintStyle.PaintModifier.NORM;
             }
             return switch (fill) {
                 case NORMAL -> PaintStyle.PaintModifier.NORM;
@@ -391,7 +388,7 @@ public final class XSLFGeometryConverter {
 
             @Override
             public void setPt1(AdjustPointIf pt1) {
-                // not supported
+                setPoint(0, pt1);
             }
 
             @Override
@@ -401,7 +398,16 @@ public final class XSLFGeometryConverter {
 
             @Override
             public void setPt2(AdjustPointIf pt2) {
-                // not supported
+                setPoint(1, pt2);
+            }
+
+            private void setPoint(int idx, AdjustPointIf pt) {
+                for (int i = (idx + 1) - bezier.sizeOfPtArray(); i > 0; i--) {
+                    bezier.addNewPt();
+                }
+                CTAdjPoint2D xpt = bezier.getPtArray(idx);
+                xpt.setX(pt.getX());
+                xpt.setY(pt.getY());
             }
         }
 

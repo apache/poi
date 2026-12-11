@@ -604,7 +604,7 @@ public class XDDFTextRun {
     /**
      *
      * @return the spacing between characters within a text run,
-     * {@code 0} if this attribute is omitted, i.e. no adjustment is assumed.
+     * {@code null} if this attribute is omitted, i.e. no adjustment is assumed.
      */
     public Double getCharacterSpacing() {
         return findDefinedProperty(
@@ -612,7 +612,7 @@ public class XDDFTextRun {
                 CTTextCharacterProperties::xgetSpc)
             .map(POIXMLUnits::parseLength)
             .map(Units::toPoints)
-            .orElse(0.0);
+            .orElse(null);
     }
 
     public void setBookmark(String bookmark) {

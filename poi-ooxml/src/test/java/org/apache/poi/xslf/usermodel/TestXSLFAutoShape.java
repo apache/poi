@@ -124,8 +124,9 @@ class TestXSLFAutoShape {
         assertEquals(1, shape.getTextParagraphs().size());
 
         assertNull(p.getIndent());
+        // the margin is inherited from the slide master's default paragraph style
         assertEquals(0, p.getLeftMargin(), 0);
-        assertNull(p.getLineSpacingValue());
+        assertNull(p.getLineSpacing());
         assertNull(p.getSpaceAfter());
         assertNull(p.getSpaceBefore());
         assertEquals(0, p.getIndentLevel());
@@ -185,16 +186,16 @@ class TestXSLFAutoShape {
         assertFalse(p.getXmlObject().getPPr().getSpcBef().isSetSpcPct());
 
         assertFalse(p.getXmlObject().getPPr().isSetLnSpc());
-        p.setLineSpacingValue(200d);
+        p.setLineSpacing(200d);
         assertEquals(200000, p.getXmlObject().getPPr().getLnSpc().getSpcPct().getVal());
         assertFalse(p.getXmlObject().getPPr().getLnSpc().isSetSpcPts());
-        p.setLineSpacingValue(100d);
+        p.setLineSpacing(100d);
         assertEquals(100000, p.getXmlObject().getPPr().getLnSpc().getSpcPct().getVal());
         assertFalse(p.getXmlObject().getPPr().getLnSpc().isSetSpcPts());
-        p.setLineSpacingValue(-20d);
+        p.setLineSpacing(-20d);
         assertEquals(2000, p.getXmlObject().getPPr().getLnSpc().getSpcPts().getVal());
         assertFalse(p.getXmlObject().getPPr().getLnSpc().isSetSpcPct());
-        p.setLineSpacingValue(-10d);
+        p.setLineSpacing(-10d);
         assertEquals(1000, p.getXmlObject().getPPr().getLnSpc().getSpcPts().getVal());
         assertFalse(p.getXmlObject().getPPr().getLnSpc().isSetSpcPct());
 

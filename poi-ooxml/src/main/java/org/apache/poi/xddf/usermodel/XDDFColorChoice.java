@@ -17,6 +17,7 @@
 
 package org.apache.poi.xddf.usermodel;
 
+import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontReference;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTHslColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTOuterShadowEffect;
@@ -55,6 +56,8 @@ final class XDDFColorChoice {
     }
 
     static void set(CTFontReference fontRef, XDDFColor color) {
+        // copy before unsetting: the unset disconnects the object if it is the current color
+        XmlObject xml = color == null ? null : color.getXmlObject().copy();
         if (fontRef.isSetHslClr()) {
             fontRef.unsetHslClr();
         }
@@ -77,17 +80,17 @@ final class XDDFColorChoice {
             return;
         }
         if (color instanceof XDDFColorHsl) {
-            fontRef.setHslClr((CTHslColor) color.getXmlObject());
+            fontRef.setHslClr((CTHslColor) xml);
         } else if (color instanceof XDDFColorPreset) {
-            fontRef.setPrstClr((CTPresetColor) color.getXmlObject());
+            fontRef.setPrstClr((CTPresetColor) xml);
         } else if (color instanceof XDDFColorSchemeBased) {
-            fontRef.setSchemeClr((CTSchemeColor) color.getXmlObject());
+            fontRef.setSchemeClr((CTSchemeColor) xml);
         } else if (color instanceof XDDFColorRgbPercent) {
-            fontRef.setScrgbClr((CTScRgbColor) color.getXmlObject());
+            fontRef.setScrgbClr((CTScRgbColor) xml);
         } else if (color instanceof XDDFColorRgbBinary) {
-            fontRef.setSrgbClr((CTSRgbColor) color.getXmlObject());
+            fontRef.setSrgbClr((CTSRgbColor) xml);
         } else if (color instanceof XDDFColorSystemDefined) {
-            fontRef.setSysClr((CTSystemColor) color.getXmlObject());
+            fontRef.setSysClr((CTSystemColor) xml);
         }
     }
 
@@ -109,6 +112,8 @@ final class XDDFColorChoice {
     }
 
     static void set(CTTableStyleTextStyle style, XDDFColor color) {
+        // copy before unsetting: the unset disconnects the object if it is the current color
+        XmlObject xml = color == null ? null : color.getXmlObject().copy();
         if (style.isSetHslClr()) {
             style.unsetHslClr();
         }
@@ -131,17 +136,17 @@ final class XDDFColorChoice {
             return;
         }
         if (color instanceof XDDFColorHsl) {
-            style.setHslClr((CTHslColor) color.getXmlObject());
+            style.setHslClr((CTHslColor) xml);
         } else if (color instanceof XDDFColorPreset) {
-            style.setPrstClr((CTPresetColor) color.getXmlObject());
+            style.setPrstClr((CTPresetColor) xml);
         } else if (color instanceof XDDFColorSchemeBased) {
-            style.setSchemeClr((CTSchemeColor) color.getXmlObject());
+            style.setSchemeClr((CTSchemeColor) xml);
         } else if (color instanceof XDDFColorRgbPercent) {
-            style.setScrgbClr((CTScRgbColor) color.getXmlObject());
+            style.setScrgbClr((CTScRgbColor) xml);
         } else if (color instanceof XDDFColorRgbBinary) {
-            style.setSrgbClr((CTSRgbColor) color.getXmlObject());
+            style.setSrgbClr((CTSRgbColor) xml);
         } else if (color instanceof XDDFColorSystemDefined) {
-            style.setSysClr((CTSystemColor) color.getXmlObject());
+            style.setSysClr((CTSystemColor) xml);
         }
     }
 
@@ -163,6 +168,8 @@ final class XDDFColorChoice {
     }
 
     static void set(CTOuterShadowEffect effect, XDDFColor color) {
+        // copy before unsetting: the unset disconnects the object if it is the current color
+        XmlObject xml = color == null ? null : color.getXmlObject().copy();
         if (effect.isSetHslClr()) {
             effect.unsetHslClr();
         }
@@ -185,17 +192,17 @@ final class XDDFColorChoice {
             return;
         }
         if (color instanceof XDDFColorHsl) {
-            effect.setHslClr((CTHslColor) color.getXmlObject());
+            effect.setHslClr((CTHslColor) xml);
         } else if (color instanceof XDDFColorPreset) {
-            effect.setPrstClr((CTPresetColor) color.getXmlObject());
+            effect.setPrstClr((CTPresetColor) xml);
         } else if (color instanceof XDDFColorSchemeBased) {
-            effect.setSchemeClr((CTSchemeColor) color.getXmlObject());
+            effect.setSchemeClr((CTSchemeColor) xml);
         } else if (color instanceof XDDFColorRgbPercent) {
-            effect.setScrgbClr((CTScRgbColor) color.getXmlObject());
+            effect.setScrgbClr((CTScRgbColor) xml);
         } else if (color instanceof XDDFColorRgbBinary) {
-            effect.setSrgbClr((CTSRgbColor) color.getXmlObject());
+            effect.setSrgbClr((CTSRgbColor) xml);
         } else if (color instanceof XDDFColorSystemDefined) {
-            effect.setSysClr((CTSystemColor) color.getXmlObject());
+            effect.setSysClr((CTSystemColor) xml);
         }
     }
 
@@ -217,6 +224,8 @@ final class XDDFColorChoice {
     }
 
     static void set(CTPresetShadowEffect effect, XDDFColor color) {
+        // copy before unsetting: the unset disconnects the object if it is the current color
+        XmlObject xml = color == null ? null : color.getXmlObject().copy();
         if (effect.isSetHslClr()) {
             effect.unsetHslClr();
         }
@@ -239,17 +248,17 @@ final class XDDFColorChoice {
             return;
         }
         if (color instanceof XDDFColorHsl) {
-            effect.setHslClr((CTHslColor) color.getXmlObject());
+            effect.setHslClr((CTHslColor) xml);
         } else if (color instanceof XDDFColorPreset) {
-            effect.setPrstClr((CTPresetColor) color.getXmlObject());
+            effect.setPrstClr((CTPresetColor) xml);
         } else if (color instanceof XDDFColorSchemeBased) {
-            effect.setSchemeClr((CTSchemeColor) color.getXmlObject());
+            effect.setSchemeClr((CTSchemeColor) xml);
         } else if (color instanceof XDDFColorRgbPercent) {
-            effect.setScrgbClr((CTScRgbColor) color.getXmlObject());
+            effect.setScrgbClr((CTScRgbColor) xml);
         } else if (color instanceof XDDFColorRgbBinary) {
-            effect.setSrgbClr((CTSRgbColor) color.getXmlObject());
+            effect.setSrgbClr((CTSRgbColor) xml);
         } else if (color instanceof XDDFColorSystemDefined) {
-            effect.setSysClr((CTSystemColor) color.getXmlObject());
+            effect.setSysClr((CTSystemColor) xml);
         }
     }
 
@@ -271,6 +280,8 @@ final class XDDFColorChoice {
     }
 
     static void set(CTStyleMatrixReference reference, XDDFColor color) {
+        // copy before unsetting: the unset disconnects the object if it is the current color
+        XmlObject xml = color == null ? null : color.getXmlObject().copy();
         if (reference.isSetHslClr()) {
             reference.unsetHslClr();
         }
@@ -293,17 +304,17 @@ final class XDDFColorChoice {
             return;
         }
         if (color instanceof XDDFColorHsl) {
-            reference.setHslClr((CTHslColor) color.getXmlObject());
+            reference.setHslClr((CTHslColor) xml);
         } else if (color instanceof XDDFColorPreset) {
-            reference.setPrstClr((CTPresetColor) color.getXmlObject());
+            reference.setPrstClr((CTPresetColor) xml);
         } else if (color instanceof XDDFColorSchemeBased) {
-            reference.setSchemeClr((CTSchemeColor) color.getXmlObject());
+            reference.setSchemeClr((CTSchemeColor) xml);
         } else if (color instanceof XDDFColorRgbPercent) {
-            reference.setScrgbClr((CTScRgbColor) color.getXmlObject());
+            reference.setScrgbClr((CTScRgbColor) xml);
         } else if (color instanceof XDDFColorRgbBinary) {
-            reference.setSrgbClr((CTSRgbColor) color.getXmlObject());
+            reference.setSrgbClr((CTSRgbColor) xml);
         } else if (color instanceof XDDFColorSystemDefined) {
-            reference.setSysClr((CTSystemColor) color.getXmlObject());
+            reference.setSysClr((CTSystemColor) xml);
         }
     }
 }

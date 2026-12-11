@@ -30,6 +30,8 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DCubicBezierTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DLineTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DMoveTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DQuadBezierTo;
+import org.openxmlformats.schemas.drawingml.x2006.main.STAdjAngle;
+import org.openxmlformats.schemas.drawingml.x2006.main.STAdjCoordinate;
 
 @Beta
 public class XDDFPathCommand {
@@ -81,35 +83,52 @@ public class XDDFPathCommand {
         return getPoints().get(index);
     }
 
+    /**
+     * Returns the arcTo command, if this command is an arcTo.
+     *
+     * @return the arcTo xml object
+     * @throws IllegalStateException if this command is not an arcTo
+     */
+    private CTPath2DArcTo getArcTo() {
+        if (type != Type.ARC_TO) {
+            throw new IllegalStateException("Command is not an arcTo, but: " + type);
+        }
+        return (CTPath2DArcTo) command;
+    }
+
     public String getHorizontalRadius() {
-        return ((CTPath2DArcTo) command).xgetHR().getStringValue();
+        STAdjCoordinate hr = getArcTo().xgetHR();
+        return hr == null ? null : hr.getStringValue();
     }
 
     public void setHorizontalRadius(String hr) {
-        ((CTPath2DArcTo) command).setHR(hr);
+        getArcTo().setHR(hr);
     }
 
     public String getVerticalRadius() {
-        return ((CTPath2DArcTo) command).xgetWR().getStringValue();
+        STAdjCoordinate wr = getArcTo().xgetWR();
+        return wr == null ? null : wr.getStringValue();
     }
 
     public void setVerticalRadius(String wr) {
-        ((CTPath2DArcTo) command).setWR(wr);
+        getArcTo().setWR(wr);
     }
 
     public String getStartAngle() {
-        return ((CTPath2DArcTo) command).xgetStAng().getStringValue();
+        STAdjAngle stAng = getArcTo().xgetStAng();
+        return stAng == null ? null : stAng.getStringValue();
     }
 
     public void setStartAngle(String startAngle) {
-        ((CTPath2DArcTo) command).setStAng(startAngle);
+        getArcTo().setStAng(startAngle);
     }
 
     public String getSwingAngle() {
-        return ((CTPath2DArcTo) command).xgetSwAng().getStringValue();
+        STAdjAngle swAng = getArcTo().xgetSwAng();
+        return swAng == null ? null : swAng.getStringValue();
     }
 
     public void setSwingAngle(String swingAngle) {
-        ((CTPath2DArcTo) command).setSwAng(swingAngle);
+        getArcTo().setSwAng(swingAngle);
     }
 }

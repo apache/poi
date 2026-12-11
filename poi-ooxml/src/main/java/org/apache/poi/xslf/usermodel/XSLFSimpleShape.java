@@ -621,7 +621,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
             }
 
             if (fp.isSetPattFill()) {
-                fp.unsetGradFill();
+                fp.unsetPattFill();
             }
 
             if (fp.isSetBlipFill()) {

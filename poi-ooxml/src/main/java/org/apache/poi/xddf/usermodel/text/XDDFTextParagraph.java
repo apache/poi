@@ -85,7 +85,10 @@ public class XDDFTextParagraph {
         // keep the properties of current last run
         XmlObject existing = null;
         if (!_runs.isEmpty()) {
-            existing = _runs.get(_runs.size() - 1).getProperties().copy();
+            CTTextCharacterProperties lastProps = _runs.get(_runs.size() - 1).getProperties();
+            if (lastProps != null) {
+                existing = lastProps.copy();
+            }
         }
         // remove all runs
         for (int i = _p.sizeOfBrArray() - 1; i >= 0; i--) {
@@ -390,13 +393,13 @@ public class XDDFTextParagraph {
 
     /**
      *
-     * @return the left margin, in points, of the paragraph.
+     * @return the left margin, in points, of the paragraph or null, if unset
      */
     public Double getMarginLeft() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetMarL,
                 CTTextParagraphProperties::getMarL)
-            .map(Units::toPoints).orElse(0.);
+            .map(Units::toPoints).orElse(null);
     }
 
     /**
@@ -423,13 +426,13 @@ public class XDDFTextParagraph {
 
     /**
      *
-     * @return the right margin, in points, of the paragraph.
+     * @return the right margin, in points, of the paragraph or null, if unset
      */
     public Double getMarginRight() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetMarR,
                 CTTextParagraphProperties::getMarR)
-            .map(Units::toPoints).orElse(0.);
+            .map(Units::toPoints).orElse(null);
     }
 
     /**
@@ -481,73 +484,29 @@ public class XDDFTextParagraph {
 
     /**
      * Returns the vertical line spacing that is to be used within a paragraph.
-     * This may be specified in two different ways, percentage spacing or font
-     * points spacing:
+     * This may be specified in two different ways, percentage spacing and font point spacing:
      * <p>
-     * If line spacing is a percentage of normal line height, result is instance
-     * of XDDFSpacingPercent. If line spacing is expressed in points, result is
-     * instance of XDDFSpacingPoints.
+     * If linespacing &gt;= 0, then linespacing is a percentage of normal line height.
+     * If linespacing &lt; 0, the absolute value of linespacing is the spacing in points
      * </p>
      *
-     * @return the vertical line spacing.
+     * @return the vertical line spacing or null, if unset.
      */
-    public XDDFSpacing getDrawingLineSpacing() {
-        return findDefinedParagraphProperty(
-                CTTextParagraphProperties::isSetLnSpc,
-                CTTextParagraphProperties::getLnSpc)
-            .map(this::extractSpacing).orElse(null);
-
-    }
-
-    /**
-     * This element specifies the vertical line spacing that is to be used
-     * within a paragraph. This may be specified in two different ways,
-     * percentage spacing or font points spacing:
-     * <p>
-     * If spacing is instance of XDDFSpacingPercent, then line spacing is a
-     * percentage of normal line height. If spacing is instance of
-     * XDDFSpacingPoints, then line spacing is expressed in points.
-     * </p>
-     * Examples:
-     *
-     * <pre>
-     * <code>
-     *      // spacing will be 120% of the size of the largest text on each line
-     *      paragraph.setLineSpacing(new XDDFSpacingPercent(120));
-     *
-     *      // spacing will be 200% of the size of the largest text on each line
-     *      paragraph.setLineSpacing(new XDDFSpacingPercent(200));
-     *
-     *      // spacing will be 48 points
-     *      paragraph.setLineSpacing(new XDDFSpacingPoints(48.0));
-     * </code>
-     * </pre>
-     *
-     * @param linespacing
-     *            the vertical line spacing
-     */
-    public void setDrawingLineSpacing(XDDFSpacing linespacing) {
-        if (linespacing != null || _p.isSetPPr()) {
-            getOrCreateProperties().setLineSpacing(linespacing);
+    public Double getLineSpacing(){
+        XDDFSpacing spacing = getLineSpacingObject();
+        Double lnSpc = null;
+        if (spacing != null) {
+            switch (spacing.getType()) {
+                case PERCENT:
+                    // the line space reduction is already applied by extractSpacing
+                    lnSpc = (double) ((XDDFSpacingPercent) spacing).getPercent();
+                    break;
+                case POINTS:
+                    lnSpc = - ((XDDFSpacingPoints) spacing).getPoints();
+                    break;
+            }
         }
-    }
-
-    /**
-     * Sets the line spacing in points.
-     *
-     * @param points the line spacing in points, or {@code null} to unset
-     */
-    public void setLineSpacingPoints(Double points) {
-        setDrawingLineSpacing(points == null ? null : new XDDFSpacingPoints(points));
-    }
-
-    /**
-     * Sets the line spacing as a percentage of the normal line height.
-     *
-     * @param percent the percentage, where 100 means 100%, or {@code null} to unset
-     */
-    public void setLineSpacingPercent(Double percent) {
-        setDrawingLineSpacing(percent == null ? null : new XDDFSpacingPercent(percent));
+        return lnSpc;
     }
 
     /**
@@ -560,53 +519,56 @@ public class XDDFTextParagraph {
      * Examples:
      * <pre><code>
      *      // spacing will be 120% of the size of the largest text on each line
-     *      paragraph.setLineSpacing(120);
+     *      paragraph.setLineSpacing(120.0);
      *
      *      // spacing will be 200% of the size of the largest text on each line
-     *      paragraph.setLineSpacing(200);
+     *      paragraph.setLineSpacing(200.0);
      *
      *      // spacing will be 48 points
      *      paragraph.setLineSpacing(-48.0);
      * </code></pre>
      *
-     * @param linespacing the vertical line spacing or null, to unset.
+     * @param linespacing the vertical line spacing: a percentage of the normal
+     *                    line height if positive, points if negative, or
+     *                    {@code null} to unset
      */
-    public void setLineSpacingValue(Double linespacing){
-        if (linespacing == null) setDrawingLineSpacing(null);
+    public void setLineSpacing(Double linespacing){
+        if (linespacing == null) setLineSpacingObject(null);
         else if (linespacing >= 0)
-            setDrawingLineSpacing(new XDDFSpacingPercent(linespacing));
+            setLineSpacingObject(new XDDFSpacingPercent(linespacing));
         else
-            setDrawingLineSpacing(new XDDFSpacingPoints(-linespacing));
+            setLineSpacingObject(new XDDFSpacingPoints(-linespacing));
     }
 
     /**
-     * Returns the vertical line spacing that is to be used within a paragraph.
-     * This may be specified in two different ways, percentage spacing and font point spacing:
-     * <p>
-     * If linespacing &gt;= 0, then linespacing is a percentage of normal line height.
-     * If linespacing &lt; 0, the absolute value of linespacing is the spacing in points
-     * </p>
+     * Sets the line spacing in points.
      *
-     * @return the vertical line spacing or null, if unset.
+     * @param points the line spacing in points, or {@code null} to unset
      */
-    public Double getLineSpacingValue(){
-        XDDFSpacing spacing = getDrawingLineSpacing();
-        Double lnSpc = null;
-        if (spacing != null) {
-            switch (spacing.getType()) {
-                case PERCENT:
-                    lnSpc = (double) ((XDDFSpacingPercent) spacing).getPercent();
-                    double lnSpcRed = _parent == null
-                        ? 0
-                        : _parent.getBodyProperties().getAutoFit().getLineSpaceReduction();
-                    lnSpc *= 1 - (lnSpcRed / 100_000);
-                    break;
-                case POINTS:
-                    lnSpc = - ((XDDFSpacingPoints) spacing).getPoints();
-                    break;
-            }
+    public void setLineSpacingPoints(Double points) {
+        setLineSpacingObject(points == null ? null : new XDDFSpacingPoints(points));
+    }
+
+    /**
+     * Sets the line spacing as a percentage of the normal line height.
+     *
+     * @param percent the percentage, where 100 means 100%, or {@code null} to unset
+     */
+    public void setLineSpacingPercent(Double percent) {
+        setLineSpacingObject(percent == null ? null : new XDDFSpacingPercent(percent));
+    }
+
+    private XDDFSpacing getLineSpacingObject() {
+        return findDefinedParagraphProperty(
+                CTTextParagraphProperties::isSetLnSpc,
+                CTTextParagraphProperties::getLnSpc)
+            .map(this::extractSpacing).orElse(null);
+    }
+
+    private void setLineSpacingObject(XDDFSpacing linespacing) {
+        if (linespacing != null || _p.isSetPPr()) {
+            getOrCreateProperties().setLineSpacing(linespacing);
         }
-        return lnSpc;
     }
 
     /**

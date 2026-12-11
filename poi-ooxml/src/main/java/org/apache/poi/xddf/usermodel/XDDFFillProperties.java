@@ -18,7 +18,14 @@
 package org.apache.poi.xddf.usermodel;
 
 import org.apache.poi.util.Beta;
+import org.apache.poi.util.Internal;
+import org.apache.xmlbeans.XmlObject;
 
 @Beta
 public interface XDDFFillProperties {
+    /**
+     * @return the underlying xml object
+     */
+    @Internal
+    XmlObject getXmlObject();
 }

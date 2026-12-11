@@ -176,7 +176,7 @@ public final class XSSFRelation extends POIXMLRelation {
     );
 
     public static final XSSFRelation IMAGE_PICT = new XSSFRelation(
-            "image/pict",
+            "image/x-pict", // TODO replace all these hardcodes by references to opc.ContentTypes
             PackageRelationshipTypes.IMAGE_PART,
             "/xl/media/image#.pict",
             XSSFPictureData::new, XSSFPictureData::new

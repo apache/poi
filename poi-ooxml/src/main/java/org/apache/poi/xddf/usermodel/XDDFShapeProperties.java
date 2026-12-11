@@ -135,6 +135,7 @@ public class XDDFShapeProperties {
                 props.unsetEffectDag();
             }
         } else {
+            unsetEffectList();
             props.setEffectDag(container.getXmlObject());
         }
     }
@@ -153,7 +154,20 @@ public class XDDFShapeProperties {
                 props.unsetEffectLst();
             }
         } else {
+            unsetEffectContainer();
             props.setEffectLst(list.getXmlObject());
+        }
+    }
+
+    private void unsetEffectList() {
+        if (props.isSetEffectLst()) {
+            props.unsetEffectLst();
+        }
+    }
+
+    private void unsetEffectContainer() {
+        if (props.isSetEffectDag()) {
+            props.unsetEffectDag();
         }
     }
 
@@ -266,6 +280,7 @@ public class XDDFShapeProperties {
 
     public XDDFEffectContainer getOrCreateEffectContainer() {
         if (!props.isSetEffectDag()) {
+            unsetEffectList();
             props.addNewEffectDag();
         }
         return new XDDFEffectContainer(props.getEffectDag());
@@ -273,6 +288,7 @@ public class XDDFShapeProperties {
 
     public XDDFEffectList getOrCreateEffectList() {
         if (!props.isSetEffectLst()) {
+            unsetEffectContainer();
             props.addNewEffectLst();
         }
         return new XDDFEffectList(props.getEffectLst());

@@ -115,6 +115,55 @@ public class XSSFTextRun extends XDDFTextRun {
     }
 
     /**
+     * @param fontSize font size in points
+     * @deprecated use {@link #setFontSize(Double)} instead
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setFontSize(double fontSize) {
+        setFontSize(Double.valueOf(fontSize));
+    }
+
+    /**
+     * @param spacing character spacing in points
+     * @deprecated use {@link #setCharacterSpacing(Double)} instead
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setCharacterSpacing(double spacing) {
+        setCharacterSpacing(Double.valueOf(spacing));
+    }
+
+    /**
+     * @return the character spacing in points, {@code 0} if it is not set
+     */
+    @Override
+    public Double getCharacterSpacing() {
+        Double spacing = super.getCharacterSpacing();
+        return spacing == null ? 0.0 : spacing;
+    }
+
+    /**
+     * @param bold whether the text is bold
+     * @deprecated use {@link #setBold(Boolean)} instead
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setBold(boolean bold) {
+        setBold(Boolean.valueOf(bold));
+    }
+
+    /**
+     * @param italic whether the text is italic
+     * @deprecated use {@link #setItalic(Boolean)} instead
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setItalic(boolean italic) {
+        setItalic(Boolean.valueOf(italic));
+    }
+
+    /**
      * Specifies whether a run of text will be formatted as single strikethrough text.
      *
      * @param strike whether a run of text will be formatted as single strikethrough text.
@@ -212,7 +261,7 @@ public class XSSFTextRun extends XDDFTextRun {
 
     @Override
     public String toString(){
-
-        return "[" + getClass() + "]" + getText();
+        // the raw run text, without bullet characters or auto-numbering
+        return "[" + getClass() + "]" + getRawText();
     }
 }

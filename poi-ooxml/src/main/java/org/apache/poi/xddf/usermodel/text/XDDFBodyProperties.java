@@ -80,6 +80,10 @@ public class XDDFBodyProperties {
     }
 
     public XDDFAutoFit getAutoFit() {
+        if (props == null) {
+            // no body properties: the default is no explicit autofit settings
+            return new XDDFNormalAutoFit();
+        }
         if (props.isSetNoAutofit()) {
             return new XDDFNoAutoFit(props.getNoAutofit());
         } else if (props.isSetNormAutofit()) {
