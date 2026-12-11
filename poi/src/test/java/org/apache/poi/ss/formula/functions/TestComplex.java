@@ -19,6 +19,7 @@ package org.apache.poi.ss.formula.functions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.poi.ss.formula.eval.ErrorEval;
+import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.junit.jupiter.api.Test;
@@ -63,7 +64,7 @@ class TestComplex {
 
     /**
      * IMAGINARY and IMREAL must read back what COMPLEX produces, including a number without
-     * a real part such as "-i" or "3i", whose coefficient the regex captures as the real part
+     * a real part such as "-i" or "3i"
      */
     @Test
     void testImaginaryAndImRealOfComplex() {
@@ -75,8 +76,8 @@ class TestComplex {
                 String text = ((StringEval) complex).getStringValue();
                 ValueEval real = new ImReal().evaluate(-1, -1, complex);
                 ValueEval imaginary = new Imaginary().evaluate(-1, -1, complex);
-                assertEquals(part[0], Double.parseDouble(((StringEval) real).getStringValue()), 0, "IMREAL(\"" + text + "\")");
-                assertEquals(part[1], Double.parseDouble(((StringEval) imaginary).getStringValue()), 0, "IMAGINARY(\"" + text + "\")");
+                assertEquals(part[0], ((NumberEval) real).getNumberValue(), 0, "IMREAL(\"" + text + "\")");
+                assertEquals(part[1], ((NumberEval) imaginary).getNumberValue(), 0, "IMAGINARY(\"" + text + "\")");
             }
         }
     }

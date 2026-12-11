@@ -139,6 +139,19 @@ public abstract class BooleanFunction implements Function,ArrayFunction {
         }
     };
 
+    /** @since 6.1.0 */
+    public static final Function XOR = new BooleanFunction() {
+        @Override
+        protected boolean getInitialResultValue() {
+            return false;
+        }
+
+        @Override
+        protected boolean partialEvaluate(boolean cumulativeResult, boolean currentValue) {
+            return cumulativeResult ^ currentValue;
+        }
+    };
+
     public static final Function FALSE = BooleanFunction::evaluateFalse;
 
     public static final Function TRUE = BooleanFunction::evaluateTrue;
