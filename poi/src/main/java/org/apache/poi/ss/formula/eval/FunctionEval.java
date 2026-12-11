@@ -182,9 +182,9 @@ public final class FunctionEval {
         // 131: N
         retval[140] = new DateValue();
         retval[141] = new TimeValue();
-        // 142: SLN
-        // 143: SYD
-        // 144: DDB
+        retval[142] = DepreciationFunction.SLN;
+        retval[143] = DepreciationFunction.SYD;
+        retval[144] = DepreciationFunction.DDB;
 
         retval[FunctionID.INDIRECT] = null; // Indirect.evaluate has different signature
 
@@ -228,7 +228,7 @@ public final class FunctionEval {
         retval[219] = new Address();
         retval[220] = new Days360();
         retval[221] = Today::evaluate;
-        //222: VBD
+        retval[222] = DepreciationFunction.VDB;
 
         retval[227] = AggregateFunction.MEDIAN;
         retval[228] = new Sumproduct();
@@ -242,7 +242,7 @@ public final class FunctionEval {
 
         // 244: INFO
 
-        // 247: DB
+        retval[247] = DepreciationFunction.DB;
         retval[252] = Frequency.instance;
 
         retval[FunctionID.EXTERNAL_FUNC] = null; // ExternalFunction is a FreeRefFunction, nominally 255
@@ -324,7 +324,7 @@ public final class FunctionEval {
         retval[346] = new Countif();
         retval[347] = new Countblank();
 
-        // 350: ISPMT
+        retval[350] = DepreciationFunction.ISPMT;
         // 351: DATEDIF
         // 352: DATESTRING
         // 353: NUMBERSTRING
