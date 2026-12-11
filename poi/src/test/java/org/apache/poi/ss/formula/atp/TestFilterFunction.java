@@ -17,6 +17,7 @@
 package org.apache.poi.ss.formula.atp;
 
 import static org.apache.poi.ss.util.Utils.addRow;
+import static org.apache.poi.ss.util.Utils.assertBoolean;
 import static org.apache.poi.ss.util.Utils.assertDouble;
 import static org.apache.poi.ss.util.Utils.assertError;
 import static org.apache.poi.ss.util.Utils.assertString;
@@ -75,8 +76,9 @@ class TestFilterFunction {
             assertDouble(fe, cell, "COLUMNS(FILTER(A1:D7,{FALSE,TRUE,TRUE,1}))", 3);
             assertDouble(fe, cell, "SUM(FILTER(D2:D7,F2:F7))", 2400);
             assertDouble(fe, cell, "_xlfn._xlws.FILTER(D2,TRUE)", 500);
-            // an empty cell gives 0
+            // an empty cell stays empty, though a formula shows 0 for it
             assertDouble(fe, cell, "FILTER(E2:E7,D2:D7=900)", 0);
+            assertBoolean(fe, cell, "ISBLANK(INDEX(FILTER(E1:E3,{1;1;1}),2))", true);
         }
     }
 

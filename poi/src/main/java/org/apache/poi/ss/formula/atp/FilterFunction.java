@@ -28,7 +28,6 @@ import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.MissingArgEval;
-import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.NumericValueEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.RefEval;
@@ -100,9 +99,9 @@ final class FilterFunction implements FreeRefFunction, ArrayFunction, ArrayMode 
             ValueEval[] values = new ValueEval[resultHeight * resultWidth];
             for (int r = 0; r < resultHeight; r++) {
                 for (int c = 0; c < resultWidth; c++) {
-                    ValueEval value = byRows ? array.getValue(included.get(r), c) : array.getValue(r, included.get(c));
-                    // like the other dynamic arrays of Excel, an empty cell gives 0
-                    values[r * resultWidth + c] = value == BlankEval.instance ? NumberEval.ZERO : value;
+                    // as in Excel, an empty cell stays empty, though a formula shows 0 for it
+                    values[r * resultWidth + c] = byRows ? array.getValue(included.get(r), c)
+                            : array.getValue(r, included.get(c));
                 }
             }
             if (values.length == 1) {
