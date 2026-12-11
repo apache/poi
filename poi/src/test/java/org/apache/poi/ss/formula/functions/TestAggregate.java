@@ -163,6 +163,34 @@ final class TestAggregate {
     }
 
     @Test
+    void testCheckedInExcel() {
+        for (int i = 0; i < 5; i++) {
+            sheet.createRow(i).createCell(0);
+        }
+        sheet.getRow(0).getCell(0).setCellValue(10);
+        sheet.getRow(1).getCell(0).setCellValue(20);
+        sheet.getRow(2).getCell(0).setCellFormula("NA()");
+        sheet.getRow(3).getCell(0).setCellFormula("SUBTOTAL(9,A1:A2)");
+        sheet.getRow(4).getCell(0).setCellFormula("AGGREGATE(9,6,A1:A2)");
+        confirm("AGGREGATE(9,2,A1:A5)", 30);
+        confirm("SUBTOTAL(9,A1:A2,A5)", 30);
+        confirm("AGGREGATE(9,6,A1:A5)", 90);
+        confirm("AGGREGATE(14,6,A1:A5/(A1:A5>15),1)", 30);
+        confirm("SUM(AGGREGATE(14,6,A1:A5,{1,2}))", 60);
+        confirmError("AGGREGATE(1,6,A3)", FormulaError.DIV0);
+        confirmError("AGGREGATE(14,6,A3,1)", FormulaError.NUM);
+        confirmError("AGGREGATE(9,8,A1)", FormulaError.VALUE);
+        confirm("AGGREGATE(9,,A1:A2)", 30);
+        confirm("AGGREGATE(9,2.9,A1:A5)", 30);
+        confirm("AGGREGATE(2,6,A3)", 0);
+        confirm("AGGREGATE(14,6,A1:A2,1.5)", 10);
+        confirm("SUMPRODUCT(ROW(A1:A3))", 6);
+        // the same with an array of k
+        confirm("SUM(AGGREGATE(15,6,A1:A5,{1;2;3}))", 60);
+        confirmError("SUM(AGGREGATE(14,6,A1:A5,{1,9}))", FormulaError.NUM);
+    }
+
+    @Test
     void testRowInArrayFormula() {
         sheet.setArrayFormula("ROW(A5:A7)", CellRangeAddress.valueOf("D21:D23"));
         sheet.setArrayFormula("SMALL(B1:B11,ROW(A1:A3))", CellRangeAddress.valueOf("E21:E23"));

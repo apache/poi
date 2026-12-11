@@ -118,7 +118,13 @@ public final class Aggregate implements FreeRefFunction, ArrayMode {
                     return ErrorEval.VALUE_INVALID;
                 }
                 values.add(args[2]);
-                return function.evaluate(new ValueEval[]{values.toArea(), args[3]}, row, column);
+                TwoDEval area = values.toArea();
+                if (args[3] instanceof CacheAreaEval array) {
+                    // a result for each k
+                    return ArrayFunction._evaluateOneArrayArg(array, row, column,
+                            k -> function.evaluate(new ValueEval[]{area, k}, row, column));
+                }
+                return function.evaluate(new ValueEval[]{area, args[3]}, row, column);
             }
             for (int i = 2; i < args.length; i++) {
                 values.addReference(args[i]);
