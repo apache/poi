@@ -323,7 +323,10 @@ public class SXSSFWorkbook implements Workbook {
     }
 
     /**
-     * Sets the <a href="https://commons.apache.org/proper/commons-compress/apidocs/org/apache/commons/compress/archivers/zip/Zip64Mode.html">Zip64 Mode</a>
+     * Sets the <a href="https://commons.apache.org/proper/commons-compress/apidocs/org/apache/commons/compress/archivers/zip/Zip64Mode.html">Zip64 Mode</a>.
+     * The default, {@link Zip64Mode#Always}, uses POI's Excel-compatible ZIP64 output.
+     * If a downstream ZIP reader cannot handle this output, try {@link Zip64Mode#AsNeeded}.
+     *
      * @param zip64Mode {@link Zip64Mode}
      *
      * @since 4.1.0
