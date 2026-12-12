@@ -33,4 +33,52 @@ public class XDDFScene3D {
     public CTScene3D getXmlObject() {
         return scene;
     }
+
+    public PresetCameraType getCameraPreset() {
+        if (scene.getCamera() == null || scene.getCamera().getPrst() == null) {
+            return null;
+        } else {
+            return PresetCameraType.valueOf(scene.getCamera().getPrst());
+        }
+    }
+
+    public void setCameraPreset(PresetCameraType preset) {
+        if (scene.getCamera() == null) {
+            scene.addNewCamera().setPrst(preset.underlying);
+        } else {
+            scene.getCamera().setPrst(preset.underlying);
+        }
+    }
+
+    public LightRigDirection getLightRigDirection() {
+        if (scene.getLightRig() == null || scene.getLightRig().getDir() == null) {
+            return null;
+        } else {
+            return LightRigDirection.valueOf(scene.getLightRig().getDir());
+        }
+    }
+
+    public void setLightRigDirection(LightRigDirection direction) {
+        if (scene.getLightRig() == null) {
+            scene.addNewLightRig().setDir(direction.underlying);
+        } else {
+            scene.getLightRig().setDir(direction.underlying);
+        }
+    }
+
+    public LightRigType getLightRigType() {
+        if (scene.getLightRig() == null || scene.getLightRig().getRig() == null) {
+            return null;
+        } else {
+            return LightRigType.valueOf(scene.getLightRig().getRig());
+        }
+    }
+
+    public void setLightRigType(LightRigType type) {
+        if (scene.getLightRig() == null) {
+            scene.addNewLightRig().setRig(type.underlying);
+        } else {
+            scene.getLightRig().setRig(type.underlying);
+        }
+    }
 }

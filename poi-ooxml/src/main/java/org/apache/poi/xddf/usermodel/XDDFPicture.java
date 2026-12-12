@@ -34,4 +34,22 @@ public class XDDFPicture {
     public CTBlip getXmlObject() {
         return blip;
     }
+
+    public BlipCompression getCompression() {
+        if (blip.isSetCstate()) {
+            return BlipCompression.valueOf(blip.getCstate());
+        } else {
+            return null;
+        }
+    }
+
+    public void setCompression(BlipCompression compression) {
+        if (compression == null) {
+            if (blip.isSetCstate()) {
+                blip.unsetCstate();
+            }
+        } else {
+            blip.setCstate(compression.underlying);
+        }
+    }
 }

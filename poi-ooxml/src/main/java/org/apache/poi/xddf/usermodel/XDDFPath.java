@@ -36,4 +36,22 @@ public class XDDFPath {
     public CTPath2D getXmlObject() {
         return path;
     }
+
+    public PathFillMode getFill() {
+        if (path.isSetFill()) {
+            return PathFillMode.valueOf(path.getFill());
+        } else {
+            return null;
+        }
+    }
+
+    public void setFill(PathFillMode fill) {
+        if (fill == null) {
+            if (path.isSetFill()) {
+                path.unsetFill();
+            }
+        } else {
+            path.setFill(fill.underlying);
+        }
+    }
 }

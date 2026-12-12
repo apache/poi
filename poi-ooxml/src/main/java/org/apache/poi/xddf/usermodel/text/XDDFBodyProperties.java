@@ -229,4 +229,96 @@ public class XDDFBodyProperties {
             props.setRtlCol(rightToLeft);
         }
     }
+
+    public TextHorizontalOverflow getHorizontalOverflow() {
+        if (props.isSetHorzOverflow()) {
+            return TextHorizontalOverflow.valueOf(props.getHorzOverflow());
+        } else {
+            return null;
+        }
+    }
+
+    public void setHorizontalOverflow(TextHorizontalOverflow overflow) {
+        if (overflow == null) {
+            if (props.isSetHorzOverflow()) {
+                props.unsetHorzOverflow();
+            }
+        } else {
+            props.setHorzOverflow(overflow.underlying);
+        }
+    }
+
+    public TextVerticalOverflow getVerticalOverflow() {
+        if (props.isSetVertOverflow()) {
+            return TextVerticalOverflow.valueOf(props.getVertOverflow());
+        } else {
+            return null;
+        }
+    }
+
+    public void setVerticalOverflow(TextVerticalOverflow overflow) {
+        if (overflow == null) {
+            if (props.isSetVertOverflow()) {
+                props.unsetVertOverflow();
+            }
+        } else {
+            props.setVertOverflow(overflow.underlying);
+        }
+    }
+
+    public TextVerticalType getVerticalType() {
+        if (props.isSetVert()) {
+            return TextVerticalType.valueOf(props.getVert());
+        } else {
+            return null;
+        }
+    }
+
+    public void setVerticalType(TextVerticalType type) {
+        if (type == null) {
+            if (props.isSetVert()) {
+                props.unsetVert();
+            }
+        } else {
+            props.setVert(type.underlying);
+        }
+    }
+
+    public TextShapeType getTextShape() {
+        if (props.isSetPrstTxWarp()) {
+            return TextShapeType.valueOf(props.getPrstTxWarp().getPrst());
+        } else {
+            return null;
+        }
+    }
+
+    public void setTextShape(TextShapeType shape) {
+        if (shape == null) {
+            if (props.isSetPrstTxWarp()) {
+                props.unsetPrstTxWarp();
+            }
+        } else if (props.isSetPrstTxWarp()) {
+            props.getPrstTxWarp().setPrst(shape.underlying);
+        } else {
+            props.addNewPrstTxWarp().setPrst(shape.underlying);
+        }
+    }
+
+    public TextWrappingType getTextWrapping() {
+        if (props.isSetWrap()) {
+            return TextWrappingType.valueOf(props.getWrap());
+        } else {
+            return null;
+        }
+    }
+
+    public void setTextWrapping(TextWrappingType wrapping) {
+        if (wrapping == null) {
+            if (props.isSetWrap()) {
+                props.unsetWrap();
+            }
+        } else {
+            props.setWrap(wrapping.underlying);
+        }
+    }
 }

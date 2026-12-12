@@ -34,4 +34,22 @@ public class XDDFEffectContainer {
     public CTEffectContainer getXmlObject() {
         return container;
     }
+
+    public EffectContainerType getType() {
+        if (container.isSetType()) {
+            return EffectContainerType.valueOf(container.getType());
+        } else {
+            return null;
+        }
+    }
+
+    public void setType(EffectContainerType type) {
+        if (type == null) {
+            if (container.isSetType()) {
+                container.unsetType();
+            }
+        } else {
+            container.setType(type.underlying);
+        }
+    }
 }
