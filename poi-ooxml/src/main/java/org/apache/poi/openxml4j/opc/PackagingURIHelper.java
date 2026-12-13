@@ -296,8 +296,8 @@ public final class PackagingURIHelper {
      */
     public static URI relativizeURI(URI sourceURI, URI targetURI, boolean msCompatible) {
         StringBuilder retVal = new StringBuilder();
-        String[] segmentsSource = sourceURI.getPath().split("/", -1);
-        String[] segmentsTarget = targetURI.getPath().split("/", -1);
+        String[] segmentsSource = sourceURI.getRawPath().split("/", -1);
+        String[] segmentsTarget = targetURI.getRawPath().split("/", -1);
 
         // If the source URI is empty
         if (segmentsSource.length == 0) {
@@ -314,7 +314,7 @@ public final class PackagingURIHelper {
         // If the source is the root, then the relativized
         //  form must actually be an absolute URI
         if(sourceURI.toString().equals("/")) {
-            String path = targetURI.getPath();
+            String path = targetURI.getRawPath();
             if(msCompatible && !path.isEmpty() && path.charAt(0) == '/') {
                 try {
                     targetURI = new URI(path.substring(1));

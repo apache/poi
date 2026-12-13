@@ -189,8 +189,8 @@ public final class ZipPartMarshaller implements PartMarshaller {
         // File.separator + "opc-relationships.xsd";
 
         // Save part in zip
-        ZipArchiveEntry ctEntry = new ZipArchiveEntry(ZipHelper.getZipURIFromOPCName(
-                relPartName.getURI().toASCIIString()).getPath());
+        ZipArchiveEntry ctEntry = new ZipArchiveEntry(ZipHelper
+                .getZipItemNameFromOPCName(relPartName.getName()));
         try {
             ZipHelper.adjustEntryTime(ctEntry);
 
