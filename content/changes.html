@@ -224,12 +224,153 @@ document.write("Last Published: " + document.lastModified);
 </div>
 
     
+<a name="6.0.1"></a>
+<h2 class="boxed">Version
+                6.0.1 (2026-12-13)
+            </h2>
+<div class="section">
+<a name="Summary"></a>
+<h3 class="boxed">Summary</h3>
+<ul>
+            
+<li>Upgrade bouncycastle dependency to 1.87</li>
+            
+<li>Upgrade batik dependency to 1.20</li>
+            
+<li>Upgrade jakarta.xml.bind-api dependency to 4.0.5</li>
+            
+<li>Upgrade jakarta.activation-api dependency to 2.1.4</li>
+            
+<li>Upgrade Gradle to 9.9.1</li>
+        
+</ul>
+<a name="Changes"></a>
+<h3 class="boxed">Changes</h3>
+<table class="POITable">
+<colgroup>
+<col width="100">
+<col width="200">
+<col width="150">
+<col>
+</colgroup>
+<thead>
+<tr>
+<th>Type</th><th>Bug</th><th>Module</th><th>Description</th>
+</tr>
+</thead>
+<tbody>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://bz.apache.org/bugzilla/show_bug.cgi?id=70292">70292</a></td><td>HSSF</td><td>FileSharingRecord: support UTF-16LE user names</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td></td><td>OOXML</td><td>poi-ooxml-lite: include the parent classes when a class named &lt;name&gt;$Enum is added (fixes Android builds)</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1473">github-1473</a></td><td>SS_Common</td><td>Fraction formatting: fix SimpleFraction overflow, cap denominator digits and allow an improper fraction's numerator up to an unsigned 32-bit int</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1482">github-1482</a></td><td>SS_Common</td><td>DataFormatter: scale each section of a percent format by its own percent signs</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1486">github-1486</a></td><td>XSLF</td><td>XMLSlideShow.findPictureData: compare data, not just the CRC32</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1499">github-1499</a></td><td>HWPF</td><td>PAPBinTable.rebuild: keep a PAPX's properties at an internal paragraph mark</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1512">github-1512</a></td><td>POI_Overall</td><td>VBAMacroReader: key module map by StreamNameUnicode and fall back to windows-1252 for unsupported project code pages</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1513">github-1513</a></td><td>POI_Overall</td><td>CodePageUtil: fix the Cp1256 mapping and map Windows code pages 932 and 950 to Microsoft charsets</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1534">github-1534</a></td><td>SL_Common HSLF</td><td>Fix application of horizontal/vertical flip flags in shapes</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1565">github-1565</a></td><td>POI_Overall</td><td>VBAMacroReader: limit the size of the vbaProject.bin entry and of decompressed VBA modules (setMaxStreamSize), and deprecate RLEDecompressingInputStream.decompress</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1592">github-1592</a></td><td>SS_Common</td><td>CellFormat: a single section with a text placeholder (@) also formats text, serial dates in date sections, elapsed time is rounded as a whole, and mmmmm shows the month's initial</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1593">github-1593</a></td><td>SS_Common</td><td>DataFormatter: mmm and longer is always a month, and a time is rounded to the second when seconds are not shown</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1604">github-1604</a></td><td>SS_Common</td><td>CellFormat: an empty format, and a section with only a color or condition, are shown as General</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1606">github-1606</a></td><td>SS_Common</td><td>OFFSET: fix short overflow for row offsets greater than 32767 (follow-up to bug 66614)</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1607">github-1607</a></td><td>SS_Common</td><td>OFFSET: fix negative height or width and int overflow, and return #VALUE! for too few arguments</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1608">github-1608</a></td><td>SS_Common</td><td>CellFormat: a leading decimal point is the decimal point, and an empty section shows nothing</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1624">github-1624</a></td><td>DDF</td><td>EscherBSERecord: read a blip whose BSE length is too small by a multiple of 0x10000</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1626">github-1626</a></td><td>SS_Common</td><td>DateUtil.isADateFormat: a letter in quoted text does not make a format a date format</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1627">github-1627</a></td><td>SS_Common</td><td>DataFormatter and CellFormat: support General with text around it, e.g. "Kd "General</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1628">github-1628</a></td><td>HMEF</td><td>HMEF: reject a MAPI or TNEF attribute that is cut short instead of zero filling it</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1629">github-1629</a></td><td>HSSF</td><td>Old BIFF string records: don't pad a string that is cut short</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1634">github-1634</a></td><td>POIFS</td><td>XOREncryptor: fix the obfuscation of a record that lies across two 4096 byte chunks</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1641">github-1641</a></td><td>DDF</td><td>EscherBSERecord: keep reading the drawing group when one embedded blip cannot be read</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://github.com/apache/poi/pull/1642">github-1642</a></td><td>HWPF</td><td>Range.getTable: limit the table to the range it is called on, e.g. a header or footer story</td>
+</tr>
+            
+<tr class="action">
+<td><img class="icon" alt="fix" src="images/fix.png"></td><td><a href="https://bz.apache.org/bugzilla/show_bug.cgi?id=66152">66152</a></td><td>SS_Common</td><td>Formula evaluation: avoid StackOverflowError when formula cells refer to each other in a long chain</td>
+</tr>
+        
+</tbody>
+</table>
+</div>
+
+    
 <a name="6.0.0"></a>
 <h2 class="boxed">Version
                 6.0.0 (2026-10-22)
             </h2>
 <div class="section">
-<a name="Summary"></a>
+<a name="Summary-N101E3"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -268,7 +409,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Upgrade JUnit to 6.1.3</li>
         
 </ul>
-<a name="Changes"></a>
+<a name="Changes-N1021D"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -1070,7 +1211,7 @@ document.write("Last Published: " + document.lastModified);
                 5.5.1 (2025-11-30)
             </h2>
 <div class="section">
-<a name="Summary-N10C9A"></a>
+<a name="Summary-N10E5E"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -1083,7 +1224,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Upgrade pdfbox dependency to 3.0.6</li>
         
 </ul>
-<a name="Changes-N10CAD"></a>
+<a name="Changes-N10E71"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -1117,7 +1258,7 @@ document.write("Last Published: " + document.lastModified);
                 5.5.0 (2025-11-15)
             </h2>
 <div class="section">
-<a name="Summary-N10CEE"></a>
+<a name="Summary-N10EB2"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -1142,7 +1283,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Upgrade JaCoCo code-coverage tooling to 0.8.13</li>
         
 </ul>
-<a name="Changes-N10D13"></a>
+<a name="Changes-N10ED7"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -1244,7 +1385,7 @@ document.write("Last Published: " + document.lastModified);
                 5.4.1 (2025-04-06)
             </h2>
 <div class="section">
-<a name="Summary-N10E64"></a>
+<a name="Summary-N11028"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -1259,7 +1400,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Upgrade graphics2d dependency to 3.0.3</li>
         
 </ul>
-<a name="Changes-N10E7A"></a>
+<a name="Changes-N1103E"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -1349,7 +1490,7 @@ document.write("Last Published: " + document.lastModified);
                 5.4.0 (2025-01-08)
             </h2>
 <div class="section">
-<a name="Summary-N10F9B"></a>
+<a name="Summary-N1115F"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -1378,7 +1519,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Upgrade JaCoCo code-coverage tooling to 0.8.12</li>
         
 </ul>
-<a name="Changes-N10FC6"></a>
+<a name="Changes-N1118A"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -1460,7 +1601,7 @@ document.write("Last Published: " + document.lastModified);
                 5.3.0 (2024-07-02)
             </h2>
 <div class="section">
-<a name="Summary-N110C7"></a>
+<a name="Summary-N1128B"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -1481,7 +1622,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Upgrade xmlbeans dependency to 5.2.1</li>
         
 </ul>
-<a name="Changes-N110E6"></a>
+<a name="Changes-N112AA"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -1551,7 +1692,7 @@ document.write("Last Published: " + document.lastModified);
                 5.2.5 (2023-11-25)
             </h2>
 <div class="section">
-<a name="Summary-N111B7"></a>
+<a name="Summary-N1137B"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -1568,7 +1709,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Upgrade xmlbeans dependency to 5.2.0</li>
         
 </ul>
-<a name="Changes-N111D0"></a>
+<a name="Changes-N11394"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -1622,7 +1763,7 @@ document.write("Last Published: " + document.lastModified);
                 5.2.4 (2023-09-28)
             </h2>
 <div class="section">
-<a name="Summary-N11261"></a>
+<a name="Summary-N11425"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -1649,7 +1790,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Use jdk18on versions of bouncycastle jars (v1.76)</li>
         
 </ul>
-<a name="Changes-N11289"></a>
+<a name="Changes-N1144D"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -1795,7 +1936,7 @@ document.write("Last Published: " + document.lastModified);
                 5.2.3 (2022-09-16)
             </h2>
 <div class="section">
-<a name="Summary-N1148A"></a>
+<a name="Summary-N1164E"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -1814,7 +1955,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Avoid some more possible overly large memory allocations on certain input documents</li>
         
 </ul>
-<a name="Changes-N114A6"></a>
+<a name="Changes-N1166A"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -2016,14 +2157,14 @@ document.write("Last Published: " + document.lastModified);
                 5.2.2 (2022-03-19)
             </h2>
 <div class="section">
-<a name="Summary-N11787"></a>
+<a name="Summary-N1194B"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
 <li>Upgrade log4j-api dependency to 2.17.2 and graphics2d dependency to 0.35 as well as some test dependencies</li>
         
 </ul>
-<a name="Changes-N11791"></a>
+<a name="Changes-N11955"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -2077,14 +2218,14 @@ document.write("Last Published: " + document.lastModified);
                 5.2.1 (2022-03-03)
             </h2>
 <div class="section">
-<a name="Summary-N11822"></a>
+<a name="Summary-N119E6"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
 <li>Upgrade curvesapi dependency to 1.07</li>
         
 </ul>
-<a name="Changes-N1182C"></a>
+<a name="Changes-N119F0"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -2158,7 +2299,7 @@ document.write("Last Published: " + document.lastModified);
                 5.2.0 (2022-01-14)
             </h2>
 <div class="section">
-<a name="Summary-N1190D"></a>
+<a name="Summary-N11AD1"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -2171,7 +2312,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Upgrade PDFBox Graphics2d dependency to 0.34 and PDFBox dependency to 2.0.25</li>
         
 </ul>
-<a name="Changes-N11920"></a>
+<a name="Changes-N11AE4"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -2265,7 +2406,7 @@ document.write("Last Published: " + document.lastModified);
                 5.1.0 (2021-11-01)
             </h2>
 <div class="section">
-<a name="Summary-N11A51"></a>
+<a name="Summary-N11C15"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -2292,7 +2433,7 @@ document.write("Last Published: " + document.lastModified);
 <li>By default, no DTDs will be accepted in XML files. This can be relaxed by setting POIXMLTypeLoader.DEFAULT_XML_OPTIONS.setDisallowDocTypeDeclaration(false).</li>
         
 </ul>
-<a name="Changes-N11A79"></a>
+<a name="Changes-N11C3D"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -2494,7 +2635,7 @@ document.write("Last Published: " + document.lastModified);
                 5.0.0 (2021-01-20)
             </h2>
 <div class="section">
-<a name="Summary-N11D5A"></a>
+<a name="Summary-N11F1E"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -2521,7 +2662,7 @@ document.write("Last Published: " + document.lastModified);
 <li>new experimental DeferredSXSSFWorkbook which creates fewer temp files by lazily generating rows (see DeferredGeneration in poi-examples)</li>
         
 </ul>
-<a name="Changes-N11D7F"></a>
+<a name="Changes-N11F43"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -2831,7 +2972,7 @@ document.write("Last Published: " + document.lastModified);
                 4.1.2 (2020-02-17)
             </h2>
 <div class="section">
-<a name="Summary-N12207"></a>
+<a name="Summary-N123CB"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -2846,7 +2987,7 @@ document.write("Last Published: " + document.lastModified);
 <li>updated dependencies to Bouncycastle 1.64</li>
         
 </ul>
-<a name="Changes-N1221D"></a>
+<a name="Changes-N123E1"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -2980,7 +3121,7 @@ document.write("Last Published: " + document.lastModified);
                 4.1.1 (2019-10-20)
             </h2>
 <div class="section">
-<a name="Summary-N123E8"></a>
+<a name="Summary-N125AC"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -2999,7 +3140,7 @@ document.write("Last Published: " + document.lastModified);
 <li>CVE-2019-12415 - XML External Entity (XXE) Processing in Apache POI</li>
         
 </ul>
-<a name="Changes-N12404"></a>
+<a name="Changes-N125C8"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -3149,7 +3290,7 @@ document.write("Last Published: " + document.lastModified);
                 4.1.0 (2019-04-09)
             </h2>
 <div class="section">
-<a name="Summary-N1260C"></a>
+<a name="Summary-N127D0"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -3174,7 +3315,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Upgrade to XMLSec 2.1.2</li>
         
 </ul>
-<a name="Changes-N12631"></a>
+<a name="Changes-N127F5"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -3348,7 +3489,7 @@ document.write("Last Published: " + document.lastModified);
                 4.0.1 (2018-12-03)
             </h2>
 <div class="section">
-<a name="Summary-N128A2"></a>
+<a name="Summary-N12A66"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -3359,7 +3500,7 @@ document.write("Last Published: " + document.lastModified);
 <li>Upgrade to XMLBeans 3.0.2</li>
         
 </ul>
-<a name="Changes-N128B2"></a>
+<a name="Changes-N12A76"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>
@@ -3517,7 +3658,7 @@ document.write("Last Published: " + document.lastModified);
                 4.0.0 (2018-09-07)
             </h2>
 <div class="section">
-<a name="Summary-N12AE3"></a>
+<a name="Summary-N12CA7"></a>
 <h3 class="boxed">Summary</h3>
 <ul>
             
@@ -3526,7 +3667,7 @@ document.write("Last Published: " + document.lastModified);
 <li>New OOXML schema (1.4) necessary, because of incompatible XMLBeans loading not anymore through POIXMLTypeLoader</li>
         
 </ul>
-<a name="Changes-N12AF0"></a>
+<a name="Changes-N12CB4"></a>
 <h3 class="boxed">Changes</h3>
 <table class="POITable">
 <colgroup>

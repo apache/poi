@@ -644,6 +644,45 @@ document.write("Last Published: " + document.lastModified);
 <span class="lineno"></span><span class="codebody"></span>
 </div>
 </div>
+<p>A package may carry more than one signature, e.g. when a document is co-signed or has
+        signature lines, and <span class="codefrag">verifySignature()</span> requires all of them to be valid, not
+        only the first one - which signature comes first follows from the ids of the signature
+        origin's relationships, i.e. from the document, so a document with a valid signature beside
+        an invalid or stale one is reported as invalid. A signature which is registered but whose
+        part is missing from the package counts as invalid as well, and a signature which POI can't
+        parse raises an <span class="codefrag">EncryptedDocumentException</span>, unless another signature is invalid.
+        Each signature is validated by digesting the signed parts again, so a package with more than
+        100 signatures is rejected with an <span class="codefrag">EncryptedDocumentException</span>; the limit can be
+        changed with <span class="codefrag">SignatureConfig.setMaxSignatures()</span>.</p>
+<p>If you need a verdict per signature, e.g. to report which signer failed or to collect the
+        signers, iterate the signature parts yourself. A signature which is registered but whose part
+        is missing is not among the signature parts, so check for that as well:</p>
+<div class="code">
+<div class="codeline">
+<span class="lineno"></span><span class="codebody"></span>
+</div>
+<div class="codeline">
+<span class="lineno"></span><span class="codebody">for (SignaturePart sp : si.getSignatureParts()) {</span>
+</div>
+<div class="codeline">
+<span class="lineno"></span><span class="codebody">    boolean isValid = sp.validate();</span>
+</div>
+<div class="codeline">
+<span class="lineno"></span><span class="codebody">    X509Certificate signer = sp.getSigner();</span>
+</div>
+<div class="codeline">
+<span class="lineno"></span><span class="codebody">    ...</span>
+</div>
+<div class="codeline">
+<span class="lineno"></span><span class="codebody">}</span>
+</div>
+<div class="codeline">
+<span class="lineno"></span><span class="codebody">boolean isSignatureMissing = si.hasUnresolvedSignatures();</span>
+</div>
+<div class="codeline">
+<span class="lineno"></span><span class="codebody"></span>
+</div>
+</div>
 </div>
 
     
