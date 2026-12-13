@@ -18,12 +18,11 @@
 package org.apache.poi.ss.util;
 
 import org.apache.poi.util.Internal;
+import java.text.DateFormat;
 import java.text.DateFormatSymbols;
+import java.text.SimpleDateFormat;
 import java.time.DateTimeException;
 import java.time.LocalDate;
-import java.time.chrono.IsoChronology;
-import java.time.format.DateTimeFormatterBuilder;
-import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -149,9 +148,12 @@ public class DateParser {
     }
 
     private static String getDatePattern() {
-        return DATE_PATTERNS.computeIfAbsent(LocaleUtil.getUserLocale(), locale ->
-                DateTimeFormatterBuilder.getLocalizedDateTimePattern(
-                        FormatStyle.SHORT, null, IsoChronology.INSTANCE, locale));
+        return DATE_PATTERNS.computeIfAbsent(LocaleUtil.getUserLocale(), locale -> {
+            // not DateTimeFormatterBuilder.getLocalizedDateTimePattern, which gives the pattern of the root locale
+            // for every locale on Java 23+ when java.locale.providers starts with JRE (as in our build)
+            DateFormat format = DateFormat.getDateInstance(DateFormat.SHORT, locale);
+            return format instanceof SimpleDateFormat ? ((SimpleDateFormat) format).toPattern() : "";
+        });
     }
 
     private static LocalDate parse(String strVal, boolean strict) {
