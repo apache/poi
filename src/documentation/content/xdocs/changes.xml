@@ -70,7 +70,7 @@
         </p>
     </section>
 
-    <release version="6.0.1" date="TBD">
+    <release version="6.0.1" date="2026-12-13">
         <summary>
             <summary-item>Upgrade bouncycastle dependency to 1.87</summary-item>
             <summary-item>Upgrade batik dependency to 1.20</summary-item>
