@@ -22,7 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
@@ -77,6 +81,62 @@ class TestPackagingURIHelper {
         uriRes = PackagingURIHelper.relativizeURI(root, uri4, true);
         assertNotNull(uriRes);
         assertEquals("#'My%20Sheet1'!A1", uriRes.toString());
+    }
+
+    @Test
+    void testRelativizeURIPercentEncoded() throws Exception {
+        URI doc = new URI("/word/document.xml");
+        URI encodedMedia = new URI("/word/media/my%20image.png");
+        URI encodedCustomXml = new URI("/customXml/my%20item.xml");
+        URI encodedDoc = new URI("/word/my%20doc.xml");
+        URI root = new URI("/");
+
+        URI down = PackagingURIHelper.relativizeURI(doc, encodedMedia, true);
+        assertNotNull(down, "relativizing down to percent-encoded target should not return null");
+        assertEquals("media/my%20image.png", down.toASCIIString(), "downward percent-encoded target");
+
+        URI up = PackagingURIHelper.relativizeURI(encodedMedia, doc, true);
+        assertNotNull(up, "relativizing up from percent-encoded source should not return null");
+        assertEquals("../document.xml", up.toASCIIString(), "upward from percent-encoded source");
+
+        URI across = PackagingURIHelper.relativizeURI(doc, encodedCustomXml, true);
+        assertNotNull(across, "relativizing across directories to percent-encoded target should not return null");
+        assertEquals("../customXml/my%20item.xml", across.toASCIIString(),
+                "cross-directory percent-encoded target");
+
+        URI self = PackagingURIHelper.relativizeURI(encodedDoc, encodedDoc, true);
+        assertNotNull(self, "relativizing percent-encoded URI against itself should not return null");
+        assertEquals("my%20doc.xml", self.toASCIIString(), "self-reference percent-encoded target");
+
+        URI fromRoot = PackagingURIHelper.relativizeURI(root, encodedDoc, true);
+        assertNotNull(fromRoot, "relativizing from root to percent-encoded target should not return null");
+        assertEquals("word/my%20doc.xml", fromRoot.toASCIIString(),
+                "root-relative percent-encoded target");
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (OPCPackage pkg = OPCPackage.create(out)) {
+            PackagePartName docName = PackagingURIHelper.createPartName("/word/my%20doc.xml");
+            PackagePartName mediaName = PackagingURIHelper.createPartName("/word/media/my%20image.png");
+            PackagePart docPart = pkg.createPart(docName, ContentTypes.XML);
+            try (OutputStream os = docPart.getOutputStream()) {
+                os.write("<doc/>".getBytes(StandardCharsets.UTF_8));
+            }
+            PackagePart mediaPart = pkg.createPart(mediaName, ContentTypes.IMAGE_PNG);
+            try (OutputStream os = mediaPart.getOutputStream()) {
+                os.write(new byte[]{1, 2, 3});
+            }
+            pkg.addRelationship(docName, TargetMode.INTERNAL, PackageRelationshipTypes.CORE_DOCUMENT);
+            docPart.addRelationship(mediaName, TargetMode.INTERNAL, PackageRelationshipTypes.IMAGE_PART);
+        }
+
+        try (OPCPackage reopened = OPCPackage.open(new ByteArrayInputStream(out.toByteArray()))) {
+            PackagePart docPart = reopened.getPart(PackagingURIHelper.createPartName("/word/my%20doc.xml"));
+            assertNotNull(docPart, "reopened percent-encoded document part");
+            PackageRelationshipCollection rels = docPart.getRelationshipsByType(PackageRelationshipTypes.IMAGE_PART);
+            assertEquals(1, rels.size(), "reopened image relationship count");
+            assertEquals(new URI("/word/media/my%20image.png"), rels.getRelationship(0).getTargetURI(),
+                    "reopened percent-encoded image relationship target");
+        }
     }
 
     /**
