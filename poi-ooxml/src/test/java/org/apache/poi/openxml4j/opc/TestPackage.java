@@ -173,6 +173,31 @@ public final class TestPackage {
     }
 
     /**
+     * The core properties part is saved by its own marshaller, which has to name the zip item
+     * the way ZipPartMarshaller names every other part: by the ASCII part name.
+     */
+    @Test
+    void nonAsciiCorePropertiesPartNameIsSavedPercentEncoded() throws IOException, InvalidFormatException {
+        final PackagePartName propsName = createPartName("/docProps/c\u00f6re.xml");
+
+        UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get();
+        try (OPCPackage pkg = OPCPackage.create(bos)) {
+            pkg.packageProperties = new PackagePropertiesPart(pkg, propsName);
+            pkg.getPackageProperties().setTitleProperty("a title");
+        }
+
+        try (ZipFile zip = ZipFile.builder().setByteArray(bos.toByteArray()).get()) {
+            assertNotNull(zip.getEntry("docProps/c%C3%B6re.xml"), "core properties zip item name");
+            assertNull(zip.getEntry("docProps/c\u00f6re.xml"), "decoded core properties zip item name");
+        }
+
+        try (OPCPackage pkg = OPCPackage.open(bos.toInputStream())) {
+            assertNotNull(pkg.getPart(propsName), "core properties part after reopening");
+            assertEquals("a title", pkg.getPackageProperties().getTitleProperty().orElse(null));
+        }
+    }
+
+    /**
      * A part name containing percent-encoded characters must survive a save/open round-trip.
      * The zip item name is written verbatim and re-read verbatim, so the marshaller has to use the
      * ASCII part name (getName()) rather than the decoded URI path - otherwise the part is renamed
