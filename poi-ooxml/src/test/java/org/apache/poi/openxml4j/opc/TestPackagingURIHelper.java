@@ -112,7 +112,10 @@ class TestPackagingURIHelper {
         assertNotNull(fromRoot, "relativizing from root to percent-encoded target should not return null");
         assertEquals("word/my%20doc.xml", fromRoot.toASCIIString(),
                 "root-relative percent-encoded target");
+    }
 
+    @Test
+    void testPercentEncodedRelationshipRoundTrips() throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (OPCPackage pkg = OPCPackage.create(out)) {
             PackagePartName docName = PackagingURIHelper.createPartName("/word/my%20doc.xml");
