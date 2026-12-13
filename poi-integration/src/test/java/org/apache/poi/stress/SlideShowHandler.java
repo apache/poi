@@ -25,6 +25,7 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
+import java.util.Arrays;
 
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.poi.sl.draw.Drawable;
@@ -41,7 +42,6 @@ import org.apache.poi.sl.usermodel.TextParagraph;
 import org.apache.poi.sl.usermodel.TextRun;
 import org.apache.poi.sl.usermodel.TextShape;
 import org.apache.poi.util.IOUtils;
-import org.junit.platform.commons.util.ExceptionUtils;
 
 public abstract class SlideShowHandler extends POIFSFileHandler {
     public void handleSlideShow(SlideShow<?,?> ss) throws IOException {
@@ -148,11 +148,14 @@ public abstract class SlideShowHandler extends POIFSFileHandler {
                 // draw stuff
                 s.draw(graphics);
             } catch (ArrayIndexOutOfBoundsException e) {
-                // We saw exceptions with JDK 8 on Windows in the Jenkins CI which
-                // seem to only be triggered by some font (maybe Calibri?!)
+                // The JDK throws this when justifying text in some fonts, e.g. justified
+                // Arabic text rendered with "Noto Sans Arabic", the default fallback on Fedora.
                 // We cannot avoid this, so let's try to not make the tests fail in this case
-                if (!"-1".equals(e.getMessage()) ||
-                    !ExceptionUtils.readStackTrace(e).contains("ExtendedTextSourceLabel.getJustificationInfos")) {
+                if (e.getMessage() == null ||
+                    !e.getMessage().matches("Index -?\\d+ out of bounds for length \\d+") ||
+                    Arrays.stream(e.getStackTrace()).noneMatch(el ->
+                        "sun.font.ExtendedTextSourceLabel".equals(el.getClassName()) &&
+                        "getJustificationInfos".equals(el.getMethodName()))) {
                     throw e;
                 }
             }
