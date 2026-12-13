@@ -31,19 +31,19 @@ import org.apache.commons.math3.linear.SingularMatrixException;
 import org.apache.commons.math3.stat.regression.OLSMultipleLinearRegression;
 import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.eval.AreaEval;
-import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NotImplementedException;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.NumericValueEval;
+import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.RefEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 
 
 /**
- * Implementation for the Excel function TREND<p>
+ * Implementation for the Excel functions TREND and GROWTH<p>
  *
  * Syntax:<br>
  * TREND(known_y's, known_x's, new_x's, constant)
@@ -60,6 +60,19 @@ import org.apache.poi.ss.formula.eval.ValueEval;
  */
 
 public final class Trend implements Function {
+    /** GROWTH: an exponential curve, which is a line through the logarithms of the y values */
+    public static final Function GROWTH = new Trend(true);
+
+    private final boolean isExponential;
+
+    public Trend() {
+        this(false);
+    }
+
+    private Trend(boolean isExponential) {
+        this.isExponential = isExponential;
+    }
+
     private static final class TrendResults {
         private final double[] vals;
         private final int resultWidth;
@@ -78,10 +91,12 @@ public final class Trend implements Function {
             return ErrorEval.VALUE_INVALID;
         }
         try {
-            TrendResults tr = getNewY(args);
+            TrendResults tr = getNewY(args, srcRowIndex, srcColumnIndex, isExponential);
             ValueEval[] vals = new ValueEval[tr.vals.length];
             for (int i = 0; i < tr.vals.length; i++) {
-                vals[i] = new NumberEval(tr.vals[i]);
+                double value = isExponential ? Math.exp(tr.vals[i]) : tr.vals[i];
+                NumericFunction.checkValue(value);
+                vals[i] = new NumberEval(value);
             }
             if (tr.vals.length == 1) {
                 return vals[0];
@@ -92,7 +107,7 @@ public final class Trend implements Function {
         }
     }
 
-    private static double[][] evalToArray(ValueEval arg) throws EvaluationException {
+    static double[][] evalToArray(ValueEval arg) throws EvaluationException {
         double[][] ar;
         ValueEval eval;
         if (arg instanceof MissingArgEval) {
@@ -117,6 +132,9 @@ public final class Trend implements Function {
             for (int i = 0; i < h; i++) {
                 for (int j = 0; j < w; j++) {
                     ValueEval ve = ae.getRelativeValue(i, j);
+                    if (ve instanceof ErrorEval error) {
+                        throw new EvaluationException(error);
+                    }
                     if (!(ve instanceof NumericValueEval nve)) {
                         throw new EvaluationException(ErrorEval.VALUE_INVALID);
                     }
@@ -126,6 +144,8 @@ public final class Trend implements Function {
         } else if (eval instanceof NumericValueEval nve) {
             ar = new double[1][1];
             ar[0][0] = nve.getNumberValue();
+        } else if (eval instanceof ErrorEval error) {
+            throw new EvaluationException(error);
         } else {
             throw new EvaluationException(ErrorEval.VALUE_INVALID);
         }
@@ -208,7 +228,7 @@ public final class Trend implements Function {
 
     }
 
-    private static TrendResults getNewY(ValueEval[] args) throws EvaluationException {
+    private static TrendResults getNewY(ValueEval[] args, int srcRowIndex, int srcColumnIndex, boolean isExponential) throws EvaluationException {
         double[][] xOrig;
         double[][] x;
         double[][] yOrig;
@@ -237,11 +257,16 @@ public final class Trend implements Function {
             yOrig = evalToArray(args[0]);
             xOrig = evalToArray(args[1]);
             newXOrig = evalToArray(args[2]);
-            if (!(args[3] instanceof BoolEval be)) {
-                throw new EvaluationException(ErrorEval.VALUE_INVALID);
+            if (args[3] instanceof MissingArgEval) {
+                // an empty const, as in TREND(y,x,new_x,), is the same as leaving it out: TRUE
+                break;
             }
+            // like other logical arguments, const may be a number (0 is FALSE) or a cell reference;
+            // an empty cell is FALSE
+            Boolean constant = OperandResolver.coerceValueToBoolean(
+                    OperandResolver.getSingleValue(args[3], srcRowIndex, srcColumnIndex), false);
             // The argument in Excel is false when it *should* pass through the origin.
-            passThroughOrigin = !be.getBooleanValue();
+            passThroughOrigin = constant == null || !constant;
             break;
         default:
             throw new EvaluationException(ErrorEval.VALUE_INVALID);
@@ -251,6 +276,14 @@ public final class Trend implements Function {
             throw new EvaluationException(ErrorEval.VALUE_INVALID);
         }
         y = flattenArray(yOrig);
+        if (isExponential) {
+            for (int i = 0; i < y.length; i++) {
+                if (y[i] <= 0) {
+                    throw new EvaluationException(ErrorEval.NUM_ERROR);
+                }
+                y[i] = Math.log(y[i]);
+            }
+        }
         newX = newXOrig;
 
         if (newXOrig.length > 0) {
@@ -329,6 +362,12 @@ public final class Trend implements Function {
 
         int resultHeight = resultSize.length;
         int resultWidth = resultSize[0].length;
+        if (resultHeight * resultWidth != newX.length) {
+            // several x variables: the result is one row or column, like the y values
+            boolean isRow = yOrig.length == 1;
+            resultHeight = isRow ? 1 : newX.length;
+            resultWidth = isRow ? newX.length : 1;
+        }
 
         if(isAllColumnsSame(x)){
             double[] result = new double[newX.length];

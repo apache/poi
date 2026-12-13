@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
@@ -43,7 +44,7 @@ public final class FloorMath implements FreeRefFunction {
 
     @Override
     public ValueEval evaluate(ValueEval[] args, OperationEvaluationContext ec) {
-        if (args.length == 0) {
+        if (args.length == 0 || args.length > 3) {
             return ErrorEval.VALUE_INVALID;
         }
         try {
@@ -53,7 +54,7 @@ public final class FloorMath implements FreeRefFunction {
             }
             xval = ExcelArithmetic.approxValue(xval);
             double multiplier = 1.0;
-            if (args.length > 1) {
+            if (args.length > 1 && args[1] != MissingArgEval.instance) {
                 Double arg1Val = evaluateValue(args[1], ec.getRowIndex(), ec.getColumnIndex());
                 multiplier = arg1Val != null ? arg1Val.doubleValue() : 1.0;
             }
@@ -64,7 +65,7 @@ public final class FloorMath implements FreeRefFunction {
             boolean roundNegativeNumsDown = false;
             if (args.length > 2) {
                 Double arg2Val = evaluateValue(args[2], ec.getRowIndex(), ec.getColumnIndex());
-                roundNegativeNumsDown = arg2Val != null && arg2Val.doubleValue() < 0.0;
+                roundNegativeNumsDown = arg2Val != null && arg2Val.doubleValue() != 0.0;
             }
             if (roundNegativeNumsDown && xval < 0.0) {
                 if (multiplier != 1.0) {

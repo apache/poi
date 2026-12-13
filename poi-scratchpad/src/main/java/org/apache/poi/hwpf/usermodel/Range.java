@@ -17,11 +17,8 @@
 
 package org.apache.poi.hwpf.usermodel;
 
-import static org.apache.logging.log4j.util.Unbox.box;
-
 import java.util.List;
 
-import org.apache.logging.log4j.Logger;
 import org.apache.poi.hwpf.HWPFDocument;
 import org.apache.poi.hwpf.HWPFDocumentCore;
 import org.apache.poi.hwpf.model.CHPX;
@@ -34,7 +31,6 @@ import org.apache.poi.hwpf.model.SubdocumentType;
 import org.apache.poi.hwpf.sprm.CharacterSprmCompressor;
 import org.apache.poi.hwpf.sprm.ParagraphSprmCompressor;
 import org.apache.poi.hwpf.sprm.SprmBuffer;
-import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.util.DocumentFormatException;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.LittleEndian;
@@ -52,8 +48,6 @@ import org.apache.poi.util.LittleEndianConsts;
  * inserted into a Range, subsequent Ranges become unstable.
  */
 public class Range {
-
-    private static final Logger LOG = PoiLogManager.getLogger(Range.class);
 
     /**
      * @deprecated POI 3.8 beta 5
@@ -778,11 +772,25 @@ public class Range {
 
     /**
      * Gets the table that starts with paragraph. In a Word file, a table
-     * consists of a group of paragraphs with certain flags set.
+     * consists of a group of paragraphs with certain flags set. The table is
+     * limited to this range: paragraphs before or after this range are not
+     * part of it, even if they belong to a table as well (e.g. the last
+     * paragraph of a header story and the table that starts the next one).
+     * <p>
+     * If this range starts or ends in the middle of a table row, the
+     * paragraphs of that incomplete row are still within the returned table's
+     * range, but {@link Table#getRow(int)} and {@link Table#numRows()} only
+     * cover the rows whose end is within this range.
      *
      * @param paragraph
-     *            The paragraph that is the first paragraph in the table.
+     *            The paragraph that is the first paragraph of the table within
+     *            this range, i.e. either the first paragraph of this range or
+     *            one whose preceding paragraph is not in the same table.
      * @return The table that starts with paragraph
+     * @throws IllegalArgumentException
+     *             if the paragraph is not in a table, is not a child of this
+     *             range, or is preceded within this range by a paragraph of
+     *             the same table
      */
     public Table getTable(Paragraph paragraph) {
         if (!paragraph.isInTable()) {
@@ -795,10 +803,11 @@ public class Range {
         }
 
         r.initAll();
+        initAll();
         int tableLevel = paragraph.getTableLevel();
         int tableEndInclusive = r._parStart;
 
-        if ( r._parStart != 0 )
+        if ( r._parStart > this._parStart )
         {
             Paragraph previous = Paragraph.newParagraph( this,
                     _paragraphs.get( r._parStart - 1 ) );
@@ -812,26 +821,13 @@ public class Range {
         }
 
         Range overallRange = _doc.getOverallRange();
-        int limit = _paragraphs.size();
+        int limit = this._parEnd;
         for ( ; tableEndInclusive < limit - 1; tableEndInclusive++ )
         {
             Paragraph next = Paragraph.newParagraph( overallRange,
                     _paragraphs.get( tableEndInclusive + 1 ) );
             if ( !next.isInTable() || next.getTableLevel() < tableLevel )
                 break;
-        }
-
-        initAll();
-        if ( tableEndInclusive >= this._parEnd )
-        {
-            LOG.atWarn().log("The table's bounds [{}; {}) fall outside of this Range paragraphs numbers [{}; {})",
-                    this._parStart, box(tableEndInclusive),box(this._parStart),box(this._parEnd));
-        }
-
-        if ( tableEndInclusive < 0 )
-        {
-            throw new ArrayIndexOutOfBoundsException(
-                    "The table's end is negative, which isn't allowed!" );
         }
 
         int endOffsetExclusive = _paragraphs.get( tableEndInclusive ).getEnd();

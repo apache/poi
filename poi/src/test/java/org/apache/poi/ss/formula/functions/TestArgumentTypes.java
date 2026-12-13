@@ -128,8 +128,8 @@ final class TestArgumentTypes {
             assertDouble(fe, cell, "OCT2DEC({\"17\"})", 15, 0);
             assertDouble(fe, cell, "FACTDOUBLE({5})", 15, 0);
             assertString(fe, cell, "COMPLEX(1,1,{\"j\"})", "1+j");
-            assertDouble(fe, cell, "WORKDAY(1,{5})", 8, 0);
-            assertDouble(fe, cell, "WORKDAY.INTL(1,{5})", 8, 0);
+            assertDouble(fe, cell, "WORKDAY(100,{5})", 107, 0);
+            assertDouble(fe, cell, "WORKDAY.INTL(100,{5})", 107, 0);
             // a reference to one cell is its value
             assertDouble(fe, cell, "BIN2DEC(A1)", 5, 0);
             assertDouble(fe, cell, "FACTDOUBLE(B1)", 15, 0);

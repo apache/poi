@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.IllegalFormatConversionException;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.stream.Stream;
@@ -59,14 +60,14 @@ class TestCellFormat {
     private static TimeZone userTimeZone;
 
     @BeforeAll
-    public static void setTimeZone() {
+    static void setTimeZone() {
         userTimeZone = LocaleUtil.getUserTimeZone();
         LocaleUtil.setUserTimeZone(TimeZone.getTimeZone("CET"));
         LocaleUtil.setUserLocale(Locale.US);
     }
 
     @AfterAll
-    public static void resetTimeZone() {
+    static void resetTimeZone() {
         LocaleUtil.setUserTimeZone(userTimeZone);
         LocaleUtil.setUserLocale(Locale.ROOT);
     }
@@ -931,6 +932,64 @@ class TestCellFormat {
     }
 
     @Test
+    void testFractionDenominatorDigitsCapped() {
+        // more than 9 denominator digits overflowed an int and the format threw when applied;
+        // Excel gives the same fraction however many digits there are, but pads to every '?'
+        for (int digits : new int[]{9, 10, 20}) {
+            String q = "?".repeat(digits);
+            String pad = " ".repeat(digits - 1);
+            assertEquals("3 " + pad + "1/4" + pad, CellFormat.getInstance("# " + q + "/" + q).apply(3.25).text);
+        }
+
+        // a value with a long denominator gets the same fraction past 9 digits (POI's differs from Excel's for PI)
+        String nine = CellFormat.getInstance("# ?????????/?????????").apply(Math.PI).text.trim();
+        for (int digits : new int[]{10, 20}) {
+            String q = "?".repeat(digits);
+            String text = CellFormat.getInstance("# " + q + "/" + q).apply(Math.PI).text;
+            assertEquals(nine.replaceAll(" +", " "), text.trim().replaceAll(" +", " "));
+        }
+    }
+
+    @Test
+    void testImproperFractionTooLarge() {
+        // the numerator does not fit in an int
+        assertEquals("6000000001/2", CellFormat.getInstance("?/?").apply(3e9 + 0.5).text);
+        assertEquals("4000000008/16", CellFormat.getInstance("?/16").apply(2.5e8 + 0.5).text);
+        assertEquals("100000000000000000000/1", CellFormat.getInstance("?/?").apply(1e20).text);
+        assertEquals("6000000001=/=2 ", CellFormat.getInstance("??\\=/=??").apply(3e9 + 0.5).text);
+        assertEquals("3000000000 1/2", CellFormat.getInstance("# ?/?").apply(3e9 + 0.5).text);
+    }
+
+    @Test
+    void testFractionWholeNumberAboveLongMax() {
+        assertEquals("100000000000000000000    ", CellFormat.getInstance("# ?/?").apply(1e20).text);
+        assertEquals("-100000000000000000000    ", CellFormat.getInstance("# ?/?").apply(-1e20).text);
+    }
+
+    @Test
+    void testImproperFractionNumeratorOverflow() {
+        // the numerator overflows an int long before the denominator reaches 9 digits;
+        // Excel's =TEXT(value, "?????????/?????????") gives these results too
+        CellFormat cf = CellFormat.getInstance("?????????/?????????");
+        assertEquals("202510/81", cf.apply(2500.123456789).text.trim());
+        assertEquals("2100000000/1", cf.apply(2100000000.12345).text.trim());
+    }
+
+    @Test
+    void testImproperFractionNumeratorOverflowExcelDenominator() {
+        // Excel's =TEXT(300000.707106781, "?????????/?????????") gives 2435705741/8119
+        CellFormat cf = CellFormat.getInstance("?????????/?????????");
+        assertEquals("2435705741/8119", cf.apply(300000.707106781).text.trim());
+    }
+
+    @Test
+    void testFractionWithZeroRemainder() {
+        // the continued fraction for this value has a zero remainder, which used to overflow
+        assertEquals("   1/324", CellFormat.getInstance("# ???/???").apply(0.00308641975308642).text);
+        assertEquals("0    ", CellFormat.getInstance("# ?/?").apply(0.00308641975308642).text);
+    }
+
+    @Test
     void testAccountingFormats() {
         char pound = '\u00A3';
         char euro  = '\u20AC';
@@ -1071,7 +1130,7 @@ class TestCellFormat {
 
     @Test
     void testNamedColors() {
-        // Make sure we have all standard named colors defined 
+        // Make sure we have all standard named colors defined
         // and are returned as non-null regardless of case
         Stream.of("black", "white", "red", "green", "blue", "yellow", "magenta", "cyan",
                 "Black", "White", "Red", "Green", "Blue", "Yellow", "Magenta", "Cyan",
@@ -1079,9 +1138,9 @@ class TestCellFormat {
                 .map(CellFormatPart::getColor)
                 .forEach(Assertions::assertNotNull);
     }
-    
+
     @Test
-    void testIndexedColorsExist() {       
+    void testIndexedColorsExist() {
         // Make sure the standard indexed colors are returned correctly and regardless of case
         for (int i = 0; i < 56; ++i) {
             assertNotNull(CellFormatPart.getColor("Color " + (i + 1)));
@@ -1089,7 +1148,7 @@ class TestCellFormat {
             assertNotNull(CellFormatPart.getColor("color" + (i + 1)));
         }
     }
-    
+
     @Test
     void verifyNamedColors() {
         assertEquals(new Color(0x000000), CellFormatPart.getColor("Black"));
@@ -1101,7 +1160,7 @@ class TestCellFormat {
         assertEquals(new Color(0xFF00FF), CellFormatPart.getColor("Magenta"));
         assertEquals(new Color(0x00FFFF), CellFormatPart.getColor("cyan"));
     }
-    
+
     @Test
     void verifyIndexedColors() {
         assertEquals(CellFormatPart.getColor("Color1"), CellFormatPart.getColor("black"));
@@ -1161,7 +1220,7 @@ class TestCellFormat {
         assertEquals(new Color(0x333399), CellFormatPart.getColor("Color55"));
         assertEquals(new Color(0x333333), CellFormatPart.getColor("Color56"));
     }
-    
+
     @Test
     void testColorsInWorkbook() throws IOException {
         // Create a workbook, row and cell to test with
@@ -1172,22 +1231,22 @@ class TestCellFormat {
             CellFormatResult result;
             CellFormat cf = CellFormat.getInstance(
                     "[GREEN]#,##0.0;[RED]\\(#,##0.0\\);[COLOR22]\"===\";[COLOR 8]\\\"@\\\"");
-            
+
             cell.setCellValue(100.0);
             result = cf.apply(cell);
             assertEquals("100.0", result.text);
             assertEquals(result.textColor, CellFormatPart.getColor("color 4"));
-            
+
             cell.setCellValue(-50.0);
             result = cf.apply(cell);
             assertEquals("(50.0)", result.text);
             assertEquals(result.textColor, CellFormatPart.getColor("red"));
-    
+
             cell.setCellValue("foo");
             result = cf.apply(cell);
             assertEquals("\"foo\"", result.text);
             assertEquals(result.textColor, CellFormatPart.getColor("cyan"));
-            
+
             cell.setCellValue(0.0);
             result = cf.apply(cell);
             assertEquals("===", result.text);
@@ -1261,11 +1320,472 @@ class TestCellFormat {
 
     @Test
     void testApplyNPE() throws ParseException {
-    CellFormat cf1 = CellFormat.getInstance("broken format balsk\"§$%Q\"§$)U");
+        CellFormat cf1 = CellFormat.getInstance("broken format balsk\"§$%Q\"§$)U");
         SimpleDateFormat sdf1 = new SimpleDateFormat("M/d/y", Locale.ROOT);
         sdf1.setTimeZone(TimeZone.getTimeZone("CET"));
         Date date1 = sdf1.parse("01/11/2012");
         assertThrows(IllegalStateException.class,
                 () -> cf1.apply(date1));
+    }
+
+    @Test
+    void testApplyNPE2() {
+        String format = "1sm/#]ê?ÿþ/&TD[Á";
+
+        CellFormat cellFormat = CellFormat.getInstance(Locale.ROOT, format);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> cellFormat.apply(Double.parseDouble("-2.0579980172405396E-35")));
+    }
+
+    @Test
+    void testApplyNPE3() {
+        CellFormat cellFormat = CellFormat.getInstance(Locale.ROOT, ";@\u007F??.???@;['@|';??");
+
+        assertThrows(IllegalStateException.class,
+                () -> cellFormat.apply(0.0d));
+    }
+
+    @Test
+    void testApplyNPE4() {
+        CellFormat cellFormat = CellFormat.getInstance(Locale.ROOT, "y*S_#1\u0000y*\u0000\by*\u0000\n\u0000");
+
+        CellFormatResult result = cellFormat.apply(-0.0d);
+        // exact outcome may depend on current year, do not depend on it here
+        assertNotNull(result);
+    }
+
+    @Test
+    void testApplyClassCaseException() {
+        CellFormat cellFormat = CellFormat.getInstance(Locale.ENGLISH, "|;x;\b̼;\bS\n1\\E]\\E]S[S]S[$-S]");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> cellFormat.apply(""));
+    }
+
+    /** A single section with a text placeholder formats text, as in Excel. */
+    @Test
+    void testSingleTextSectionFormatsText() {
+        assertEquals("ID: Mixer-01", CellFormat.getInstance("\"ID: \"@").apply("Mixer-01").text);
+        assertEquals("HelloHello", CellFormat.getInstance("@@").apply("Hello").text);
+        assertEquals("Mixer-01 text", CellFormat.getInstance("@\" text\"").apply("Mixer-01").text);
+
+        CellFormatResult colored = CellFormat.getInstance("[Red]@").apply("Mixer-01");
+        assertEquals("Mixer-01", colored.text);
+        assertEquals(CellFormatPart.getColor("red"), colored.textColor);
+    }
+
+    /** A format with only a text section shows numbers as General, as in Excel. */
+    @Test
+    void testSingleTextSectionLeavesNumbersUnchanged() {
+        assertEquals("12.5", CellFormat.getInstance("\"ID: \"@").apply(12.5).text);
+        assertEquals("-12.5", CellFormat.getInstance("\"ID: \"@").apply(-12.5).text);
+        assertEquals("0", CellFormat.getInstance("@@").apply(0.0).text);
+    }
+
+    /** A last section with a text placeholder is the text section, not a number section, as in Excel. */
+    @Test
+    void testLastTextSectionOfTwoOrThree() {
+        CellFormat two = CellFormat.getInstance("0.00;\"t: \"@");
+        assertEquals("1.50", two.apply(1.5).text);
+        assertEquals("-1.50", two.apply(-1.5).text);
+        assertEquals("0.00", two.apply(0.0).text);
+        assertEquals("t: abc", two.apply("abc").text);
+
+        CellFormat three = CellFormat.getInstance("0.0;(0.0);@\" text\"");
+        assertEquals("1.5", three.apply(1.5).text);
+        assertEquals("(1.5)", three.apply(-1.5).text);
+        assertEquals("0.0", three.apply(0.0).text);
+        assertEquals("abc text", three.apply("abc").text);
+
+        // the date section is the only number section, so a negative number is not a valid date
+        CellFormat date = CellFormat.getInstance("yyyy-mm-dd;@");
+        assertEquals("2025-08-04", date.apply(AUG_4_2025_22_21_15).text);
+        assertEquals(255, date.apply(-1.0).text.length());
+        assertEquals("abc", date.apply("abc").text);
+    }
+
+    /** A section of literal text only is a number section: it formats numbers and leaves text unchanged. */
+    @Test
+    void testLiteralOnlySectionIsANumberSection() {
+        assertEquals("n/a", CellFormat.getInstance("\"n/a\"").apply(12.5).text);
+        assertEquals("abc", CellFormat.getInstance("\"n/a\"").apply("abc").text);
+        assertEquals("abc", CellFormat.getInstance("\"user@host\"").apply("abc").text);
+        assertEquals("abc", CellFormat.getInstance("\\@").apply("abc").text);
+
+        CellFormat three = CellFormat.getInstance("\"TRUE\";\"FALSE\";\"ZERO\"");
+        assertEquals("TRUE", three.apply(1.0).text);
+        assertEquals("FALSE", three.apply(-1.0).text);
+        assertEquals("ZERO", three.apply(0.0).text);
+        assertEquals("abc", three.apply("abc").text);
+    }
+
+    /** A single section without a text placeholder leaves text unchanged, as in Excel. */
+    @Test
+    void testSingleNumberSectionLeavesTextUnchanged() {
+        assertEquals("Mixer-01", CellFormat.getInstance("0.00").apply("Mixer-01").text);
+        assertEquals("Mixer-01", CellFormat.getInstance("yyyy-mm-dd").apply("Mixer-01").text);
+        assertEquals("Mixer-01", CellFormat.getInstance("@").apply("Mixer-01").text);
+    }
+
+    /** 2025-08-04 22:21:15 */
+    private static final double AUG_4_2025_22_21_15 = 45873 + (22 * 3600 + 21 * 60 + 15) / 86400.0;
+
+    /** A number in a date section is an Excel serial date. */
+    @Test
+    void testNumberInDateSection() {
+        assertEquals("2025-08-04 22:21:15",
+                CellFormat.getInstance("yyyy-mm-dd hh:mm:ss").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("04.08.2025 22:21", CellFormat.getInstance("dd.mm.yyyy hh:mm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("10:21 P", CellFormat.getInstance("h:mm A/P").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("2025-08-04 22:21:15.000",
+                CellFormat.getInstance("yyyy-mm-dd hh:mm:ss.000").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("2025-08-04", CellFormat.getInstance("yyyy-mm-dd;\"neg\";\"zero\"").apply(AUG_4_2025_22_21_15).text);
+    }
+
+    /** A Date in an elapsed or number section is formatted as its serial number, as in Excel. */
+    @Test
+    void testDateInElapsedAndNumberSections() {
+        Date oneDayOneHour = DateUtil.getJavaDate(1 + 1 / 24.0, false, LocaleUtil.getUserTimeZone(), true);
+        assertEquals("25:00:00", CellFormat.getInstance("[h]:mm:ss").apply(oneDayOneHour).text);
+
+        Date aug4 = DateUtil.getJavaDate(AUG_4_2025_22_21_15, false, LocaleUtil.getUserTimeZone(), true);
+        assertEquals("45873.93", CellFormat.getInstance("0.00").apply(aug4).text);
+    }
+
+    /** 125:30:10 */
+    private static final double ELAPSED_125_30_10 = 5.2292824074;
+
+    /** Elapsed time is rounded as a whole, so the rounding carries into hours and minutes, as in Excel. */
+    @Test
+    void testElapsedTimeRoundsAsAWhole() {
+        assertEquals("27:30:00", CellFormat.getInstance("[h]:mm:ss").apply(1.145833).text);
+        assertEquals("24:00:00", CellFormat.getInstance("[h]:mm:ss").apply(0.999999).text);
+        assertEquals("125:30:10", CellFormat.getInstance("[h]:mm:ss").apply(ELAPSED_125_30_10).text);
+        assertEquals("7530:10", CellFormat.getInstance("[mm]:ss").apply(ELAPSED_125_30_10).text);
+        assertEquals("451810.00", CellFormat.getInstance("[ss].00").apply(ELAPSED_125_30_10).text);
+        assertEquals("75.25", CellFormat.getInstance("[ss].00").apply(75.25 / 86400).text);
+        assertEquals("-25:00:00", CellFormat.getInstance("[h]:mm:ss").apply(-1.041667).text);
+    }
+
+    /** Multi-section codes with elapsed sections, also through DataFormatter. */
+    @Test
+    void testMultiSectionElapsedFormat() {
+        String format = "[h]:mm:ss;\"<0\";\"0\";@\" h\"";
+        CellFormat cf = CellFormat.getInstance(format);
+        assertEquals("125:30:10", cf.apply(ELAPSED_125_30_10).text);
+        assertEquals("<0", cf.apply(-ELAPSED_125_30_10).text);
+        assertEquals("0", cf.apply(0.0).text);
+        assertEquals("27:30:00", cf.apply(1.145833).text);
+        assertEquals("Mixer-01 h", cf.apply("Mixer-01").text);
+
+        org.apache.poi.ss.usermodel.DataFormatter formatter = new org.apache.poi.ss.usermodel.DataFormatter(Locale.US);
+        assertEquals("125:30:10", formatter.formatRawCellContents(ELAPSED_125_30_10, -1, format));
+        assertEquals("<0", formatter.formatRawCellContents(-ELAPSED_125_30_10, -1, format));
+    }
+
+    /** Hours and minutes are not rounded up when no smaller unit is shown; only the seconds are rounded. */
+    @Test
+    void testElapsedTimeTruncatesHoursAndMinutes() {
+        double oneThirtyFortyFive = (3600 + 30 * 60 + 45) / 86400.0;
+        assertEquals("1:30", CellFormat.getInstance("[h]:mm").apply(oneThirtyFortyFive).text);
+        assertEquals("1", CellFormat.getInstance("[h]").apply(1.6 / 24).text);
+        assertEquals("1", CellFormat.getInstance("[m]").apply(90 / 86400.0).text);
+        assertEquals("90", CellFormat.getInstance("[m]").apply(1.5 / 24).text);
+        assertEquals("2:00", CellFormat.getInstance("[h]:mm").apply(2 / 24.0).text);
+        assertEquals("-1:30", CellFormat.getInstance("[h]:mm").apply(-oneThirtyFortyFive).text);
+        // the same as DataFormatter
+        assertEquals("1:30", new org.apache.poi.ss.usermodel.DataFormatter(Locale.US)
+                .formatRawCellContents(oneThirtyFortyFive, -1, "[h]:mm"));
+    }
+
+    /** Zero and times without a day are serial dates like any other number: 1900 date windowing, not 1904. */
+    @Test
+    void testSmallNumbersInDateSection() {
+        assertEquals("1899-12-31 00:00", CellFormat.getInstance("yyyy-mm-dd hh:mm").apply(0.0).text);
+        assertEquals("1899-12-31 06:00", CellFormat.getInstance("yyyy-mm-dd hh:mm").apply(0.25).text);
+        assertEquals("1900-01-01 00:00", CellFormat.getInstance("yyyy-mm-dd hh:mm").apply(1.0).text);
+        assertEquals("0:00", CellFormat.getInstance("h:mm").apply(0.0).text);
+        assertEquals("18:00", CellFormat.getInstance("h:mm").apply(0.75).text);
+    }
+
+    /** A number that is not a valid date is shown as #s in a date section, as for a cell and as in Excel. */
+    @Test
+    void testNegativeNumberInDateSection() {
+        String invalid = CellFormat.getInstance("yyyy-mm-dd").apply(-1.0).text;
+        assertEquals(255, invalid.length());
+        assertEquals("", invalid.replace("#", ""));
+        assertEquals(invalid, CellFormat.getInstance("h:mm").apply(-0.25).text);
+        assertEquals(invalid, CellFormat.getInstance("[Red]yyyy-mm-dd").apply(-1.0).text);
+
+        // a negative number is still formatted by a number or elapsed section
+        assertEquals("-1.00", CellFormat.getInstance("0.00").apply(-1.0).text);
+        assertEquals("-24:00:00", CellFormat.getInstance("[h]:mm:ss").apply(-1.0).text);
+
+        // the formatter itself has no text to fall back to
+        assertThrows(IllegalArgumentException.class,
+                () -> new CellDateFormatter("yyyy-mm-dd").formatValue(new StringBuffer(), -1.0));
+    }
+
+    /** A cached format converts a number in the time zone it prints in, whatever the user time zone is by then. */
+    @Test
+    void testNumberInDateSectionAfterTimeZoneChange() {
+        TimeZone userTimeZone = LocaleUtil.getUserTimeZone();
+        try {
+            LocaleUtil.setUserTimeZone(TimeZone.getTimeZone("UTC"));
+            CellFormat cf = CellFormat.getInstance(Locale.US, "yyyy/mm/dd hh:mm:ss");
+            assertEquals("2025/08/04 22:21:15", cf.apply(AUG_4_2025_22_21_15).text);
+
+            LocaleUtil.setUserTimeZone(TimeZone.getTimeZone("Asia/Tokyo"));
+            assertEquals("2025/08/04 22:21:15", cf.apply(AUG_4_2025_22_21_15).text);
+        } finally {
+            LocaleUtil.setUserTimeZone(userTimeZone);
+        }
+    }
+
+    /** Only the "mmmmm" months of a format are shortened, and three or more "m" are a month even next to a time. */
+    @Test
+    void testMonthInitialWithOtherMonths() {
+        assertEquals("A August", CellFormat.getInstance("mmmmm mmmm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("August A", CellFormat.getInstance("mmmm mmmmm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("Aug-A-08", CellFormat.getInstance("mmm-mmmmm-mm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("22:A", CellFormat.getInstance("hh:mmmmm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("A:15", CellFormat.getInstance("mmmmm:ss").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("22:21 A", CellFormat.getInstance("hh:mm mmmmm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("A 21:15", CellFormat.getInstance("mmmmm mm:ss").apply(AUG_4_2025_22_21_15).text);
+        // a Date is formatted the same way
+        Date aug4 = DateUtil.getJavaDate(AUG_4_2025_22_21_15, false, LocaleUtil.getUserTimeZone(), true);
+        assertEquals("A August", CellFormat.getInstance("mmmmm mmmm").apply(aug4).text);
+    }
+
+    /** An empty format has no sections: it used to fail with an IndexOutOfBoundsException. */
+    @Test
+    void testEmptyFormat() {
+        CellFormat cf = CellFormat.getInstance(Locale.US, "");
+        assertEquals("12.5", cf.apply(12.5).text);
+        assertEquals("-3", cf.apply(-3.0).text);
+        assertEquals("0", cf.apply(0.0).text);
+        assertEquals("abc", cf.apply("abc").text);
+    }
+
+    /**
+     * A section with a color and/or a condition but no format specification is shown as General in that color:
+     * it used to be dropped, so that the format failed with an IllegalStateException for the section's values.
+     */
+    @Test
+    void testSectionWithoutSpecification() {
+        CellFormat cf = CellFormat.getInstance(Locale.US, "0;[Red]");
+        assertEquals("3", cf.apply(2.5).text);
+        assertNull(cf.apply(2.5).textColor);
+        CellFormatResult negative = cf.apply(-2.5);
+        assertEquals(CellFormat.getInstance(Locale.US, "0;[Red]General").apply(-2.5).text, negative.text);
+        assertEquals(Color.RED, negative.textColor);
+
+        CellFormatResult single = CellFormat.getInstance(Locale.US, "[Blue]").apply(12.5);
+        assertEquals("12.5", single.text);
+        assertEquals(Color.BLUE, single.textColor);
+
+        // a condition only, and a color with a condition
+        assertEquals("12.5", CellFormat.getInstance(Locale.US, "[>10];0.00").apply(12.5).text);
+        assertEquals("2.50", CellFormat.getInstance(Locale.US, "[>10];0.00").apply(2.5).text);
+        CellFormatResult both = CellFormat.getInstance(Locale.US, "[Red][>10];0.00").apply(12.5);
+        assertEquals("12.5", both.text);
+        assertEquals(Color.RED, both.textColor);
+
+        // the zero and the text section
+        assertEquals("0", CellFormat.getInstance(Locale.US, "0.0;-0.0;[Red]").apply(0.0).text);
+        CellFormatResult text = CellFormat.getInstance(Locale.US, "0;-0;0;[Red]").apply("abc");
+        assertEquals("abc", text.text);
+        assertEquals(Color.RED, text.textColor);
+
+        // the part itself
+        assertEquals(CellFormatType.GENERAL, new CellFormatPart(Locale.US, "[Red]").getCellFormatType());
+    }
+
+    /** "m" is the minutes only right after the hours or right before the seconds, as in Excel. */
+    @Test
+    void testMonthAfterTime() {
+        assertEquals("22:21 04/08/2025", CellFormat.getInstance("hh:mm dd/mm/yyyy").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("22:21:15 08-04", CellFormat.getInstance("hh:mm:ss mm-dd").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("04/08/2025 22:21", CellFormat.getInstance("dd/mm/yyyy hh:mm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("08 22:21 08", CellFormat.getInstance("mm hh:mm mm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("10:21 PM 8", CellFormat.getInstance("h:mm AM/PM m").apply(AUG_4_2025_22_21_15).text);
+    }
+
+    /** "mmmmm" is the first letter of the month, as in Excel. */
+    @Test
+    void testMonthInitial() {
+        assertEquals("A", CellFormat.getInstance("mmmmm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("A 2025", CellFormat.getInstance("mmmmm yyyy").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("Aug", CellFormat.getInstance("mmm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("August", CellFormat.getInstance("mmmm").apply(AUG_4_2025_22_21_15).text);
+        assertEquals("08", CellFormat.getInstance("mm").apply(AUG_4_2025_22_21_15).text);
+    }
+
+    /** A decimal point before any digit placeholder is still the decimal point, as in Excel. */
+    @Test
+    void testLeadingDecimalPoint() {
+        assertEquals(".50", CellFormat.getInstance(".00").apply(0.5).text);
+        assertEquals("12.50", CellFormat.getInstance(".00").apply(12.5).text);
+        assertEquals("-.50", CellFormat.getInstance(".00").apply(-0.5).text);
+        assertEquals(".00", CellFormat.getInstance(".00").apply(0.0).text);
+        assertEquals(".5", CellFormat.getInstance(".##").apply(0.5).text);
+        assertEquals("25.0%", CellFormat.getInstance(".0%").apply(0.25).text);
+        assertEquals("$.75", CellFormat.getInstance("\"$\".00").apply(0.75).text);
+    }
+
+    /** An empty section shows nothing, as in Excel: 0;-0;;@ hides zeros and ;;; hides every value. */
+    @Test
+    void testEmptySections() {
+        CellFormat hideZeros = CellFormat.getInstance("0;-0;;@");
+        assertEquals("3", hideZeros.apply(2.5).text);
+        assertEquals("-1", hideZeros.apply(-1.0).text);
+        assertEquals("", hideZeros.apply(0.0).text);
+        assertEquals("abc", hideZeros.apply("abc").text);
+
+        CellFormat hideAll = CellFormat.getInstance(";;;");
+        assertEquals("", hideAll.apply(5.0).text);
+        assertEquals("", hideAll.apply(-5.0).text);
+        assertEquals("", hideAll.apply(0.0).text);
+        assertEquals("", hideAll.apply("abc").text);
+
+        assertEquals("", CellFormat.getInstance("0;-0;").apply(0.0).text);
+        assertEquals("7", CellFormat.getInstance("0;-0;").apply(7.0).text);
+        assertEquals("", CellFormat.getInstance("0;").apply(-3.0).text);
+        assertEquals("", CellFormat.getInstance(";-0").apply(5.0).text);
+        assertEquals("-5", CellFormat.getInstance(";-0").apply(-5.0).text);
+        assertEquals("", CellFormat.getInstance("[Red]0;;").apply(0.0).text);
+        // a semicolon in quotes does not separate sections
+        assertEquals("a;b 5", CellFormat.getInstance("\"a;b \"0").apply(5.0).text);
+    }
+
+    /** As Excel shows them: the point is the decimal point even when no digit follows it directly. */
+    @Test
+    void testDecimalPointBeforeText() {
+        assertEquals("Nr5. 000", CellFormat.getInstance("\"Nr\". 000").apply(5.0).text);
+        assertEquals("Nr. 500", CellFormat.getInstance("\"Nr\". 000").apply(0.5).text);
+        assertEquals("...5", CellFormat.getInstance("...0").apply(0.5).text);
+        assertEquals("12...5", CellFormat.getInstance("...0").apply(12.5).text);
+        // a quoted / does not change how the point is read
+        assertEquals(".50 m/s", CellFormat.getInstance(".00 \"m/s\"").apply(0.5).text);
+    }
+
+    /** In scientific and fraction formats a leading point is left as text. */
+    @Test
+    void testLeadingPointInScientificAndFraction() {
+        assertEquals(".5E+0", CellFormat.getInstance(".0E+0").apply(5.0).text);
+        assertEquals(".E+5", CellFormat.getInstance(".E+0").apply(5.0).text);
+        assertEquals("./5", CellFormat.getInstance("./0").apply(5.0).text);
+        assertEquals(". 5/1", CellFormat.getInstance(". ?/?").apply(5.0).text);
+    }
+
+    /** A / is a fraction when a denominator follows it, also when other text comes before the denominator. */
+    @Test
+    void testLeadingPointInFractionWithTextBeforeDenominator() {
+        assertEquals(CellFormat.getInstance("\"x\" ?/\\ ?").apply(0.5).text.replace('x', '.'),
+                CellFormat.getInstance(". ?/\\ ?").apply(0.5).text);
+        // no denominator follows: the point is the decimal point
+        assertEquals(".50/", CellFormat.getInstance(".00/").apply(0.5).text);
+        // a / in a format with a decimal point is text: it used to fail with a StringIndexOutOfBoundsException
+        assertEquals("0.50/", CellFormat.getInstance("0.00/").apply(0.5).text);
+        assertEquals("12.50/x", CellFormat.getInstance("0.00/\"x\"").apply(12.5).text);
+    }
+
+    /** Before any digit placeholder an e is text: after a leading point it failed to parse. */
+    @Test
+    void testLetterEAfterLeadingPoint() {
+        assertEquals("5. eur 0", CellFormat.getInstance(". \"eur\" 0").apply(5.0).text);
+        assertEquals(CellFormat.getInstance(". \"eur\" 0").apply(5.0).text,
+                CellFormat.getInstance(". eur 0").apply(5.0).text);
+        assertEquals(" eur 5", CellFormat.getInstance(" eur 0").apply(5.0).text);
+    }
+
+    /** A separator after the text section does not add a section: the text section stays the last one. */
+    @Test
+    void testSeparatorAfterTextSection() {
+        CellFormat text = CellFormat.getInstance("@;");
+        assertEquals("-5", text.apply(-5.0).text);
+        assertEquals("5", text.apply(5.0).text);
+        assertEquals("abc", text.apply("abc").text);
+
+        CellFormat numberAndText = CellFormat.getInstance("0;\"t: \"@;");
+        assertEquals("-5", numberAndText.apply(-5.0).text);
+        assertEquals("t: abc", numberAndText.apply("abc").text);
+
+        CellFormat four = CellFormat.getInstance("0;-0;\"z\";\"t: \"@;");
+        assertEquals("z", four.apply(0.0).text);
+        assertEquals("t: abc", four.apply("abc").text);
+        // a section of text only is a number section, so the separator after it adds an empty section
+        assertEquals("", CellFormat.getInstance("\"n\";").apply(-5.0).text);
+    }
+
+    /** The handler made without a format leaves a leading point as text, as it always did. */
+    @Test
+    void testPartHandlerWithoutFormat() {
+        CellNumberPartHandler handler = new CellNumberPartHandler();
+        CellFormatPart.parseFormat(".00", CellFormatType.NUMBER, handler);
+        assertNull(handler.getDecimalPoint());
+        assertEquals(2, handler.getSpecials().size());
+    }
+
+    /** A ; taken by \\; _; or *; is not a section separator. */
+    @Test
+    void testSemicolonThatIsNotASeparator() {
+        assertEquals("-3;", CellFormat.getInstance("0\\;").apply(-3.0).text);
+        assertEquals("0;", CellFormat.getInstance("0\\;").apply(0.0).text);
+        assertEquals("0", CellFormat.getInstance("0;-0\\;").apply(0.0).text);
+        assertEquals("-3;", CellFormat.getInstance("0;-0\\;").apply(-3.0).text);
+        assertEquals("-3 ", CellFormat.getInstance("0_;").apply(-3.0).text);
+        assertTrue(CellFormat.getInstance("0*;").apply(5.0).text.startsWith("5;"));
+        assertEquals("", CellFormat.getInstance("0\\;;").apply(-3.0).text);
+    }
+
+    /** As in Excel, a section with only a color or condition shows the value as General. */
+    @Test
+    void testSectionWithoutFormatText() {
+        CellFormatResult red = CellFormat.getInstance("0;[Red]").apply(-3.5);
+        assertEquals("3.5", red.text);
+        assertEquals(CellFormatPart.NAMED_COLORS.get("red"), red.textColor);
+        assertEquals("0.5", CellFormat.getInstance("[Red]").apply(0.5).text);
+        assertEquals("12.5", CellFormat.getInstance("[>5];0").apply(12.5).text);
+        assertEquals("abc", CellFormat.getInstance("0;-0;0;[Red]").apply("abc").text);
+    }
+
+    /** General with text around it showed the word General instead of the number (github-1625). */
+    @Test
+    void testGeneralWithText() {
+        assertEquals("Kd 4711", CellFormat.getInstance(Locale.US, "\"Kd \"General").apply(4711.0).text);
+        assertEquals("Kd 12.5", CellFormat.getInstance(Locale.US, "\"Kd \"General").apply(12.5).text);
+        assertEquals("Kd 4711", CellFormat.getInstance(Locale.US, "\"Kd \"GENERAL").apply(4711.0).text);
+        assertEquals("Kd 4711", CellFormat.getInstance(Locale.US, "\\K\\d General").apply(4711.0).text);
+        assertEquals("12.5 units", CellFormat.getInstance(Locale.US, "General\" units\"").apply(12.5).text);
+        assertEquals("a 1.23457E+12 b",
+                CellFormat.getInstance(Locale.US, "\"a \"General\" b\"").apply(1234567890123.0).text);
+        assertEquals(" 4711 ", CellFormat.getInstance(Locale.US, "_(General_)").apply(4711.0).text);
+        // the sign comes first, as for "Kd "0
+        assertEquals("-Kd 3", CellFormat.getInstance(Locale.US, "\"Kd \"General").apply(-3.0).text);
+        assertEquals("-(3)", CellFormat.getInstance(Locale.US, "(General)").apply(-3.0).text);
+        assertEquals("0.5%", CellFormat.getInstance(Locale.US, "General%").apply(0.5).text);
+
+        CellFormatResult red = CellFormat.getInstance(Locale.US, "[Red]\"Kd \"General").apply(4711.0);
+        assertEquals("Kd 4711", red.text);
+        assertEquals(CellFormatPart.NAMED_COLORS.get("red"), red.textColor);
+
+        // in sections
+        CellFormat sections = CellFormat.getInstance(Locale.US, "\"Kd \"General;\"neg \"General;\"zero \"General;\"text \"@");
+        assertEquals("Kd 3", sections.apply(3.0).text);
+        assertEquals("neg 3", sections.apply(-3.0).text);
+        assertEquals("zero 0", sections.apply(0.0).text);
+        assertEquals("text abc", sections.apply("abc").text);
+        assertEquals("-3", CellFormat.getInstance(Locale.US, "General;-General").apply(-3.0).text);
+        assertEquals("neg 3", CellFormat.getInstance(Locale.US, "0.00;\"neg \"General").apply(-3.0).text);
+        assertEquals("big 4711",
+                CellFormat.getInstance(Locale.US, "[>100]\"big \"General;\"small \"General").apply(4711.0).text);
+
+        // text is shown as it is
+        assertEquals("abc", CellFormat.getInstance(Locale.US, "\"Kd \"General").apply("abc").text);
+        // a quoted General is text, and one with a digit placeholder is as it was
+        assertEquals("General", CellFormat.getInstance(Locale.US, "\"General\"").apply(3.0).text);
+        assertEquals("General 3", CellFormat.getInstance(Locale.US, "\"General \"0").apply(3.0).text);
     }
 }

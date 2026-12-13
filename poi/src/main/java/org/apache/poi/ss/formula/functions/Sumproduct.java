@@ -141,11 +141,13 @@ public final class Sumproduct implements Function, ArrayMode {
 
         TwoDEval firstArg = args[0];
 
-        int height = firstArg.getHeight();
+        // not the height of the first area when the areas were cut short at different rows, as
+        // whole-column ranges of different sheets are
+        int height = ClippedAreas.rowsToVisit(args);
         int width = firstArg.getWidth(); // TODO - junit
 
         // first check dimensions
-        if (!areasAllSameSize(args, height, width)) {
+        if (height < 0 || !areasAllSameWidth(args, width)) {
             // normally this results in #VALUE!,
             // but errors in individual cells take precedence
             for (int i = 1; i < args.length; i++) {
@@ -167,6 +169,17 @@ public final class Sumproduct implements Function, ArrayMode {
             }
         }
 
+        // the rows that every area was cut short by are all the same: blank in an area of a sheet,
+        // but not in an array that was calculated from one, as in SUMPRODUCT(--(A:A=""))
+        int notVisited = ClippedAreas.rowsNotVisited(height, args);
+        for (int rcIx = 0; notVisited > 0 && rcIx < width; rcIx++) {
+            double term = 1D;
+            for (int n = 0; n < maxN; n++) {
+                term *= getProductTerm(args[n].getValue(height, rcIx), false);
+            }
+            acc += term * notVisited;
+        }
+
         // overflow is #NUM!, as for SUM and PRODUCT
         NumericFunction.checkValue(acc);
         return new NumberEval(acc);
@@ -185,12 +198,8 @@ public final class Sumproduct implements Function, ArrayMode {
         }
     }
 
-    private static boolean areasAllSameSize(TwoDEval[] args, int height, int width) {
+    private static boolean areasAllSameWidth(TwoDEval[] args, int width) {
         for (TwoDEval areaEval : args) {
-            // check that height and width match
-            if (areaEval.getHeight() != height) {
-                return false;
-            }
             if (areaEval.getWidth() != width) {
                 return false;
             }

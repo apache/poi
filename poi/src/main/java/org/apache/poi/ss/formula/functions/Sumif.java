@@ -114,7 +114,8 @@ public final class Sumif extends Var2or3ArgFunction implements ArrayFunction {
     }
 
     private static double sumMatchingCells(AreaEval aeRange, I_MatchPredicate mp, AreaEval aeSum) throws EvaluationException {
-        int height = aeRange.getHeight();
+        // the two ranges are the same size, but may have been cut short at different rows
+        int height = Math.max(aeRange.getHeight(), aeSum.getHeight());
         int width = aeRange.getWidth();
         double result = 0.0D;
 
@@ -149,10 +150,10 @@ public final class Sumif extends Var2or3ArgFunction implements ArrayFunction {
      */
     private static AreaEval createSumRange(ValueEval eval, AreaEval aeRange) throws EvaluationException {
         if (eval instanceof AreaEval ae) {
-            return ae.offset(0, aeRange.getHeight()-1, 0, aeRange.getWidth()-1);
+            return ae.offset(0, aeRange.getReferencedHeight()-1, 0, aeRange.getWidth()-1);
         }
         if (eval instanceof RefEval re) {
-            return re.offset(0, aeRange.getHeight()-1, 0, aeRange.getWidth()-1);
+            return re.offset(0, aeRange.getReferencedHeight()-1, 0, aeRange.getWidth()-1);
         }
         throw new EvaluationException(ErrorEval.VALUE_INVALID);
     }

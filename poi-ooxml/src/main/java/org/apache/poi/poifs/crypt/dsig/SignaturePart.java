@@ -19,19 +19,27 @@ package org.apache.poi.poifs.crypt.dsig;
 
 import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
 import static org.apache.poi.poifs.crypt.dsig.facets.SignatureFacet.MS_DIGSIG_NS;
+import static org.apache.poi.poifs.crypt.dsig.facets.SignatureFacet.OO_DIGSIG_NS;
 import static org.apache.poi.poifs.crypt.dsig.facets.SignatureFacet.XML_DIGSIG_NS;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.cert.X509Certificate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javax.xml.crypto.MarshalException;
 import javax.xml.crypto.URIDereferencer;
+import javax.xml.crypto.XMLStructure;
+import javax.xml.crypto.dsig.Manifest;
+import javax.xml.crypto.dsig.Reference;
+import javax.xml.crypto.dsig.XMLObject;
 import javax.xml.crypto.dsig.XMLSignature;
 import javax.xml.crypto.dsig.XMLSignatureException;
 import javax.xml.crypto.dsig.XMLSignatureFactory;
@@ -46,7 +54,12 @@ import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.EncryptedDocumentException;
 import org.apache.poi.ooxml.util.DocumentHelper;
 import org.apache.poi.ooxml.util.XPathHelper;
+import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
+import org.apache.poi.openxml4j.opc.ContentTypes;
 import org.apache.poi.openxml4j.opc.PackagePart;
+import org.apache.poi.openxml4j.opc.PackageRelationship;
+import org.apache.poi.openxml4j.opc.PackageRelationshipCollection;
+import org.apache.poi.poifs.crypt.dsig.services.RelationshipTransformService;
 import org.apache.xmlbeans.XmlException;
 import org.w3.x2000.x09.xmldsig.SignatureDocument;
 import org.w3c.dom.Document;
@@ -122,8 +135,17 @@ public class SignaturePart {
 
             NodeList nl = (NodeList)xpath.compile("//*[@Id]").evaluate(doc, XPathConstants.NODESET);
             final int length = nl.getLength();
+            final Set<String> ids = new HashSet<>();
             for (int i=0; i<length; i++) {
-                ((Element)nl.item(i)).setIdAttribute("Id", true);
+                Element el = (Element)nl.item(i);
+                String id = el.getAttribute("Id");
+                if (!ids.add(id)) {
+                    // the Ids are the only way to resolve a same-document reference, so a duplicate
+                    // would let an attacker-supplied element stand in for the signed one
+                    LOG.atWarn().log("the signature has more than one element with the Id {}", id);
+                    return false;
+                }
+                el.setIdAttribute("Id", true);
             }
 
             DOMValidateContext domValidateContext = new DOMValidateContext(keySelector, doc);
@@ -136,7 +158,9 @@ public class SignaturePart {
             XMLSignatureFactory xmlSignatureFactory = signatureInfo.getSignatureFactory();
             XMLSignature xmlSignature = xmlSignatureFactory.unmarshalXMLSignature(domValidateContext);
 
-            boolean valid = xmlSignature.validate(domValidateContext);
+            boolean valid = xmlSignature.validate(domValidateContext)
+                && hasValidatedManifests(doc, xmlSignature)
+                && hasSignedRelationships(doc, xmlSignature);
 
             if (valid) {
                 signer = keySelector.getSigner();
@@ -162,9 +186,139 @@ public class SignaturePart {
             LOG.atError().withThrowable(e).log(s);
             throw new EncryptedDocumentException(s, e);
         } catch (XMLSignatureException e) {
+            for (Throwable t = e; t != null; t = t.getCause()) {
+                if (t instanceof OOXMLURIDereferencer.ContentTypeMismatchException) {
+                    LOG.atWarn().log("the signature is invalid: {}", t.getMessage());
+                    return false;
+                }
+            }
             String s = "error in validating the signature";
             LOG.atError().withThrowable(e).log(s);
             throw new EncryptedDocumentException(s, e);
+        }
+    }
+
+    /**
+     * Checks that every referenced element which carries a ds:Manifest is one whose manifests
+     * {@code org.jcp.xml.dsig.validateManifests} validates, i.e. that the reference resolves to a
+     * ds:Object of the signature or to a ds:Manifest which is the content of one. A signed object
+     * moved into another element keeps its canonical form and so its digest, but the references of
+     * its manifest, i.e. of the package parts, would no longer be checked.
+     * <p>
+     * Manifests which the SignedInfo doesn't reference, e.g. in unsigned XAdES properties, are not
+     * relied upon here and are left alone.
+     */
+    private static boolean hasValidatedManifests(Document doc, XMLSignature xmlSignature) {
+        // the Ids of the ds:Object children of ds:Signature and of the ds:Manifest they contain
+        Set<String> validated = new HashSet<>();
+        for (XMLObject obj : xmlSignature.getObjects()) {
+            addId(validated, obj.getId());
+            for (XMLStructure content : obj.getContent()) {
+                if (content instanceof Manifest) {
+                    addId(validated, ((Manifest)content).getId());
+                }
+            }
+        }
+
+        for (Reference ref : xmlSignature.getSignedInfo().getReferences()) {
+            String uri = ref.getURI();
+            if (uri == null || !uri.startsWith("#")) {
+                continue;
+            }
+            String id = uri.substring(1);
+            Element referenced = doc.getElementById(id);
+            // keying this on the manifest instead of the reference type keeps a reference without a
+            // Type attribute from skipping the check
+            if (referenced == null || validated.contains(id) || !hasManifest(referenced)) {
+                continue;
+            }
+            LOG.atWarn().log("the manifest in the referenced {} with the Id {} is not validated, " +
+                "as it isn't the content of a ds:Object of the signature", referenced.getLocalName(), id);
+            return false;
+        }
+        return true;
+    }
+
+    private static void addId(Set<String> ids, String id) {
+        if (id != null) {
+            ids.add(id);
+        }
+    }
+
+    private static boolean hasManifest(Element referenced) {
+        return (XML_DIGSIG_NS.equals(referenced.getNamespaceURI()) && "Manifest".equals(referenced.getLocalName()))
+            || referenced.getElementsByTagNameNS(XML_DIGSIG_NS, "Manifest").getLength() > 0;
+    }
+
+    /**
+     * Checks that no relationship which is not covered by the signature has the same type as a
+     * signed relationship of the same source, as the package could resolve that type to it
+     */
+    private boolean hasSignedRelationships(Document doc, XMLSignature xmlSignature) throws XMLSignatureException {
+        // the relationship ids and types per relationships part, which are listed in the transforms
+        // of the manifests in the objects referenced by the (validated) SignedInfo
+        Map<String,Set<String>> signedIds = new HashMap<>();
+        Map<String,Set<String>> signedTypes = new HashMap<>();
+        for (Reference ref : xmlSignature.getSignedInfo().getReferences()) {
+            String uri = ref.getURI();
+            Element obj = (uri == null || !uri.startsWith("#")) ? null : doc.getElementById(uri.substring(1));
+            if (obj == null) {
+                continue;
+            }
+            NodeList refs = obj.getElementsByTagNameNS(XML_DIGSIG_NS, "Reference");
+            for (int i=0; i<refs.getLength(); i++) {
+                Element manifestRef = (Element)refs.item(i);
+                if (!"Manifest".equals(manifestRef.getParentNode().getLocalName()) || !hasRelationshipTransform(manifestRef)) {
+                    continue;
+                }
+                String partName = manifestRef.getAttribute("URI").replaceFirst("\\?.*", "").toLowerCase(Locale.ROOT);
+                addAttributes(manifestRef, "RelationshipReference", "SourceId", signedIds.computeIfAbsent(partName, k -> new HashSet<>()));
+                addAttributes(manifestRef, "RelationshipsGroupReference", "SourceType", signedTypes.computeIfAbsent(partName, k -> new HashSet<>()));
+            }
+        }
+
+        for (PackagePart pp : signatureInfo.getOpcPackage().getPartsByContentType(ContentTypes.RELATIONSHIPS_PART)) {
+            String partName = pp.getPartName().getName().toLowerCase(Locale.ROOT);
+            PackageRelationshipCollection prc;
+            try {
+                prc = new PackageRelationshipCollection(signatureInfo.getOpcPackage());
+                prc.parseRelationshipsPart(pp);
+            } catch (InvalidFormatException e) {
+                throw new XMLSignatureException("Invalid relationship descriptor: " + pp.getPartName().getName(), e);
+            }
+            Set<String> ids = signedIds.getOrDefault(partName, Set.of());
+            Set<String> groupTypes = signedTypes.getOrDefault(partName, Set.of());
+            Set<String> types = new HashSet<>();
+            for (PackageRelationship rel : prc) {
+                if (ids.contains(rel.getId())) {
+                    types.add(rel.getRelationshipType());
+                }
+            }
+            for (PackageRelationship rel : prc) {
+                String type = rel.getRelationshipType();
+                if (!ids.contains(rel.getId()) && !groupTypes.contains(type) && types.contains(type)) {
+                    LOG.atWarn().log("relationship {} in {} is not covered by the signature", rel.getId(), pp.getPartName().getName());
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasRelationshipTransform(Element manifestRef) {
+        NodeList transforms = manifestRef.getElementsByTagNameNS(XML_DIGSIG_NS, "Transform");
+        for (int i=0; i<transforms.getLength(); i++) {
+            if (RelationshipTransformService.TRANSFORM_URI.equals(((Element)transforms.item(i)).getAttribute("Algorithm"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void addAttributes(Element manifestRef, String localName, String attribute, Set<String> values) {
+        NodeList nl = manifestRef.getElementsByTagNameNS(OO_DIGSIG_NS, localName);
+        for (int i=0; i<nl.getLength(); i++) {
+            values.add(((Element)nl.item(i)).getAttribute(attribute));
         }
     }
 

@@ -19,6 +19,8 @@ package org.apache.poi.ss.format;
 
 import java.util.Locale;
 
+import org.apache.poi.util.LocaleUtil;
+
 /**
  * The different kinds of formats that the formatter understands.
  */
@@ -32,11 +34,11 @@ public enum CellFormatType {
         }
         @Override
         CellFormatter formatter(String pattern) {
-            return new CellGeneralFormatter();
+            return new CellGeneralFormatter(LocaleUtil.getUserLocale(), pattern);
         }
         @Override
         CellFormatter formatter(Locale locale, String pattern) {
-            return new CellGeneralFormatter(locale);
+            return new CellGeneralFormatter(locale, pattern);
         }
     },
     /** A numeric format. */

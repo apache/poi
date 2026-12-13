@@ -18,9 +18,11 @@
 package org.apache.poi.ss.formula.functions;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 import java.text.DecimalFormatSymbols;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
@@ -63,14 +65,14 @@ public final class NumberValueFunction implements FreeRefFunction {
                 v1 = OperandResolver.getSingleValue( args[0], ec.getRowIndex(), ec.getColumnIndex());
                 v2 = OperandResolver.getSingleValue( args[1], ec.getRowIndex(), ec.getColumnIndex());
                 text = OperandResolver.coerceValueToString(v1);
-                decSep = OperandResolver.coerceValueToString(v2).substring(0, 1); //If multiple characters are used in the Decimal_separator or Group_separator arguments, only the first character is used.
+                decSep = separator(v2, decSep); //If multiple characters are used in the Decimal_separator or Group_separator arguments, only the first character is used.
             } else if (args.length == 3) {
                 v1 = OperandResolver.getSingleValue( args[0], ec.getRowIndex(), ec.getColumnIndex());
                 v2 = OperandResolver.getSingleValue( args[1], ec.getRowIndex(), ec.getColumnIndex());
                 v3 = OperandResolver.getSingleValue( args[2], ec.getRowIndex(), ec.getColumnIndex());
                 text = OperandResolver.coerceValueToString(v1);
-                decSep = OperandResolver.coerceValueToString(v2).substring(0, 1); //If multiple characters are used in the Decimal_separator or Group_separator arguments, only the first character is used.
-                groupSep = OperandResolver.coerceValueToString(v3).substring(0, 1); //If multiple characters are used in the Decimal_separator or Group_separator arguments, only the first character is used.
+                decSep = separator(v2, decSep); //If multiple characters are used in the Decimal_separator or Group_separator arguments, only the first character is used.
+                groupSep = separator(v3, groupSep); //If multiple characters are used in the Decimal_separator or Group_separator arguments, only the first character is used.
             }
         } catch (EvaluationException e) {
             return e.getErrorEval();
@@ -79,7 +81,7 @@ public final class NumberValueFunction implements FreeRefFunction {
         if("".equals(text) || text == null) text = "0"; //If an empty string ("") is specified as the Text argument, the result is 0.
 
         text = text.replace(" ", ""); //Empty spaces in the Text argument are ignored, even in the middle of the argument. For example, " 3 000 " is returned as 3000.
-        String[] parts = text.split("["+decSep+"]");
+        String[] parts = text.split(Pattern.quote(decSep));
         String sigPart = "";
         String decPart = "";
         if (parts.length > 2) return ErrorEval.VALUE_INVALID; //If a decimal separator is used more than once in the Text argument, NUMBERVALUE returns the #VALUE! error value.
@@ -105,7 +107,11 @@ public final class NumberValueFunction implements FreeRefFunction {
         }
 
         try {
-            result = Double.parseDouble(text);
+            Double number = OperandResolver.parseDouble(text);
+            if (number == null) {
+                return ErrorEval.VALUE_INVALID;
+            }
+            result = number;
             result = result / Math.pow(100, countPercent); //If the Text argument ends in one or more percent signs (%), they are used in the calculation of the result.
             checkValue(result);
         } catch (EvaluationException e) {
@@ -116,6 +122,20 @@ public final class NumberValueFunction implements FreeRefFunction {
 
         return new NumberEval(result);
 
+    }
+
+    /**
+     * @param defaultSeparator the separator for an argument that is left empty
+     */
+    private static String separator(ValueEval arg, String defaultSeparator) throws EvaluationException {
+        if (arg == MissingArgEval.instance) {
+            return defaultSeparator;
+        }
+        String separator = OperandResolver.coerceValueToString(arg);
+        if (separator.isEmpty()) {
+            throw EvaluationException.invalidValue();
+        }
+        return separator.substring(0, 1);
     }
 
     private static void checkValue(double result) throws EvaluationException {

@@ -100,6 +100,15 @@ final class TestFixed {
     }
 
     @Test
+    void testFractionalDecimalsAreTruncated() {
+        // decimals is truncated toward zero, like the num_digits argument of ROUND
+        confirm("FIXED(125.45,-1.1,TRUE)", "130");
+        confirm("FIXED(125.45,-1.9,TRUE)", "130");
+        confirm("FIXED(1234.56789,1.9,TRUE)", "1234.6");
+        confirm("FIXED(1234.56789,-0.5,TRUE)", "1235");
+    }
+
+    @Test
     void testOptionalParams() {
         Fixed fixed = new Fixed();
         ValueEval evaluate = fixed.evaluate(0, 0, new NumberEval(1234.56789));

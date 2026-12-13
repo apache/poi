@@ -19,38 +19,37 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import static org.apache.poi.ss.formula.functions.IPMT.argToDouble;
+import static org.apache.poi.ss.formula.functions.IPMT.argToInt;
+import static org.apache.poi.ss.formula.functions.IPMT.optionalArgToDouble;
+import static org.apache.poi.ss.formula.functions.IPMT.optionalArgToType;
+
 import org.apache.poi.ss.formula.eval.*;
 
 /**
-  * Compute the interest portion of a payment.
-  */
+ * Implementation of Excel's PPMT(rate, per, nper, pv, [fv], [type]) function,
+ * which returns the principal portion of the payment for a given period.
+ */
 public class PPMT extends NumericFunction {
 
     @Override
     public double eval(ValueEval[] args, int srcCellRow, int srcCellCol) throws EvaluationException {
 
-        if(args.length < 4)
-                throw new EvaluationException(ErrorEval.VALUE_INVALID);
+        if (args.length < 4 || args.length > 6) {
+            throw new EvaluationException(ErrorEval.VALUE_INVALID);
+        }
 
-        double result;
+        double interestRate = argToDouble(args[0], srcCellRow, srcCellCol);
+        int period = argToInt(args[1], srcCellRow, srcCellCol);
+        int numberPayments = argToInt(args[2], srcCellRow, srcCellCol);
+        double PV = argToDouble(args[3], srcCellRow, srcCellCol);
+        double FV = args.length > 4 ? optionalArgToDouble(args[4], srcCellRow, srcCellCol) : 0;
+        int type = args.length > 5 ? optionalArgToType(args[5], srcCellRow, srcCellCol) : 0;
 
-        ValueEval v1 = OperandResolver.getSingleValue(args[0], srcCellRow, srcCellCol);
-                ValueEval v2 = OperandResolver.getSingleValue(args[1], srcCellRow, srcCellCol);
-                ValueEval v3 = OperandResolver.getSingleValue(args[2], srcCellRow, srcCellCol);
-                ValueEval v4 = OperandResolver.getSingleValue(args[3], srcCellRow, srcCellCol);
-
-        double interestRate = OperandResolver.coerceValueToDouble(v1);
-                int period = OperandResolver.coerceValueToInt(v2);
-                int numberPayments = OperandResolver.coerceValueToInt(v3);
-                double PV = OperandResolver.coerceValueToDouble(v4);
-
-        result = Finance.ppmt(interestRate, period, numberPayments, PV) ;
+        double result = Finance.ppmt(interestRate, period, numberPayments, PV, FV, type);
 
         checkValue(result);
 
         return result;
     }
-
-
-
 }

@@ -80,11 +80,11 @@ import org.apache.poi.poifs.crypt.ChunkedCipherOutputStream;
 import org.apache.poi.poifs.crypt.Decryptor;
 import org.apache.poi.poifs.crypt.EncryptionInfo;
 import org.apache.poi.poifs.crypt.EncryptionMode;
-import org.apache.poi.poifs.crypt.EncryptionVerifier;
 import org.apache.poi.poifs.crypt.Encryptor;
 import org.apache.poi.poifs.filesystem.DirectoryEntry;
 import org.apache.poi.poifs.filesystem.DirectoryNode;
 import org.apache.poi.poifs.filesystem.DocumentNode;
+import org.apache.poi.poifs.filesystem.Entry;
 import org.apache.poi.poifs.filesystem.EntryUtils;
 import org.apache.poi.poifs.filesystem.FileMagic;
 import org.apache.poi.poifs.filesystem.FilteringDirectoryNode;
@@ -113,6 +113,7 @@ import org.apache.poi.util.Internal;
 import org.apache.poi.util.LittleEndian;
 import org.apache.poi.util.LittleEndianByteArrayInputStream;
 import org.apache.poi.util.LittleEndianByteArrayOutputStream;
+import org.apache.poi.util.RecordFormatException;
 import org.apache.poi.util.Removal;
 import org.apache.poi.util.StringUtil;
 
@@ -182,6 +183,31 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
      * for macros and embedded objects.
      */
     private boolean preserveNodes;
+
+    /**
+     * The encryption of the streams of the directory this workbook was loaded from, {@code null} if
+     * they aren't encrypted. Its decryptor keeps the key of the loaded file, also when a save has
+     * given the workbook a new key, and so can still decrypt the streams which are copied over.
+     */
+    private EncryptionInfo sourceEncryptionInfo;
+
+    /**
+     * The key and verifier of {@link #sourceEncryptionInfo}, if that is a xor obfuscation. They only
+     * depend on the password, and are kept apart as a save updates the encryption info itself.
+     */
+    private byte[] sourceXorKey;
+
+    /**
+     * The name of the pivot cache storage. Its streams hold BIFF records, which
+     * are encrypted with the key of the workbook.
+     */
+    private static final String PIVOT_CACHE_STORAGE = "_SX_DB_CUR";
+
+    /**
+     * The name of the revision stream of a shared workbook. It holds BIFF records, which
+     * are encrypted with the key of the workbook.
+     */
+    private static final String REVISION_STREAM = "Revision Log";
 
     /**
      * Used to keep track of the data formatter so that all
@@ -455,6 +481,8 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
             HSSFName name = new HSSFName(this, nameRecord, workbook.getNameCommentRecord(nameRecord));
             names.add(name);
         }
+
+        setSourceEncryptionInfo(getEncryptionInfo());
     }
 
     /**
@@ -1454,6 +1482,23 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
         // Update the properties streams in the file
         writeProperties();
 
+        // The other streams are already there, but those which are encrypted need the new key
+        if (isEncryptionChanged()) {
+            reEncryptRecordStreams(dir, dir);
+        }
+        // from now on, the streams of the file are encrypted as they have just been written
+        final EncryptionInfo ei = getEncryptionInfo();
+        if (ei != null) {
+            try {
+                if (!ei.getDecryptor().verifyPassword(getOutputPassword())) {
+                    throw new EncryptedDocumentException("can't validate the updated encryption setting");
+                }
+            } catch (GeneralSecurityException e) {
+                throw new EncryptedDocumentException("can't validate the updated encryption setting", e);
+            }
+        }
+        setSourceEncryptionInfo(ei);
+
         // Sync with the File on disk
         dir.getFileSystem().writeFilesystem();
     }
@@ -1530,11 +1575,23 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
                     getEncryptedPropertyStreamName()
             ));
 
+            // the streams which are encrypted with the key of the workbook can't be copied as they
+            // are, when the key has changed
+            final boolean reEncrypt = isEncryptionChanged();
+            if (reEncrypt) {
+                excepts.add(PIVOT_CACHE_STORAGE);
+                excepts.add(REVISION_STREAM);
+            }
+
             // Copy over all the other nodes to our new poifs
             EntryUtils.copyNodes(
                     new FilteringDirectoryNode(getDirectory(), excepts)
                     , new FilteringDirectoryNode(fs.getRoot(), excepts)
             );
+
+            if (reEncrypt) {
+                reEncryptRecordStreams(getDirectory(), fs.getRoot());
+            }
 
             // YK: preserve StorageClsid, it is important for embedded workbooks,
             // see Bugzilla 47920
@@ -1598,14 +1655,7 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
         HSSFSheet[] sheets = getSheets();
         int nSheets = sheets.length;
 
-        String pwdString;
-        if (outputPasswordChars != null) {
-            pwdString = new String(outputPasswordChars);
-        } else {
-            // from POI 6.0.0, using Biff8EncryptionKey is discouraged
-            pwdString = Biff8EncryptionKey.getCurrentUserPassword();
-        }
-        updateEncryptionInfo(pwdString);
+        updateEncryptionInfo(getOutputPassword());
 
         // before getting the workbook size we must tell the sheets that
         // serialization is about to occur.
@@ -1648,6 +1698,172 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
         encryptBytes(retval);
 
         return retval;
+    }
+
+    private String getOutputPassword() {
+        if (outputPasswordChars != null) {
+            return new String(outputPasswordChars);
+        }
+        // from POI 6.0.0, using Biff8EncryptionKey is discouraged
+        return Biff8EncryptionKey.getCurrentUserPassword();
+    }
+
+    /**
+     * @return {@code true}, if the streams of the loaded file which are encrypted with the key of
+     *  the workbook can't be written as they are. That is so whenever the loaded file or the
+     *  written one is encrypted, as every save uses a new key - other than for a xor obfuscation
+     *  whose password is kept.
+     */
+    private boolean isEncryptionChanged() {
+        final EncryptionInfo ei = getEncryptionInfo();
+        if (sourceEncryptionInfo == null && ei == null) {
+            return false;
+        }
+        // a xor obfuscation has no salt, so its key is still the same when the password is
+        return sourceXorKey == null || !Arrays.equals(sourceXorKey, getXorKey(ei));
+    }
+
+    private void setSourceEncryptionInfo(EncryptionInfo ei) {
+        sourceEncryptionInfo = ei;
+        sourceXorKey = getXorKey(ei);
+    }
+
+    /**
+     * @return the key and verifier of a xor obfuscation, {@code null} for any other encryption or none
+     */
+    private static byte[] getXorKey(EncryptionInfo ei) {
+        if (ei == null || ei.getEncryptionMode() != EncryptionMode.xor) {
+            return null;
+        }
+        final byte[] key = ei.getVerifier().getEncryptedKey();
+        final byte[] verifier = ei.getVerifier().getEncryptedVerifier();
+        if (key == null || verifier == null) {
+            return null;
+        }
+        final byte[] both = Arrays.copyOf(key, key.length + verifier.length);
+        System.arraycopy(verifier, 0, both, key.length, verifier.length);
+        return both;
+    }
+
+    /**
+     * Writes the streams of BIFF records which are kept as they are when nodes are preserved
+     * - the revision stream and those of the pivot cache storage - with the encryption of the
+     * workbook as it is written. Call this after {@link #getBytes()}, which sets up that encryption.
+     *
+     * @param src the directory the workbook was loaded from
+     * @param dst the directory to write to, which can be the same one
+     */
+    private void reEncryptRecordStreams(DirectoryNode src, DirectoryNode dst) throws IOException {
+        final boolean inPlace = (src == dst);
+
+        if (src.hasEntryCaseInsensitive(REVISION_STREAM)) {
+            Entry entry = src.getEntryCaseInsensitive(REVISION_STREAM);
+            if (entry instanceof DocumentNode node) {
+                reEncryptRecordStream(src, node, dst);
+            } else if (!inPlace) {
+                EntryUtils.copyNodeRecursively(entry, dst);
+            }
+        }
+
+        if (src.hasEntryCaseInsensitive(PIVOT_CACHE_STORAGE)) {
+            Entry entry = src.getEntryCaseInsensitive(PIVOT_CACHE_STORAGE);
+            if (entry instanceof DirectoryNode pivotSrc) {
+                DirectoryNode pivotDst = pivotSrc;
+                if (!inPlace) {
+                    pivotDst = (DirectoryNode) dst.createDirectory(pivotSrc.getName());
+                    pivotDst.setStorageClsid(pivotSrc.getStorageClsid());
+                }
+                // the entries are replaced when writing in place, so don't iterate over the directory itself
+                List<Entry> children = new ArrayList<>();
+                pivotSrc.forEach(children::add);
+                for (Entry child : children) {
+                    if (child instanceof DocumentNode node) {
+                        reEncryptRecordStream(pivotSrc, node, pivotDst);
+                    } else if (!inPlace) {
+                        EntryUtils.copyNodeRecursively(child, pivotDst);
+                    }
+                }
+            } else if (!inPlace) {
+                EntryUtils.copyNodeRecursively(entry, dst);
+            }
+        }
+    }
+
+    private void reEncryptRecordStream(DirectoryNode srcDir, DocumentNode node, DirectoryNode dstDir)
+    throws IOException {
+        byte[] data;
+        try (InputStream is = srcDir.createDocumentInputStream(node)) {
+            // a whole stream, which isn't bound by the limit for a single record
+            data = IOUtils.toByteArray(is);
+        }
+        byte[] out;
+        try {
+            // what follows the records is kept as it is
+            final int end = getEndOfRecords(data);
+            byte[] records = decryptRecords(data, end);
+            encryptBytes(records);
+            out = data.clone();
+            System.arraycopy(records, 0, out, 0, end);
+        } catch (RuntimeException e) {
+            // not the records that are expected - keep the stream as it is, rather than fail the save
+            LOGGER.atWarn().withThrowable(e).log(
+                    "Can't update the encryption of the stream {}, it is written as it is", node.getName());
+            out = data;
+        }
+        dstDir.createOrUpdateDocument(node.getName(),
+                UnsynchronizedByteArrayInputStream.builder().setByteArray(out).get());
+    }
+
+    /**
+     * The ids and sizes of the records are never encrypted, so they tell where the records end.
+     * A stream can be filled up with zeros after its last record, as the revision stream is.
+     *
+     * @return the position after the last record of the stream
+     * @throws RecordFormatException if the stream isn't made up of records and zeros after them
+     */
+    private static int getEndOfRecords(byte[] data) {
+        int pos = 0;
+        while (data.length - pos >= 4) {
+            int sid = LittleEndian.getUShort(data, pos);
+            int len = LittleEndian.getUShort(data, pos + 2);
+            if (sid == 0 && len == 0) {
+                break;
+            }
+            if (len > data.length - pos - 4) {
+                throw new RecordFormatException("The record with sid " + sid + " at " + pos +
+                        " has " + len + " bytes, which is more than what is left of the stream");
+            }
+            pos += 4 + len;
+        }
+        for (int i = pos; i < data.length; i++) {
+            if (data[i] != 0) {
+                throw new RecordFormatException("Found data after the last record, at " + i);
+            }
+        }
+        return pos;
+    }
+
+    /**
+     * @return a copy of the records at the start of the given stream, up to the given end,
+     *  decrypted with the key of the loaded file
+     */
+    private byte[] decryptRecords(byte[] data, int end) throws IOException {
+        if (sourceEncryptionInfo == null || end == 0) {
+            return Arrays.copyOf(data, end);
+        }
+        byte[] plain = new byte[end];
+        int pos = 0;
+        Biff8DecryptingStream bds = new Biff8DecryptingStream(
+                UnsynchronizedByteArrayInputStream.builder().setByteArray(data).get(), 0, sourceEncryptionInfo);
+        while (pos < end) {
+            int sid = bds.readRecordSID();
+            int len = bds.readDataSize();
+            LittleEndian.putUShort(plain, pos, sid);
+            LittleEndian.putUShort(plain, pos + 2, len);
+            bds.readFully(plain, pos + 4, len);
+            pos += 4 + len;
+        }
+        return plain;
     }
 
     @SuppressWarnings("resource")
@@ -2444,23 +2660,10 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
                 wrl.add(1, fpr);
             }
 
-            // check if the password has been changed
-            EncryptionInfo ei = fpr.getEncryptionInfo();
-            EncryptionVerifier ver = ei.getVerifier();
-            byte[] encVer = ver.getEncryptedVerifier();
-            Decryptor dec = ei.getDecryptor();
-            Encryptor enc = ei.getEncryptor();
-            try {
-                if (encVer == null || !dec.verifyPassword(password)) {
-                    enc.confirmPassword(password);
-                } else {
-                    byte[] verifier = dec.getVerifier();
-                    byte[] salt = ver.getSalt();
-                    enc.confirmPassword(password, null, null, verifier, salt, null);
-                }
-            } catch (GeneralSecurityException e) {
-                throw new EncryptedDocumentException("can't validate/update encryption setting", e);
-            }
+            // always derive the key from a fresh salt and verifier: re-using the ones of the
+            // loaded file would encrypt the changed content with the same RC4 key stream as
+            // the original, and the two files would xor to the difference of their plaintext
+            fpr.getEncryptionInfo().getEncryptor().confirmPassword(password);
         }
     }
 

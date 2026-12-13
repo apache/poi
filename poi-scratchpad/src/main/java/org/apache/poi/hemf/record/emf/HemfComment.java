@@ -40,6 +40,7 @@ import org.apache.poi.hemf.record.emf.HemfRecord.RenderBounds;
 import org.apache.poi.hemf.record.emfplus.HemfPlusRecord;
 import org.apache.poi.hemf.record.emfplus.HemfPlusRecordIterator;
 import org.apache.poi.hwmf.usermodel.HwmfCharsetAware;
+import org.apache.poi.hwmf.usermodel.HwmfPicture;
 import org.apache.poi.util.ArrayUtil;
 import org.apache.poi.util.GenericRecordJsonWriter;
 import org.apache.poi.util.GenericRecordUtil;
@@ -56,8 +57,11 @@ import org.apache.poi.util.RecordFormatException;
 @Internal
 public class HemfComment {
     private static final Logger LOG = PoiLogManager.getLogger(HemfComment.class);
-    /** Max. record length - processing longer records will throw an exception */
-    private static final int DEFAULT_MAX_RECORD_LENGTH = 1_000_000;
+    /**
+     * Max. record length - processing longer records will throw an exception.
+     * Comments carry whole embedded metafiles (WMF, EMF+, EPS), so this matches HwmfPicture's limit.
+     */
+    private static final int DEFAULT_MAX_RECORD_LENGTH = HwmfPicture.DEFAULT_MAX_RECORD_LENGTH;
     private static int MAX_RECORD_LENGTH = DEFAULT_MAX_RECORD_LENGTH;
 
     /**
@@ -178,7 +182,9 @@ public class HemfComment {
             if (commentIdentifier == HemfCommentRecordType.emfPublic.id) {
                 commentIdentifier = (int) leis.readUInt();
             }
-            assert(commentIdentifier == commentType.id);
+            if (commentIdentifier != commentType.id) {
+                LOG.atWarn().log("Unexpected comment identifier for {} in emf file: {}", commentType, commentIdentifier);
+            }
         }
 
         @Override
@@ -233,7 +239,9 @@ public class HemfComment {
                 // as a comment record. This value MUST be 0x00000046.
                 try {
                     long type = leis.readUInt();
-                    assert(type == HemfRecordType.comment.id);
+                    if (type != HemfRecordType.comment.id) {
+                        LOG.atWarn().log("Unexpected record type in emf comment: {}", type);
+                    }
                 } catch (RuntimeException e) {
                     // EOF
                     return null;
@@ -269,7 +277,10 @@ public class HemfComment {
 
                 long readBytes = record.init(leis, dataSize);
                 final long skipBytes = recordSize-4-readBytes;
-                assert (skipBytes >= 0);
+                if (skipBytes < 0) {
+                    throw new RecordFormatException("Comment record limit exceeded - readBytes: " + readBytes
+                        + " / recordSize: " + recordSize);
+                }
                 leis.skipFully(skipBytes);
 
                 return record;

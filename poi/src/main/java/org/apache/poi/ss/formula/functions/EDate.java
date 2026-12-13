@@ -17,19 +17,17 @@
 
 package org.apache.poi.ss.formula.functions;
 
-import java.util.Calendar;
-import java.util.Date;
 
+import org.apache.poi.ss.formula.eval.MissingArgEval;
+import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.NumberEval;
-import org.apache.poi.ss.formula.eval.RefEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.util.LocaleUtil;
 
 /**
  * Implementation for Excel EDATE () function.
@@ -42,17 +40,16 @@ public class EDate implements FreeRefFunction {
             return ErrorEval.VALUE_INVALID;
         }
         try {
-            double startDateAsNumber = getValue(args[0]);
-            int offsetInMonthAsNumber = OperandResolver.coerceDoubleToInt(getValue(args[1]));
+            double startDateAsNumber = getValue(args[0], ec);
+            int offsetInMonthAsNumber = OperandResolver.coerceDoubleToInt(getValue(args[1], ec));
 
             if (startDateAsNumber < 0 || startDateAsNumber >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
                 return ErrorEval.NUM_ERROR;
             }
-            Date startDate = DateUtil.getJavaDate(startDateAsNumber);
-            Calendar calendar = LocaleUtil.getLocaleCalendar();
-            calendar.setTime(startDate);
-            calendar.add(Calendar.MONTH, offsetInMonthAsNumber);
-            double result = DateUtil.getExcelDate(calendar.getTime());
+            int[] fields = ExcelDates.toFields(startDateAsNumber);
+            long month = (long) fields[1] + offsetInMonthAsNumber;
+            int day = Math.min(fields[2], ExcelDates.lengthOfMonth(fields[0], month));
+            double result = ExcelDates.toSerial(fields[0], month, day);
             if (result < 0 || result >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
                 return ErrorEval.NUM_ERROR;
             }
@@ -62,27 +59,16 @@ public class EDate implements FreeRefFunction {
         }
     }
 
-    private double getValue(ValueEval arg) throws EvaluationException {
-        if (arg instanceof NumberEval ne) {
-            return ne.getNumberValue();
+    private static double getValue(ValueEval arg, OperationEvaluationContext ec) throws EvaluationException {
+        if (arg == MissingArgEval.instance) {
+            throw new EvaluationException(ErrorEval.NA);
         }
-        if(arg instanceof BlankEval) {
-            return 0;
+        ValueEval ve = OperandResolver.getSingleValue(arg, ec == null ? 0 : ec.getRowIndex(),
+                ec == null ? 0 : ec.getColumnIndex());
+        if (ve instanceof NumberEval || ve instanceof StringEval || ve instanceof BlankEval) {
+            return OperandResolver.coerceValueToDouble(ve);
         }
-        if (arg instanceof RefEval refEval) {
-            if (refEval.getNumberOfSheets() > 1) {
-                // Multi-Sheet references are not supported
-                throw new EvaluationException(ErrorEval.VALUE_INVALID);
-            }
-            
-            ValueEval innerValueEval = refEval.getInnerValueEval(refEval.getFirstSheetIndex());
-            if(innerValueEval instanceof NumberEval innerNumber) {
-                return innerNumber.getNumberValue();
-            }
-            if(innerValueEval instanceof BlankEval) {
-                return 0;
-            }
-        }
+        // as in Excel, this function does not take a logical value
         throw new EvaluationException(ErrorEval.VALUE_INVALID);
     }
 }

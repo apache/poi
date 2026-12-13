@@ -41,6 +41,7 @@ import org.apache.poi.ss.usermodel.FormulaError;
  *      <tr><td>#NAME?</td><td>5</td></tr>
  *      <tr><td>#NUM!</td><td>6</td></tr>
  *      <tr><td>#N/A!</td><td>7</td></tr>
+ *      <tr><td>#CALC!</td><td>14</td></tr>
  *      <tr><td>everything else</td><td>#N/A!</td></tr>
  *    </table>
  *
@@ -70,6 +71,7 @@ public final class Errortype extends Fixed1ArgFunction {
             case NAME  -> 5;
             case NUM   -> 6;
             case NA    -> 7;
+            case CALC  -> 14;
             default    -> throw new IllegalArgumentException("Invalid error code (" + errorCode + ")");
         };
     }

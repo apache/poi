@@ -26,7 +26,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -53,8 +52,6 @@ import org.apache.poi.sl.usermodel.SlideShow;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.Internal;
-import org.apache.poi.util.LittleEndian;
-import org.apache.poi.util.LittleEndianConsts;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
@@ -259,6 +256,9 @@ public class XMLSlideShow extends POIXMLDocument
 
     @Override
     public List<XSLFPictureData> getPictureData() {
+        // removing a slide or shape can remove image parts from the package, and the list
+        // holds its own instances, so drop the entries by part rather than by instance
+        _pictures.removeIf(p -> !getPackage().containPart(p.getPackagePart().getPartName()));
         if (_pictures.isEmpty()) {
             getPackage().getPartsByName(GET_PICTURE_DATA_PATTERN).forEach(part -> {
                 XSLFPictureData pd = new XSLFPictureData(part);
@@ -460,6 +460,14 @@ public class XMLSlideShow extends POIXMLDocument
     }
 
     /**
+     * Helper method for sheets, called when the part of a chart was removed from the package,
+     * e.g. together with the last graphic frame which showed it
+     */
+    void onChartRemoved(XSLFChart chart) {
+        _charts.remove(chart);
+    }
+
+    /**
      * Returns the list of comment authors, if there is one.
      * Will only be present if at least one slide has comments on it.
      */
@@ -506,7 +514,6 @@ public class XMLSlideShow extends POIXMLDocument
      */
     public XSLFSlide removeSlide(int index) {
         XSLFSlide slide = _slides.remove(index);
-        removeRelation(slide);
         _presentation.getSldIdLst().removeSldId(index);
         for (POIXMLDocumentPart p : slide.getRelations()) {
             if (p instanceof XSLFChart chart) {
@@ -522,6 +529,9 @@ public class XMLSlideShow extends POIXMLDocument
                 _pictures.remove(picture);
             }
         }
+        // removing the slide also removes the parts which only it used,
+        // so the relations above need to be handled first
+        removeRelation(slide);
         return slide;
     }
 
@@ -650,11 +660,8 @@ public class XMLSlideShow extends POIXMLDocument
     @Override
     public XSLFPictureData findPictureData(byte[] pictureData) {
         long checksum = IOUtils.calculateChecksum(pictureData);
-        byte[] cs = new byte[LittleEndianConsts.LONG_SIZE];
-        LittleEndian.putLong(cs, 0, checksum);
-
         for (XSLFPictureData pic : getPictureData()) {
-            if (Arrays.equals(pic.getChecksum(), cs)) {
+            if (pic.hasData(pictureData, checksum)) {
                 return pic;
             }
         }

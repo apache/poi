@@ -188,7 +188,8 @@ public class CryptoAPIEncryptor extends Encryptor {
         bos.write(buf, 0, 8);
         bos.setSize(savedSize);
 
-        dir.createDocument(encryptedStream, bos.toInputStream(savedSize));
+        // the stream is already there, when a file is written in place
+        dir.createOrUpdateDocument(encryptedStream, bos.toInputStream(savedSize));
     }
 
 //    protected int getKeySizeInBytes() {

@@ -33,8 +33,17 @@ import java.util.List;
 final class ArrayFunctionUtils {
 
     static List<DoubleList> getNumberArrays(ValueEval operand0, ValueEval operand1) throws EvaluationException {
-        double[] retval0 = collectValuesWithBlanks(operand0).toArray();
-        double[] retval1 = collectValuesWithBlanks(operand1).toArray();
+        // two areas of the same size may have been cut short at different rows, as whole-column
+        // ranges of different sheets are
+        int rows = -1;
+        if (operand0 instanceof TwoDEval td0 && operand1 instanceof TwoDEval td1 && td0.getWidth() == td1.getWidth()) {
+            rows = ClippedAreas.rowsToVisit(td0, td1);
+            if (rows < 0) {
+                throw new EvaluationException(ErrorEval.NA);
+            }
+        }
+        double[] retval0 = collectValuesWithBlanks(operand0, rows).toArray();
+        double[] retval1 = collectValuesWithBlanks(operand1, rows).toArray();
         if (retval0.length != retval1.length) {
             throw new EvaluationException(ErrorEval.NA);
         }
@@ -52,12 +61,15 @@ final class ArrayFunctionUtils {
         return Arrays.asList(filtered0, filtered1);
     }
 
-    private static DoubleList collectValuesWithBlanks(ValueEval operand) throws EvaluationException {
+    /**
+     * @param rows the number of rows of an area to read, or -1 for its height
+     */
+    private static DoubleList collectValuesWithBlanks(ValueEval operand, int rows) throws EvaluationException {
         DoubleList doubleList = new DoubleList();
         if (operand instanceof ThreeDEval ae) {
             for (int sIx = ae.getFirstSheetIndex(); sIx <= ae.getLastSheetIndex(); sIx++) {
                 int width = ae.getWidth();
-                int height = ae.getHeight();
+                int height = rows < 0 ? ae.getHeight() : rows;
                 for (int rrIx = 0; rrIx < height; rrIx++) {
                     for (int rcIx = 0; rcIx < width; rcIx++) {
                         ValueEval ve = ae.getValue(sIx, rrIx, rcIx);
@@ -74,7 +86,7 @@ final class ArrayFunctionUtils {
         }
         if (operand instanceof TwoDEval ae) {
             int width = ae.getWidth();
-            int height = ae.getHeight();
+            int height = rows < 0 ? ae.getHeight() : rows;
             for (int rrIx = 0; rrIx < height; rrIx++) {
                 for (int rcIx = 0; rcIx < width; rcIx++) {
                     ValueEval ve = ae.getValue(rrIx, rcIx);

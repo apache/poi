@@ -19,8 +19,11 @@ package org.apache.poi.ss.formula.functions;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
+import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
@@ -32,6 +35,35 @@ import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 
 public final class Mode implements Function {
+
+    /**
+     * MODE.MULT, which returns all of the most frequent values, one below the other
+     * @since 6.1.0
+     */
+    public static final FreeRefFunction MULT = (args, ec) -> {
+        try {
+            Map<Double, Integer> counts = new LinkedHashMap<>();
+            for (ValueEval arg : args) {
+                List<Double> values = new ArrayList<>();
+                collectValues(arg, values);
+                for (double value : values) {
+                    // 0 and -0 are the same
+                    counts.merge(value + 0.0, 1, Integer::sum);
+                }
+            }
+            int max = counts.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+            if (max < 2) {
+                return ErrorEval.NA;
+            }
+            ValueEval[] modes = counts.entrySet().stream().filter(e -> e.getValue() == max)
+                    .map(e -> new NumberEval(e.getKey())).toArray(ValueEval[]::new);
+            int row = ec.getRowIndex();
+            int column = ec.getColumnIndex();
+            return new CacheAreaEval(row, column, row + modes.length - 1, column, modes);
+        } catch (EvaluationException e) {
+            return e.getErrorEval();
+        }
+    };
 
     /**
      * if v is zero length or contains no duplicates, return value is

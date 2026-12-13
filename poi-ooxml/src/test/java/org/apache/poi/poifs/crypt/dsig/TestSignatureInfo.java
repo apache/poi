@@ -23,12 +23,18 @@
    ================================================================= */
 package org.apache.poi.poifs.crypt.dsig;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -45,6 +51,7 @@ import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStoreException;
 import java.security.cert.X509CRL;
@@ -53,17 +60,36 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import javax.security.auth.x500.X500Principal;
 import javax.xml.crypto.MarshalException;
 import javax.xml.crypto.dsig.CanonicalizationMethod;
+import javax.xml.crypto.dsig.DigestMethod;
+import javax.xml.crypto.dsig.Reference;
+import javax.xml.crypto.dsig.Transform;
 import javax.xml.crypto.dsig.XMLSignatureException;
+import javax.xml.crypto.dsig.XMLSignatureFactory;
 import javax.xml.crypto.dsig.dom.DOMSignContext;
+import javax.xml.crypto.dsig.dom.DOMValidateContext;
+import javax.xml.crypto.dsig.spec.TransformParameterSpec;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import javax.xml.xpath.XPathConstants;
 
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.io.input.UnsynchronizedByteArrayInputStream;
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.jcp.xml.dsig.internal.dom.DOMSignedInfo;
 import org.apache.logging.log4j.Logger;
@@ -73,10 +99,12 @@ import org.apache.poi.POIDataSamples;
 import org.apache.poi.POITestCase;
 import org.apache.poi.ooxml.POIXMLDocument;
 import org.apache.poi.ooxml.util.DocumentHelper;
+import org.apache.poi.ooxml.util.XPathHelper;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackageAccess;
 import org.apache.poi.openxml4j.opc.PackageRelationshipTypes;
+import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.poifs.crypt.HashAlgorithm;
 import org.apache.poi.poifs.crypt.dsig.DummyKeystore.KeyCertPair;
 import org.apache.poi.poifs.crypt.dsig.facets.EnvelopedSignatureFacet;
@@ -87,11 +115,14 @@ import org.apache.poi.poifs.crypt.dsig.facets.SignatureFacet;
 import org.apache.poi.poifs.crypt.dsig.facets.XAdESSignatureFacet;
 import org.apache.poi.poifs.crypt.dsig.facets.XAdESXLSignatureFacet;
 import org.apache.poi.poifs.crypt.dsig.services.RevocationData;
+import org.apache.poi.poifs.crypt.dsig.services.RelationshipTransformService;
+import org.apache.poi.poifs.crypt.dsig.services.RelationshipTransformService.RelationshipTransformParameterSpec;
 import org.apache.poi.poifs.crypt.dsig.services.RevocationDataService;
 import org.apache.poi.poifs.crypt.dsig.services.TimeStampService;
 import org.apache.poi.poifs.crypt.dsig.services.TimeStampServiceValidator;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.util.IOUtils;
+import org.apache.poi.util.XMLHelper;
 import org.apache.poi.util.LocaleUtil;
 import org.apache.poi.util.StringUtil;
 import org.apache.poi.util.TempFile;
@@ -103,6 +134,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.xwpf.usermodel.UnderlinePatterns;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFHyperlinkRun;
+import org.apache.poi.xwpf.usermodel.XWPFRelation;
 import org.apache.poi.xwpf.usermodel.XWPFSignatureLine;
 import org.apache.xmlbeans.SystemProperties;
 import org.apache.xmlbeans.XmlCursor;
@@ -127,6 +159,9 @@ import org.w3.x2000.x09.xmldsig.ObjectType;
 import org.w3.x2000.x09.xmldsig.ReferenceType;
 import org.w3.x2000.x09.xmldsig.SignatureDocument;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
 
 class TestSignatureInfo {
     private static final Logger LOG = PoiLogManager.getLogger(TestSignatureInfo.class);
@@ -346,6 +381,27 @@ class TestSignatureInfo {
     }
 
     @Test
+    void contentTypeChangeInvalidatesSignature() throws Exception {
+        // the signed references carry the part content type as "?ContentType=...", because
+        // [Content_Types].xml itself is not signed
+        final String docType = XWPFRelation.DOCUMENT.getContentType();
+        final String macroType = XWPFRelation.MACRO_DOCUMENT.getContentType();
+
+        InputStream modified = rewriteSignedDocx(entries -> {
+            assertThat(new String(entries.get("[Content_Types].xml"), StandardCharsets.UTF_8), containsString(docType));
+            entries.put("[Content_Types].xml", replace(entries.get("[Content_Types].xml"), docType, macroType));
+        });
+
+        try (OPCPackage pkg = OPCPackage.open(modified)) {
+            assertEquals(macroType, pkg.getPart(PackagingURIHelper.createPartName("/word/document.xml")).getContentType());
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertFalse(si.verifySignature(), "a changed content type must invalidate the signature");
+        }
+    }
+
+    @Test
     void getMultiSigners() throws Exception {
         String testFile = "hello-world-signed-twice.docx";
         try (OPCPackage pkg = OPCPackage.open(testdata.getFile(testFile), PackageAccess.READ)) {
@@ -416,6 +472,743 @@ class TestSignatureInfo {
                 assertFalse(b, "signature should be broken");
             }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"%s", "<x:wrap xmlns:x=\"urn:x\">%s</x:wrap>"})
+    void testDuplicateRelationshipId(String wrapper) throws Exception {
+        // add a second officeDocument relationship reusing the signed Id "rId1",
+        // pointing to an unsigned part - the package model resolves rId1 to this one
+        String rel = String.format(Locale.ROOT, wrapper, "<Relationship Id=\"rId1\" Type=\"" +
+            PackageRelationshipTypes.CORE_DOCUMENT + "\" Target=\"word/tampered.xml\"/>");
+
+        try (OPCPackage pkg = OPCPackage.open(modifySignedDocx(rel, true));
+             XWPFDocument doc = new XWPFDocument(pkg)) {
+            assertEquals("Tampered", doc.getParagraphs().get(0).getText());
+
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertFalse(si.verifySignature(), "signature must not cover the substituted main part");
+        }
+    }
+
+    @Test
+    void testAddedRelationshipIsNotSigned() throws Exception {
+        // a second officeDocument relationship with a new Id, added after signing
+        String rel = "<Relationship Id=\"rId0\" Type=\"" + PackageRelationshipTypes.CORE_DOCUMENT +
+            "\" Target=\"word/tampered.xml\"/>";
+
+        try (OPCPackage pkg = OPCPackage.open(modifySignedDocx(rel, true))) {
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertFalse(si.verifySignature(), "a relationship added after signing must invalidate the signature");
+        }
+    }
+
+    @Test
+    void testForeignRelationshipElementIsIgnored() throws Exception {
+        // an element named Relationship in another namespace is not a relationship,
+        // neither for the package model nor for the relationship transform
+        String rel = "<y:Relationship xmlns:y=\"urn:y\" Id=\"rId1\" Target=\"word/other.xml\"/>";
+
+        try (OPCPackage pkg = OPCPackage.open(modifySignedDocx(rel, false));
+             XWPFDocument doc = new XWPFDocument(pkg)) {
+            assertEquals("Hello world", doc.getParagraphs().get(0).getText());
+
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertTrue(si.verifySignature());
+        }
+    }
+
+    @Test
+    void testLineBreakInSignedRelationshipTarget() throws Exception {
+        // a line break in an attribute is read as a space, so the target becomes "word/document.xml "
+        // (stored as /word/document.xml%20) - another part than the signed one
+        InputStream modified = rewriteSignedDocx(entries -> {
+            String target = "Target=\"word/document.xml\"";
+            assertThat(new String(entries.get("_rels/.rels"), StandardCharsets.UTF_8), containsString(target));
+            entries.put("_rels/.rels", replace(entries.get("_rels/.rels"), target, "Target=\"word/document.xml\n\""));
+            entries.put("[Content_Types].xml", replace(entries.get("[Content_Types].xml"), "</Types>",
+                "<Override PartName=\"/word/document.xml%20\" ContentType=\"" +
+                XWPFRelation.DOCUMENT.getContentType() + "\"/></Types>"));
+            entries.put("word/document.xml%20", replace(entries.get("word/document.xml"), "Hello world", "Tampered"));
+        });
+
+        try (OPCPackage pkg = OPCPackage.open(modified);
+             XWPFDocument doc = new XWPFDocument(pkg)) {
+            assertEquals("Tampered", doc.getParagraphs().get(0).getText());
+
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertFalse(si.verifySignature(), "signature must not cover the substituted main part");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // line breaks between the attributes
+        "\r\n    Target=\"word/document.xml\"\r\n/>",
+        // content of the Relationship element is not part of the transform output
+        "Target=\"word/document.xml\">\r\n</Relationship>",
+        "Target=\"word/document.xml\"><x:ext xmlns:x=\"urn:x\">text</x:ext></Relationship>"
+    })
+    void testSignedRelationshipFormatting(String reformatted) throws Exception {
+        // the relationship transform digests the relationships, not how they are written
+        InputStream modified = rewriteSignedDocx(entries -> {
+            String target = "Target=\"word/document.xml\"/>";
+            assertThat(new String(entries.get("_rels/.rels"), StandardCharsets.UTF_8), containsString(target));
+            entries.put("_rels/.rels", replace(entries.get("_rels/.rels"), target, reformatted));
+        });
+
+        try (OPCPackage pkg = OPCPackage.open(modified)) {
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertTrue(si.verifySignature());
+        }
+    }
+
+    @Test
+    void testEmptyTargetModeOnSignedRelationship() throws Exception {
+        // an empty TargetMode is not the absent attribute: the package reads it as an external
+        // relationship, so the signed styles part is no longer part of the document
+        InputStream modified = rewriteSignedDocx(entries -> {
+            String rel = "Target=\"styles.xml\"/>";
+            byte[] rels = entries.get("word/_rels/document.xml.rels");
+            assertThat(new String(rels, StandardCharsets.UTF_8), containsString(rel));
+            entries.put("word/_rels/document.xml.rels", replace(rels, rel, "Target=\"styles.xml\" TargetMode=\"\"/>"));
+        });
+
+        try (OPCPackage pkg = OPCPackage.open(modified);
+             XWPFDocument doc = new XWPFDocument(pkg)) {
+            assertNull(doc.getStyles(), "the styles part is not reachable through the relationship anymore");
+
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertFalse(si.verifySignature(), "signature must not cover a relationship whose target mode was changed");
+        }
+    }
+
+    @Test
+    void testRelationshipsGroupReference() throws Exception {
+        // sign with an additional reference to the document relationships, which signs all
+        // attachedTemplate relationships as a group - there is none of them when signing
+        String templateType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate";
+        String relsName = "word/_rels/document.xml.rels";
+
+        DummyKeystore ks = new DummyKeystore(STORE_PASS);
+        KeyCertPair certPair = ks.createDummyKey();
+        SignatureConfig sic = new SignatureConfig();
+        sic.setKey(certPair.getKey());
+        sic.setSigningCertificateChain(certPair.getX509Chain());
+        sic.setSignatureFacets(Arrays.asList(new OOXMLSignatureFacet() {
+            @Override
+            protected void addManifestReferences(SignatureInfo signatureInfo, List<Reference> manifestReferences)
+            throws XMLSignatureException {
+                super.addManifestReferences(signatureInfo, manifestReferences);
+                RelationshipTransformParameterSpec parameterSpec = new RelationshipTransformParameterSpec();
+                parameterSpec.addRelationshipGroupReference(templateType);
+                XMLSignatureFactory sigFac = signatureInfo.getSignatureFactory();
+                try {
+                    List<Transform> transforms = Arrays.asList(
+                        sigFac.newTransform(RelationshipTransformService.TRANSFORM_URI, parameterSpec),
+                        sigFac.newTransform(CanonicalizationMethod.INCLUSIVE, (TransformParameterSpec)null));
+                    DigestMethod digestMethod = sigFac.newDigestMethod(signatureInfo.getSignatureConfig().getDigestMethodUri(), null);
+                    manifestReferences.add(sigFac.newReference("/" + relsName +
+                        "?ContentType=application/vnd.openxmlformats-package.relationships+xml", digestMethod, transforms, null, null));
+                } catch (GeneralSecurityException e) {
+                    throw new XMLSignatureException(e);
+                }
+            }
+        }, new KeyInfoSignatureFacet()));
+
+        File signed = copy(testdata.getFile("hello-world-unsigned.docx"));
+        try (OPCPackage pkg = OPCPackage.open(signed, PackageAccess.READ_WRITE)) {
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(sic);
+            si.confirmSignature();
+        }
+
+        try (OPCPackage pkg = OPCPackage.open(signed, PackageAccess.READ)) {
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertTrue(si.verifySignature());
+        }
+
+        // a template relationship added after signing is one of the relationships signed as a group
+        String rel = "<Relationship Id=\"rId99\" Type=\"" + templateType +
+            "\" Target=\"https://example.com/template.dotm\" TargetMode=\"External\"/>";
+        InputStream tampered = rewriteDocx(signed, entries -> entries.put(relsName,
+            replace(entries.get(relsName), "</Relationships>", rel + "</Relationships>")));
+        try (OPCPackage pkg = OPCPackage.open(tampered)) {
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertFalse(si.verifySignature(), "a relationship of a type signed as a group must be covered by the digest");
+        }
+    }
+
+    @Test
+    void testWrappedPackageObject() throws Exception {
+        // the signed package object is moved into another ds:Object, where it still has the digest
+        // the SignedInfo references, but its manifest isn't validated anymore
+        InputStream modified = rewriteSignature(true, sig -> wrapInObject(signedObject(sig, "idPackageObject")));
+
+        try (OPCPackage pkg = OPCPackage.open(modified);
+             XWPFDocument doc = new XWPFDocument(pkg)) {
+            assertEquals("Tampered", doc.getParagraphs().get(0).getText());
+
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertFalse(si.verifySignature(), "the manifest of the signed package object must be validated");
+        }
+    }
+
+    @Test
+    void testWrappedPackageObjectKeepsTheSignedDigests() throws Exception {
+        // the same wrapping without touching a part: the XML signature itself still verifies, so
+        // it has to be the manifest check which rejects the document
+        InputStream modified = rewriteSignature(false, sig -> wrapInObject(signedObject(sig, "idPackageObject")));
+
+        try (OPCPackage pkg = OPCPackage.open(modified)) {
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertTrue(validateXmlSignature(si), "wrapping must not change the SignedInfo digests");
+            assertFalse(si.verifySignature(), "the manifest of the signed package object must be validated");
+        }
+    }
+
+    @Test
+    void testDuplicatePackageObjectId() throws Exception {
+        // a second ds:Object with the Id of the signed one, so that #idPackageObject and the
+        // getElementById lookups could each resolve to either of them
+        InputStream modified = rewriteSignature(false, sig ->
+            sig.appendChild(signedObject(sig, "idPackageObject").cloneNode(true)));
+
+        try (OPCPackage pkg = OPCPackage.open(modified)) {
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            // the reference resolver gives up on the ambiguous Id instead of returning a verdict
+            assertThrows(XMLSignatureException.class, () -> validateXmlSignature(si));
+            assertFalse(si.verifySignature(), "an Id must not be used by more than one element");
+        }
+    }
+
+    @Test
+    void testSecondSignatureIsValidated() throws Exception {
+        // a copy of the signature part, registered as a second signature of the same document
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", false))) {
+            assertTrue(signatureInfo(pkg).verifySignature(), "a copy of a valid signature is valid as well");
+        }
+
+        // the same copy with a reference digest its signature value doesn't cover anymore, listed
+        // after the original signature
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", true))) {
+            assertEquals(List.of(true, false), partResults(pkg), "the second signature is the invalid one");
+            assertFalse(signatureInfo(pkg).verifySignature(), "every signature of the package has to be validated");
+        }
+
+        // and listed before it, as which signature comes first follows from the ids of the
+        // signature origin's relationships, i.e. from the document
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId0", true))) {
+            assertEquals(List.of(false, true), partResults(pkg), "the first signature is the invalid one");
+            assertFalse(signatureInfo(pkg).verifySignature(), "the position of a signature must not matter");
+        }
+    }
+
+    @Test
+    void testSignatureUnderSecondOriginIsValidated() throws Exception {
+        // a second signature origin part, whose only signature is a copy of sig1.xml with a
+        // reference digest its signature value doesn't cover anymore
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignatureOrigin())) {
+            assertEquals(List.of(true, false), partResults(pkg),
+                "the signature of the second origin is reached and is the invalid one");
+            assertFalse(signatureInfo(pkg).verifySignature(), "every signature origin has to be followed");
+        }
+    }
+
+    @Test
+    void testUnresolvableSignatureIsNotValid() throws Exception {
+        // a signature relationship whose target part isn't in the package, listed after the valid
+        // signature, so that it is the last relationship the signature parts are taken from
+        try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId2", "sig2.xml", false))) {
+            assertEquals(List.of(true), partResults(pkg), "there is no part for the second signature");
+            assertFalse(signatureInfo(pkg).verifySignature(), "a signature which can't be read is not valid");
+        }
+
+        // and listed before it, where it used to be skipped with nothing but a log message
+        try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId0", "sig2.xml", false))) {
+            assertEquals(List.of(true), partResults(pkg), "there is no part for the first signature");
+            assertFalse(signatureInfo(pkg).verifySignature(), "the position of a signature must not matter");
+        }
+
+        // a signature outside of the package, which has no part to validate either
+        try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId2", "http://invalid/sig2.xml", true))) {
+            assertFalse(signatureInfo(pkg).verifySignature(), "an external signature is not validated");
+        }
+    }
+
+    @Test
+    void testSignatureWhichCannotBeProcessed() throws Exception {
+        // a second signature part which isn't well-formed xml: SignaturePart.validate() throws for
+        // it instead of returning false, so it isn't reported as valid either
+        byte[] malformed = "<Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\">"
+            .getBytes(StandardCharsets.UTF_8);
+        try (OPCPackage pkg = OPCPackage.open(addSignaturePart("rId2", malformed))) {
+            SignatureInfo si = signatureInfo(pkg);
+            assertThrows(EncryptedDocumentException.class, si::verifySignature,
+                "a signature which POI can't parse is not reported as valid");
+        }
+    }
+
+    private static final String ORIGIN_RELS = "_xmlsignatures/_rels/origin.sigs.rels";
+
+    @Test
+    void testSignaturePartIsValidatedOnce() throws Exception {
+        // three signature relationships for the one signature part
+        InputStream docx = rewriteSignedDocx(entries -> {
+            addSignatureRelationship(entries, ORIGIN_RELS, "rId2", "sig1.xml", false);
+            addSignatureRelationship(entries, ORIGIN_RELS, "rId3", "sig1.xml", false);
+        });
+        try (OPCPackage pkg = OPCPackage.open(docx)) {
+            SignatureInfo si = signatureInfo(pkg);
+            // more than one validation would be more than one signature
+            si.getSignatureConfig().setMaxSignatures(1);
+            assertTrue(si.verifySignature(), "the relationships are for one signature");
+        }
+    }
+
+    @Test
+    void testMaxSignatures() throws Exception {
+        assertEquals(SignatureConfig.DEFAULT_MAX_SIGNATURES, new SignatureConfig().getMaxSignatures());
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", false))) {
+            SignatureInfo si = signatureInfo(pkg);
+            si.getSignatureConfig().setMaxSignatures(2);
+            assertTrue(si.verifySignature());
+            si.getSignatureConfig().setMaxSignatures(1);
+            EncryptedDocumentException e = assertThrows(EncryptedDocumentException.class, si::verifySignature);
+            assertTrue(e.getMessage().contains("setMaxSignatures"), e.getMessage());
+        }
+        // also when one of the signatures is invalid, wherever it is listed
+        for (String id : new String[]{"rId0", "rId2"}) {
+            try (OPCPackage pkg = OPCPackage.open(addSecondSignature(id, true))) {
+                SignatureInfo si = signatureInfo(pkg);
+                si.getSignatureConfig().setMaxSignatures(1);
+                assertThrows(EncryptedDocumentException.class, si::verifySignature);
+            }
+        }
+    }
+
+    @Test
+    void testInvalidAndUnreadableSignatureInAnyOrder() throws Exception {
+        byte[] malformed = "<Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\">"
+            .getBytes(StandardCharsets.UTF_8);
+        for (String[] ids : new String[][]{{"rId0", "rId2"}, {"rId2", "rId0"}, {"rId2", "rId3"}, {"rId3", "rId2"}}) {
+            InputStream docx = rewriteSignedDocx(entries -> {
+                putSignaturePart(entries, "sig2.xml", corruptFirstDigest(entries.get("_xmlsignatures/sig1.xml")));
+                addSignatureRelationship(entries, ORIGIN_RELS, ids[0], "sig2.xml", false);
+                putSignaturePart(entries, "sig3.xml", malformed);
+                addSignatureRelationship(entries, ORIGIN_RELS, ids[1], "sig3.xml", false);
+            });
+            try (OPCPackage pkg = OPCPackage.open(docx)) {
+                assertFalse(signatureInfo(pkg).verifySignature(),
+                    "an invalid signature is reported wherever it is listed: " + Arrays.toString(ids));
+            }
+        }
+    }
+
+    @Test
+    void testHasUnresolvedSignatures() throws Exception {
+        try (OPCPackage pkg = OPCPackage.open(testdata.getFile("hello-world-signed.docx"), PackageAccess.READ)) {
+            assertFalse(signatureInfo(pkg).hasUnresolvedSignatures());
+        }
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", true))) {
+            assertFalse(signatureInfo(pkg).hasUnresolvedSignatures(), "an invalid signature is resolved");
+        }
+        // the signature parts alone don't show that a signature is missing
+        try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId2", "sig2.xml", false))) {
+            assertEquals(List.of(true), partResults(pkg));
+            assertTrue(signatureInfo(pkg).hasUnresolvedSignatures());
+        }
+        try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId2", "http://invalid/sig2.xml", true))) {
+            assertTrue(signatureInfo(pkg).hasUnresolvedSignatures());
+        }
+        // a signature origin without a part
+        InputStream docx = rewriteSignedDocx(entries ->
+            entries.put("_rels/.rels", replace(entries.get("_rels/.rels"), "</Relationships>",
+                "<Relationship Id=\"rId5\" Type=\"" + PackageRelationshipTypes.DIGITAL_SIGNATURE_ORIGIN +
+                "\" Target=\"_xmlsignatures/origin2.sigs\"/></Relationships>")));
+        try (OPCPackage pkg = OPCPackage.open(docx)) {
+            assertEquals(List.of(true), partResults(pkg));
+            assertTrue(signatureInfo(pkg).hasUnresolvedSignatures());
+            assertFalse(signatureInfo(pkg).verifySignature());
+        }
+    }
+
+    @Test
+    void testOverriddenSignaturePartsAreTheOnesValidated() throws Exception {
+        // the second signature is invalid
+        try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", true))) {
+            SignatureInfo first = new SignatureInfo() {
+                @Override
+                public Iterable<SignaturePart> getSignatureParts() {
+                    return List.of(super.getSignatureParts().iterator().next());
+                }
+            };
+            first.setOpcPackage(pkg);
+            first.setSignatureConfig(new SignatureConfig());
+            assertTrue(first.verifySignature(), "only the first signature is to be validated");
+
+            SignatureInfo none = new SignatureInfo() {
+                @Override
+                public Iterable<SignaturePart> getSignatureParts() {
+                    return List.of();
+                }
+            };
+            none.setOpcPackage(pkg);
+            none.setSignatureConfig(new SignatureConfig());
+            assertFalse(none.verifySignature(), "there has to be a signature");
+        }
+    }
+
+    @Test
+    void testSignatureOriginWithFragment() throws Exception {
+        InputStream docx = rewriteSignedDocx(entries -> {
+            byte[] rels = replace(entries.get("_rels/.rels"),
+                "Target=\"_xmlsignatures/origin.sigs\"", "Target=\"_xmlsignatures/origin.sigs#x\"");
+            assertFalse(Arrays.equals(rels, entries.get("_rels/.rels")));
+            entries.put("_rels/.rels", rels);
+        });
+        try (OPCPackage pkg = OPCPackage.open(docx)) {
+            assertEquals(List.of(true), partResults(pkg));
+            assertFalse(signatureInfo(pkg).hasUnresolvedSignatures());
+            assertTrue(signatureInfo(pkg).verifySignature(), "a fragment doesn't change the part");
+        }
+    }
+
+    @Test
+    void testConfigIsUpdatedFromFirstSignature() throws Exception {
+        File tpl = copy(testdata.getFile("hello-world-unsigned.xlsx"));
+        try (OPCPackage pkg = OPCPackage.open(tpl)) {
+            signPkg63011(pkg, "bug63011_key1.pem", true);
+            signPkg63011(pkg, "bug63011_key2.pem", true);
+        }
+        try (OPCPackage pkg = OPCPackage.open(tpl, PackageAccess.READ)) {
+            SignatureInfo si = signatureInfo(pkg);
+            List<String> signers = new ArrayList<>();
+            for (SignaturePart sp : si.getSignatureParts()) {
+                assertTrue(sp.validate());
+                signers.add(sp.getSigner().getSubjectX500Principal().getName());
+            }
+            assertEquals(2, signers.size());
+            assertNotEquals(signers.get(0), signers.get(1));
+
+            si = signatureInfo(pkg);
+            SignatureConfig config = si.getSignatureConfig();
+            config.setUpdateConfigOnValidate(true);
+            assertTrue(si.verifySignature());
+            assertTrue(config.isUpdateConfigOnValidate(), "the setting is as it was");
+            assertEquals(signers.get(0),
+                config.getSigningCertificateChain().get(0).getSubjectX500Principal().getName(),
+                "the config describes the first signature, as it did when only that one was validated");
+            pkg.revert();
+        }
+    }
+
+    @Test
+    void testSigningReplacesEverySignature() throws Exception {
+        List<InputStream> docxs = new ArrayList<>();
+        // a stale signature below a second signature origin
+        docxs.add(addSecondSignatureOrigin());
+        // a stale signature which isn't called sigN.xml
+        docxs.add(rewriteSignedDocx(entries -> {
+            putSignaturePart(entries, "signature-a.xml", corruptFirstDigest(entries.get("_xmlsignatures/sig1.xml")));
+            addSignatureRelationship(entries, ORIGIN_RELS, "rId2", "signature-a.xml", false);
+        }));
+        // signatures without a part, in and outside of the package
+        docxs.add(addSignatureRelationship("rId0", "sig2.xml", false));
+        docxs.add(addSignatureRelationship("rId2", "http://invalid/sig2.xml", true));
+        // a signature origin without a part
+        docxs.add(rewriteSignedDocx(entries ->
+            entries.put("_rels/.rels", replace(entries.get("_rels/.rels"), "</Relationships>",
+                "<Relationship Id=\"rId5\" Type=\"" + PackageRelationshipTypes.DIGITAL_SIGNATURE_ORIGIN +
+                "\" Target=\"_xmlsignatures/origin2.sigs\"/></Relationships>"))));
+
+        for (InputStream docx : docxs) {
+            UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get();
+            try (OPCPackage pkg = OPCPackage.open(docx)) {
+                assertFalse(signatureInfo(pkg).verifySignature());
+
+                // allowMultipleSignatures is false by default
+                SignatureInfo si = new SignatureInfo();
+                si.setOpcPackage(pkg);
+                si.setSignatureConfig(prepareConfig(null));
+                si.confirmSignature();
+
+                assertEquals(List.of(true), partResults(pkg), "the new signature is the only one");
+                assertTrue(signatureInfo(pkg).verifySignature(), "a package which was just signed is valid");
+                pkg.save(bos);
+            }
+            // and when it is read again
+            try (OPCPackage pkg = OPCPackage.open(bos.toInputStream())) {
+                assertEquals(List.of(true), partResults(pkg));
+                assertTrue(signatureInfo(pkg).verifySignature());
+            }
+        }
+    }
+
+    private static SignatureInfo signatureInfo(OPCPackage pkg) {
+        SignatureInfo si = new SignatureInfo();
+        si.setOpcPackage(pkg);
+        si.setSignatureConfig(new SignatureConfig());
+        return si;
+    }
+
+    /**
+     * @return the result of {@link SignaturePart#validate()} for every signature part of {@code pkg},
+     *          in the order {@link SignatureInfo#getSignatureParts()} returns them
+     */
+    private static List<Boolean> partResults(OPCPackage pkg) {
+        List<Boolean> results = new ArrayList<>();
+        for (SignaturePart sp : signatureInfo(pkg).getSignatureParts()) {
+            results.add(sp.validate());
+        }
+        return results;
+    }
+
+    /**
+     * Copies hello-world-signed.docx, adding _xmlsignatures/sig2.xml as a further signature of the
+     * document, which is a copy of sig1.xml, with its first reference digest changed if
+     * {@code corrupt} is set, under the signature relationship id {@code id}
+     */
+    private static InputStream addSecondSignature(String id, boolean corrupt) throws IOException {
+        return rewriteSignedDocx(entries -> {
+            byte[] signature = entries.get("_xmlsignatures/sig1.xml");
+            assertNotNull(signature);
+            putSignaturePart(entries, corrupt ? corruptFirstDigest(signature) : signature);
+            addSignatureRelationship(entries, "_xmlsignatures/_rels/origin.sigs.rels", id, "sig2.xml", false);
+        });
+    }
+
+    /**
+     * Copies hello-world-signed.docx, adding _xmlsignatures/origin2.sigs as a second signature
+     * origin of the document, whose only signature is a copy of sig1.xml with its first reference
+     * digest changed
+     */
+    private static InputStream addSecondSignatureOrigin() throws IOException {
+        return rewriteSignedDocx(entries -> {
+            byte[] signature = entries.get("_xmlsignatures/sig1.xml");
+            assertNotNull(signature);
+            putSignaturePart(entries, corruptFirstDigest(signature));
+            // the sigs extension already has a default content type
+            entries.put("_xmlsignatures/origin2.sigs", new byte[0]);
+            entries.put("_xmlsignatures/_rels/origin2.sigs.rels",
+                ("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"" +
+                "http://schemas.openxmlformats.org/package/2006/relationships\"></Relationships>")
+                .getBytes(StandardCharsets.UTF_8));
+            addSignatureRelationship(entries, "_xmlsignatures/_rels/origin2.sigs.rels", "rId1", "sig2.xml", false);
+            entries.put("_rels/.rels", replace(entries.get("_rels/.rels"), "</Relationships>",
+                "<Relationship Id=\"rId5\" Type=\"" + PackageRelationshipTypes.DIGITAL_SIGNATURE_ORIGIN +
+                "\" Target=\"_xmlsignatures/origin2.sigs\"/></Relationships>"));
+        });
+    }
+
+    /**
+     * Copies hello-world-signed.docx, adding _xmlsignatures/sig2.xml with the given content as a
+     * further signature of the document, under the signature relationship id {@code id}
+     */
+    private static InputStream addSignaturePart(String id, byte[] content) throws IOException {
+        return rewriteSignedDocx(entries -> {
+            putSignaturePart(entries, content);
+            addSignatureRelationship(entries, "_xmlsignatures/_rels/origin.sigs.rels", id, "sig2.xml", false);
+        });
+    }
+
+    /**
+     * Copies hello-world-signed.docx, registering a further signature of the document under the
+     * relationship id {@code id} without adding a part for {@code target}
+     */
+    private static InputStream addSignatureRelationship(String id, String target, boolean external) throws IOException {
+        return rewriteSignedDocx(entries ->
+            addSignatureRelationship(entries, "_xmlsignatures/_rels/origin.sigs.rels", id, target, external));
+    }
+
+    private static void putSignaturePart(Map<String, byte[]> entries, byte[] content) {
+        putSignaturePart(entries, "sig2.xml", content);
+    }
+
+    private static void putSignaturePart(Map<String, byte[]> entries, String name, byte[] content) {
+        entries.put("_xmlsignatures/" + name, content);
+        entries.put("[Content_Types].xml", replace(entries.get("[Content_Types].xml"), "</Types>",
+            "<Override PartName=\"/_xmlsignatures/" + name + "\" ContentType=\"" +
+            "application/vnd.openxmlformats-package.digital-signature-xmlsignature+xml\"/></Types>"));
+    }
+
+    private static void addSignatureRelationship(Map<String, byte[]> entries, String relsPart, String id,
+                                                 String target, boolean external) {
+        entries.put(relsPart, replace(entries.get(relsPart), "</Relationships>",
+            "<Relationship Id=\"" + id + "\" Type=\"" + PackageRelationshipTypes.DIGITAL_SIGNATURE +
+            "\" Target=\"" + target + "\"" + (external ? " TargetMode=\"External\"" : "") +
+            "/></Relationships>"));
+    }
+
+    /**
+     * @return {@code signature} with the first ds:DigestValue, i.e. the one in its ds:SignedInfo,
+     *          replaced by a digest which is still well-formed but doesn't match
+     */
+    private static byte[] corruptFirstDigest(byte[] signature) {
+        UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get();
+        try (InputStream is = UnsynchronizedByteArrayInputStream.builder().setByteArray(signature).get()) {
+            Document doc = DocumentHelper.readDocument(is);
+            Element digest = (Element)doc
+                .getElementsByTagNameNS(SignatureFacet.XML_DIGSIG_NS, "DigestValue").item(0);
+            assertNotNull(digest);
+            String value = digest.getTextContent().trim();
+            digest.setTextContent((value.startsWith("A") ? "B" : "A") + value.substring(1));
+            XMLHelper.newTransformer().transform(new DOMSource(doc), new StreamResult(bos));
+        } catch (IOException | SAXException | TransformerException e) {
+            fail(e);
+        }
+        return bos.toByteArray();
+    }
+
+    /**
+     * Copies hello-world-signed.docx, letting {@code modifier} change the ds:Signature of
+     * _xmlsignatures/sig1.xml and, if {@code tamperDocument} is set, making word/document.xml
+     * say "Tampered" instead of "Hello world"
+     */
+    private static InputStream rewriteSignature(boolean tamperDocument, Consumer<Element> modifier) throws IOException {
+        return rewriteSignedDocx(entries -> {
+            byte[] signature = entries.get("_xmlsignatures/sig1.xml");
+            assertNotNull(signature);
+            UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get();
+            try (InputStream is = UnsynchronizedByteArrayInputStream.builder().setByteArray(signature).get()) {
+                Document doc = DocumentHelper.readDocument(is);
+                modifier.accept(doc.getDocumentElement());
+                XMLHelper.newTransformer().transform(new DOMSource(doc), new StreamResult(bos));
+            } catch (IOException | SAXException | TransformerException e) {
+                fail(e);
+            }
+            entries.put("_xmlsignatures/sig1.xml", bos.toByteArray());
+            if (tamperDocument) {
+                entries.put("word/document.xml", replace(entries.get("word/document.xml"), "Hello world", "Tampered"));
+            }
+        });
+    }
+
+    /**
+     * @return the ds:Object of {@code signature} with the given Id
+     */
+    private static Element signedObject(Element signature, String id) {
+        NodeList objects = signature.getElementsByTagNameNS(SignatureFacet.XML_DIGSIG_NS, "Object");
+        for (int i=0; i<objects.getLength(); i++) {
+            Element obj = (Element)objects.item(i);
+            if (id.equals(obj.getAttribute("Id"))) {
+                return obj;
+            }
+        }
+        return fail("no ds:Object with the Id " + id);
+    }
+
+    /**
+     * Moves {@code el} into a new ds:Object which takes its place, which leaves the canonical form
+     * of {@code el} and so its digest unchanged
+     */
+    private static void wrapInObject(Element el) {
+        String prefix = el.getPrefix();
+        Element wrapper = el.getOwnerDocument().createElementNS(SignatureFacet.XML_DIGSIG_NS,
+            prefix == null ? "Object" : prefix + ":Object");
+        el.getParentNode().replaceChild(wrapper, el);
+        wrapper.appendChild(el);
+    }
+
+    /**
+     * Validates the XML signature of the first signature part on its own, i.e. the SignedInfo
+     * digests, the manifests and the signature value, without the structural checks which
+     * {@link SignaturePart#validate()} adds
+     */
+    private static boolean validateXmlSignature(SignatureInfo si) throws Exception {
+        SignaturePart sp = si.getSignatureParts().iterator().next();
+        Document doc;
+        try (InputStream is = sp.getPackagePart().getInputStream()) {
+            doc = DocumentHelper.readDocument(is);
+        }
+        NodeList nl = (NodeList)XPathHelper.getFactory().newXPath()
+            .compile("//*[@Id]").evaluate(doc, XPathConstants.NODESET);
+        for (int i=0; i<nl.getLength(); i++) {
+            ((Element)nl.item(i)).setIdAttribute("Id", true);
+        }
+
+        DOMValidateContext ctx = new DOMValidateContext(new KeyInfoKeySelector(), doc);
+        ctx.setProperty("org.jcp.xml.dsig.validateManifests", Boolean.TRUE);
+        ctx.setProperty("org.apache.jcp.xml.dsig.secureValidation", si.getSignatureConfig().isSecureValidation());
+        ctx.setURIDereferencer(si.getUriDereferencer());
+        return si.getSignatureFactory().unmarshalXMLSignature(ctx).validate(ctx);
+    }
+
+    /**
+     * Copies hello-world-signed.docx, adding {@code rel} to _rels/.rels and, if {@code addTamperedPart}
+     * is set, a word/tampered.xml main part which says "Tampered" instead of "Hello world"
+     */
+    private static InputStream modifySignedDocx(String rel, boolean addTamperedPart) throws IOException {
+        return rewriteSignedDocx(entries -> {
+            entries.put("_rels/.rels", replace(entries.get("_rels/.rels"), "</Relationships>", rel + "</Relationships>"));
+            if (addTamperedPart) {
+                entries.put("[Content_Types].xml", replace(entries.get("[Content_Types].xml"), "</Types>",
+                    "<Override PartName=\"/word/tampered.xml\" ContentType=\"" +
+                    XWPFRelation.DOCUMENT.getContentType() + "\"/></Types>"));
+                byte[] document = entries.get("word/document.xml");
+                assertNotNull(document);
+                entries.put("word/tampered.xml", replace(document, "Hello world", "Tampered"));
+            }
+        });
+    }
+
+    /**
+     * Copies hello-world-signed.docx, letting {@code modifier} change, add or remove entries by name
+     */
+    private static InputStream rewriteSignedDocx(Consumer<Map<String, byte[]>> modifier) throws IOException {
+        return rewriteDocx(testdata.getFile("hello-world-signed.docx"), modifier);
+    }
+
+    /**
+     * Copies {@code file}, letting {@code modifier} change, add or remove entries by name
+     */
+    private static InputStream rewriteDocx(File file, Consumer<Map<String, byte[]>> modifier) throws IOException {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        try (ZipFile zf = ZipFile.builder().setFile(file).get()) {
+            for (ZipArchiveEntry ze : Collections.list(zf.getEntries())) {
+                try (InputStream is = zf.getInputStream(ze)) {
+                    entries.put(ze.getName(), IOUtils.toByteArray(is));
+                }
+            }
+        }
+        modifier.accept(entries);
+
+        UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get();
+        try (ZipArchiveOutputStream zos = new ZipArchiveOutputStream(bos)) {
+            for (Map.Entry<String, byte[]> me : entries.entrySet()) {
+                zos.putArchiveEntry(new ZipArchiveEntry(me.getKey()));
+                zos.write(me.getValue());
+                zos.closeArchiveEntry();
+            }
+        }
+        return bos.toInputStream();
+    }
+
+    private static byte[] replace(byte[] data, String target, String replacement) {
+        return new String(data, StandardCharsets.UTF_8).replace(target, replacement).getBytes(StandardCharsets.UTF_8);
     }
 
     @Test

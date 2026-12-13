@@ -22,7 +22,6 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 import org.apache.poi.common.usermodel.GenericRecord;
-import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.util.GenericRecordJsonWriter;
 import org.apache.poi.util.GenericRecordUtil;
 import org.apache.poi.util.RecordFormatException;
@@ -61,8 +60,7 @@ public final class OldSheetRecord implements GenericRecord {
                 }
             }
         }
-        field_5_sheetname = HSSFWorkbook.safelyAllocate(field_4_sheetname_length);
-        in.read(field_5_sheetname, 0, field_4_sheetname_length);
+        field_5_sheetname = OldStringRecord.readBytes(in, field_4_sheetname_length);
     }
 
     public void setCodePage(CodepageRecord codepage) {

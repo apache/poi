@@ -205,8 +205,8 @@ for f in *.jar *.pom; do gpg --default-key 1556F3A4 -ab $f; done
   6. Create bundle jars
 
 {code:sh}
-jar -cvf poi-bundle.jar poi-5*.pom poi-5*.pom.asc poi-5*.jar poi-5*.jar.asc
-jar -cvf poi-ooxml-bundle.jar poi-ooxml-5*.pom poi-ooxml-5*.pom.asc poi-ooxml-5*.jar poi-ooxml-5*.jar.asc
+jar -cvf poi-bundle.jar poi-6*.pom poi-6*.pom.asc poi-6*.jar poi-6*.jar.asc
+jar -cvf poi-ooxml-bundle.jar poi-ooxml-6*.pom poi-ooxml-6*.pom.asc poi-ooxml-6*.jar poi-ooxml-6*.jar.asc
 jar -cvf poi-ooxml-full-bundle.jar poi-ooxml-full*.pom poi-ooxml-full*.pom.asc poi-ooxml-full*.jar poi-ooxml-full*.jar.asc
 jar -cvf poi-ooxml-lite-bundle.jar poi-ooxml-lite*.pom poi-ooxml-lite*.pom.asc poi-ooxml-lite*.jar poi-ooxml-lite*.jar.asc
 jar -cvf poi-scratchpad-bundle.jar poi-scratchpad*.pom poi-scratchpad*.pom.asc poi-scratchpad*.jar poi-scratchpad*.jar.asc

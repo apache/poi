@@ -74,6 +74,15 @@ public abstract class BooleanFunction implements Function,ArrayFunction {
                         }
                     }
                 }
+                // the rows that an area was cut short by are all the same: blank in an area of a
+                // sheet, but not in an array that was calculated from one, as in AND(A:A="")
+                for (int rcIx = 0; ae.getReferencedHeight() > height && rcIx < width; rcIx++) {
+                    tempVe = OperandResolver.coerceValueToBoolean(ae.getValue(height, rcIx), true);
+                    if (tempVe != null) {
+                        result = partialEvaluate(result, tempVe);
+                        atLeastOneNonBlank = true;
+                    }
+                }
                 continue;
             }
             if (arg instanceof RefEval re) {
@@ -127,6 +136,19 @@ public abstract class BooleanFunction implements Function,ArrayFunction {
         }
         protected boolean partialEvaluate(boolean cumulativeResult, boolean currentValue) {
             return cumulativeResult || currentValue;
+        }
+    };
+
+    /** @since 6.1.0 */
+    public static final Function XOR = new BooleanFunction() {
+        @Override
+        protected boolean getInitialResultValue() {
+            return false;
+        }
+
+        @Override
+        protected boolean partialEvaluate(boolean cumulativeResult, boolean currentValue) {
+            return cumulativeResult ^ currentValue;
         }
     };
 

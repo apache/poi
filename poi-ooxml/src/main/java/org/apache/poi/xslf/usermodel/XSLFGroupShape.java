@@ -24,6 +24,7 @@ import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
@@ -183,7 +184,11 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
         } else if (obj instanceof CTConnector){
             XSLFSheet.removeElement(grpSp.getCxnSpArray(), obj, grpSp::removeCxnSp);
         } else if (obj instanceof CTGraphicalObjectFrame) {
-            XSLFSheet.removeElement(grpSp.getGraphicFrameArray(), obj, grpSp::removeGraphicFrame);
+            Set<String> relIds = XSLFSheet.getRelationIds(obj);
+            // the relationship ids of a frame, which is not in this group, can be the ones of another sheet
+            if (XSLFSheet.removeElement(grpSp.getGraphicFrameArray(), obj, grpSp::removeGraphicFrame)) {
+                getSheet().removeUnusedRelations((XSLFGraphicFrame)xShape, relIds);
+            }
         } else if (obj instanceof CTPicture) {
             XSLFPictureShape ps = (XSLFPictureShape)xShape;
             XSLFSheet sh = getSheet();
@@ -356,6 +361,8 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
     @Override
     void copy(XSLFShape src){
         XSLFGroupShape gr = (XSLFGroupShape)src;
+
+        copyHyperlinks(src);
 
         // recursively update each shape
         List<XSLFShape> tgtShapes = getShapes();

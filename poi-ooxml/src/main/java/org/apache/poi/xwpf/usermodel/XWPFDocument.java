@@ -40,6 +40,7 @@ import org.apache.poi.ooxml.util.PackageHelper;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.exceptions.OpenXML4JException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.openxml4j.opc.PackageAccess;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackagePartName;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
@@ -95,11 +96,27 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.StylesDocument;
 @SuppressWarnings("unused")
 public class XWPFDocument extends POIXMLDocument implements Document, IBody {
     private static final Logger LOG = PoiLogManager.getLogger(XWPFDocument.class);
+
+    /** the kinds of relations that content of the document body can own */
+    private static final Set<String> BODY_CONTENT_RELATIONS = new HashSet<>(Arrays.asList(
+        PackageRelationshipTypes.IMAGE_PART,
+        PackageRelationshipTypes.HYPERLINK_PART,
+        XWPFRelation.CHART.getRelation(),
+        POIXMLDocument.OLE_OBJECT_REL_TYPE,
+        POIXMLDocument.PACK_OBJECT_REL_TYPE,
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramLayout",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramQuickStyle",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramColors",
+        "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing"));
     private static final int MAX_NODE_DEPTH = 1000;
 
     protected List<XWPFFooter> footers = new ArrayList<>();
     protected List<XWPFHeader> headers = new ArrayList<>();
     protected List<XWPFHyperlink> hyperlinks = new ArrayList<>();
+    // the entries of hyperlinks that were read from the package, as opposed to ones added to the list directly.
+    // The package is the source of truth for the former, so they are never handed out once they may be stale.
+    private final Set<XWPFHyperlink> readHyperlinks = Collections.newSetFromMap(new IdentityHashMap<>());
     protected List<XWPFParagraph> paragraphs = new ArrayList<>();
     protected List<XWPFTable> tables = new ArrayList<>();
     protected List<XWPFSDT> contentControls = new ArrayList<>();
@@ -310,13 +327,22 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
     }
 
     private void initHyperlinks() {
-        // Get the hyperlinks
-        // TODO: make me optional/separated in private function
+        List<XWPFHyperlink> links = readHyperlinkRelationships();
+        readHyperlinks.clear();
+        readHyperlinks.addAll(links);
+        hyperlinks = links;
+    }
+
+    /**
+     * @return the hyperlink relationships of the document part, in relationship order
+     */
+    private List<XWPFHyperlink> readHyperlinkRelationships() {
         try {
-            hyperlinks = new ArrayList<>();
+            List<XWPFHyperlink> links = new ArrayList<>();
             for (PackageRelationship rel : getPackagePart().getRelationshipsByType(XWPFRelation.HYPERLINK.getRelation())) {
-                hyperlinks.add(new XWPFHyperlink(rel.getId(), rel.getTargetURI().toString()));
+                links.add(toHyperlink(rel));
             }
+            return links;
         } catch (InvalidFormatException e) {
             throw new POIXMLException(e);
         }
@@ -442,23 +468,41 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
         return table.getStyleID();
     }
 
+    /**
+     * Resolves a hyperlink id (the {@code r:id} of a {@code w:hyperlink}).
+     * <p>
+     * A hyperlink relationship of the document part takes precedence, so links added after the
+     * document was read (e.g. by {@link XWPFParagraph#createHyperlinkRun(String)}) or relationships
+     * that were replaced resolve to their current target. Ids that aren't relationships of the
+     * document part are looked up among the links added to {@link #hyperlinks} directly; the entries
+     * which were read from the package aren't used, as their relationship may have been removed since.
+     * <p>
+     * This doesn't modify the document or {@link #hyperlinks}.
+     *
+     * @param id the relationship id
+     * @return the hyperlink, or {@code null} if the id is unknown
+     */
     public XWPFHyperlink getHyperlinkByID(String id) {
+        if (id == null) {
+            return null;
+        }
+        // Look up only this relationship (a map lookup) instead of rebuilding the list from all
+        // relationships on a miss: the ids come from the document content, so the rebuild made
+        // extraction quadratic in the number of hyperlinks.
+        PackageRelationship rel = getPackagePart().getRelationship(id);
+        if (rel != null) {
+            return XWPFRelation.HYPERLINK.getRelation().equals(rel.getRelationshipType()) ? toHyperlink(rel) : null;
+        }
         for (XWPFHyperlink link : hyperlinks) {
-            if (link.getId().equals(id)) {
+            if (!readHyperlinks.contains(link) && id.equals(link.getId())) {
                 return link;
             }
         }
-
-        // If the link was not found, rebuild the list (maybe a new link was added into the document) and check again.
-        initHyperlinks();
-        for (XWPFHyperlink link : hyperlinks) {
-            if (link.getId().equals(id)) {
-                return link;
-            }
-        }
-
-        // Link still not there? Giving up.
         return null;
+    }
+
+    private static XWPFHyperlink toHyperlink(PackageRelationship rel) {
+        return new XWPFHyperlink(rel.getId(), rel.getTargetURI().toString());
     }
 
     public XWPFFootnote getFootnoteByID(int id) {
@@ -490,8 +534,26 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
         return theme;
     }
 
+    /**
+     * Returns the hyperlink relationships of the document part, in relationship order, followed by
+     * the links added to {@link #hyperlinks} directly which {@link #getHyperlinkByID(String)} resolves.
+     * <p>
+     * The relationships are re-read from the package on each call, so the result includes links
+     * added after the document was read and drops links whose relationship was removed. This
+     * doesn't modify the document or {@link #hyperlinks}.
+     *
+     * @return the hyperlinks of the document
+     */
     public XWPFHyperlink[] getHyperlinks() {
-        return hyperlinks.toArray(new XWPFHyperlink[0]);
+        List<XWPFHyperlink> links = readHyperlinkRelationships();
+        PackagePart part = getPackagePart();
+        for (XWPFHyperlink link : hyperlinks) {
+            // the same precedence as getHyperlinkByID: a relationship with the id wins over the list
+            if (!readHyperlinks.contains(link) && link.getId() != null && part.getRelationship(link.getId()) == null) {
+                links.add(link);
+            }
+        }
+        return links.toArray(new XWPFHyperlink[0]);
     }
 
     /**
@@ -1120,24 +1182,220 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
      * remove a BodyElement from bodyElements array list
      *
      * @return true if removing was successfully, else return false
+     * @see #removeBodyElement(int, boolean)
      */
     public boolean removeBodyElement(int pos) {
+        return removeBodyElement(pos, false);
+    }
+
+    /**
+     * Removes the body element at the given position.
+     * <p>
+     * With {@code removeUnusedParts}, the relations that only the removed element used are
+     * removed as well: pictures, charts, embedded objects, diagrams and hyperlinks that nothing
+     * left in the document body refers to. Their parts are removed from the package when no
+     * other part refers to them either, so a picture also shown in a header stays. Headers,
+     * footers and other parts of the document itself are never removed, and nothing is removed
+     * when the package was opened read-only.
+     * <p>
+     * Don't use {@code removeUnusedParts} when the element is put back into the document
+     * afterwards, e.g. to move it, as its pictures and links would then be gone.
+     * <p>
+     * The element is removed before its parts are. If removing a part fails with an exception,
+     * the element stays removed, and some of its relations and parts may be left in the package.
+     *
+     * @param pos the position of the element in {@link #getBodyElements()}
+     * @param removeUnusedParts whether to remove the relations and parts only the element used
+     * @return true if removing was successfully, else return false
+     * @since 6.1.0
+     */
+    public boolean removeBodyElement(int pos, boolean removeUnusedParts) {
+        Set<String> relIds = isCleanUp(removeUnusedParts) ? new LinkedHashSet<>() : null;
+        if (!removeBodyElement(pos, relIds)) {
+            return false;
+        }
+        if (relIds != null && !relIds.isEmpty()) {
+            removeUnusedRelations(relIds);
+        }
+        return true;
+    }
+
+    /**
+     * Removes several body elements at once.
+     * <p>
+     * This does the same as calling {@link #removeBodyElement(int, boolean)} for each of the
+     * elements, but looks only once for the relations that are no longer used. Removing them one
+     * by one with {@code removeUnusedParts} goes through the whole document for every element
+     * that has a relation, which is slow when many elements of a large document are removed.
+     *
+     * @param elements the elements to remove, those that are not body elements of this document are ignored
+     * @param removeUnusedParts whether to remove the relations and parts only the elements used,
+     *                          see {@link #removeBodyElement(int, boolean)}
+     * @return the number of elements that were removed
+     * @since 6.1.0
+     */
+    public int removeBodyElements(Collection<? extends IBodyElement> elements, boolean removeUnusedParts) {
+        Set<IBodyElement> toRemove = Collections.newSetFromMap(new IdentityHashMap<>());
+        toRemove.addAll(elements);
+        Set<String> relIds = isCleanUp(removeUnusedParts) ? new LinkedHashSet<>() : null;
+        int removed = 0;
+        try {
+            // from the end, so that the positions of the elements still to remove don't change
+            for (int pos = bodyElements.size() - 1; pos >= 0 && removed < toRemove.size(); pos--) {
+                if (toRemove.contains(bodyElements.get(pos)) && removeBodyElement(pos, relIds)) {
+                    removed++;
+                }
+            }
+        } finally {
+            if (relIds != null && !relIds.isEmpty()) {
+                removeUnusedRelations(relIds);
+            }
+        }
+        return removed;
+    }
+
+    private boolean isCleanUp(boolean removeUnusedParts) {
+        return removeUnusedParts && getPackage().getPackageAccess() != PackageAccess.READ;
+    }
+
+    /**
+     * @param relIds gets the ids of the relationships the removed element refers to,
+     *               {@code null} if they are not needed
+     */
+    private boolean removeBodyElement(int pos, Set<String> relIds) {
         if (pos >= 0 && pos < bodyElements.size()) {
+            boolean cleanUp = relIds != null;
             BodyElementType type = bodyElements.get(pos).getElementType();
             if (type == BodyElementType.TABLE) {
                 int tablePos = getTablePos(pos);
+                if (cleanUp) {
+                    collectRelationshipIds(ctDocument.getBody().getTblArray(tablePos), relIds);
+                }
                 tables.remove(tablePos);
                 ctDocument.getBody().removeTbl(tablePos);
             }
             if (type == BodyElementType.PARAGRAPH) {
                 int paraPos = getParagraphPos(pos);
+                if (cleanUp) {
+                    collectRelationshipIds(ctDocument.getBody().getPArray(paraPos), relIds);
+                }
                 paragraphs.remove(paraPos);
                 ctDocument.getBody().removeP(paraPos);
+            }
+            if (type == BodyElementType.CONTENTCONTROL) {
+                // a content control made with createTOC is not in the list, and comes last in the body
+                int sdtPos = getBodyElementSpecificPos(pos, contentControls);
+                if (sdtPos < 0 || sdtPos >= ctDocument.getBody().sizeOfSdtArray()) {
+                    return false;
+                }
+                if (cleanUp) {
+                    collectRelationshipIds(ctDocument.getBody().getSdtArray(sdtPos), relIds);
+                }
+                contentControls.remove(sdtPos);
+                ctDocument.getBody().removeSdt(sdtPos);
             }
             bodyElements.remove(pos);
             return true;
         }
         return false;
+    }
+
+    private static void collectRelationshipIds(XmlObject xml, Set<String> relIds) {
+        try (XmlCursor cursor = xml.newCursor();
+             XmlCursor end = xml.newCursor()) {
+            end.toEndToken();
+            while (cursor.toNextToken() != XmlCursor.TokenType.NONE && !cursor.isAtSamePositionAs(end)) {
+                if (cursor.isAttr()) {
+                    QName name = cursor.getName();
+                    if (isRelationshipIdAttribute(name)) {
+                        String id = cursor.getTextValue();
+                        if (id != null && !id.isEmpty()) {
+                            relIds.add(id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** VML refers to a relationship with {@code o:relid} as well as with {@code r:id}. */
+    private static final QName VML_OFFICE_RELID = new QName("urn:schemas-microsoft-com:office:office", "relid");
+
+    private static boolean isRelationshipIdAttribute(QName name) {
+        return name != null && (PackageRelationshipTypes.CORE_PROPERTIES_ECMA376_NS.equals(name.getNamespaceURI())
+                || VML_OFFICE_RELID.equals(name));
+    }
+
+    private static void removeReferencedIds(XmlObject xml, Set<String> candidateIds) {
+        try (XmlCursor cursor = xml.newCursor();
+             XmlCursor end = xml.newCursor()) {
+            end.toEndToken();
+            while (!candidateIds.isEmpty() && cursor.toNextToken() != XmlCursor.TokenType.NONE
+                    && !cursor.isAtSamePositionAs(end)) {
+                if (cursor.isAttr()) {
+                    QName name = cursor.getName();
+                    if (isRelationshipIdAttribute(name)) {
+                        candidateIds.remove(cursor.getTextValue());
+                    }
+                }
+            }
+        }
+    }
+
+    private void removeUnusedRelations(Set<String> candidateIds) {
+        removeReferencedIds(ctDocument, candidateIds);
+        PackagePart docPart = getPackagePart();
+        List<String> partRelIds = new ArrayList<>();
+        // relations without a document part, such as hyperlinks, go first, so that a part
+        // only one of them targeted is no longer counted as used when the parts are removed
+        for (String id : candidateIds) {
+            PackageRelationship rel = docPart.getRelationship(id);
+            if (rel == null || !BODY_CONTENT_RELATIONS.contains(rel.getRelationshipType())) {
+                continue;
+            }
+            if (getRelationPartById(id) != null) {
+                partRelIds.add(id);
+                continue;
+            }
+            if (rel.getTargetMode() == TargetMode.INTERNAL
+                    && !PackageRelationshipTypes.HYPERLINK_PART.equals(rel.getRelationshipType())) {
+                // a part without a document part, e.g. a chart that was skipped when the document was read
+                partRelIds.add(id);
+                continue;
+            }
+            if (!removeReferenceRelationship(id)) {
+                docPart.removeRelationship(id);
+            }
+            for (Iterator<XWPFHyperlink> it = hyperlinks.iterator(); it.hasNext(); ) {
+                XWPFHyperlink link = it.next();
+                if (readHyperlinks.contains(link) && id.equals(link.getId())) {
+                    readHyperlinks.remove(link);
+                    it.remove();
+                }
+            }
+        }
+
+        boolean removedPart = false;
+        for (String id : partRelIds) {
+            POIXMLDocumentPart part = getRelationById(id);
+            removeRelationAndUnusedPart(id);
+            removedPart = true;
+            if (part != null && getRelationId(part) == null) {
+                if (part instanceof XWPFPictureData) {
+                    pictures.removeIf(p -> p == part);
+                } else if (part instanceof XWPFChart) {
+                    charts.removeIf(c -> c == part);
+                }
+            }
+        }
+
+        if (removedPart) {
+            OPCPackage pkg = getPackage();
+            packagePictures.values().removeIf(list -> {
+                list.removeIf(p -> p.getPackagePart() != null && !pkg.containPart(p.getPackagePart().getPartName()));
+                return list.isEmpty();
+            });
+        }
     }
 
     /**
@@ -1445,6 +1703,8 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
      * Validates the existing password
      *
      * @return true, only if password was set and equals, false otherwise
+     * @throws org.apache.poi.EncryptedDocumentException if the stored spin count is outside the range allowed by
+     *  {@link org.apache.poi.poifs.crypt.agile.AgileEncryptionVerifier#getMaxSpinCount()}
      */
     public boolean validateProtectionPassword(String password) {
         return settings.validateProtectionPassword(password);
@@ -1673,6 +1933,10 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
              */
             // TODO add support for TargetMode.EXTERNAL relations.
             RelationPart rp = addRelation(null, XWPFRelation.IMAGES, xwpfPicData);
+            final XWPFPictureData related = xwpfPicData;
+            if (pictures.stream().noneMatch(p -> p == related)) {
+                pictures.add(related);
+            }
             return rp.getRelationship().getId();
         } else {
             /* Part already existed, get relation id and return it */

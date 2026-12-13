@@ -17,7 +17,6 @@
 package org.apache.poi.ss.formula.functions;
 
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.Date;
 
 import org.apache.poi.ss.formula.OperationEvaluationContext;
@@ -25,10 +24,8 @@ import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
-import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.ss.util.DateParser;
 import org.apache.poi.util.LocaleUtil;
 
 /**
@@ -64,25 +61,20 @@ public class Days implements FreeRefFunction {
     private ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0, ValueEval arg1) {
         double result;
         try {
-            LocalDate d0 = getDate(arg0, srcRowIndex, srcColumnIndex);
-            LocalDate d1 = getDate(arg1, srcRowIndex, srcColumnIndex);
-            result = evaluate(d0, d1);
+            result = getSerial(arg0, srcRowIndex, srcColumnIndex) - getSerial(arg1, srcRowIndex, srcColumnIndex);
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
         return new NumberEval(result);
     }
 
-    private static double evaluate(LocalDate endDate, LocalDate startDate) {
-        return ChronoUnit.DAYS.between(startDate, endDate);
+    static LocalDate getDate(ValueEval eval, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
+        return getDate(getSerial(eval, srcRowIndex, srcColumnIndex));
     }
 
-    static LocalDate getDate(ValueEval eval, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
+    private static double getSerial(ValueEval eval, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
         ValueEval ve = OperandResolver.getSingleValue(eval, srcRowIndex, srcColumnIndex);
-        if (ve instanceof StringEval se && OperandResolver.parseDouble(se.getStringValue()) == null) {
-            return DateParser.parseLocalDate(se.getStringValue());
-        }
-        return getDate(OperandResolver.coerceValueToDouble(ve));
+        return Math.floor(ExcelDates.checkSerial(OperandResolver.coerceValueToDouble(ve)));
     }
 
     /**

@@ -27,20 +27,24 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.Spliterator;
 import java.util.regex.Pattern;
 
 import javax.xml.namespace.QName;
 
+import com.zaxxer.sparsebits.SparseBitSet;
 import org.apache.commons.collections4.ListValuedMap;
 import org.apache.commons.collections4.multimap.ArrayListValuedHashMap;
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
@@ -78,6 +82,7 @@ import org.apache.poi.ss.usermodel.CellReferenceType;
 import org.apache.poi.ss.usermodel.DataFormat;
 import org.apache.poi.ss.usermodel.Date1904Support;
 import org.apache.poi.ss.usermodel.Name;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Row.MissingCellPolicy;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -114,6 +119,8 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
     private static final Pattern COMMA_PATTERN = Pattern.compile(",");
     private static final Pattern GET_ALL_PICTURES_PATTERN = Pattern.compile("/xl/media/.*?");
     private static final int MAX_NODE_DEPTH = 1000;
+    private static final String REVISION_HEADERS_RELATION =
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/revisionHeaders";
 
     /**
      * Images formats supported by XSSF but not by HSSF
@@ -607,7 +614,7 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
      */
     @Override
     public int addPicture(byte[] pictureData, int format) {
-        int imageNumber = getAllPictures().size() + 1;
+        int imageNumber = nextPictureNumber(format);
         XSSFPictureData img = createRelationship(XSSFPictureData.getRelationForType(format), this.xssfFactory, imageNumber, true).getDocumentPart();
         try (OutputStream out = img.getPackagePart().getOutputStream()) {
             out.write(pictureData);
@@ -615,7 +622,7 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
             throw new POIXMLException(e);
         }
         pictures.add(img);
-        return imageNumber - 1;
+        return pictures.size() - 1;
     }
 
     /**
@@ -634,13 +641,21 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
      * @see #getAllPictures()
      */
     public int addPicture(InputStream is, int format) throws IOException {
-        int imageNumber = getAllPictures().size() + 1;
+        int imageNumber = nextPictureNumber(format);
         XSSFPictureData img = createRelationship(XSSFPictureData.getRelationForType(format), this.xssfFactory, imageNumber, true).getDocumentPart();
         try (OutputStream out = img.getPackagePart().getOutputStream()) {
             IOUtils.copy(is, out);
         }
         pictures.add(img);
-        return imageNumber - 1;
+        return pictures.size() - 1;
+    }
+
+    /**
+     * The picture list can have gaps in the part numbers once the pictures only
+     * a removed sheet used have been dropped, so look for a free one
+     */
+    private int nextPictureNumber(int format) {
+        return getNextPartNumber(XSSFPictureData.getRelationForType(format), getAllPictures().size() + 1);
     }
 
     /**
@@ -689,6 +704,13 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
             validateSheetName(newName);
         }
 
+        // a hyperlink added since the sheet was read gets its relationship only when the sheet is
+        // written, which happens below after the relationships are copied, so add them now. This
+        // only touches the source sheet, so a failure here doesn't leave an empty new sheet behind.
+        for (XSSFHyperlink hyperlink : srcSheet.getHyperlinkList()) {
+            hyperlink.generateRelationIfNeeded(srcSheet.getPackagePart());
+        }
+
         XSSFSheet clonedSheet = createSheet(newName);
 
         // copy sheet's relations
@@ -710,7 +732,9 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
         List<ReferenceRelationship> referenceRelationships = srcSheet.getReferenceRelationships();
         for (ReferenceRelationship ref : referenceRelationships) {
             if (ref instanceof HyperlinkRelationship) {
-                createHyperlink(ref.getUri(), ref.isExternal(), ref.getId());
+                // on the cloned sheet: the ids are the source sheet's, so on the workbook part they
+                // would replace the workbook's own relationships with the same ids, e.g. of a sheet
+                clonedSheet.createHyperlink(ref.getUri(), ref.isExternal(), ref.getId());
             }
         }
 
@@ -1429,7 +1453,10 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
      * This method makes sure that if the removed sheet was active, another sheet will become
      * active in its place.  Furthermore, if the removed sheet was the only selected sheet, another
      * sheet will become selected.  The newly active/selected sheet will have the same index, or
-     * one less if the removed sheet was the last in the workbook.
+     * one less if the removed sheet was the last in the workbook.<p>
+     *
+     * The text of the removed sheet's cells stays in the shared strings table, and so in the
+     * written file. Call {@link #removeUnusedSharedStrings()} to remove it.
      *
      * @param index of the sheet  (0-based)
      */
@@ -1437,11 +1464,24 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
     public void removeSheetAt(int index) {
         validateSheetIndex(index);
 
+        XSSFSheet sheet = getSheetAt(index);
+        List<XSSFPivotTable> removedPivotTables = sheet.getPivotTables();
+
         onSheetDelete(index);
 
-        XSSFSheet sheet = getSheetAt(index);
         removeRelation(sheet);
         sheets.remove(index);
+
+        // removing the sheet also removes the pivot caches only its pivot tables used
+        if (!removedPivotTables.isEmpty()) {
+            pivotTables.removeAll(removedPivotTables);
+            removeUnusedPivotCaches(removedPivotTables);
+        }
+
+        // removing the sheet also removes the pictures only it used
+        if (pictures != null) {
+            pictures.removeIf(p -> !getPackage().containPart(p.getPackagePart().getPartName()));
+        }
 
         // only set new sheet if there are still some left
         if(sheets.isEmpty()) {
@@ -1462,6 +1502,132 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
         } else if (active > index) {
             // removed sheet was below the active one => active is one less now
             setActiveSheet(active-1);
+        }
+    }
+
+    /**
+     * Remove the pivot caches of the given (removed) pivot tables which no remaining pivot table uses:
+     * the {@code pivotCache} entry in the workbook, the workbook relationship and with it the
+     * pivot cache definition and records parts, which hold a copy of the pivot's source data.
+     */
+    private void removeUnusedPivotCaches(List<XSSFPivotTable> removedPivotTables) {
+        if (!workbook.isSetPivotCaches()) {
+            return;
+        }
+        Set<Long> usedCacheIds = new HashSet<>();
+        for (XSSFPivotTable pivotTable : pivotTables) {
+            usedCacheIds.add(pivotTable.getCTPivotTableDefinition().getCacheId());
+        }
+        Set<Long> unusedCacheIds = new HashSet<>();
+        for (XSSFPivotTable pivotTable : removedPivotTables) {
+            long cacheId = pivotTable.getCTPivotTableDefinition().getCacheId();
+            if (!usedCacheIds.contains(cacheId)) {
+                unusedCacheIds.add(cacheId);
+            }
+        }
+        CTPivotCaches caches = workbook.getPivotCaches();
+        for (int i = caches.sizeOfPivotCacheArray() - 1; i >= 0; i--) {
+            CTPivotCache cache = caches.getPivotCacheArray(i);
+            if (!unusedCacheIds.contains(cache.getCacheId())) {
+                continue;
+            }
+            String rId = cache.getId();
+            caches.removePivotCache(i);
+            if (rId != null && getRelationById(rId) != null) {
+                removeRelation(rId);
+            }
+        }
+        if (caches.sizeOfPivotCacheArray() == 0) {
+            workbook.unsetPivotCaches();
+        }
+    }
+
+    /**
+     * Removes the entries of the shared strings table that no cell uses, e.g. the text of
+     * removed sheets or of cells that were changed, and renumbers the cells which use the
+     * remaining entries.<p>
+     *
+     * The shared strings table only grows while a workbook is edited, so its entries stay in
+     * the written file after the cells using them are removed. This method scans every cell of
+     * the workbook, so it is best called once, before writing.<p>
+     *
+     * Indexes returned by {@link SharedStringsTable#addSharedStringItem(org.apache.poi.ss.usermodel.RichTextString)} before
+     * this call are no longer valid afterwards.
+     *
+     * @return the number of entries removed
+     * @throws IllegalStateException if the indexes of the shared strings are used outside the
+     *  cells, i.e. when this workbook is used by an {@code SXSSFWorkbook} with a shared strings
+     *  table, or when it has shared workbook revision logs, or if a cell refers to an entry
+     *  past the end of the table
+     * @throws UnsupportedOperationException if the shared strings table is a subclass of
+     *  {@link SharedStringsTable} that doesn't support it, see
+     *  {@link SharedStringsTable#removeUnusedEntries(com.zaxxer.sparsebits.SparseBitSet, int)}
+     * @since 6.1.0
+     */
+    public int removeUnusedSharedStrings() {
+        SharedStringsTable sst = getSharedStringSource();
+        if (sst == null) {
+            return 0;
+        }
+        try {
+            // the cells in revision logs refer to shared strings too, but aren't parsed by POI
+            if (!getPackagePart().getRelationshipsByType(REVISION_HEADERS_RELATION).isEmpty()) {
+                throw new IllegalStateException("The workbook has revision logs, which use the shared strings");
+            }
+        } catch (InvalidFormatException e) {
+            throw new POIXMLException(e);
+        }
+
+        SparseBitSet used = new SparseBitSet();
+        int count = 0;
+        for (XSSFSheet sheet : sheets) {
+            for (Row row : sheet) {
+                for (Cell cell : row) {
+                    int idx = getSharedStringIndex((XSSFCell) cell);
+                    if (idx >= 0) {
+                        used.set(idx);
+                        count++;
+                    }
+                }
+            }
+        }
+
+        int[] newIndexes;
+        try {
+            newIndexes = sst.removeUnusedEntries(used, count);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+        int removed = (int) Arrays.stream(newIndexes).filter(i -> i < 0).count();
+        if (removed > 0) {
+            for (XSSFSheet sheet : sheets) {
+                for (Row row : sheet) {
+                    for (Cell cell : row) {
+                        XSSFCell xcell = (XSSFCell) cell;
+                        int idx = getSharedStringIndex(xcell);
+                        if (idx >= 0) {
+                            xcell.getCTCell().setV(Integer.toString(newIndexes[idx]));
+                        }
+                    }
+                }
+            }
+        }
+        return removed;
+    }
+
+    /**
+     * @return the shared string index of the cell, or -1 if it doesn't have a valid one
+     */
+    private static int getSharedStringIndex(XSSFCell cell) {
+        CTCell ct = cell.getCTCell();
+        if (ct.getT() != STCellType.S || !ct.isSetV()) {
+            return -1;
+        }
+        try {
+            return Math.max(-1, Integer.parseInt(ct.getV()));
+        } catch (NumberFormatException e) {
+            // XSSFCell reads such a value as an empty string, which renumbering doesn't change
+            return -1;
         }
     }
 
@@ -2310,6 +2476,8 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
      * Validate the password against the stored hash, the hashing method will be determined
      *  by the existing password attributes
      * @return true, if the hashes match (... though original password may differ ...)
+     * @throws org.apache.poi.EncryptedDocumentException if the stored spin count is outside the range allowed by
+     *  {@link org.apache.poi.poifs.crypt.agile.AgileEncryptionVerifier#getMaxSpinCount()}
      */
     public boolean validateWorkbookPassword(String password) {
         if (!workbookProtectionPresent()) {
@@ -2336,6 +2504,8 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
      * Validate the password against the stored hash, the hashing method will be determined
      *  by the existing password attributes
      * @return true if the hashes match (... though original password may differ ...)
+     * @throws org.apache.poi.EncryptedDocumentException if the stored spin count is outside the range allowed by
+     *  {@link org.apache.poi.poifs.crypt.agile.AgileEncryptionVerifier#getMaxSpinCount()}
      */
     public boolean validateRevisionsPassword(String password) {
         if (!workbookProtectionPresent()) {
@@ -2446,10 +2616,13 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
         } else {
             caches = ctWorkbook.addNewPivotCaches();
         }
+        // the cache ids of removed or loaded pivot tables need not be contiguous
+        long cacheId = pivotTables.size() + 1;
+        for (CTPivotCache existing : caches.getPivotCacheArray()) {
+            cacheId = Math.max(cacheId, existing.getCacheId() + 1);
+        }
         CTPivotCache cache = caches.addNewPivotCache();
-
-        final int tableId = pivotTables.size() + 1;
-        cache.setCacheId(tableId);
+        cache.setCacheId(cacheId);
         cache.setId(rId);
         return cache;
     }

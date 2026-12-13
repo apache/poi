@@ -37,6 +37,8 @@ public class TNEFAttribute {
    //arbitrarily selected; may need to increase
    private static final int DEFAULT_MAX_RECORD_LENGTH = 20_000_000;
    private static int MAX_RECORD_LENGTH = DEFAULT_MAX_RECORD_LENGTH;
+   // The most that is allocated for an attribute's data before any of it has been read
+   private static final int MAX_INIT_BUFFER_SIZE = 64 * 1024;
 
    private final TNEFProperty property;
    private final int type;
@@ -66,8 +68,11 @@ public class TNEFAttribute {
       int length = LittleEndian.readInt(inp);
       
       property = TNEFProperty.getBest(id, type);
-      data = IOUtils.safelyAllocate(length, MAX_RECORD_LENGTH, "TNEFAttribute.setMaxRecordLength()");
-      IOUtils.readFully(inp, data);
+      // The length comes from the file: reject a negative or too long one, don't allocate all
+      //  of it before the data has turned up, and fail if the stream ends before it is all read
+      IOUtils.safelyAllocateCheck(length, MAX_RECORD_LENGTH, "TNEFAttribute.setMaxRecordLength()");
+      data = IOUtils.toByteArray(inp, length, MAX_RECORD_LENGTH, MAX_INIT_BUFFER_SIZE,
+            "TNEFAttribute.setMaxRecordLength()");
       
       checksum = LittleEndian.readUShort(inp);
    }

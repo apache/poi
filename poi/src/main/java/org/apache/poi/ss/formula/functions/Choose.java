@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
@@ -24,7 +25,55 @@ import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
 
-public final class Choose implements Function {
+public final class Choose implements Function, ArrayFunction {
+
+    @Override
+    public ValueEval evaluateArray(ValueEval[] args, int srcRowIndex, int srcColumnIndex) {
+        if (args.length < 2 || !(args[0] instanceof AreaEval)) {
+            return evaluate(args, srcRowIndex, srcColumnIndex);
+        }
+        int width = 1;
+        int height = 1;
+        int referencedHeight = 1;
+        for (ValueEval arg : args) {
+            if (arg instanceof AreaEval area) {
+                width = Math.max(width, area.getWidth());
+                height = Math.max(height, area.getHeight());
+                referencedHeight = Math.max(referencedHeight, area.getReferencedHeight());
+            }
+        }
+        int rows = referencedHeight > height ? height + 1 : height;
+        ValueEval[] results = new ValueEval[rows * width];
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < width; c++) {
+                results[r * width + c] = evaluateElement(args, r, c);
+            }
+        }
+        return ClippedAreas.result(srcRowIndex, srcColumnIndex, height, width, referencedHeight, results);
+    }
+
+    private static ValueEval evaluateElement(ValueEval[] args, int row, int column) {
+        ValueEval index = element(args[0], row, column);
+        if (index instanceof ErrorEval) {
+            return index;
+        }
+        try {
+            int ix = evaluateFirstArg(index, 0, 0);
+            if (ix < 1 || ix >= args.length) {
+                return ErrorEval.VALUE_INVALID;
+            }
+            ValueEval result = element(args[ix], row, column);
+            return result == MissingArgEval.instance ? BlankEval.instance : result;
+        } catch (EvaluationException e) {
+            return e.getErrorEval();
+        }
+    }
+
+    private static ValueEval element(ValueEval arg, int row, int column) {
+        int firstRow = arg instanceof AreaEval area ? area.getFirstRow() : 0;
+        int firstColumn = arg instanceof AreaEval area ? area.getFirstColumn() : 0;
+        return ClippedAreas.element(arg, firstRow, firstColumn, row, column);
+    }
 
     public ValueEval evaluate(ValueEval[] args, int srcRowIndex, int srcColumnIndex) {
         if (args.length < 2) {

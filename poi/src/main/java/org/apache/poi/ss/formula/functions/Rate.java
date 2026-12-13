@@ -73,20 +73,11 @@ public class Rate implements Function {
         return new NumberEval(rate);
     }
 
-    private static double _g_div_gp(double r, double n, double p, double x, double y, double w) {
-        double t1 = Math.pow(r+1, n);
-        double t2 = Math.pow(r+1, n-1);
-        return (y + t1*x + p*(t1 - 1)*(r*w + 1)/r) /
-                (n*t2*x - p*(t1 - 1)*(r*w + 1)/(Math.pow(r, 2) + n*p*t2*(r*w + 1)/r +
-                        p*(t1 - 1)*w/r));
-    }
-
     /**
-     * Compute the rate of interest per period.
-     *
-     * The implementation was ported from the NumPy library,
-     * see https://github.com/numpy/numpy-financial/blob/d02edfb65dcdf23bd571c2cded7fcd4a0528c6af/numpy_financial/_financial.py#L602
-     *
+     * Compute the rate of interest per period: the root, found with Newton's method, of
+     * <pre>
+     * pv*(1+rate)^nper + pmt*(1+rate*type)*((1+rate)^nper-1)/rate + fv
+     * </pre>
      *
      * @param nper Number of compounding periods
      * @param pmt Payment
@@ -97,25 +88,40 @@ public class Rate implements Function {
      * @return rate of interest per period or NaN if the solution didn't converge
      */
     static double calculateRate(double nper, double pmt, double pv, double fv, double type, double guess){
-        double tol = 1e-8;
-        double maxiter = 100;
+        final double tol = 1e-8;
+        final int maxiter = 100;
 
-        double rn = guess;
-        int iter = 0;
-        boolean close = false;
-        while (iter < maxiter && !close){
-            double rnp1 = rn - _g_div_gp(rn, nper, pmt, pv, fv, type);
-            double diff = Math.abs(rnp1 - rn);
-            close = diff < tol;
-            iter += 1;
-            rn = rnp1;
+        double rate = guess;
+        for (int iter = 0; iter < maxiter; iter++) {
+            double next = rate - newtonStep(rate, nper, pmt, pv, fv, type);
+            if (Math.abs(next - rate) < tol) {
+                // convergence is quadratic, another step makes the rate as accurate as a double can be
+                double refined = next - newtonStep(next, nper, pmt, pv, fv, type);
+                return Math.abs(refined - next) < tol ? refined : next;
+            }
+            rate = next;
+        }
+        return Double.NaN;
+    }
 
+    /** The value of the function that the rate is a root of, divided by its derivative. */
+    private static double newtonStep(double rate, double nper, double pmt, double pv, double fv, double type) {
+        double growth = Math.pow(1 + rate, nper);
+        double growthSlope = nper * Math.pow(1 + rate, nper - 1);
+        double annuity;
+        double annuitySlope;
+        if (Math.abs(rate) < 1e-7) {
+            // ((1+rate)^nper-1)/rate and its derivative, as a series: 0/0 at a rate of 0
+            annuitySlope = nper * (nper - 1) / 2;
+            annuity = nper + annuitySlope * rate * (1 + (nper - 2) / 3 * rate);
+        } else {
+            annuity = rate > -1 ? Math.expm1(nper * Math.log1p(rate)) / rate : (growth - 1) / rate;
+            annuitySlope = (growthSlope - annuity) / rate;
         }
-        if(!close)
-            return Double.NaN;
-        else {
-            return rn;
-        }
+        double due = 1 + rate * type;
+        double value = pv * growth + pmt * due * annuity + fv;
+        double slope = pv * growthSlope + pmt * (type * annuity + due * annuitySlope);
+        return value / slope;
     }
 
     /**

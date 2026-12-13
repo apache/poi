@@ -81,7 +81,8 @@ public final class Fixed implements Function1Arg, Function2Arg, Function3Arg {
             BigDecimal number = ExcelArithmetic.toBigDecimal(numberValue);
             ValueEval placesValueEval =
                     OperandResolver.getSingleValue(placesParam, srcRowIndex, srcColumnIndex);
-            int places = OperandResolver.coerceValueToInt(placesValueEval);
+            // decimals is truncated toward zero, as in ROUND and DOLLAR: FIXED(125.45,-1.1) is "130"
+            int places = OperandResolver.coerceDoubleToInt(OperandResolver.coerceValueToDouble(placesValueEval));
             if (places > NumericFunction.MAX_FORMATTED_DECIMALS) {
                 return ErrorEval.VALUE_INVALID;
             }

@@ -39,12 +39,12 @@ public class TestAnalysisToolPak {
 
     @Test
     void testOverrideKnownButUnimplemented() {
-        // JIS is a known function in Excel, but it is not implemented in POI
-        AnalysisToolPak.registerFunction("JIS", new NullFunction());
+        // BAHTTEXT is a known function in Excel, but it is not implemented in POI
+        AnalysisToolPak.registerFunction("BAHTTEXT", new NullFunction());
         try (HSSFWorkbook workbook = new HSSFWorkbook()) {
             HSSFSheet sheet = workbook.createSheet("Sheet1");
             HSSFCell cell = sheet.createRow(0).createCell(0);
-            cell.setCellFormula("JIS(\"test\")");
+            cell.setCellFormula("BAHTTEXT(\"test\")");
             workbook.getCreationHelper().createFormulaEvaluator().evaluateAll();
             assertEquals(ErrorEval.DIV_ZERO.getErrorCode(), cell.getErrorCellValue());
         } catch (Exception e) {

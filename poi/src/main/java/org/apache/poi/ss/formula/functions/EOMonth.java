@@ -17,17 +17,15 @@
 
 package org.apache.poi.ss.formula.functions;
 
-import java.util.Calendar;
-import java.util.Date;
 
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.OperandResolver;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.util.LocaleUtil;
 
 /**
  * Implementation for the Excel EOMONTH() function.
@@ -52,6 +50,10 @@ public class EOMonth implements FreeRefFunction {
             return ErrorEval.VALUE_INVALID;
         }
 
+        if (args[0] == MissingArgEval.instance || args[1] == MissingArgEval.instance) {
+            return ErrorEval.NA;
+        }
+
         try {
             double startDateAsNumber = NumericFunction.singleOperandEvaluate(args[0], ec.getRowIndex(), ec.getColumnIndex());
             int months = OperandResolver.coerceDoubleToInt(
@@ -60,28 +62,12 @@ public class EOMonth implements FreeRefFunction {
             if (startDateAsNumber < 0 || startDateAsNumber >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
                 return ErrorEval.NUM_ERROR;
             }
-            // Excel treats date 0 as 1900-01-00; EOMONTH results in 1900-01-31
-            if (startDateAsNumber < 1.0) {
-                startDateAsNumber = 1.0;
-            }
+            int[] fields = ExcelDates.toFields(startDateAsNumber);
+            // unlike other functions, EDATE and EOMONTH in Excel do not take 1900 for a leap year
+            long month = (long) fields[1] + months;
+            double result = ExcelDates.toSerial(fields[0], month, ExcelDates.lengthOfMonth(fields[0], month));
 
-            Date startDate = DateUtil.getJavaDate(startDateAsNumber, false);
-
-            Calendar cal = LocaleUtil.getLocaleCalendar();
-            cal.setTime(startDate);
-            cal.clear(Calendar.HOUR);
-            cal.set(Calendar.HOUR_OF_DAY, 0);
-            cal.clear(Calendar.MINUTE);
-            cal.clear(Calendar.SECOND);
-            cal.clear(Calendar.MILLISECOND);
-
-            cal.add(Calendar.MONTH, months + 1);
-            cal.set(Calendar.DAY_OF_MONTH, 1);
-            cal.add(Calendar.DAY_OF_MONTH, -1);
-
-            double result = DateUtil.getExcelDate(cal.getTime());
-
-            if (result >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
+            if (result < 0 || result >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
 
                 return ErrorEval.NUM_ERROR;
 

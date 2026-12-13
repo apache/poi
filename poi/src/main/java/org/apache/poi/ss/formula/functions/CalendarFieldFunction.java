@@ -60,13 +60,14 @@ public final class CalendarFieldFunction extends Fixed1ArgFunction {
     }
 
     private int getCalField(double serialDate) {
-       // For some reason, a date of 0 in Excel gets shown
-       //  as the non-existent 1900-01-00
-        if ((int) serialDate == 0) {
+        // Excel has two dates that do not exist: 0 is 1900-01-00, and 60 is 1900-02-29
+        int date = (int) serialDate;
+        if (date == 0 || date == 60) {
+            int[] fields = ExcelDates.toFields(date);
             switch (_dateFieldId) {
-                case Calendar.YEAR -> { return 1900; }
-                case Calendar.MONTH -> { return 1; }
-                case Calendar.DAY_OF_MONTH -> { return 0; }
+                case Calendar.YEAR -> { return fields[0]; }
+                case Calendar.MONTH -> { return fields[1]; }
+                case Calendar.DAY_OF_MONTH -> { return fields[2]; }
                 default -> {} // They want time, that's normal
             }
         }
@@ -75,6 +76,10 @@ public final class CalendarFieldFunction extends Fixed1ArgFunction {
         // EXCEL functions round up nearly a half second (probably to prevent floating point
         // rounding issues); use UTC here to prevent daylight saving issues for HOUR
         Calendar c = DateUtil.getJavaCalendarUTC(serialDate + 0.4995 / DateUtil.SECONDS_PER_DAY, false);
+        if (c == null) {
+            // the rounding goes beyond the last date
+            c = DateUtil.getJavaCalendarUTC(serialDate, false);
+        }
         int result = c.get(_dateFieldId);
 
         // Month is a special case due to C semantics

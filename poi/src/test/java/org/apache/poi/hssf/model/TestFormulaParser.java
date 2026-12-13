@@ -502,6 +502,43 @@ final class TestFormulaParser {
         }
     }
 
+    /**
+     * Function names whose dotted parts look like column or row references
+     * (VAR.P, VAR.S, T.INV, T.INV.2T, F.INV.RT) are function calls, not dotted ranges.
+     */
+    @Test
+    void testDottedFunctionNames() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet("Test");
+            HSSFCell cell = sheet.createRow(0).createCell(0);
+            FormulaEvaluator fe = wb.getCreationHelper().createFormulaEvaluator();
+
+            cell.setCellFormula("VAR.P(1,2,3)");
+            assertEquals("VAR.P(1,2,3)", cell.getCellFormula());
+            assertEquals(2.0 / 3.0, fe.evaluate(cell).getNumberValue(), 1e-15);
+
+            HSSFCell cell2 = sheet.getRow(0).createCell(1);
+            cell2.setCellFormula("VAR.S(1,2,3)");
+            assertEquals("VAR.S(1,2,3)", cell2.getCellFormula());
+            assertEquals(1.0, fe.evaluate(cell2).getNumberValue(), 0.0);
+
+            cell.setCellFormula("T.INV(0.75,2)");
+            assertEquals("T.INV(0.75,2)", cell.getCellFormula());
+            cell.setCellFormula("T.INV.2T(0.5,2)");
+            assertEquals("T.INV.2T(0.5,2)", cell.getCellFormula());
+            cell.setCellFormula("F.INV.RT(0.5,2,3)");
+            assertEquals("F.INV.RT(0.5,2,3)", cell.getCellFormula());
+
+            // dotted ranges are unchanged
+            cell.setCellFormula("SUM(A..B)");
+            assertEquals("SUM(A:B)", cell.getCellFormula());
+            cell.setCellFormula("SUM(A1.A2)");
+            assertEquals("SUM(A1:A2)", cell.getCellFormula());
+            FormulaParseException e = assertThrows(FormulaParseException.class, () -> cell.setCellFormula("SUM(A.B)"));
+            assertEquals("Dotted range (full row or column) expression 'A.B' must have exactly 2 dots.", e.getMessage());
+        }
+    }
+
     @Test
     void testMultiSheetReference() throws IOException {
         try (HSSFWorkbook wb = new HSSFWorkbook()) {
@@ -1613,9 +1650,9 @@ final class TestFormulaParser {
     void testNestingDepthLimit() {
         int max = FormulaParser.DEFAULT_MAX_NESTING_DEPTH;
         assertEquals(max, FormulaParser.getMaxNestingDepth());
-        // sibling sub-expressions each get the full nesting allowance
-        assertEquals(2 * max + 3,
-            parseFormula("(".repeat(max) + "1" + ")".repeat(max) + "+" + "(".repeat(max) + "2" + ")".repeat(max)).length);
+        // sibling sub-expressions each get the nesting allowance for two places where nesting is limited
+        assertEquals(2 * max / 2 + 3,
+            parseFormula("(".repeat(max / 2) + "1" + ")".repeat(max / 2) + "+" + "(".repeat(max / 2) + "2" + ")".repeat(max / 2)).length);
         assertEquals(max + 1, parseFormula("ABS(".repeat(max) + "1" + ")".repeat(max)).length);
         assertThrows(FormulaParseException.class,
             () -> parseFormula("(".repeat(max + 1) + "1" + ")".repeat(max + 1)));

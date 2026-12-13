@@ -18,6 +18,7 @@
 package org.apache.poi.ss.formula.functions;
 
 import org.apache.poi.ss.SpreadsheetVersion;
+import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
@@ -39,7 +40,7 @@ import org.apache.poi.ss.formula.eval.ValueEval;
  * <b>height</b> (default same height as base reference) is the row count for the returned area reference.<br>
  * <b>width</b> (default same width as base reference) is the column count for the returned area reference.<br>
  */
-public final class Offset implements Function {
+public final class Offset implements Function, FreeRefFunction {
 
     /**
      * A one dimensional base + offset.  Represents either a row range or a column range.
@@ -47,10 +48,15 @@ public final class Offset implements Function {
      */
     /* package */ static final class LinearOffsetRange {
 
-        private final int _offset;
-        private final int _length;
+        // held as longs so that an offset or a length near the limits of an int cannot wrap around
+        private final long _offset;
+        private final long _length;
 
         public LinearOffsetRange(int offset, int length) {
+            this((long) offset, (long) length);
+        }
+
+        private LinearOffsetRange(long offset, long length) {
             if(length == 0) {
                 // handled that condition much earlier
                 throw new IllegalStateException("length may not be zero");
@@ -59,11 +65,15 @@ public final class Offset implements Function {
             _length = length;
         }
 
-        public short getFirstIndex() {
-            return (short) _offset;
+        public long getFirstIndex() {
+            return _offset;
         }
-        public short getLastIndex() {
-            return (short) (_offset + _length - 1);
+        /**
+         * @return the index of the last row or column, which is only the far end of the range
+         * once the range has been {@link #normaliseAndTranslate(int) normalised}
+         */
+        public long getLastIndex() {
+            return (_offset + _length - 1);
         }
         /**
          * Moves the range by the specified translation amount.<p>
@@ -120,7 +130,8 @@ public final class Offset implements Function {
             _areaEval = ae;
             _firstRowIndex = ae.getFirstRow();
             _firstColumnIndex = ae.getFirstColumn();
-            _height = ae.getLastRow() - ae.getFirstRow() + 1;
+            // not getHeight(), which is less when the area was cut short at the last row in use
+            _height = ae.getReferencedHeight();
             _width = ae.getLastColumn() - ae.getFirstColumn() + 1;
         }
 
@@ -146,10 +157,33 @@ public final class Offset implements Function {
         }
     }
 
+    /**
+     * Evaluates OFFSET without knowing the workbook, so the result is only checked against the
+     * limits of {@link SpreadsheetVersion#EXCEL2007}, the largest sheet. Prefer
+     * {@link #evaluate(ValueEval[], OperationEvaluationContext)}, which uses the limits of the
+     * workbook that is being evaluated.
+     */
     @Override
-    @SuppressWarnings("fallthrough")
     public ValueEval evaluate(ValueEval[] args, int srcCellRow, int srcCellCol) {
-        if(args.length < 1 || args.length > 5) {
+        return evaluate(args, srcCellRow, srcCellCol, SpreadsheetVersion.EXCEL2007);
+    }
+
+    /**
+     * Evaluates OFFSET, answering {@code #REF!} when the result is not within a sheet of the
+     * workbook that is being evaluated: a reference past column {@code IV} or row {@code 65536}
+     * is an error in a {@code .xls} workbook.
+     *
+     * @since 6.1.0
+     */
+    @Override
+    public ValueEval evaluate(ValueEval[] args, OperationEvaluationContext ec) {
+        return evaluate(args, ec.getRowIndex(), ec.getColumnIndex(), ec.getWorkbook().getSpreadsheetVersion());
+    }
+
+    @SuppressWarnings("fallthrough")
+    private static ValueEval evaluate(ValueEval[] args, int srcCellRow, int srcCellCol,
+            SpreadsheetVersion ssVersion) {
+        if(args.length < 3 || args.length > 5) {
             return ErrorEval.VALUE_INVALID;
         }
 
@@ -185,24 +219,31 @@ public final class Offset implements Function {
             }
             LinearOffsetRange rowOffsetRange = new LinearOffsetRange(rowOffset, height);
             LinearOffsetRange colOffsetRange = new LinearOffsetRange(columnOffset, width);
-            return createOffset(baseRef, rowOffsetRange, colOffsetRange);
+            return createOffset(baseRef, rowOffsetRange, colOffsetRange, ssVersion);
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
     }
 
     private static AreaEval createOffset(BaseRef baseRef,
-            LinearOffsetRange orRow, LinearOffsetRange orCol) throws EvaluationException {
+            LinearOffsetRange orRow, LinearOffsetRange orCol, SpreadsheetVersion ssVersion)
+            throws EvaluationException {
         LinearOffsetRange absRows = orRow.normaliseAndTranslate(baseRef.getFirstRowIndex());
         LinearOffsetRange absCols = orCol.normaliseAndTranslate(baseRef.getFirstColumnIndex());
 
-        if(absRows.isOutOfBounds(0, SpreadsheetVersion.EXCEL2007.getLastRowIndex())) {
+        if(absRows.isOutOfBounds(0, ssVersion.getLastRowIndex())) {
             throw new EvaluationException(ErrorEval.REF_INVALID);
         }
-        if(absCols.isOutOfBounds(0, SpreadsheetVersion.EXCEL2007.getLastColumnIndex())) {
+        if(absCols.isOutOfBounds(0, ssVersion.getLastColumnIndex())) {
             throw new EvaluationException(ErrorEval.REF_INVALID);
         }
-        return baseRef.offset(orRow.getFirstIndex(), orRow.getLastIndex(), orCol.getFirstIndex(), orCol.getLastIndex());
+        // the normalised ranges are within the sheet, so they fit an int, and they have the first index
+        // before the last one also when the height or the width is negative
+        int baseRow = baseRef.getFirstRowIndex();
+        int baseCol = baseRef.getFirstColumnIndex();
+        return baseRef.offset(
+                (int) absRows.getFirstIndex() - baseRow, (int) absRows.getLastIndex() - baseRow,
+                (int) absCols.getFirstIndex() - baseCol, (int) absCols.getLastIndex() - baseCol);
     }
 
     private static BaseRef evaluateBaseRef(ValueEval eval) throws EvaluationException {

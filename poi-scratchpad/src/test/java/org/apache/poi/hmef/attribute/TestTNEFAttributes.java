@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
@@ -47,6 +48,35 @@ public final class TestTNEFAttributes {
         try (InputStream is = _samples.openResourceAsStream("quick-winmail.dat")) {
             quick = new HMEFMessage(is);
         }
+    }
+
+    /**
+     * An attribute that declares more data than the stream holds is rejected,
+     *  and the declared length is not allocated up front
+     */
+    @Test
+    void testTruncatedAttribute() {
+        byte[] data = new byte[8 + 3];
+        // Id 0x800D (message class), type 7 (word)
+        LittleEndian.putUShort(data, 0, 0x800D);
+        LittleEndian.putUShort(data, 2, 0x0007);
+        // Declares the most that is allowed, but only 3 bytes follow
+        LittleEndian.putInt(data, 4, TNEFAttribute.getMaxRecordLength());
+
+        assertThrows(IOException.class, () -> TNEFAttribute.create(new ByteArrayInputStream(data)));
+    }
+
+    /**
+     * An attribute with a negative length is rejected
+     */
+    @Test
+    void testNegativeAttributeLength() {
+        byte[] data = new byte[8 + 3];
+        LittleEndian.putUShort(data, 0, 0x800D);
+        LittleEndian.putUShort(data, 2, 0x0007);
+        LittleEndian.putInt(data, 4, -1);
+
+        assertThrows(RecordFormatException.class, () -> TNEFAttribute.create(new ByteArrayInputStream(data)));
     }
 
     /**

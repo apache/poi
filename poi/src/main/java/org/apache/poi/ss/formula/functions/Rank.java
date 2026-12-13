@@ -43,6 +43,22 @@ import org.apache.poi.ss.formula.eval.ValueEval;
  */
 public class Rank extends Var2or3ArgFunction {
 
+    /**
+     * RANK.AVG, which gives equal numbers the average of their ranks
+     * @since 6.1.0
+     */
+    public static final Function AVG = new Rank(true);
+
+    private final boolean average;
+
+    public Rank() {
+        this(false);
+    }
+
+    private Rank(boolean average) {
+        this.average = average;
+    }
+
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0, ValueEval arg1) {
         try {
@@ -75,15 +91,7 @@ public class Rank extends Var2or3ArgFunction {
 
             ve = OperandResolver.getSingleValue(arg2, srcRowIndex, srcColumnIndex);
             int order_value = OperandResolver.coerceValueToInt(ve);
-            final boolean order;
-            if (order_value==0) {
-                order = true;
-            } else if(order_value==1) {
-                order = false;
-            } else {
-                throw new EvaluationException(ErrorEval.NUM_ERROR);
-            }
-
+            final boolean order = order_value == 0;
             if (arg1 instanceof RefListEval rle) {
                 return eval(result, rle, order);
             }
@@ -95,8 +103,9 @@ public class Rank extends Var2or3ArgFunction {
         }
     }
 
-    private static ValueEval eval(double arg0, AreaEval aeRange, boolean descending_order) {
+    private ValueEval eval(double arg0, AreaEval aeRange, boolean descending_order) {
         int rank = 1;
+        int equal = 0;
         int height=aeRange.getHeight();
         int width= aeRange.getWidth();
         for (int r=0; r<height; r++) {
@@ -108,14 +117,17 @@ public class Rank extends Var2or3ArgFunction {
                 }
                 if (descending_order && value>arg0 || !descending_order && value<arg0){
                     rank++;
+                } else if (value == arg0) {
+                    equal++;
                 }
             }
         }
-        return new NumberEval(rank);
+        return result(rank, equal);
     }
 
-    private static ValueEval eval(double arg0, RefListEval aeRange, boolean descending_order) {
+    private ValueEval eval(double arg0, RefListEval aeRange, boolean descending_order) {
         int rank = 1;
+        int equal = 0;
         for(ValueEval ve : aeRange.getList()) {
             if (ve instanceof RefEval re) {
                 ve = re.getInnerValueEval(re.getFirstSheetIndex());
@@ -130,10 +142,20 @@ public class Rank extends Var2or3ArgFunction {
 
             if (descending_order && value>arg0 || !descending_order && value<arg0){
                 rank++;
+            } else if (value == arg0) {
+                equal++;
             }
         }
 
-        return new NumberEval(rank);
+        return result(rank, equal);
+    }
+
+    private ValueEval result(int rank, int equal) {
+        if (equal == 0) {
+            // the number is not in the list
+            return ErrorEval.NA;
+        }
+        return new NumberEval(average ? rank + (equal - 1) / 2.0 : rank);
     }
 
     private static Double getValue(AreaEval aeRange, int relRowIndex, int relColIndex) {

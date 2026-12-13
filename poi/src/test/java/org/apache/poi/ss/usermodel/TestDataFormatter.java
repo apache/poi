@@ -464,6 +464,32 @@ class TestDataFormatter {
         }
     }
 
+    @Test
+    void testFractionWithTextAndLongDenominator() {
+        DataFormatter dfUS = new DataFormatter(Locale.US);
+
+        // text in a fraction goes to CellFormat, where more than 9 denominator digits overflowed and the format threw
+        assertEquals("3:         1/4", dfUS.formatRawCellContents(3.25, -1, "#\\:??????????/??????????"));
+    }
+
+    @Test
+    void testFractionWithTextValueTooLargeForInt() {
+        DataFormatter dfUS = new DataFormatter(Locale.US);
+
+        // the numerator of the improper fraction does not fit in an int
+        assertEquals("13=/=4", dfUS.formatRawCellContents(3.25, -1, "??\\=/=??"));
+        assertEquals("6000000001=/=2", dfUS.formatRawCellContents(3e9 + 0.5, -1, "??\\=/=??"));
+    }
+
+    @Test
+    void testFractionWithTextFirstValueTooLargeForInt() {
+        DataFormatter dfUS = new DataFormatter(Locale.US);
+
+        // the first value does not decide the cached format for later values
+        assertEquals("6000000001=/=2", dfUS.formatRawCellContents(3e9 + 0.5, -1, "??\\=/=??"));
+        assertEquals("13=/=4", dfUS.formatRawCellContents(3.25, -1, "??\\=/=??"));
+    }
+
     /**
      * Test that _x (blank with the space taken by "x")
      *  and *x (fill to the column width with "x"s) are
@@ -1345,6 +1371,57 @@ class TestDataFormatter {
      * A numeric format string like 0E0 shouldn't be E+
      * A numeric format string like 0E+0 should be E+
      */
+    /** 2025-08-04 22:21:15 */
+    private static final double AUG_4_2025_22_21_15 = 45873 + (22 * 3600 + 21 * 60 + 15) / 86400.0;
+
+    /** Three or more "m" are the month, even straight after the hours or before the seconds, as in Excel. */
+    @Test
+    void testMonthNameNextToTime() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        assertEquals("22:Aug", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "hh:mmm"));
+        assertEquals("22:August", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "hh:mmmm"));
+        assertEquals("22:A", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "hh:mmmmm"));
+        assertEquals("Aug:15", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "mmm:ss"));
+        assertEquals("A:15", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "mmmmm:ss"));
+        assertEquals("22:21 A", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "hh:mm mmmmm"));
+        assertEquals("A 21:15", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "mmmmm mm:ss"));
+        assertEquals("Aug-A-08", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "mmm-mmmmm-mm"));
+        assertEquals("22:21:15 AUG", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "HH:MM:SS MMM").toUpperCase(Locale.ROOT));
+
+        // one or two are still the minutes there
+        assertEquals("22:21", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "hh:mm"));
+        assertEquals("22:21", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "h:m"));
+        assertEquals("21:15", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "mm:ss"));
+        assertEquals("22:21 04/08/2025", formatter.formatRawCellContents(AUG_4_2025_22_21_15, -1, "hh:mm dd/mm/yyyy"));
+    }
+
+    /** A time is rounded to the second before it is shown, also when the seconds are not shown, as in Excel. */
+    @Test
+    void testTimeWithoutSecondsRoundsToSeconds() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        double almostTwo = 7199.7 / 86400;
+        assertEquals("2:00", formatter.formatRawCellContents(almostTwo, -1, "h:mm"));
+        assertEquals("02:00", formatter.formatRawCellContents(almostTwo, -1, "hh:mm"));
+        assertEquals("2:00", formatter.formatRawCellContents(almostTwo, -1, "[h]:mm"));
+        assertEquals("120", formatter.formatRawCellContents(almostTwo, -1, "[m]"));
+        assertEquals("2:00 AM", formatter.formatRawCellContents(almostTwo, -1, "h:mm AM/PM"));
+        assertEquals("2:00:00", formatter.formatRawCellContents(almostTwo, -1, "h:mm:ss"));
+        assertEquals("1:59:59.7", formatter.formatRawCellContents(almostTwo, -1, "h:mm:ss.0"));
+        assertEquals("2025-08-05 00:00",
+                formatter.formatRawCellContents(45873 + 86399.7 / 86400, -1, "yyyy-mm-dd hh:mm"));
+
+        // hours and minutes are not rounded up otherwise
+        assertEquals("1:59", formatter.formatRawCellContents(7199.4 / 86400, -1, "h:mm"));
+        assertEquals("1:59", formatter.formatRawCellContents(7199.4 / 86400, -1, "[h]:mm"));
+        assertEquals("1:30", formatter.formatRawCellContents(5445 / 86400.0, -1, "h:mm"));
+        assertEquals("1:30", formatter.formatRawCellContents(5445 / 86400.0, -1, "[h]:mm"));
+        assertEquals("1", formatter.formatRawCellContents(1.6 / 24, -1, "[h]"));
+        assertEquals("1", formatter.formatRawCellContents(90 / 86400.0, -1, "[m]"));
+
+        // a format without a time is not affected
+        assertEquals("2025-08-04", formatter.formatRawCellContents(45873 + 86399.7 / 86400, -1, "yyyy-mm-dd"));
+    }
+
     @Test
     void testWithEinFormat() {
         DataFormatter formatter = new DataFormatter();
@@ -1399,6 +1476,37 @@ class TestDataFormatter {
                 formatter.formatRawCellContents(12.5, -1, "0.0\\%;\\-0.0\\%"));
         assertEquals("-12.5%",
                 formatter.formatRawCellContents(-12.5, -1, "0.0\\%;\\-0.0\\%"));
+    }
+
+    /**
+     * See https://github.com/apache/poi/issues/1482
+     */
+    @Test
+    void percentWithNegativeSection() {
+        DataFormatter formatter = new DataFormatter();
+        assertEquals("20.23%", formatter.formatRawCellContents(0.202345, -1, "0.00%;[Red]-0.00%"));
+        assertEquals("-20.23%", formatter.formatRawCellContents(-0.202345, -1, "0.00%;[Red]-0.00%"));
+        assertEquals("1,020.23%", formatter.formatRawCellContents(10.202345, -1, "#,##0.00%;[Red]-#,##0.00%"));
+        assertEquals("-1,020.23%", formatter.formatRawCellContents(-10.202345, -1, "#,##0.00%;[Red]-#,##0.00%"));
+        assertEquals("2023.45%%", formatter.formatRawCellContents(0.202345, -1, "0.00%%;-0.00%%"));
+        assertEquals("-2023.45%%", formatter.formatRawCellContents(-0.202345, -1, "0.00%%;-0.00%%"));
+    }
+
+    /**
+     * Each section is scaled by its own percent signs
+     */
+    @Test
+    void percentDiffersBetweenSections() {
+        DataFormatter formatter = new DataFormatter();
+        assertEquals("2500%%", formatter.formatRawCellContents(0.25, -1, "0%%;-0%"));
+        assertEquals("-25%", formatter.formatRawCellContents(-0.25, -1, "0%%;-0%"));
+        assertEquals("25%", formatter.formatRawCellContents(0.25, -1, "0%;-0%%"));
+        assertEquals("-2500%%", formatter.formatRawCellContents(-0.25, -1, "0%;-0%%"));
+        assertEquals("25%", formatter.formatRawCellContents(0.25, -1, "0%;-0"));
+        assertEquals("-5", formatter.formatRawCellContents(-5, -1, "0%;-0"));
+        assertEquals("5", formatter.formatRawCellContents(5, -1, "0;-0%"));
+        assertEquals("-500%", formatter.formatRawCellContents(-5, -1, "0;-0%"));
+        assertEquals("(5.0)", formatter.formatRawCellContents(-5, -1, "0.0%;(0.0)"));
     }
 
     @Test
@@ -1664,5 +1772,113 @@ class TestDataFormatter {
         };
         assertEquals("2 units", formatter.formatRawCellContents(1.5, 200, "[units]0"));
         assertEquals("1.50", formatter.formatRawCellContents(1.5, 201, "0.00"));
+    }
+
+    /** A ; at either end gives an empty section, which shows nothing, as in Excel. */
+    @Test
+    void testEmptySectionAtEitherEnd() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        assertEquals("", formatter.formatRawCellContents(-3, -1, "0;"));
+        assertEquals("3", formatter.formatRawCellContents(3, -1, "0;"));
+        assertEquals("", formatter.formatRawCellContents(3, -1, ";-0"));
+        assertEquals("-3", formatter.formatRawCellContents(-3, -1, ";-0"));
+        assertEquals("", formatter.formatRawCellContents(3, -1, ";"));
+        assertEquals("-3;", formatter.formatRawCellContents(-3, -1, "0\\;"));
+
+        assertEquals("3;", formatter.formatRawCellContents(3, -1, "0\\;"));
+        assertEquals("a;3", formatter.formatRawCellContents(3, -1, "\"a;\"0"));
+
+        // only the hidden values are affected
+        assertEquals("1,234.50", formatter.formatRawCellContents(1234.5, -1, "#,##0.00;"));
+        assertEquals("", formatter.formatRawCellContents(-1234.5, -1, "#,##0.00;"));
+        // a format that was added for such a format string is still used
+        formatter.addFormat("0.0;", new java.text.DecimalFormat("'custom' 0.0",
+                java.text.DecimalFormatSymbols.getInstance(Locale.US)));
+        assertEquals("custom 3.0", formatter.formatRawCellContents(3, -1, "0.0;"));
+        assertEquals("", formatter.formatRawCellContents(-3, -1, "0.0;"));
+    }
+
+    /**
+     * Quoted text with one of the letters y m d h s in it, before a number format with only 0s,
+     * was taken for a date format (github-1625). The expected text is what Excel shows.
+     */
+    @Test
+    void testQuotedTextWithDateLettersBeforeNumber() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, 200, "\"Kd \"0"));
+        assertEquals("Kd 13", formatter.formatRawCellContents(12.5, 200, "\"Kd \"0"));
+        assertEquals("Datum: 4711", formatter.formatRawCellContents(4711, 200, "\"Datum: \"0"));
+        assertEquals("ID-4711", formatter.formatRawCellContents(4711, 200, "\"ID-\"0000"));
+        assertEquals("ID-0042", formatter.formatRawCellContents(42, 200, "\"ID-\"0000"));
+        assertEquals("Kd -4711", formatter.formatRawCellContents(-4711, 200, "\"Kd \"0;\"Kd \"-0"));
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, 200, "[Red]\"Kd \"0"));
+        assertEquals("s4711.000", formatter.formatRawCellContents(4711, 200, "\"s\".000"));
+        assertEquals("s,4711", formatter.formatRawCellContents(4711, 200, "\"s\",0"));
+
+        // quoted text in a date format is still text
+        assertEquals("Kd 23", formatter.formatRawCellContents(4711, 200, "\"Kd \"d"));
+        assertEquals("23d", formatter.formatRawCellContents(4711, 200, "d\"d\""));
+    }
+
+    /**
+     * General with text around it showed the number as String.valueOf(double), e.g. "4711.0",
+     * without the text (github-1625).
+     */
+    @Test
+    void testGeneralWithText() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, -1, "\"Kd \"General"));
+        assertEquals("Kd 12.5", formatter.formatRawCellContents(12.5, -1, "\"Kd \"General"));
+        assertEquals("Kd 0", formatter.formatRawCellContents(0, -1, "\"Kd \"General"));
+        assertEquals("Kd 0.3", formatter.formatRawCellContents(0.1 + 0.2, -1, "\"Kd \"General"));
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, -1, "\"Kd \"GENERAL"));
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, -1, "[Red]\"Kd \"General"));
+        assertEquals("Kd 4711", formatter.formatRawCellContents(4711, -1, "\\K\\d General"));
+        assertEquals("12.5 units", formatter.formatRawCellContents(12.5, -1, "General\" units\""));
+        assertEquals("a 4711 b", formatter.formatRawCellContents(4711, -1, "\"a \"General\" b\""));
+        // the number is shown as for General
+        assertEquals("a 1.23457E+12 b", formatter.formatRawCellContents(1234567890123.0, -1, "\"a \"General\" b\""));
+        assertEquals("Kd 1E-12", formatter.formatRawCellContents(1e-12, -1, "\"Kd \"General"));
+        assertEquals("Kd 12345.67891", formatter.formatRawCellContents(12345.678912345, -1, "\"Kd \"General"));
+        // an E in the text is not an exponent
+        assertEquals("Euro 4711", formatter.formatRawCellContents(4711, -1, "\"Euro \"General"));
+        assertEquals("Euro 1.23457E+12", formatter.formatRawCellContents(1234567890123.0, -1, "\"Euro \"General"));
+        // the sign comes first, as for "Kd "0
+        assertEquals("-Kd 3", formatter.formatRawCellContents(-3, -1, "\"Kd \"General"));
+
+        // General in one of two sections
+        assertEquals("3", formatter.formatRawCellContents(3, -1, "General;-General"));
+        assertEquals("-3", formatter.formatRawCellContents(-3, -1, "General;-General"));
+        assertEquals("1.23457E+12", formatter.formatRawCellContents(1234567890123.0, -1, "General;-General"));
+        assertEquals("Kd 3", formatter.formatRawCellContents(3, -1, "\"Kd \"General;\"neg \"General"));
+        assertEquals("neg 3", formatter.formatRawCellContents(-3, -1, "\"Kd \"General;\"neg \"General"));
+        assertEquals("3.00", formatter.formatRawCellContents(3, -1, "0.00;\"neg \"General"));
+        assertEquals("neg 3", formatter.formatRawCellContents(-3, -1, "0.00;\"neg \"General"));
+        assertEquals("Euro 4711", formatter.formatRawCellContents(4711, -1, "\"Euro \"General;\"Euro -\"General"));
+        // and of more sections, or with a condition
+        assertEquals("zero 0", formatter.formatRawCellContents(0, -1, "\"Kd \"General;\"neg \"General;\"zero \"General"));
+        assertEquals("Kd 1.23457E+12",
+                formatter.formatRawCellContents(1234567890123.0, -1, "\"Kd \"General;\"neg \"General;\"zero \"General"));
+        assertEquals("big 4711", formatter.formatRawCellContents(4711, -1, "[>100]\"big \"General;\"small \"General"));
+        assertEquals("small 12.5", formatter.formatRawCellContents(12.5, -1, "[>100]\"big \"General;\"small \"General"));
+
+        // other text around General
+        assertEquals("-(3)", formatter.formatRawCellContents(-3, -1, "(General)"));
+        assertEquals("0.5%", formatter.formatRawCellContents(0.5, -1, "General%"));
+
+        // a quoted General is text
+        assertEquals("General 3", formatter.formatRawCellContents(3, -1, "\"General \"0"));
+        assertEquals("General", formatter.formatRawCellContents(4711, -1, "\"General\""));
+        assertEquals("-General", formatter.formatRawCellContents(-3, -1, "\"General\""));
+        // a number in a format for text only is shown as General
+        assertEquals("4711", formatter.formatRawCellContents(4711, -1, "\"x\"@"));
+        assertEquals("1.23457E+12", formatter.formatRawCellContents(1234567890123.0, -1, "\"x\"@"));
+        // and General is still General
+        assertEquals("4711", formatter.formatRawCellContents(4711, -1, "General"));
+        assertEquals("1.23457E+12", formatter.formatRawCellContents(1234567890123.0, -1, "General"));
+
+        // spacing at either end is kept for CSV only
+        assertEquals("4711", formatter.formatRawCellContents(4711, -1, "_(General_)"));
+        assertEquals(" 4711 ", new DataFormatter(Locale.US, true).formatRawCellContents(4711, -1, "_(General_)"));
     }
 }

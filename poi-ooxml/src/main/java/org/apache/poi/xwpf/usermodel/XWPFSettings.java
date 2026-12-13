@@ -32,6 +32,7 @@ import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.poifs.crypt.CryptoFunctions;
 import org.apache.poi.poifs.crypt.HashAlgorithm;
+import org.apache.poi.poifs.crypt.agile.AgileEncryptionVerifier;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.RandomSingleton;
 import org.apache.xmlbeans.XmlOptions;
@@ -295,6 +296,8 @@ public class XWPFSettings extends POIXMLDocumentPart {
      *
      * @param password the password
      * @return true, only if password was set and equals, false otherwise
+     * @throws EncryptedDocumentException if the stored spin count is outside the range allowed by
+     *  {@link AgileEncryptionVerifier#getMaxSpinCount()}
      */
     public boolean validateProtectionPassword(String password) {
         BigInteger sid = safeGetDocumentProtection().getCryptAlgorithmSid();
@@ -303,6 +306,11 @@ public class XWPFSettings extends POIXMLDocumentPart {
         BigInteger spinCount = safeGetDocumentProtection().getCryptSpinCount();
 
         if (sid == null || hash == null || salt == null || spinCount == null) return false;
+
+        if (spinCount.signum() < 0 || spinCount.compareTo(BigInteger.valueOf(AgileEncryptionVerifier.getMaxSpinCount())) > 0) {
+            throw new EncryptedDocumentException("SpinCount " + spinCount +
+                    " is out of the allowed range [0, " + AgileEncryptionVerifier.getMaxSpinCount() + "]");
+        }
 
         HashAlgorithm hashAlgo;
         switch (sid.intValue()) {

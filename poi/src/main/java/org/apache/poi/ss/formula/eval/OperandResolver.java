@@ -17,9 +17,12 @@
 
 package org.apache.poi.ss.formula.eval;
 
+import org.apache.poi.ss.formula.CacheAreaEval;
+import org.apache.poi.ss.formula.functions.ExcelDates;
 import org.apache.poi.ss.formula.EvaluationCell;
 import org.apache.poi.ss.formula.LazyRefEval;
 import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.util.DateParser;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.StringUtil;
@@ -46,6 +49,7 @@ public final class OperandResolver {
                  "(\\."+Digits+Exp+"))"+
                  "[\\x00-\\x20]*+");
     private static final Pattern fpPattern = Pattern.compile(fpRegex);
+    private static final Pattern MONTH_OR_DAY = Pattern.compile("\\s*\\d{1,2}/");
 
     private OperandResolver() {
         // no instances of this class
@@ -196,11 +200,18 @@ public final class OperandResolver {
 //         */
 //        }
 
+        if (ae instanceof CacheAreaEval) {
+            // an array is not a range of cells, so the row and column of the formula do not matter
+            return ae.getRelativeValue(0, 0);
+        }
         if (ae.isColumn()) {
             if(ae.isRow()) {
                 return ae.getRelativeValue(0, 0);
             }
             if(!ae.containsRow(srcCellRow)) {
+                if (isRowCutOff(ae, srcCellRow)) {
+                    return ae.getRelativeValue(srcCellRow - ae.getFirstRow(), 0);
+                }
                 throw EvaluationException.invalidValue();
             }
             return ae.getAbsoluteValue(srcCellRow, ae.getFirstColumn());
@@ -210,12 +221,23 @@ public final class OperandResolver {
             if(ae.containsRow(srcCellRow) && ae.containsColumn(srcCellCol)) {
                 return ae.getAbsoluteValue(srcCellRow, srcCellCol);
             }
+            if (isRowCutOff(ae, srcCellRow) && ae.containsColumn(srcCellCol)) {
+                return ae.getRelativeValue(srcCellRow - ae.getFirstRow(), srcCellCol - ae.getFirstColumn());
+            }
             throw EvaluationException.invalidValue();
         }
         if(!ae.containsColumn(srcCellCol)) {
             throw EvaluationException.invalidValue();
         }
         return ae.getAbsoluteValue(ae.getFirstRow(), srcCellCol);
+    }
+
+    /**
+     * @return whether the row is one that the area was cut short by, at the last row in use: it
+     * is after the last row of the area, but it is one of the rows that the area refers to
+     */
+    private static boolean isRowCutOff(AreaEval ae, int row) {
+        return row > ae.getLastRow() && row - ae.getFirstRow() < ae.getReferencedHeight();
     }
 
     private static ValueEval chooseSingleElementFromRef(RefEval ref) {
@@ -273,7 +295,7 @@ public final class OperandResolver {
      */
     public static double coerceValueToDouble(ValueEval ev) throws EvaluationException {
 
-        if (ev == BlankEval.instance) {
+        if (ev == BlankEval.instance || ev == MissingArgEval.instance) {
             return 0.0;
         }
         if (ev instanceof NumericValueEval num) {
@@ -337,6 +359,14 @@ public final class OperandResolver {
 
     public static Double parseDateTime(String pText) {
 
+        Double dateTime = ExcelDates.parseDateTime(pText);
+        if (dateTime != null) {
+            return dateTime;
+        }
+        if (MONTH_OR_DAY.matcher(pText).lookingAt() && DateParser.isDayFirst()) {
+            // DateUtil takes the first number for the month
+            return null;
+        }
         try {
             return DateUtil.parseDateTime(pText);
         } catch (DateTimeException e) {
@@ -353,7 +383,7 @@ public final class OperandResolver {
         if (ve instanceof StringValueEval sve) {
             return sve.getStringValue();
         }
-        if (ve == BlankEval.instance) {
+        if (ve == BlankEval.instance || ve == MissingArgEval.instance) {
             return "";
         }
         throw new IllegalArgumentException("Unexpected eval class (" + ve.getClass().getName() + ")");
@@ -365,7 +395,7 @@ public final class OperandResolver {
      */
     public static Boolean coerceValueToBoolean(ValueEval ve, boolean stringsAreBlanks) throws EvaluationException {
 
-        if (ve == null || ve == BlankEval.instance) {
+        if (ve == null || ve == BlankEval.instance || ve == MissingArgEval.instance) {
             // TODO - remove 've == null' condition once AreaEval is fixed
             return null;
         }

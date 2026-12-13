@@ -39,10 +39,10 @@ public final class ZipPackagePropertiesMarshaller extends PackagePropertiesMarsh
             throw new IllegalArgumentException("ZipOutputStream expected!");
         }
 
-        // Saving the part in the zip file
+        // Saving the part in the zip file. Use getName() (the ASCII part name) as
+        // ZipPartMarshaller does, so every zip item of the package is named the same way.
         ZipArchiveEntry ctEntry = new ZipArchiveEntry(ZipHelper
-                .getZipItemNameFromOPCName(part.getPartName().getURI()
-                        .toString()));
+                .getZipItemNameFromOPCName(part.getPartName().getName()));
         try {
             ZipHelper.adjustEntryTime(ctEntry);
 

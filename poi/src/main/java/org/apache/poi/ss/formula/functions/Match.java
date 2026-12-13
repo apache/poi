@@ -158,6 +158,9 @@ public final class Match extends Var2or3ArgFunction {
             // else looks like a number
             throw new EvaluationException(ErrorEval.NA);
         }
+        if (eval instanceof ErrorEval error) {
+            throw new EvaluationException(error);
+        }
         throw new IllegalStateException("Unexpected eval type (" + eval + ")");
     }
 

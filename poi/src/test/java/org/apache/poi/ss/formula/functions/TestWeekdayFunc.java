@@ -48,18 +48,17 @@ class TestWeekdayFunc {
 
     @Test
     void testEvaluate() {
-        assertEvaluateEquals(2.0,  1.0);
-        assertEvaluateEquals(2.0,  1.0, 1.0);
-        assertEvaluateEquals(1.0,  1.0, 2.0);
-        assertEvaluateEquals(0.0,  1.0, 3.0);
-        assertEvaluateEquals(1.0, 1.0, 11.0);
-        assertEvaluateEquals(7.0, 1.0, 12.0);
-        assertEvaluateEquals(6.0, 1.0, 13.0);
-        assertEvaluateEquals(5.0, 1.0, 14.0);
-        assertEvaluateEquals(4.0, 1.0, 15.0);
-        assertEvaluateEquals(3.0, 1.0, 16.0);
-        assertEvaluateEquals(2.0, 1.0, 17.0);
-
+        // to Excel, January 1, 1900 was a Sunday
+        assertEvaluateEquals(1.0, 1.0);
+        assertEvaluateEquals(1.0, 1.0, 1.0);
+        assertEvaluateEquals(7.0, 1.0, 2.0);
+        assertEvaluateEquals(6.0, 1.0, 3.0);
+        for (int i = 11; i <= 17; i++) {
+            assertEvaluateEquals(18.0 - i, 1.0, i);
+        }
+        // from March 1, 1900, a Thursday, the days are right
+        assertEvaluateEquals(4.0, 60.0);
+        assertEvaluateEquals(5.0, 61.0);
 
         assertEvaluateEquals(3.0, 39448.0);
         assertEvaluateEquals(3.0, 39448.0, 1.0);

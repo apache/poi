@@ -97,8 +97,8 @@ class TestRelationalOperations {
         };
 
         ValueEval[] expected = {
-                BoolEval.FALSE, BoolEval.TRUE, ErrorEval.VALUE_INVALID,
-                BoolEval.FALSE, BoolEval.TRUE, ErrorEval.VALUE_INVALID
+                BoolEval.FALSE, BoolEval.TRUE, ErrorEval.NA,
+                BoolEval.FALSE, BoolEval.TRUE, ErrorEval.NA
         };
 
         ValueEval arg1 = EvalFactory.createAreaEval("A1:B2", matrix);
@@ -135,7 +135,7 @@ class TestRelationalOperations {
         ValueEval[] expected = {
                 BoolEval.FALSE, BoolEval.TRUE,
                 BoolEval.FALSE, BoolEval.TRUE,
-                ErrorEval.VALUE_INVALID, ErrorEval.VALUE_INVALID
+                ErrorEval.NA, ErrorEval.NA
         };
 
         ValueEval arg1 = EvalFactory.createAreaEval("A1:B2", matrix);
@@ -171,9 +171,9 @@ class TestRelationalOperations {
         };
 
         ValueEval[] expected = {
-                BoolEval.FALSE, BoolEval.TRUE, ErrorEval.VALUE_INVALID,
-                BoolEval.FALSE, BoolEval.TRUE, ErrorEval.VALUE_INVALID,
-                ErrorEval.VALUE_INVALID, ErrorEval.VALUE_INVALID, ErrorEval.VALUE_INVALID
+                BoolEval.FALSE, BoolEval.TRUE, ErrorEval.NA,
+                BoolEval.FALSE, BoolEval.TRUE, ErrorEval.NA,
+                ErrorEval.NA, ErrorEval.NA, ErrorEval.NA
         };
 
         ValueEval arg1 = EvalFactory.createAreaEval("A1:B2", matrix1);

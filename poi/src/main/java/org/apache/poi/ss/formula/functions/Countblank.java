@@ -39,7 +39,10 @@ public final class Countblank extends Fixed1ArgFunction {
         if (arg0 instanceof RefEval refEval) {
             result = CountUtils.countMatchingCellsInRef(refEval, predicate);
         } else if (arg0 instanceof ThreeDEval threeDEval) {
-            result = CountUtils.countMatchingCellsInArea(threeDEval, predicate);
+            result = CountUtils.countMatchingCellsInArea(threeDEval, predicate)
+                    // the blank rows that the area was cut short by, in each of its sheets
+                    + (double) ClippedAreas.matchingCellsNotVisited(threeDEval, predicate)
+                    * (threeDEval.getLastSheetIndex() - threeDEval.getFirstSheetIndex() + 1);
         } else {
             // the range argument must be a reference or an array
             return ErrorEval.VALUE_INVALID;

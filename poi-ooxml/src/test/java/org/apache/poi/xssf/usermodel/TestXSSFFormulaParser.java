@@ -162,6 +162,34 @@ public final class TestXSSFFormulaParser {
     }
 
     @Test
+    void dottedFunctionNames() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFEvaluationWorkbook fpb = XSSFEvaluationWorkbook.create(wb);
+
+            // VAR.P looks like the dotted range VAR..P but is a function call
+            Ptg[] ptgs = parse(fpb, "VAR.P(1,2,3)");
+            assertEquals(5, ptgs.length);
+            assertInstanceOf(NameXPxg.class, ptgs[0]);
+            assertEquals("VAR.P", ptgs[0].toFormulaString());
+            assertInstanceOf(FuncVarPtg.class, ptgs[4]);
+
+            ptgs = parse(fpb, "T.INV.2T(0.5,2)");
+            assertEquals("T.INV.2T", ptgs[0].toFormulaString());
+            ptgs = parse(fpb, "F.INV.RT(0.5,2,3)");
+            assertEquals("F.INV.RT", ptgs[0].toFormulaString());
+
+            Cell cell = wb.createSheet().createRow(0).createCell(0);
+            cell.setCellFormula("VAR.S(1,2,3)");
+            assertEquals(1.0, wb.getCreationHelper().createFormulaEvaluator().evaluate(cell).getNumberValue(), 0.0);
+
+            // full column/row dotted ranges still parse as areas
+            ptgs = parse(fpb, "SUM(A..B)");
+            assertInstanceOf(AreaPtg.class, ptgs[0]);
+            assertEquals("A:B", ptgs[0].toFormulaString());
+        }
+    }
+
+    @Test
     void formulaReferencesSameWorkbook() throws IOException {
         // Use a test file with "other workbook" style references
         //  to itself

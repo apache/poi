@@ -57,6 +57,11 @@ final class SXSSFEvaluationSheet implements EvaluationSheet {
     }
 
     @Override
+    public boolean isFiltered() {
+        return _xs._sh.isFiltered();
+    }
+
+    @Override
     public EvaluationCell getCell(int rowIndex, int columnIndex) {
         SXSSFRow row = _xs.getRow(rowIndex);
         if (row == null) {

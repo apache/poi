@@ -79,6 +79,11 @@ final class XSSFEvaluationSheet implements EvaluationSheet {
         return row.getZeroHeight();
     }
 
+    @Override
+    public boolean isFiltered() {
+        return _xs.isFiltered();
+    }
+
     /* (non-JavaDoc), inherit JavaDoc from EvaluationWorkbook
      * @since 3.15 beta 3
      */

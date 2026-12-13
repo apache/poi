@@ -56,25 +56,54 @@ public class Frequency extends Fixed2ArgFunction {
             return e.getErrorEval();
         }
 
-        // can bins be not sorted?
-        //bins = Arrays.stream(bins).sorted().distinct().toArray();
-
         int[] histogram = histogram(values, bins);
         NumberEval[] result = Arrays.stream(histogram).boxed().map(NumberEval::new).toArray(NumberEval[]::new);
         return new CacheAreaEval(srcRowIndex, srcColumnIndex,
                 srcRowIndex + result.length - 1, srcColumnIndex, result);
     }
 
-    static int findBin(double value, double[] bins) {
-        int idx = Arrays.binarySearch(bins, value);
-        return idx >= 0 ? idx + 1 : -idx;
-    }
-
+    /**
+     * Counts the values that fall into each bin. As in Excel, the bins do not need to be sorted:
+     * the count for a bin is the number of values that are greater than the next-lower bin
+     * and less than or equal to this bin, and the counts are returned in the original order of
+     * {@code bins}. If a bin value occurs more than once, only its first occurrence gets the count
+     * and the others get 0. The extra last element counts the values greater than every bin.
+     */
     static int[] histogram(double[] values, double[] bins) {
+        // positions of the bins in ascending order of their values (stable, so equal bins keep their order)
+        Integer[] order = new Integer[bins.length];
+        for (int i = 0; i < order.length; i++) {
+            order[i] = i;
+        }
+        Arrays.sort(order, (a, b) -> Double.compare(bins[a], bins[b]));
+        double[] sortedBins = new double[bins.length];
+        for (int i = 0; i < order.length; i++) {
+            sortedBins[i] = bins[order[i]];
+        }
+
         int[] histogram = new int[bins.length + 1];
         for (double val : values) {
-            histogram[findBin(val, bins) - 1]++;
+            int idx = findBin(val, sortedBins);
+            histogram[idx < sortedBins.length ? order[idx] : bins.length]++;
         }
         return histogram;
+    }
+
+    /**
+     * @return the index of the first element of {@code sortedBins} that is greater than or equal to
+     * {@code value}, or {@code sortedBins.length} if {@code value} is greater than every element
+     */
+    private static int findBin(double value, double[] sortedBins) {
+        int low = 0;
+        int high = sortedBins.length;
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (sortedBins[mid] < value) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        return low;
     }
 }

@@ -18,11 +18,22 @@
 package org.apache.poi.hssf.usermodel;
 
 import org.apache.poi.hssf.HSSFITestDataProvider;
+import org.apache.poi.hssf.model.InternalSheet;
+import org.apache.poi.hssf.record.DimensionsRecord;
+import org.apache.poi.hssf.record.UnknownRecord;
 import org.apache.poi.ss.usermodel.BaseTestFormulaEvaluatorHiddenRows;
+import org.apache.poi.ss.usermodel.Sheet;
 
 final class TestHSSFFormulaEvaluatorHiddenRows extends BaseTestFormulaEvaluatorHiddenRows {
 
     TestHSSFFormulaEvaluatorHiddenRows() {
         super(HSSFITestDataProvider.instance);
+    }
+
+    @Override
+    protected void applyFilter(Sheet sheet) {
+        InternalSheet records = ((HSSFSheet) sheet).getSheet();
+        UnknownRecord filterMode = new UnknownRecord(0x9B, new byte[0]);
+        records.getRecords().add(records.findFirstRecordLocBySid(DimensionsRecord.sid), filterMode);
     }
 }

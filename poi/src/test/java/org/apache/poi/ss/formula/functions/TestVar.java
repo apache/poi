@@ -21,12 +21,14 @@ import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
 import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 
 import static org.apache.poi.ss.util.Utils.addRow;
 import static org.apache.poi.ss.util.Utils.assertDouble;
+import static org.apache.poi.ss.util.Utils.assertError;
 
 /**
  * Testcase for functions: VAR.S(), VAR.P(), VARA(), VARPA()
@@ -74,6 +76,27 @@ public class TestVar {
             assertDouble(fe, cell, "VAR(A2:A7)", 12.666666666666666, 0.00000000001);
             assertDouble(fe, cell, "VARPA(A2:A7)", 17.222222222222225, 0.00000000001);
             assertDouble(fe, cell, "VARP(A2:A7)", 9.5, 0.00000000001);
+        }
+    }
+
+    @Test
+    void testSingleValue() throws IOException {
+        try (HSSFWorkbook wb = initWorkbook1()) {
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = wb.getSheetAt(0).getRow(0).createCell(12);
+            // the population variance of a single value is 0
+            assertDouble(fe, cell, "VARP(5)", 0);
+            assertDouble(fe, cell, "VAR.P(5)", 0);
+            assertDouble(fe, cell, "VARPA(5)", 0);
+            assertDouble(fe, cell, "VARP(A3)", 0);
+            assertDouble(fe, cell, "VARPA(A3)", 0);
+            assertDouble(fe, cell, "SUBTOTAL(11,A3)", 0);
+            // the sample variance needs at least two values
+            assertError(fe, cell, "VAR(5)", FormulaError.DIV0);
+            assertError(fe, cell, "VAR.S(5)", FormulaError.DIV0);
+            assertError(fe, cell, "VARA(5)", FormulaError.DIV0);
+            assertError(fe, cell, "VAR(A3)", FormulaError.DIV0);
+            assertError(fe, cell, "SUBTOTAL(10,A3)", FormulaError.DIV0);
         }
     }
 

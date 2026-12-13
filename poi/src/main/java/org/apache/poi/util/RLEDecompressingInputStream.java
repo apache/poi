@@ -87,7 +87,7 @@ public class RLEDecompressingInputStream extends InputStream {
         if (len == -1) {
             return -1;
         }
-        if (pos >= len) {
+        while (pos >= len) {
             if ((len = readChunk()) == -1) {
                 return -1;
             }
@@ -108,7 +108,7 @@ public class RLEDecompressingInputStream extends InputStream {
         int length = l;
         while (length > 0) {
             if (pos >= len) {
-                if ((len = readChunk()) == -1) {
+                if (len == -1 || (len = readChunk()) == -1) {
                     return offset > off ? offset - off : -1;
                 }
             }
@@ -155,6 +155,8 @@ public class RLEDecompressingInputStream extends InputStream {
      */
     private int readChunk() throws IOException {
         pos = 0;
+        // a chunk that fails to decode leaves the stream at its end, not with stale bytes in buf
+        len = -1;
         int w = readShort(in);
         if (w == -1 || w == 0) {
             return -1;
@@ -165,6 +167,11 @@ public class RLEDecompressingInputStream extends InputStream {
         }
         boolean rawChunk = (w & 0x8000) == 0;
         if (rawChunk) {
+            // MS-OVBA: an uncompressed chunk always holds exactly 4096 bytes
+            if (chunkSize != buf.length) {
+                throw new IllegalStateException(String.format(Locale.ROOT,
+                    "Uncompressed chunk must hold %d bytes, header gives %d", buf.length, chunkSize));
+            }
             if (IOUtils.readFully(in, buf, 0, chunkSize) < chunkSize) {
                 throw new IllegalStateException(String.format(Locale.ROOT, "Not enough bytes read, expected %d", chunkSize));
             }
@@ -186,7 +193,12 @@ public class RLEDecompressingInputStream extends InputStream {
                         // literal
                         final int b = in.read();
                         if (b == -1) {
-                            return -1;
+                            // truncated input: keep what was decompressed so far, as for a missing flag byte
+                            return outOffset;
+                        }
+                        if (outOffset >= buf.length) {
+                            throw new IllegalStateException(String.format(Locale.ROOT,
+                                "Decompressed chunk exceeds the maximum of %d bytes", buf.length));
                         }
                         buf[outOffset++] = (byte) b;
                         inOffset++;
@@ -194,12 +206,24 @@ public class RLEDecompressingInputStream extends InputStream {
                         // compressed token
                         int token = readShort(in);
                         if (token == -1) {
-                            return -1;
+                            return outOffset;
                         }
                         inOffset += 2;
                         int copyLenBits = getCopyLenBits(outOffset - 1);
                         int copyOffset = (token >> (copyLenBits)) + 1;
                         int copyLen = (token & (POWER2[copyLenBits] - 1)) + 3;
+                        // MS-OVBA 2.4.1.3.19: a CopyToken may only reference bytes already
+                        // decompressed in the current chunk, and a chunk never exceeds 4096 bytes
+                        if (copyOffset > outOffset) {
+                            throw new IllegalStateException(String.format(Locale.ROOT,
+                                "Copy token offset %d reaches before the start of the chunk (%d bytes decompressed)",
+                                copyOffset, outOffset));
+                        }
+                        if (copyLen > buf.length - outOffset) {
+                            throw new IllegalStateException(String.format(Locale.ROOT,
+                                "Copy token length %d at offset %d exceeds the maximum chunk size of %d bytes",
+                                copyLen, outOffset, buf.length));
+                        }
                         int startPos = outOffset - copyOffset;
                         int endPos = startPos + copyLen;
                         for (int i = startPos; i < endPos; i++) {
@@ -272,10 +296,46 @@ public class RLEDecompressingInputStream extends InputStream {
         return (b0 & 0xFF) | ((b1 & 0xFF) << 8) | ((b2 & 0xFF) << 16) | ((b3 & 0xFF) << 24);
     }
 
+    /**
+     * Decompresses the given MS-OVBA compressed data in full.
+     * <p>
+     * There is no limit on the size of the decompressed data, which can be several hundred times
+     * the size of the compressed data, and all of it is held in memory.
+     *
+     * @param compressed the compressed data, starting with the signature byte
+     * @return the decompressed data
+     * @throws IOException if the data cannot be read
+     * @throws IllegalArgumentException if the signature byte or a chunk header is invalid
+     * @throws IllegalStateException if the compressed data is invalid
+     * @deprecated POI 6.0.1, there is no limit on the size of the decompressed data. Use
+     * {@link #RLEDecompressingInputStream(InputStream)} and read it with a size limit instead,
+     * e.g. with {@link IOUtils#toByteArrayWithMaxLength(InputStream, int)}.
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public static byte[] decompress(byte[] compressed) throws IOException {
         return decompress(compressed, 0, compressed.length);
     }
 
+    /**
+     * Decompresses part of the given array of MS-OVBA compressed data in full.
+     * <p>
+     * There is no limit on the size of the decompressed data, which can be several hundred times
+     * the size of the compressed data, and all of it is held in memory.
+     *
+     * @param compressed the array holding the compressed data
+     * @param offset the position in {@code compressed} of the signature byte
+     * @param length the number of bytes of compressed data, including the signature byte
+     * @return the decompressed data
+     * @throws IOException if the data cannot be read
+     * @throws IllegalArgumentException if the signature byte or a chunk header is invalid
+     * @throws IllegalStateException if the compressed data is invalid
+     * @deprecated POI 6.0.1, there is no limit on the size of the decompressed data. Use
+     * {@link #RLEDecompressingInputStream(InputStream)} and read it with a size limit instead,
+     * e.g. with {@link IOUtils#toByteArrayWithMaxLength(InputStream, int)}.
+     */
+    @Deprecated
+    @Removal(version = "7.0.0")
     public static byte[] decompress(byte[] compressed, int offset, int length) throws IOException {
         try (UnsynchronizedByteArrayOutputStream out = UnsynchronizedByteArrayOutputStream.builder().get();
              InputStream instream = UnsynchronizedByteArrayInputStream.builder().setByteArray(compressed).setOffset(offset).setLength(length).get();

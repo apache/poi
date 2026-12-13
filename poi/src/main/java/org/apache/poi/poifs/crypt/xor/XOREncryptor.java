@@ -117,8 +117,9 @@ public class XOREncryptor extends Encryptor {
 
         @Override
         public void setNextRecordSize(int recordSize, boolean isPlain) {
-            if (recordEnd > 0 && !isPlain) {
-                // encrypt last record
+            if (recordEnd > 0) {
+                // obfuscate what is in the chunk of the last record - also when the next record
+                // is a plain one, as the bytes that were written as plain are put back afterwards
                 invokeCipher(Math.toIntExact(getPos()), true);
             }
             recordStart = Math.toIntExact(getTotalPos())+4;
@@ -137,7 +138,13 @@ public class XOREncryptor extends Encryptor {
                 return 0;
             }
 
-            final int start = Math.max(posInChunk-(recordEnd-recordStart), 0);
+            // The position in the stream of the first byte of the chunk. recordStart and recordEnd
+            // are positions in the stream too, and a record can begin in one chunk and end in a later one.
+            final int chunkStart = Math.toIntExact(getTotalPos()) - posInChunk;
+            // the part of the data of the current record which is in this chunk - the parts in
+            // earlier chunks have been handled, when those were written
+            final int start = Math.max(recordStart - chunkStart, 0);
+            final int end = Math.min(recordEnd - chunkStart, posInChunk);
 
             final SparseBitSet plainBytes = getPlainByteFlags();
             final byte[] xorArray = getEncryptionInfo().getEncryptor().getSecretKey().getEncoded();
@@ -154,10 +161,9 @@ public class XOREncryptor extends Encryptor {
              * the time we are about to write each of the bytes of the record data.
              * This (the value) is then incremented after each byte is written.
              */
-            // ... also need to handle invocation in case of a filled chunk
-            int xorArrayIndex = recordEnd+(start-recordStart);
+            int xorArrayIndex = (chunkStart + start) + (recordEnd - recordStart);
 
-            for (int i=start; i < posInChunk; i++) {
+            for (int i=start; i < end; i++) {
                 byte value = chunk[i];
                 value ^= xorArray[(xorArrayIndex++) & 0x0F];
                 value = rotateLeft(value, 8-3);
@@ -166,7 +172,7 @@ public class XOREncryptor extends Encryptor {
 
             if (plain != null) {
                 int i = plainBytes.nextSetBit(start);
-                while (i >= 0 && i < posInChunk) {
+                while (i >= 0 && i < end) {
                     chunk[i] = plain[i];
                     i = plainBytes.nextSetBit(i + 1);
                 }

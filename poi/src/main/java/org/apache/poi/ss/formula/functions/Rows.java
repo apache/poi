@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.RefEval;
@@ -31,12 +32,16 @@ public final class Rows extends Fixed1ArgFunction {
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0) {
 
         int result;
-        if (arg0 instanceof TwoDEval td) {
+        if (arg0 instanceof AreaEval ae) {
+            // the rows that are referred to, also when the area was cut short at the last row in use
+            result = ae.getReferencedHeight();
+        } else if (arg0 instanceof TwoDEval td) {
             result = td.getHeight();
-        } else if (arg0 instanceof RefEval) {
+        } else if (arg0 instanceof ErrorEval) {
+            return arg0;
+        } else {
+            // like Excel, a single value is an array of one row and one column
             result = 1;
-        } else { // anything else is not valid argument
-            return ErrorEval.VALUE_INVALID;
         }
         return new NumberEval(result);
     }

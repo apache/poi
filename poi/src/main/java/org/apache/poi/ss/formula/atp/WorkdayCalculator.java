@@ -17,9 +17,18 @@
 
 package org.apache.poi.ss.formula.atp;
 
+import org.apache.poi.ss.formula.functions.ExcelDates;
+import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.formula.eval.StringEval;
+import org.apache.poi.ss.formula.eval.OperandResolver;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
+import org.apache.poi.ss.formula.eval.EvaluationException;
+import org.apache.poi.ss.formula.eval.ErrorEval;
+import org.apache.poi.ss.formula.eval.BlankEval;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -103,6 +112,87 @@ public class WorkdayCalculator {
     }
 
     /**
+     * @return for each day of the week, from Monday, if it is in the weekend
+     */
+    static boolean[] standardWeekend() {
+        return new boolean[]{false, false, false, false, false, true, true};
+    }
+
+    /**
+     * Evaluates the weekend argument of NETWORKDAYS.INTL and WORKDAY.INTL.
+     *
+     * @return for each day of the week, from Monday, if it is in the weekend
+     */
+    static boolean[] evaluateWeekendArg(ValueEval arg, int srcCellRow, int srcCellCol) throws EvaluationException {
+        if (arg == MissingArgEval.instance || arg == BlankEval.instance) {
+            return standardWeekend();
+        }
+        ValueEval ve = OperandResolver.getSingleValue(arg, srcCellRow, srcCellCol);
+        boolean[] weekend = new boolean[7];
+        if (ve instanceof StringEval se) {
+            String days = se.getStringValue();
+            if (!days.matches("[01]{7}")) {
+                throw EvaluationException.invalidValue();
+            }
+            for (int i = 0; i < weekend.length; i++) {
+                weekend[i] = days.charAt(i) == '1';
+            }
+            return weekend;
+        }
+        Set<Integer> days = weekendTypeMap.get(OperandResolver.coerceDoubleToInt(OperandResolver.coerceValueToDouble(ve)));
+        if (days == null) {
+            throw new EvaluationException(ErrorEval.NUM_ERROR);
+        }
+        for (int day : days) {
+            // Sunday is 1 to Calendar
+            weekend[(day + 5) % 7] = true;
+        }
+        return weekend;
+    }
+
+    /**
+     * WORKDAY
+     *
+     * @throws EvaluationException (#NUM!) if the result is not a date of Excel
+     */
+    static double workday(double start, int workdays, boolean[] weekend, double[] holidays) throws EvaluationException {
+        Set<Double> holidayDays = wholeDays(holidays);
+        int direction = workdays < 0 ? -1 : 1;
+        double day = Math.floor(start);
+        while (workdays != 0) {
+            day = ExcelDates.checkSerial(day + direction);
+            if (!weekend[ExcelDates.dayOfWeek(day)] && !holidayDays.contains(day)) {
+                workdays -= direction;
+            }
+        }
+        return day;
+    }
+
+    /**
+     * NETWORKDAYS
+     */
+    static int networkdays(double start, double end, boolean[] weekend, double[] holidays) {
+        Set<Double> holidayDays = wholeDays(holidays);
+        double last = Math.floor(Math.max(start, end));
+        int workdays = 0;
+        for (double day = Math.floor(Math.min(start, end)); day <= last; day++) {
+            if (!weekend[ExcelDates.dayOfWeek(day)] && !holidayDays.contains(day)) {
+                workdays++;
+            }
+        }
+        // Excel returns the negative number of workdays when start_date is after end_date
+        return start > end ? -workdays : workdays;
+    }
+
+    private static Set<Double> wholeDays(double[] dates) {
+        Set<Double> days = new HashSet<>();
+        for (double date : dates) {
+            days.add(Math.floor(date));
+        }
+        return days;
+    }
+
+    /**
      * Calculate the workday past x workdays from a starting date, considering a range of holidays.
      * Uses Sat/Sun weekend.
      *
@@ -173,11 +263,15 @@ public class WorkdayCalculator {
      */
     protected int calculateNonWeekendHolidays(double start, double end, double[] holidays) {
         int nonWeekendHolidays = 0;
-        double startDay = Math.min(start, end);
-        double endDay = Math.max(end, start);
+        // dates are whole days: a time of day in start, end or a holiday is dropped
+        double startDay = Math.floor(Math.min(start, end));
+        double endDay = Math.floor(Math.max(end, start));
+        // a day listed more than once, at the same or at another time of day, is still only one holiday
+        Set<Double> counted = new HashSet<>();
         for (double holiday : holidays) {
-            if (isInARange(startDay, endDay, holiday)) {
-                if (!isWeekend(holiday)) {
+            double holidayDay = Math.floor(holiday);
+            if (isInARange(startDay, endDay, holidayDay) && counted.add(holidayDay)) {
+                if (!isWeekend(holidayDay)) {
                     nonWeekendHolidays++;
                 }
             }
@@ -210,7 +304,7 @@ public class WorkdayCalculator {
      */
     protected boolean isHoliday(double aDate, double[] holidays) {
         for (double holiday : holidays) {
-            if (Math.round(holiday) == Math.round(aDate)) {
+            if (Math.floor(holiday) == Math.floor(aDate)) {
                 return true;
             }
         }

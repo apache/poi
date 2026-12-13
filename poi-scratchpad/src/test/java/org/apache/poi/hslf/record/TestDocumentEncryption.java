@@ -17,8 +17,12 @@
 
 package org.apache.poi.hslf.record;
 
+import java.io.File;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 
@@ -39,8 +43,10 @@ import org.apache.poi.poifs.crypt.EncryptionInfo;
 import org.apache.poi.poifs.crypt.HashAlgorithm;
 import org.apache.poi.poifs.crypt.cryptoapi.CryptoAPIDecryptor;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
+import org.apache.poi.util.TempFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -107,6 +113,71 @@ public class TestDocumentEncryption {
                     assertArrayEquals(picsExpected.get(i).getRawData(), picsActual.get(i).getRawData());
                 }
             }
+        }
+    }
+
+    @Test
+    void cryptoAPIResaveUsesFreshSalt() throws Exception {
+        String pptFile = "Password_Protected-hello.ppt";
+        char[] password = "hello".toCharArray();
+        byte[] salt1;
+        UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get();
+        try (POIFSFileSystem fs = new POIFSFileSystem(slTests.getFile(pptFile), true);
+             HSLFSlideShowImpl hss = new HSLFSlideShowImpl(fs, password)) {
+            salt1 = hss.getDocumentEncryptionAtom().getEncryptionInfo().getVerifier().getSalt().clone();
+            hss.setOutputPassword(password);
+            hss.write(bos);
+        }
+
+        // re-saving with the same password must not re-use the key stream of the loaded file
+        try (POIFSFileSystem fs = new POIFSFileSystem(bos.toInputStream());
+             HSLFSlideShowImpl hss = new HSLFSlideShowImpl(fs, password);
+             HSLFSlideShow ppt = new HSLFSlideShow(hss)) {
+            byte[] salt2 = hss.getDocumentEncryptionAtom().getEncryptionInfo().getVerifier().getSalt();
+            assertFalse(Arrays.equals(salt1, salt2), "each save must use a new salt");
+            assertFalse(ppt.getSlides().isEmpty());
+        }
+    }
+
+    /**
+     * An encrypted slideshow can be written to the file it was opened from, more than once
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "Password_Protected-hello.ppt, hello",
+        "Password_Protected-56-hello.ppt, hello",
+        "Password_Protected-np-hello.ppt, hello",
+        "cryptoapi-proc2356.ppt, crypto"
+    })
+    void cryptoAPIWriteInPlace(String pptFile, String pass) throws Exception {
+        char[] password = pass.toCharArray();
+        String title;
+        int pictures;
+        byte[] salt1;
+        File file = TempFile.createTempFile("encrypted-in-place", ".ppt");
+        try {
+            Files.copy(slTests.getFile(pptFile).toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            try (POIFSFileSystem fs = new POIFSFileSystem(file, false);
+                 HSLFSlideShowImpl hss = new HSLFSlideShowImpl(fs, password)) {
+                title = hss.getSummaryInformation().getTitle();
+                pictures = hss.getPictureData().size();
+                salt1 = hss.getDocumentEncryptionAtom().getEncryptionInfo().getVerifier().getSalt().clone();
+                hss.setOutputPassword(password);
+                hss.write();
+                hss.write();
+            }
+
+            try (POIFSFileSystem fs = new POIFSFileSystem(file, true);
+                 HSLFSlideShowImpl hss = new HSLFSlideShowImpl(fs, password);
+                 HSLFSlideShow ppt = new HSLFSlideShow(hss)) {
+                byte[] salt2 = hss.getDocumentEncryptionAtom().getEncryptionInfo().getVerifier().getSalt();
+                assertFalse(Arrays.equals(salt1, salt2), "each save must use a new salt");
+                assertFalse(ppt.getSlides().isEmpty());
+                assertEquals(title, hss.getSummaryInformation().getTitle());
+                assertEquals(pictures, hss.getPictureData().size());
+            }
+        } finally {
+            Files.deleteIfExists(file.toPath());
         }
     }
 

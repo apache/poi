@@ -174,27 +174,25 @@ public final class Biff8DecryptingStream implements BiffHeaderInput, LittleEndia
         return ccis.getPos();
     }
 
+    // records of the revision stream which have no record class
+    private static final int SID_RRD_HEAD = 0x0138;
+    private static final int SID_USR_EXCL = 0x0194;
+    private static final int SID_FILE_LOCK = 0x0195;
+    private static final int SID_RRD_INFO = 0x0196;
+
     /**
+     * The records which [MS-XLS] 2.2.10 lists as never obfuscated or encrypted, in any of the
+     * streams of BIFF records: BOF, FilePass, UsrExcl, FileLock, InterfaceHdr, RRDInfo and RRDHead.
+     * <p>
      * TODO: Additionally, the lbPlyPos (position_of_BOF) field of the BoundSheet8 record MUST NOT be encrypted.
      *
      * @return {@code true} if record type specified by {@code sid} is never encrypted
      */
     public static boolean isNeverEncryptedRecord(int sid) {
         return switch (sid) {
-            // sheet BOFs for sure
-            // TODO - find out about chart BOFs
-
-            // don't know why this record doesn't seem to get encrypted
-
-            case BOFRecord.sid, InterfaceHdrRecord.sid, FilePassRecord.sid ->
-                // this only really counts when writing because FILEPASS is read early
-
-                // UsrExcl(0x0194)
-                // FileLock
-                // RRDInfo(0x0196)
-                // RRDHead(0x0138)
-
-                    true;
+            // FILEPASS only really counts when writing, because it is read early
+            case BOFRecord.sid, InterfaceHdrRecord.sid, FilePassRecord.sid,
+                 SID_USR_EXCL, SID_FILE_LOCK, SID_RRD_INFO, SID_RRD_HEAD -> true;
             default -> false;
         };
     }

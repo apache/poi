@@ -17,6 +17,9 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 import org.apache.poi.ss.formula.eval.AreaEval;
@@ -24,6 +27,7 @@ import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.NumericValueEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
@@ -31,7 +35,6 @@ import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.StringValueEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DataFormatter;
-import org.apache.poi.ss.usermodel.DateUtil;
 
 public abstract class TextFunction implements Function {
     protected static final DataFormatter formatter = new DataFormatter();
@@ -96,14 +99,14 @@ public abstract class TextFunction implements Function {
             int arg;
             try {
                 arg = evaluateIntArg(arg0, srcRowIndex, srcColumnIndex);
-                if (arg < 0 || arg >= 256) {
+                if (arg < 1 || arg >= 256) {
                     throw new EvaluationException(ErrorEval.VALUE_INVALID);
                 }
 
             } catch (EvaluationException e) {
                 return e.getErrorEval();
             }
-            return new StringEval(String.valueOf((char)arg));
+            return new StringEval(String.valueOf(CharacterFunctions.fromAnsi(arg)));
         }
     };
 
@@ -124,7 +127,10 @@ public abstract class TextFunction implements Function {
     public static final Function UPPER = new SingleArgTextFunc() {
         @Override
         protected ValueEval evaluate(String arg) {
-            return new StringEval(arg.toUpperCase(Locale.ROOT));
+            // each character on its own: in Excel, unlike in Java, the upper case of "\u00df" is not "SS"
+            StringBuilder sb = new StringBuilder(arg.length());
+            arg.codePoints().map(Character::toUpperCase).forEach(sb::appendCodePoint);
+            return new StringEval(sb.toString());
         }
     };
 
@@ -161,13 +167,13 @@ public abstract class TextFunction implements Function {
      * An implementation of the TRIM function:
      * Removes leading and trailing spaces from value if evaluated operand
      *  value is string. Since POI 5.1.0, this also trims double spaces so that only 1
-     *  is kept (https://bz.apache.org/bugzilla/show_bug.cgi?id=65230).
+     *  is kept, and other white space such as tabs is not removed (https://bz.apache.org/bugzilla/show_bug.cgi?id=65230).
      * Author: Manda Wilson &lt; wilson at c bio dot msk cc dot org &gt;
      */
     public static final Function TRIM = new SingleArgTextFunc() {
         @Override
         protected ValueEval evaluate(String arg) {
-            return new StringEval(arg.trim().replaceAll(" +", " "));
+            return new StringEval(arg.replaceAll(" +", " ").replaceAll("^ | \\z", ""));
         }
     };
 
@@ -244,7 +250,7 @@ public abstract class TextFunction implements Function {
             if (startIx > len) {
                 return new StringEval("");
             }
-            int endIx = Math.min(startIx + numChars, len);
+            int endIx = (int) Math.min((long) startIx + numChars, len);
             String result = text.substring(startIx, endIx);
             return new StringEval(result);
         }
@@ -365,7 +371,7 @@ public abstract class TextFunction implements Function {
                     Double valueDouble = null;
                     String evaluated = null;
 
-                    if (valueVe == BlankEval.instance) {
+                    if (valueVe == BlankEval.instance || valueVe == MissingArgEval.instance) {
                         valueDouble = 0.0;
                     } else if (valueVe instanceof BoolEval be) {
                         evaluated = be.getStringValue();
@@ -376,7 +382,7 @@ public abstract class TextFunction implements Function {
                         valueDouble = OperandResolver.parseDouble(evaluated);
                         if (valueDouble == null) {
                             try {
-                                valueDouble = DateUtil.parseDateTime(evaluated);
+                                valueDouble = OperandResolver.parseDateTime(evaluated);
                             } catch (Exception ignored) {
                             }
                         }
@@ -404,7 +410,7 @@ public abstract class TextFunction implements Function {
             final String format;
             if (!(ve instanceof BoolEval) && (ve instanceof StringValueEval sve)) {
                 format = sve.getStringValue();
-            } else if (ve == BlankEval.instance) {
+            } else if (ve == BlankEval.instance || ve == MissingArgEval.instance) {
                 format = "";
             } else {
                 throw new IllegalArgumentException("Unexpected eval class (" + ve.getClass().getName() + ")");
@@ -414,7 +420,22 @@ public abstract class TextFunction implements Function {
         }
     };
 
+    /**
+     * Folds the case of each character on its own, so that positions stay the same: the upper case of a string
+     * may be longer than it, as that of "\u00df" is "SS".
+     */
+    static String foldCase(String text) {
+        char[] chars = text.toCharArray();
+        for (int i = 0; i < chars.length; i++) {
+            chars[i] = (char) Character.toLowerCase(Character.toUpperCase((int) chars[i]));
+        }
+        return new String(chars);
+    }
+
     private static final class SearchFind extends Var2or3ArgFunction {
+
+        /** pattern token for {@code ?}: any single character */
+        private static final int ANY_CHAR = -1;
 
         private final boolean _isCaseSensitive;
 
@@ -451,17 +472,91 @@ public abstract class TextFunction implements Function {
         }
 
         private ValueEval eval(String haystack, String needle, int startIndex) {
+            if (startIndex > haystack.length()) {
+                return ErrorEval.VALUE_INVALID;
+            }
             int result;
             if (_isCaseSensitive) {
                 result = haystack.indexOf(needle, startIndex);
+            } else if (hasWildcard(needle)) {
+                result = wildcardIndexOf(foldCase(haystack), foldCase(needle), startIndex);
             } else {
-                result = haystack.toUpperCase(Locale.ROOT)
-                       .indexOf(needle.toUpperCase(Locale.ROOT), startIndex);
+                result = foldCase(haystack).indexOf(foldCase(needle), startIndex);
             }
             if (result == -1) {
                 return ErrorEval.VALUE_INVALID;
             }
             return new NumberEval(result + 1.);
+        }
+
+        private static boolean hasWildcard(String needle) {
+            return needle.indexOf('?') >= 0 || needle.indexOf('*') >= 0 || needle.indexOf('~') >= 0;
+        }
+
+        /**
+         * Search with the Excel wildcards (callers fold the case of both strings first): {@code ?} matches any single character,
+         * {@code *} any sequence of characters, and {@code ~} is dropped and makes the character after it
+         * literal (so {@code ~?}, {@code ~*} and {@code ~~} match {@code ?}, {@code *} and {@code ~}, and
+         * {@code ~b} matches {@code b}). A {@code ~} at the end of the pattern is kept as a plain character.
+         * <p>
+         * The pattern is split at each {@code *}. The first part must match at the returned position,
+         * and each later part is taken at its earliest occurrence after the previous one. If that fails
+         * for the first position where the first part matches, it fails for every later position too.
+         *
+         * @return the 0-based index of the first match at or after {@code startIndex}, or -1
+         */
+        private static int wildcardIndexOf(String haystack, String pattern, int startIndex) {
+            List<int[]> parts = new ArrayList<>();
+            int[] part = new int[pattern.length()];
+            int partLength = 0;
+            for (int i = 0; i < pattern.length(); i++) {
+                char ch = pattern.charAt(i);
+                if (ch == '*') {
+                    parts.add(Arrays.copyOf(part, partLength));
+                    partLength = 0;
+                    continue;
+                }
+                if (ch == '?') {
+                    part[partLength++] = ANY_CHAR;
+                    continue;
+                }
+                if (ch == '~' && i + 1 < pattern.length()) {
+                    // Excel drops the tilde and takes the next character literally, whatever it is
+                    i++;
+                    ch = pattern.charAt(i);
+                }
+                part[partLength++] = ch;
+            }
+            parts.add(Arrays.copyOf(part, partLength));
+
+            int[] first = parts.get(0);
+            for (int start = startIndex; start + first.length <= haystack.length(); start++) {
+                if (!matchesAt(haystack, start, first)) {
+                    continue;
+                }
+                int pos = start + first.length;
+                for (int p = 1; p < parts.size(); p++) {
+                    int[] next = parts.get(p);
+                    while (pos + next.length <= haystack.length() && !matchesAt(haystack, pos, next)) {
+                        pos++;
+                    }
+                    if (pos + next.length > haystack.length()) {
+                        return -1;
+                    }
+                    pos += next.length;
+                }
+                return start;
+            }
+            return -1;
+        }
+
+        private static boolean matchesAt(String haystack, int start, int[] part) {
+            for (int i = 0; i < part.length; i++) {
+                if (part[i] != ANY_CHAR && part[i] != haystack.charAt(start + i)) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 
@@ -481,12 +576,15 @@ public abstract class TextFunction implements Function {
     public static final Function FIND = new SearchFind(true);
 
     /**
-     * Implementation of the FIND() function.<p>
+     * Implementation of the SEARCH() function.<p>
      *
      * <b>Syntax</b>:<br>
      * <b>SEARCH</b>(<b>find_text</b>, <b>within_text</b>, start_num)<p>
      *
-     * SEARCH is a case-insensitive version of FIND()
+     * SEARCH is a case-insensitive version of FIND() that also accepts the wildcards {@code ?}
+     * (any single character) and {@code *} (any sequence of characters) in {@code find_text}.
+     * A tilde ({@code ~}) is dropped and makes the character after it literal, so {@code ~?}, {@code ~*}
+     * and {@code ~~} find {@code ?}, {@code *} and {@code ~}.
      */
     public static final Function SEARCH = new SearchFind(false);
 }

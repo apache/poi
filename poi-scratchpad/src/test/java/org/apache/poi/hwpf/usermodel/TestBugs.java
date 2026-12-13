@@ -806,9 +806,9 @@ class TestBugs {
             out.flush();
 
             POITextExtractor extractor = ExtractorFactory.createExtractor(new ByteArrayInputStream(out.toByteArray()));
-            assertThrows(IllegalArgumentException.class,
-                    () -> /*String text =*/ extractor.getText());
-            // assertFalse(text.contains("_TEST_"), "Had: " + text);
+            // the extraction no longer fails, but the replaced text is still not written
+            String text = extractor.getText();
+            assertContains(text, "_TEST_");
         }
     }
 }

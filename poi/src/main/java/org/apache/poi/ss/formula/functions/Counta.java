@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -58,11 +59,15 @@ public final class Counta implements Function {
         int temp = 0;
 
         for (ValueEval arg : args) {
-            temp += CountUtils.countArg(arg, _predicate);
-
+            // Excel counts the empty values of arrays that functions give, like VSTACK(A1:A3),
+            // though not empty cells
+            boolean array = arg instanceof CacheAreaEval && _predicate == defaultPredicate;
+            temp += CountUtils.countArg(arg, array ? ANY_VALUE : _predicate);
         }
         return new NumberEval(temp);
     }
+
+    private static final I_MatchPredicate ANY_VALUE = valueEval -> true;
 
     private static final I_MatchPredicate defaultPredicate = valueEval -> {
         // Note - observed behavior of Excel:
@@ -82,10 +87,10 @@ public final class Counta implements Function {
         }
 
         /**
-         * don't count cells that are subtotals
+         * don't count cells that are subtotals or in filtered rows
          */
         public boolean matches(TwoDEval areEval, int rowIndex, int columnIndex) {
-            return !areEval.isSubTotal(rowIndex, columnIndex);
+            return !areEval.isSubTotal(rowIndex, columnIndex) && !areEval.isRowFiltered(rowIndex);
         }
     };
 

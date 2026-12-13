@@ -17,6 +17,7 @@
 package org.apache.poi.ss.format;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.FieldPosition;
@@ -42,6 +43,8 @@ import org.apache.poi.util.LocaleUtil;
  */
 public class CellNumberFormatter extends CellFormatter {
     private static final Logger LOG = PoiLogManager.getLogger(CellNumberFormatter.class);
+    // the largest numerator Excel shows for an improper fraction, the maximum unsigned 32-bit int
+    private static final long MAX_IMPROPER_NUMERATOR = 0xFFFFFFFFL;
 
     private final String desc;
     private final String printfFmt;
@@ -146,7 +149,7 @@ public class CellNumberFormatter extends CellFormatter {
     public CellNumberFormatter(Locale locale, String format) {
         super(locale, format);
 
-        CellNumberPartHandler ph = new CellNumberPartHandler();
+        CellNumberPartHandler ph = new CellNumberPartHandler(format);
         StringBuffer descBuf = CellFormatPart.parseFormat(format, CellFormatType.NUMBER, ph);
 
         exponent = ph.getExponent();
@@ -157,6 +160,8 @@ public class CellNumberFormatter extends CellFormatter {
         if ((ph.getDecimalPoint() != null || ph.getExponent() != null) && ph.getSlash() != null) {
             slash = null;
             numerator = null;
+            // the / is text, and not one of the digits after the decimal point
+            specials.remove(ph.getSlash());
         } else {
             slash = ph.getSlash();
             numerator = ph.getNumerator();
@@ -335,7 +340,7 @@ public class CellNumberFormatter extends CellFormatter {
     }
 
     private static int maxValue(List<Special> s) {
-        return Math.toIntExact(Math.round(Math.pow(10, s.size()) - 1));
+        return Math.toIntExact(Math.round(Math.pow(10, Math.min(s.size(), SimpleFraction.MAX_DENOMINATOR_DIGITS)) - 1));
     }
 
     private List<Special> specialsFor(int pos, int takeFirst) {
@@ -451,6 +456,10 @@ public class CellNumberFormatter extends CellFormatter {
 
     @Override
     public void formatValue(StringBuffer toAppendTo, Object valueObject) {
+        if (!(valueObject instanceof Number)) {
+            throw new IllegalArgumentException("Expected object of type number for format " + format + ", but had: " + valueObject);
+        }
+
         BigDecimal bd = BigDecimal.valueOf(((Number) valueObject).doubleValue()).multiply(BigDecimal.valueOf(scale));
         double value = bd.doubleValue();
 
@@ -473,8 +482,8 @@ public class CellNumberFormatter extends CellFormatter {
                 value = 0;
             } else {
                 fractional = value % 1.0;
-                //noinspection SillyAssignment
-                value = (long) value;
+                // not a cast to long, which shows a value above Long.MAX_VALUE as 9223372036854775807
+                value = Math.floor(value);
             }
         }
 
@@ -544,6 +553,10 @@ public class CellNumberFormatter extends CellFormatter {
                     while (deletedChars.get(delPos)) {
                         delPos++;
                         modPos++;
+                    }
+
+                    if (nextChange.getEnd() == null) {
+                        throw new IllegalArgumentException("Cannot apply format, end could not determined for format: " + format);
                     }
 
                     // delete end point in original
@@ -661,6 +674,14 @@ public class CellNumberFormatter extends CellFormatter {
     @SuppressWarnings("unchecked")
     private void writeFraction(double value, StringBuffer result,
             double fractional, StringBuffer output, Set<CellNumberStringMod> mods) {
+        // the fraction is worked out with ints, so for an improper fraction of a large value it is worked out
+        // for the part after the whole number, and the whole number is added to the numerator when it is written
+        BigInteger wholeNumber = null;
+        if (improperFraction && fractional * Math.max(fixedDenominator, 1) >= Integer.MAX_VALUE) {
+            double floor = Math.floor(fractional);
+            wholeNumber = new BigDecimal(floor).toBigInteger();
+            fractional -= floor;
+        }
 
         // Work out the fraction first, as it can round to 0, or up to 1
         int n;
@@ -677,6 +698,15 @@ public class CellNumberFormatter extends CellFormatter {
             // a fixed denominator is always used, without reducing the fraction (2/4 stays 2/4)
             d = fixedDenominator;
             n = Math.toIntExact(Math.round(fractional * d));
+        } else if (improperFraction && wholeNumber == null) {
+            // Excel stops before an improper fraction's numerator exceeds an unsigned 32-bit int:
+            // 300000.707106781 is 2435705741/8119, where the next fraction would be 5880013860/19601
+            double floor = Math.floor(fractional);
+            wholeNumber = BigInteger.valueOf((long) floor);
+            SimpleFraction frac = SimpleFraction.buildFractionMaxDenominator(fractional - floor, maxDenominator + 1,
+                    (long) floor, MAX_IMPROPER_NUMERATOR);
+            n = frac.getNumerator();
+            d = frac.getDenominator();
         } else {
             // buildFractionMaxDenominator only gives denominators below the maximum it is passed, so pass
             // 10^digits, as FractionFormat does: e.g. "??/??" shows 0.99 as 98/99, where 99 would give 1/1
@@ -743,7 +773,9 @@ public class CellNumberFormatter extends CellFormatter {
             if (improperFraction) {
                 n = Math.toIntExact(n + Math.round(value * d));
             }
-            writeSingleInteger(numeratorFmt, n, output, numeratorSpecials, mods);
+            Number numerator = wholeNumber == null ? (Number) n
+                    : wholeNumber.multiply(BigInteger.valueOf(d)).add(BigInteger.valueOf(n));
+            writeSingleInteger(numeratorFmt, numerator, output, numeratorSpecials, mods);
             if (fixedDenominator == 0) {
                 // a fixed denominator is already in the output
                 writeDenominator(d, output, mods);
@@ -806,7 +838,7 @@ public class CellNumberFormatter extends CellFormatter {
         }
     }
 
-    private void writeSingleInteger(String fmt, int num, StringBuffer output, List<Special> numSpecials, Set<CellNumberStringMod> mods) {
+    private void writeSingleInteger(String fmt, Number num, StringBuffer output, List<Special> numSpecials, Set<CellNumberStringMod> mods) {
 
         StringBuffer sb = new StringBuffer();
         try (Formatter formatter = new Formatter(sb, locale)) {

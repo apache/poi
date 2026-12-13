@@ -101,7 +101,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      */
     private Map<Integer, CTCellFormula> sharedFormulas;
     private SortedMap<String,XSSFTable> tables;
-    private List<CellRangeAddress> arrayFormulas;
+    private ArrayFormulaRanges arrayFormulas;
     private final XSSFDataValidationHelper dataValidationHelper;
     private XSSFVMLDrawing xssfvmlDrawing;
     private CellRangeAddress dimensionOverride;
@@ -200,7 +200,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         _rows.clear();
         tables = new TreeMap<>();
         sharedFormulas = new HashMap<>();
-        arrayFormulas = new ArrayList<>();
+        arrayFormulas = new ArrayFormulaRanges();
         for (CTRow row : worksheetParam.getSheetData().getRowArray()) {
             XSSFRow r = new XSSFRow(row, this);
             // Performance optimization: explicit boxing is slightly faster than auto-unboxing, though may use more memory
@@ -226,17 +226,101 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
                     getPackagePart().getRelationshipsByType(XSSFRelation.SHEET_HYPERLINKS.getRelation());
 
             // Turn each one into a XSSFHyperlink
+            Map<PackageRelationship, XSSFHyperlink> linksByRel = new IdentityHashMap<>();
             for(CTHyperlink hyperlink : worksheet.getHyperlinks().getHyperlinkArray()) {
                 PackageRelationship hyperRel = null;
                 if(hyperlink.getId() != null) {
                     hyperRel = hyperRels.getRelationshipByID(hyperlink.getId());
                 }
 
-                hyperlinks.add( new XSSFHyperlink(hyperlink, hyperRel) );
+                XSSFHyperlink link = new XSSFHyperlink(hyperlink, hyperRel);
+                link.setSheet(this);
+                if (hyperRel != null) {
+                    // several hyperlinks can refer to the same relationship
+                    XSSFHyperlink first = linksByRel.putIfAbsent(hyperRel, link);
+                    if (first != null) {
+                        first.markRelationshipShared();
+                        link.markRelationshipShared();
+                    }
+                }
+                hyperlinks.add(link);
             }
         } catch (InvalidFormatException e){
             throw new POIXMLException(e);
         }
+    }
+
+    /**
+     * Add the relationship for the new address of a hyperlink of this sheet and remove the one it
+     * had, as that still holds the old target. A new relationship id is used, so that references
+     * to the old one, e.g. in a sheet already cloned from this one, keep resolving.
+     *
+     * @param hyperlink the hyperlink whose address changed
+     * @param address the new address
+     * @return the new relationship, {@code null} if this sheet has no package part yet
+     */
+    PackageRelationship replaceHyperlinkRelation(XSSFHyperlink hyperlink, String address) {
+        PackagePart part = getPackagePart();
+        if (part == null) {
+            return null;
+        }
+
+        PackageRelationship rel =
+            part.addExternalRelationship(address, XSSFRelation.SHEET_HYPERLINKS.getRelation());
+        removeHyperlinkRelation(hyperlink);
+        return rel;
+    }
+
+    /**
+     * Remove the relationship of a hyperlink that was removed or got a new address, as it still
+     * holds the link target. Only the relationship the hyperlink itself held is removed, and only
+     * if it belongs to this sheet and no other hyperlink refers to it anymore, e.g. a hyperlink
+     * shared with another sheet or the copies {@link #removeHyperlink(int, int)} creates when a
+     * hyperlink is removed from part of its cell range.
+     *
+     * @param hyperlink the hyperlink that no longer uses its relationship
+     */
+    private void removeHyperlinkRelation(XSSFHyperlink hyperlink) {
+        PackageRelationship rel = hyperlink.getExternalRelationship();
+        PackagePart part = getPackagePart();
+        if (rel == null || part == null || !part.equals(rel.getSource())
+            // the relationship was removed already, and its id may have been given to another one since
+            || !rel.equals(part.getRelationship(rel.getId()))) {
+            return;
+        }
+
+        // a hyperlink that was never copied holds its relationship alone, so the hyperlinks of the
+        // workbook are only searched for a shared one, which keeps removing many hyperlinks linear
+        if (hyperlink.isRelationshipShared() && isHeldByAnotherHyperlink(hyperlink, rel)) {
+            return;
+        }
+
+        // removeReferenceRelationship keeps the reference relationships of this part in sync with
+        // the package, it only knows the relationships the sheet was read with
+        if (!removeReferenceRelationship(rel.getId())) {
+            part.removeRelationship(rel.getId());
+        }
+    }
+
+    /**
+     * @return whether a hyperlink of the workbook other than {@code hyperlink} refers to {@code rel}
+     */
+    private boolean isHeldByAnotherHyperlink(XSSFHyperlink hyperlink, PackageRelationship rel) {
+        for (Sheet sheet : getWorkbook()) {
+            if (!(sheet instanceof XSSFSheet)) {
+                continue;
+            }
+            List<XSSFHyperlink> links = ((XSSFSheet) sheet).hyperlinks;
+            if (links == null) {
+                continue;
+            }
+            for (XSSFHyperlink other : links) {
+                if (other != hyperlink && rel.equals(other.getExternalRelationship())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -1465,6 +1549,8 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      * Validate the password against the stored hash, the hashing method will be determined
      *  by the existing password attributes
      * @return true, if the hashes match (... though original password may differ ...)
+     * @throws org.apache.poi.EncryptedDocumentException if the stored spin count is outside the range allowed by
+     *  {@link org.apache.poi.poifs.crypt.agile.AgileEncryptionVerifier#getMaxSpinCount()}
      */
     public boolean validateSheetPassword(String password) {
         if (!isSheetProtectionEnabled()) {
@@ -1965,6 +2051,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      * Removes a merged region of cells (hence letting them free)
      *
      * @param index of the region to unmerge
+     * @throws IllegalArgumentException if the sheet has merged regions, but none at {@code index}
      */
     @Override
     public void removeMergedRegion(int index) {
@@ -1974,7 +2061,10 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
 
         CTMergeCells ctMergeCells = worksheet.getMergeCells();
         int size = ctMergeCells.sizeOfMergeCellArray();
-        assert(0 <= index && index < size);
+        if (index < 0 || index >= size) {
+            throw new IllegalArgumentException("Specified merged region index " + index
+                    + " is outside the allowable range (0.." + (size - 1) + ")");
+        }
         if (size > 1) {
             ctMergeCells.removeMergeCell(index);
             ctMergeCells.setCount(ctMergeCells.getCount() - 1);
@@ -3635,9 +3725,29 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      * this method, you will need to call {@link XSSFHyperlink#setCellReference(String)} to
      * explicitly cell the value, eg B2 or B2:C3 (the 4 cells with B2 at top left and C3 at bottom right)
      *
+     * <p>
+     * A hyperlink belongs to one sheet. If it is still on another sheet, that sheet keeps a copy
+     * of it, with the same cells and address, and the hyperlink itself moves to this sheet.
+     *
      * @param hyperlink the link to add
      */
     public void addHyperlink(XSSFHyperlink hyperlink) {
+        XSSFSheet previous = hyperlink.getSheet();
+        if (previous != null && previous != this && previous.hyperlinks != null) {
+            // the hyperlink has one XML bean and one relationship, which can only refer to the
+            // relationships of one sheet, so the other sheet can't go on writing the same object
+            List<XSSFHyperlink> links = previous.hyperlinks;
+            for (int i = 0; i < links.size(); i++) {
+                if (links.get(i) == hyperlink) {
+                    XSSFHyperlink copy = new XSSFHyperlink(hyperlink);
+                    copy.setSheet(previous);
+                    links.set(i, copy);
+                }
+            }
+            // its XML can belong to the worksheet XML of the other sheet, which replaces it when written
+            hyperlink.detachFromSheetXml();
+        }
+        hyperlink.setSheet(this);
         hyperlinks.add(hyperlink);
     }
 
@@ -3649,7 +3759,14 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      * @since 5.1.0
      */
     public void removeHyperlink(XSSFHyperlink hyperlink) {
-        hyperlinks.remove(hyperlink);
+        if (hyperlinks.remove(hyperlink)) {
+            // the relationship still holds the link target
+            removeHyperlinkRelation(hyperlink);
+            // the hyperlink no longer belongs to this sheet, so changing its address must not add a
+            // relationship to it, and its XML must not depend on this sheet's
+            hyperlink.setSheet(null);
+            hyperlink.detachFromSheetXml();
+        }
     }
 
     /**
@@ -3694,8 +3811,8 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
                 }
                 if (hyperlink.getFirstRow() < row) {
                     XSSFHyperlink newLink = new XSSFHyperlink(hyperlink);
-                    int firstColumn = leftCreated ? row : hyperlink.getFirstColumn();
-                    int lastColumn = rightCreated ? row : hyperlink.getLastColumn();
+                    int firstColumn = leftCreated ? column : hyperlink.getFirstColumn();
+                    int lastColumn = rightCreated ? column : hyperlink.getLastColumn();
                     newLink.setFirstColumn(firstColumn);
                     newLink.setLastColumn(lastColumn);
                     newLink.setFirstRow(hyperlink.getFirstRow());
@@ -3704,8 +3821,8 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
                 }
                 if (hyperlink.getLastRow() > row) {
                     XSSFHyperlink newLink = new XSSFHyperlink(hyperlink);
-                    int firstColumn = leftCreated ? row : hyperlink.getFirstColumn();
-                    int lastColumn = rightCreated ? row : hyperlink.getLastColumn();
+                    int firstColumn = leftCreated ? column : hyperlink.getFirstColumn();
+                    int lastColumn = rightCreated ? column : hyperlink.getLastColumn();
                     newLink.setFirstColumn(firstColumn);
                     newLink.setLastColumn(lastColumn);
                     newLink.setFirstRow(row + 1);
@@ -4296,25 +4413,12 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     }
 
     /* package */ boolean isCellInArrayFormulaContext(XSSFCell cell) {
-        final int rowIndex = cell.getRowIndex();
-        final int columnIndex = cell.getColumnIndex();
-        for (CellRangeAddress range : arrayFormulas) {
-            if (range.isInRange(rowIndex, columnIndex)) {
-                return true;
-            }
-        }
-        return false;
+        return arrayFormulas.find(cell.getRowIndex(), cell.getColumnIndex()) != null;
     }
 
     /* package */ XSSFCell getFirstCellInArrayFormula(XSSFCell cell) {
-        final int rowIndex = cell.getRowIndex();
-        final int columnIndex = cell.getColumnIndex();
-        for (CellRangeAddress range : arrayFormulas) {
-            if (range.isInRange(rowIndex, columnIndex)) {
-                return getRow(range.getFirstRow()).getCell(range.getFirstColumn());
-            }
-        }
-        return null;
+        CellRangeAddress range = arrayFormulas.find(cell.getRowIndex(), cell.getColumnIndex());
+        return range == null ? null : getRow(range.getFirstRow()).getCell(range.getFirstColumn());
     }
 
     /**
@@ -4350,10 +4454,8 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
 
         XSSFCell mainArrayFormulaCell = cr.getTopLeftCell();
         mainArrayFormulaCell.setCellArrayFormula(formula, range);
-        // re-entering an array formula over its range replaces it, so don't record the range twice
-        if (!arrayFormulas.contains(range)) {
-            arrayFormulas.add(range);
-        }
+        // re-entering an array formula over its range replaces it; add() doesn't record the range twice
+        arrayFormulas.add(range);
         return cr;
     }
 
@@ -4362,15 +4464,14 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         if (cell.getSheet() != this) {
             throw new IllegalArgumentException("Specified cell does not belong to this sheet.");
         }
-        for (CellRangeAddress range : arrayFormulas) {
-            if (range.isInRange(cell)) {
-                arrayFormulas.remove(range);
-                CellRange<XSSFCell> cr = getCellRange(range);
-                for (XSSFCell c : cr) {
-                    c.setBlank();
-                }
-                return cr;
+        CellRangeAddress range = arrayFormulas.find(cell.getRowIndex(), cell.getColumnIndex());
+        if (range != null) {
+            arrayFormulas.remove(range);
+            CellRange<XSSFCell> cr = getCellRange(range);
+            for (XSSFCell c : cr) {
+                c.setBlank();
             }
+            return cr;
         }
         String ref = new CellReference(cell).formatAsString();
         throw new IllegalArgumentException("Cell " + ref + " is not part of an array formula.");
@@ -4422,6 +4523,38 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         newval.set(xssfDataValidation.getCtDataValidation());
         dataValidations.setCount(currentCount + 1L);
 
+    }
+
+    /**
+     * @return whether a filter is applied to this sheet or to one of its tables: not only are there filter buttons,
+     * but there are criteria for the rows to be shown
+     * @since 6.1.0
+     */
+    @Internal
+    public boolean isFiltered() {
+        if (worksheet.isSetSheetPr() && worksheet.getSheetPr().getFilterMode()) {
+            return true;
+        }
+        if (worksheet.isSetAutoFilter() && hasCriteria(worksheet.getAutoFilter())) {
+            return true;
+        }
+        for (XSSFTable table : tables.values()) {
+            CTTable ctTable = table.getCTTable();
+            if (ctTable.isSetAutoFilter() && hasCriteria(ctTable.getAutoFilter())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasCriteria(CTAutoFilter filter) {
+        for (CTFilterColumn column : filter.getFilterColumnList()) {
+            if (column.isSetFilters() || column.isSetTop10() || column.isSetCustomFilters()
+                    || column.isSetDynamicFilter() || column.isSetColorFilter() || column.isSetIconFilter()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -4762,14 +4895,15 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         int tableId = getWorkbook().getPivotTables().size()+1;
         //Create relationship between pivotTable and the worksheet
         XSSFPivotTable pivotTable = (XSSFPivotTable) createRelationship(XSSFRelation.PIVOT_TABLE,
-                getWorkbook().getXssfFactory(), tableId);
+                getWorkbook().getXssfFactory(), getNextPartNumber(XSSFRelation.PIVOT_TABLE, tableId));
         pivotTable.setParentSheet(this);
         wb.addPivotTable(pivotTable);
         XSSFWorkbook workbook = getWorkbook();
 
         //Create relationship between the pivot cache definition and the workbook
         XSSFPivotCacheDefinition pivotCacheDefinition = (XSSFPivotCacheDefinition) workbook.
-                createRelationship(XSSFRelation.PIVOT_CACHE_DEFINITION, getWorkbook().getXssfFactory(), tableId);
+                createRelationship(XSSFRelation.PIVOT_CACHE_DEFINITION, getWorkbook().getXssfFactory(),
+                        getNextPartNumber(XSSFRelation.PIVOT_CACHE_DEFINITION, tableId));
         String rId = workbook.getRelationId(pivotCacheDefinition);
         //Create relationship between pivotTable and pivotCacheDefinition without creating a new instance
         PackagePart pivotPackagePart = pivotTable.getPackagePart();
@@ -4783,7 +4917,8 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
 
         //Create relationship between pivotcacherecord and pivotcachedefinition
         XSSFPivotCacheRecords pivotCacheRecords = (XSSFPivotCacheRecords) pivotCacheDefinition.
-                createRelationship(XSSFRelation.PIVOT_CACHE_RECORDS, getWorkbook().getXssfFactory(), tableId);
+                createRelationship(XSSFRelation.PIVOT_CACHE_RECORDS, getWorkbook().getXssfFactory(),
+                        getNextPartNumber(XSSFRelation.PIVOT_CACHE_RECORDS, tableId));
 
         //Set relationships id for pivotCacheDefinition to pivotCacheRecords
         pivotTable.getPivotCacheDefinition().getCTPivotCacheDefinition().setId(pivotCacheDefinition.getRelationId(pivotCacheRecords));
@@ -5135,8 +5270,12 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
                     clonedStyle.setLastColumn(style.isShowLastColumn());
                 }
 
-                //clone autofilter
-                clonedTable.getCTTable().setAutoFilter(table.getCTTable().getAutoFilter());
+                //clone autofilter, a table without one would otherwise get a nil autoFilter element
+                if (table.getCTTable().isSetAutoFilter()) {
+                    clonedTable.getCTTable().setAutoFilter(table.getCTTable().getAutoFilter());
+                } else if (clonedTable.getCTTable().isSetAutoFilter()) {
+                    clonedTable.getCTTable().unsetAutoFilter();
+                }
 
                 //clone totalsrow
                 int totalsRowCount = table.getTotalsRowCount();

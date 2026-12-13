@@ -17,8 +17,8 @@
 
 package org.apache.poi.ss.formula.atp;
 
-import java.time.LocalDate;
 
+import org.apache.poi.ss.formula.functions.ExcelDates;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.NumberEval;
@@ -28,7 +28,6 @@ import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.ss.util.DateParser;
 
 /**
  * Implementation of Excel 'Analysis ToolPak' function YEARFRAC()<br>
@@ -89,13 +88,7 @@ final class YearFrac implements FreeRefFunction {
         ValueEval ve = OperandResolver.getSingleValue(arg, srcCellRow, (short) srcCellCol);
 
         if (ve instanceof StringEval se) {
-            String strVal = se.getStringValue();
-            Double dVal = OperandResolver.parseDouble(strVal);
-            if (dVal != null) {
-                return dVal;
-            }
-            LocalDate date = DateParser.parseLocalDate(strVal);
-            return checkDate(DateUtil.getExcelDate(date, false));
+            return checkDate(ExcelDates.parseDate(se.getStringValue()));
         }
         return checkDate(OperandResolver.coerceValueToDouble(ve));
     }

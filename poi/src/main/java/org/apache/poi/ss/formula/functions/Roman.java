@@ -17,8 +17,11 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
+import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
@@ -36,7 +39,7 @@ import org.apache.poi.ss.formula.eval.ValueEval;
  * <p>
  * Return_type     a roman numeral, as text
  */
-public class Roman extends Fixed2ArgFunction {
+public class Roman extends Var1or2ArgFunction {
 
     //M (1000), CM (900), D (500), CD (400), C (100), XC (90), L (50), XL (40), X (10), IX (9), V (5), IV (4) and I (1).
     private static final int[] VALUES = {1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1};
@@ -79,34 +82,42 @@ public class Roman extends Fixed2ArgFunction {
 
 
     @Override
+    public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval numberVE) {
+        return evaluate(srcRowIndex, srcColumnIndex, numberVE, NumberEval.ZERO);
+    }
+
+    @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval numberVE, ValueEval formVE) {
-        final int number;
+        // both arguments are resolved before either is range checked, so that an error in
+        // either one is passed on, also when number is 0
+        final double numberValue;
+        final double formValue;
         try {
             ValueEval ve = OperandResolver.getSingleValue(numberVE, srcRowIndex, srcColumnIndex);
-            number = OperandResolver.coerceValueToInt(ve);
+            // an omitted number, as in ROMAN(,1), counts as 0
+            numberValue = ve == MissingArgEval.instance
+                    ? 0 : truncate(OperandResolver.coerceValueToDouble(ve));
+
+            ve = OperandResolver.getSingleValue(formVE, srcRowIndex, srcColumnIndex);
+            if (ve == MissingArgEval.instance) {
+                formValue = 0;
+            } else if (ve instanceof BoolEval) {
+                formValue = ((BoolEval) ve).getBooleanValue() ? 0 : 4;
+            } else {
+                formValue = truncate(OperandResolver.coerceValueToDouble(ve));
+            }
         } catch (EvaluationException e) {
+            return e.getErrorEval();
+        }
+
+        // written so that NaN fails the checks too
+        if (!(numberValue >= 0 && numberValue <= 3999) || !(formValue >= 0 && formValue <= 4)) {
             return ErrorEval.VALUE_INVALID;
         }
-        if (number < 0) {
-            return ErrorEval.VALUE_INVALID;
-        }
-        if (number > 3999) {
-            return ErrorEval.VALUE_INVALID;
-        }
+        final int number = (int) numberValue;
+        final int form = (int) formValue;
         if (number == 0) {
             return new StringEval("");
-        }
-
-        final int form;
-        try {
-            ValueEval ve = OperandResolver.getSingleValue(formVE, srcRowIndex, srcColumnIndex);
-            form = OperandResolver.coerceValueToInt(ve);
-        } catch (EvaluationException e) {
-            return ErrorEval.NUM_ERROR;
-        }
-
-        if (form > 4 || form < 0) {
-            return ErrorEval.VALUE_INVALID;
         }
 
         String result = this.integerToRoman(number);
@@ -116,6 +127,13 @@ public class Roman extends Fixed2ArgFunction {
         }
 
         return new StringEval(makeConcise(result, form));
+    }
+
+    /**
+     * Drops the fraction, as Excel does for both arguments: -0.5 counts as 0 rather than as -1.
+     */
+    private static double truncate(double d) {
+        return d < 0 ? Math.ceil(d) : Math.floor(d);
     }
 
     /**

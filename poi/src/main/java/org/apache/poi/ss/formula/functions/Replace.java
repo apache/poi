@@ -59,7 +59,7 @@ public final class Replace extends Fixed4ArgFunction {
         StringBuilder strBuff = new StringBuilder(oldStr);
         // remove any characters that should be replaced
         if (startNum <= oldStr.length() && numChars != 0) {
-            strBuff.delete(startNum - 1, startNum - 1 + numChars);
+            strBuff.delete(startNum - 1, (int) Math.min(startNum - 1L + numChars, oldStr.length()));
         }
         // now insert (or append) newStr
         if (startNum > strBuff.length()) {

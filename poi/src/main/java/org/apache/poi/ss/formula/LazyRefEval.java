@@ -52,7 +52,10 @@ public final class LazyRefEval extends RefEvalBase {
         AreaI area = new OffsetArea(getRow(), getColumn(),
                 relFirstRowIx, relLastRowIx, relFirstColIx, relLastColIx);
 
-        return new LazyAreaEval(area, _evaluator);
+        // as for an area that a formula refers to directly, one that reaches the last row of the
+        // sheet is cut short at the last row in use
+        return new LazyAreaEval(area.getFirstRow(), area.getFirstColumn(),
+                area.getLastRow(), area.getLastColumn(), _evaluator);
     }
 
     /**
@@ -70,6 +73,14 @@ public final class LazyRefEval extends RefEvalBase {
         // delegate the query to the sheet evaluator which has access to internal ptgs
         SheetRefEvaluator _sre = _evaluator.getSheetEvaluator(_evaluator.getFirstSheetIndex());
         return _sre.isRowHidden(getRow());
+    }
+
+    /**
+     * @return whether the row is hidden, and it is in a sheet that is filtered
+     * @since 6.1.0
+     */
+    public boolean isRowFiltered() {
+        return _evaluator.getSheetEvaluator(_evaluator.getFirstSheetIndex()).isRowFiltered(getRow());
     }
 
     public String toString() {

@@ -74,10 +74,10 @@ public final class TimeFunc extends Fixed3ArgFunction {
         if (hours > 32767 || minutes > 32767 || seconds > 32767) {
             throw new EvaluationException(ErrorEval.VALUE_INVALID);
         }
-        int totalSeconds = hours * SECONDS_PER_HOUR + minutes * SECONDS_PER_MINUTE + seconds;
+        long totalSeconds = (long) hours * SECONDS_PER_HOUR + (long) minutes * SECONDS_PER_MINUTE + seconds;
 
         if (totalSeconds < 0) {
-            throw new EvaluationException(ErrorEval.VALUE_INVALID);
+            throw new EvaluationException(ErrorEval.NUM_ERROR);
         }
         return (totalSeconds % SECONDS_PER_DAY) / (double)SECONDS_PER_DAY;
     }

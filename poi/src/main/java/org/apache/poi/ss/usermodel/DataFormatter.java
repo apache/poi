@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,6 +44,8 @@ import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ss.format.CellFormat;
 import org.apache.poi.ss.format.CellFormatResult;
+import org.apache.poi.ss.format.CellGeneralFormatter;
+import org.apache.poi.ss.format.SimpleFraction;
 import org.apache.poi.ss.formula.ConditionalFormattingEvaluator;
 import org.apache.poi.ss.util.DateFormatConverter;
 import org.apache.poi.ss.util.NumberToTextConverter;
@@ -179,8 +182,6 @@ public class DataFormatter {
 
     /** A positive exponent, which Excel shows with an explicit '+' */
     private static final Pattern exponentWithoutSign = Pattern.compile("E(\\d)");
-
-    private static final Pattern exponent = Pattern.compile("E", Pattern.LITERAL);
 
     /**
       * Cells formatted with a date or time format and which contain invalid date or time values
@@ -410,6 +411,33 @@ public class DataFormatter {
      * @return the Format to use, or null if the value should be shown with {@link String#valueOf(double)}
      * @since 6.0.0
      */
+    /**
+     * Returns whether a format ends with a ; that separates sections: one that is not in quotes
+     * and that is not taken by \; _; or *;
+     */
+    private static boolean endsWithSectionSeparator(String formatStr) {
+        if (!formatStr.endsWith(";")) {
+            return false;
+        }
+        boolean inQuotes = false;
+        boolean separator = false;
+        for (int i = 0; i < formatStr.length(); i++) {
+            char c = formatStr.charAt(i);
+            separator = false;
+            if (inQuotes) {
+                inQuotes = c != '"';
+            } else if (c == '"') {
+                inQuotes = true;
+            } else if (c == '\\' || c == '_' || c == '*') {
+                // takes the next character
+                i++;
+            } else {
+                separator = c == ';';
+            }
+        }
+        return separator;
+    }
+
     protected Format getFormat(double cellValue, int formatIndex, String formatStrIn, boolean use1904Windowing) {
         if (formatStrIn == null) {
             throw new IllegalArgumentException("Missing input format for value " + cellValue + " and index " + formatIndex);
@@ -431,8 +459,11 @@ public class DataFormatter {
         //  of different formats for different ranges, just +ve/-ve, we need to
         //  handle these ourselves in a special way.
         // For now, if we detect 2+ parts, we call out to CellFormat to handle it
+        // A ; at either end gives an empty section, which shows nothing: ";0" hides positive numbers and zero,
+        // and "0;" hides negative numbers. The other values of "0;" are formatted as they always were
         // TODO Going forward, we should really merge the logic between the two classes
         if ((formatStr.contains(";") && formatStr.indexOf(';') != formatStr.lastIndexOf(';'))
+                || formatStr.startsWith(";") || (cellValue < 0 && endsWithSectionSeparator(formatStr))
                 || rangeConditionalPattern.matcher(formatStr).find()) {
             try {
                 // Ask CellFormat to get a formatter for it
@@ -542,6 +573,36 @@ public class DataFormatter {
             return null;
         }
 
+        // General with text around it, e.g. "Kd "General, which shows 4711 as "Kd 4711"
+        if (formatStr.indexOf(';') < 0) {
+            String textAroundValue = CellGeneralFormatter.parseGeneralWithText(formatStr);
+            if (textAroundValue != null) {
+                return new GeneralWithTextFormat(textAroundValue);
+            }
+            if (!emulateCSV) {
+                // only text, e.g. "n/a", is shown for any number
+                String textOnly = CellGeneralFormatter.parseTextOnly(formatStr);
+                if (textOnly != null) {
+                    return new GeneralWithTextFormat(textOnly);
+                }
+            }
+            // a text section only, e.g. "x"@: a number is shown as General
+            if (CellFormat.hasTextPlaceholder(formatStr)
+                    && !numPattern.matcher(formatStr).find() && !hasUnquotedQuestionMark(formatStr)) {
+                return generalNumberFormat;
+            }
+        } else if (hasGeneralSection(formatStr)) {
+            // General in one of two sections, e.g. General;-General or 0.00;"neg "General
+            try {
+                final String sectionsFormatStr = formatStr;
+                final double sectionsCellValue = cellValue;
+                return new CellFormatWrapper(CellFormat.getInstance(locale, formatStr), formatStr,
+                        () -> createNonCellFormat(sectionsFormatStr, sectionsCellValue));
+            } catch (Exception e) {
+                LOG.atWarn().withThrowable(e).log("Formatting failed for format {}, falling back", formatStr);
+            }
+        }
+
         if(DateUtil.isADateFormat(formatIndex, formatStr) &&
                 DateUtil.isValidExcelDate(cellValue)) {
             return createDateFormat(formatStr, cellValue);
@@ -552,29 +613,22 @@ public class DataFormatter {
         // the '/', but Excel shows the text, e.g. "#\\:#/#" shows 23.75 as "23:3/4", and "#_#=/=#"
         // shows 3.75 as "15 =/=4": let CellFormat handle any fraction with text or spacing in it
         boolean fractionWithText = formatStr.indexOf('/') >= 0 && hasTextInFraction(formatStr);
+        // for the fallback formats, which are created when they are first needed
+        final String finalFormatStr = formatStr;
+        final double finalCellValue = cellValue;
         if (plainFraction || fractionWithText) {
             if (fractionWithText) {
                 try {
-                    return new CellFormatWrapper(CellFormat.getInstance(locale, formatStr));
+                    // the format is not tried on cellValue, so the cached format does not depend on which
+                    // value comes first: a value the CellFormat fails on falls back to FractionFormat
+                    CellFormat cellFormat = CellFormat.getInstance(locale, formatStr);
+                    return new CellFormatWrapper(cellFormat, formatStr,
+                            () -> createFractionFormat(finalFormatStr, SimpleFraction.MAX_DENOMINATOR_DIGITS));
                 } catch (Exception e) {
                     LOG.atWarn().withThrowable(e).log("Formatting failed for format {}, falling back", formatStr);
                 }
             }
-            String[] chunks = formatStr.split(";");
-            for (String chunk1 : chunks) {
-                String chunk = chunk1.replace("?", "#");
-                Matcher matcher = fractionStripper.matcher(chunk);
-                chunk = matcher.replaceAll(" ");
-                chunk = multipleSpaces.matcher(chunk).replaceAll(" ");
-                Matcher fractionMatcher = fractionPattern.matcher(chunk);
-                //take the first match
-                if (fractionMatcher.find()) {
-                    String wholePart = (fractionMatcher.group(1) == null) ? "" : defaultFractionWholePartFormat;
-                    return new FractionFormat(wholePart, fractionMatcher.group(3));
-                }
-            }
-
-            return new FractionFormat(defaultFractionWholePartFormat, defaultFractionFractionPartFormat);
+            return createFractionFormat(formatStr, FractionFormat.MAX_DENOM_POW);
         }
 
         // DecimalFormat cannot show literal text between digit placeholders, e.g. the
@@ -585,15 +639,53 @@ public class DataFormatter {
         // the pattern, so let CellFormat handle it
         if (hasLiteralDecimalFormatCannotShow(formatStr) || hasZeroBeforeOptionalDigit(formatStr)) {
             try {
+                // a format CellFormat cannot make sense of, e.g. "#''0#0'1#10L16EE", fails when formatting,
+                // and falls back to the format that would be used without CellFormat
                 CellFormat cellFormat = CellFormat.getInstance(locale, formatStr.replace("'%'", "\\%"));
-                // a format CellFormat cannot make sense of, e.g. "#''0#0'1#10L16EE", fails here, not when formatting
-                cellFormat.apply(cellValue);
-                return new CellFormatWrapper(cellFormat);
+                return new CellFormatWrapper(cellFormat, formatStr, () -> createNonCellFormat(finalFormatStr, finalCellValue));
             } catch (Exception e) {
                 LOG.atWarn().withThrowable(e).log("Formatting failed for format {}, falling back", formatStr);
             }
         }
+        return createNonCellFormat(formatStr, cellValue);
+    }
 
+    /**
+     * Returns whether a section of the format is General, with or without text around it.
+     */
+    private static boolean hasGeneralSection(String formatStr) {
+        int start = 0;
+        boolean inQuotes = false;
+        for (int i = 0; i <= formatStr.length(); i++) {
+            char c = i < formatStr.length() ? formatStr.charAt(i) : ';';
+            if (inQuotes) {
+                inQuotes = c != '"' || i == formatStr.length();
+                if (i < formatStr.length()) {
+                    continue;
+                }
+            } else if (c == '"') {
+                inQuotes = true;
+            } else if (c == '\\' || c == '_' || c == '*') {
+                // takes the next character
+                i++;
+                if (i < formatStr.length()) {
+                    continue;
+                }
+            }
+            if (i >= formatStr.length() || c == ';') {
+                String section = formatStr.substring(start, Math.min(i, formatStr.length()));
+                if (StringUtil.equalsIgnoreCase("General", section.trim())
+                        || CellGeneralFormatter.parseGeneralWithText(section) != null) {
+                    return true;
+                }
+                start = i + 1;
+            }
+        }
+        return false;
+    }
+
+    /** the format for a number format that is not a date or a fraction, without CellFormat */
+    private Format createNonCellFormat(String formatStr, double cellValue) {
         if (numPattern.matcher(formatStr).find() || hasUnquotedQuestionMark(formatStr)) {
             return createNumberFormat(formatStr, cellValue);
         }
@@ -933,6 +1025,18 @@ public class DataFormatter {
                     sb.append('H');
                 }
             }
+            else if ((c == 'm' || c == 'M') && j + 2 < chars.length
+                    && toLowerAscii(chars[j + 1]) == 'm' && toLowerAscii(chars[j + 2]) == 'm') {
+                // three or more are always the month name (or its initial), never the minutes,
+                // even straight after the hours or before the seconds: hh:mmm, mmmmm:ss
+                while (j < chars.length && toLowerAscii(chars[j]) == 'm') {
+                    sb.append('M');
+                    j++;
+                }
+                j--;
+                mIsMonth = true;
+                ms.clear();
+            }
             else if (c == 'm' || c == 'M') {
                 if(mIsMonth) {
                     sb.append('M');
@@ -1021,6 +1125,24 @@ public class DataFormatter {
             }
         }
         return sb.toString();
+    }
+
+    private Format createFractionFormat(String formatStr, int maxDenominatorDigits) {
+        String[] chunks = formatStr.split(";");
+        for (String chunk1 : chunks) {
+            String chunk = chunk1.replace("?", "#");
+            Matcher matcher = fractionStripper.matcher(chunk);
+            chunk = matcher.replaceAll(" ");
+            chunk = multipleSpaces.matcher(chunk).replaceAll(" ");
+            Matcher fractionMatcher = fractionPattern.matcher(chunk);
+            //take the first match
+            if (fractionMatcher.find()) {
+                String wholePart = (fractionMatcher.group(1) == null) ? "" : defaultFractionWholePartFormat;
+                return new FractionFormat(wholePart, fractionMatcher.group(3), maxDenominatorDigits);
+            }
+        }
+
+        return new FractionFormat(defaultFractionWholePartFormat, defaultFractionFractionPartFormat, maxDenominatorDigits);
     }
 
     /**
@@ -1251,6 +1373,8 @@ public class DataFormatter {
         private final BigDecimal divider;
         private static final BigDecimal ONE_THOUSAND = BigDecimal.valueOf(1000);
         private final DecimalFormat df;
+        /** formats negative values: the same as df, apart from the multiplier when the sections have different percent signs */
+        private final DecimalFormat negativeDf;
         /** the integer and fraction digit placeholders of the positive section, e.g. "??0" and "0?" */
         private final String integerPlaceholders;
         private final String fractionPlaceholders;
@@ -1286,19 +1410,31 @@ public class DataFormatter {
             if (padsWithSpaces) {
                 pattern = pattern.replace('?', '#');
             }
-            // each '%' multiplies by 100, but DecimalFormat only allows one
-            int percents = countUnquoted(pattern, '%');
-            if (percents > 1) {
+            // each '%' multiplies by 100, but DecimalFormat only allows one in each section,
+            // and it scales negative values by the percent signs of the positive section
+            int percents = countUnquotedInSection(pattern, '%', 0);
+            int negativePercents = countUnquotedInSection(pattern, '%', 1);
+            if (negativePercents < 0) {
+                negativePercents = percents;
+            }
+            boolean quotePercents = percents > 1 || negativePercents > 1 || percents != negativePercents;
+            if (quotePercents) {
                 pattern = quoteUnquoted(pattern, '%');
             }
             df = new DecimalFormat(trimTrailingCommas(pattern), symbols);
-            if (percents > 1) {
-                df.setMultiplier((int) Math.pow(100, Math.min(percents, 4)));
+            if (quotePercents) {
+                df.setMultiplier(percentMultiplier(percents));
             }
             setExcelStyleRoundingMode(df);
             // Excel shows the decimal point even when there are no digits after it, e.g. "#.#" shows 1 as "1."
             if (hasDecimalPoint(pattern)) {
                 df.setDecimalSeparatorAlwaysShown(true);
+            }
+            if (negativePercents == percents) {
+                negativeDf = df;
+            } else {
+                negativeDf = (DecimalFormat) df.clone();
+                negativeDf.setMultiplier(percentMultiplier(negativePercents));
             }
             Matcher endsWithCommasMatcher = endsWithCommas.matcher(pattern);
             if (endsWithCommasMatcher.find()) {
@@ -1313,18 +1449,29 @@ public class DataFormatter {
             }
         }
 
-        private static int countUnquoted(String pattern, char ch) {
+        private static int percentMultiplier(int percents) {
+            return (int) Math.pow(100, Math.min(percents, 4));
+        }
+
+        /**
+         * counts the unquoted {@code ch} in a section of the pattern: 0 is the positive section, 1 the negative one;
+         * -1 when the pattern does not have the section
+         */
+        private static int countUnquotedInSection(String pattern, char ch, int section) {
             int count = 0;
+            int currentSection = 0;
             boolean quoted = false;
             for (int i = 0; i < pattern.length(); i++) {
                 char c = pattern.charAt(i);
                 if (c == '\'') {
                     quoted = !quoted;
-                } else if (!quoted && c == ch) {
+                } else if (!quoted && c == ';') {
+                    currentSection++;
+                } else if (!quoted && c == ch && currentSection == section) {
                     count++;
                 }
             }
-            return count;
+            return currentSection < section ? -1 : count;
         }
 
         /** quotes each run of unquoted {@code ch}, so that DecimalFormat shows them as text */
@@ -1389,10 +1536,11 @@ public class DataFormatter {
         @Override
         public StringBuffer format(Object obj, StringBuffer toAppendTo, FieldPosition pos) {
             obj = scaleInput(obj);
+            DecimalFormat format = obj instanceof Number && ((Number) obj).doubleValue() < 0 ? negativeDf : df;
             if (!padsWithSpaces) {
-                return df.format(obj, toAppendTo, pos);
+                return format.format(obj, toAppendTo, pos);
             }
-            return toAppendTo.append(padWithSpaces(df.format(obj)));
+            return toAppendTo.append(padWithSpaces(format.format(obj)));
         }
 
         /**
@@ -1790,9 +1938,11 @@ public class DataFormatter {
         // If they requested a non-abbreviated Scientific format,
         //  and there's an E## (but not E-##), add the missing '+' for E+##
         String fslc = formatString.toLowerCase(Locale.ROOT);
+        // Only an E before a digit: the text of a format can have an E too, e.g. "Euro "General,
+        //  and CellFormat adds the '+' itself
         if ((fslc.contains("general") || fslc.contains("e+0") || numberFormat == generalNumberFormat)
                 && result.contains("E") && !result.contains("E-")) {
-            result = exponent.matcher(result).replaceFirst("E+");
+            result = exponentWithoutSign.matcher(result).replaceFirst("E+$1");
         }
         return result;
     }
@@ -2252,12 +2402,35 @@ public class DataFormatter {
     @SuppressWarnings("serial")
     private final class CellFormatWrapper extends Format {
         private final CellFormat cellFormat;
-        private CellFormatWrapper(CellFormat cellFormat) {
+        private final String formatStr;
+        /** creates the format for a value the CellFormat fails on, which is null for General */
+        private final Supplier<Format> fallbackSupplier;
+        private Format fallback;
+        private boolean failed;
+        private CellFormatWrapper(CellFormat cellFormat, String formatStr, Supplier<Format> fallbackSupplier) {
             this.cellFormat = cellFormat;
+            this.formatStr = formatStr;
+            this.fallbackSupplier = fallbackSupplier;
         }
         @Override
         public StringBuffer format(Object obj, StringBuffer toAppendTo, FieldPosition pos) {
-            String text = cellFormat.apply(obj).text;
+            String text;
+            try {
+                text = cellFormat.apply(obj).text;
+            } catch (RuntimeException e) {
+                // a failure is a bug in CellFormat, or a format it cannot make sense of:
+                // warn the first time, without filling the log when every value fails
+                if (!failed) {
+                    failed = true;
+                    fallback = fallbackSupplier.get();
+                    LOG.atWarn().withThrowable(e).log("Formatting failed for format {} and value {}, falling back",
+                            formatStr, obj);
+                } else {
+                    LOG.atDebug().withThrowable(e).log("Formatting failed for format {} and value {}, falling back",
+                            formatStr, obj);
+                }
+                return (fallback != null ? fallback : generalNumberFormat).format(obj, toAppendTo, pos);
+            }
             return toAppendTo.append(emulateCSV ? text : text.trim());
         }
         @Override
@@ -2283,6 +2456,44 @@ public class DataFormatter {
             } else {
                 return toAppendTo.append(result.text.trim());
             }
+        }
+        @Override
+        public Object parseObject(String source, ParsePosition pos) {
+            return null; // Not supported
+        }
+    }
+
+    /**
+     * General with text around it, e.g. {@code "Kd "General}: the value is shown as for General.
+     * Also used for a format that only has text, where no value is shown.
+     */
+    @SuppressWarnings("serial")
+    private final class GeneralWithTextFormat extends Format {
+        /** the text, with a {@link CellGeneralFormatter#VALUE_PLACEHOLDER} for the value */
+        private final String textAroundValue;
+        private GeneralWithTextFormat(String textAroundValue) {
+            this.textAroundValue = textAroundValue;
+        }
+        @Override
+        public StringBuffer format(Object obj, StringBuffer toAppendTo, FieldPosition pos) {
+            Object shown = obj;
+            StringBuilder text = new StringBuilder();
+            if (obj instanceof Number num && num.doubleValue() < 0) {
+                // the sign comes before the text, as for "Kd "0
+                text.append('-');
+                shown = obj instanceof BigDecimal bd ? bd.negate() : (Object) (-num.doubleValue());
+            }
+            for (int i = 0; i < textAroundValue.length(); i++) {
+                char c = textAroundValue.charAt(i);
+                if (c == CellGeneralFormatter.VALUE_PLACEHOLDER) {
+                    // looked up for each value, as a change of locale replaces it
+                    text.append(generalNumberFormat.format(shown));
+                } else {
+                    text.append(c);
+                }
+            }
+            // spacing at either end is only kept for CSV, as for other number formats
+            return toAppendTo.append(emulateCSV ? text.toString() : text.toString().trim());
         }
         @Override
         public Object parseObject(String source, ParsePosition pos) {

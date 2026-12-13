@@ -57,6 +57,12 @@ public final class WorkbookEvaluator {
 
     private static final Logger LOG = PoiLogManager.getLogger(WorkbookEvaluator.class);
 
+    private static final int FUNCTION_INDEX_LOOKUP = 28;
+    private static final int FUNCTION_INDEX_LINEST = 49;
+    private static final int FUNCTION_INDEX_TREND = 50;
+    private static final int FUNCTION_INDEX_LOGEST = 51;
+    private static final int FUNCTION_INDEX_GROWTH = 52;
+
     private final EvaluationWorkbook _workbook;
     private EvaluationCache _cache;
     /**
@@ -278,52 +284,63 @@ public final class WorkbookEvaluator {
         if (shouldCellDependencyBeRecorded || cce.isInputSensitive()) {
             tracker.acceptFormulaDependency(cce);
         }
+        ValueEval cached = cce.getValue();
+        if (cached != null) {
+            if (_evaluationListener != null) {
+                _evaluationListener.onCacheHit(sheetIndex, rowIndex, columnIndex, cached);
+            }
+            return cached;
+        }
+        return tracker.evaluate(cce,
+                () -> evaluateFormulaCell(srcCell, cce, sheetIndex, rowIndex, columnIndex, tracker));
+    }
+
+    /**
+     * Evaluates a formula cell that has no cached value.
+     *
+     * @return never {@code null}, never {@link BlankEval}
+     */
+    private ValueEval evaluateFormulaCell(EvaluationCell srcCell, FormulaCellCacheEntry cce, int sheetIndex,
+                                          int rowIndex, int columnIndex, EvaluationTracker tracker) {
         IEvaluationListener evalListener = _evaluationListener;
         ValueEval result;
-        if (cce.getValue() == null) {
-            if (!tracker.startEvaluate(cce)) {
-                return ErrorEval.CIRCULAR_REF_ERROR;
+        if (!tracker.startEvaluate(cce)) {
+            return ErrorEval.CIRCULAR_REF_ERROR;
+        }
+
+        try {
+
+            Ptg[] ptgs = _workbook.getFormulaTokens(srcCell);
+            OperationEvaluationContext ec = new OperationEvaluationContext
+                    (this, _workbook, sheetIndex, rowIndex, columnIndex, tracker);
+            if (evalListener == null) {
+                result = evaluateFormula(ec, ptgs);
+            } else {
+                evalListener.onStartEvaluate(srcCell, cce);
+                result = evaluateFormula(ec, ptgs);
+                evalListener.onEndEvaluate(cce, result);
             }
 
-            try {
-
-                Ptg[] ptgs = _workbook.getFormulaTokens(srcCell);
-                OperationEvaluationContext ec = new OperationEvaluationContext
-                        (this, _workbook, sheetIndex, rowIndex, columnIndex, tracker);
-                if (evalListener == null) {
-                    result = evaluateFormula(ec, ptgs);
-                } else {
-                    evalListener.onStartEvaluate(srcCell, cce);
-                    result = evaluateFormula(ec, ptgs);
-                    evalListener.onEndEvaluate(cce, result);
-                }
-
-                tracker.updateCacheResult(result);
-            } catch (NotImplementedException e) {
-                throw addExceptionInfo(e, sheetIndex, rowIndex, columnIndex);
-            } catch (RuntimeException re) {
-                if (re.getCause() instanceof WorkbookNotFoundException && _ignoreMissingWorkbooks) {
-                    LOG.atInfo().log("{} - Continuing with cached value!", re.getCause().getMessage());
-                    result = switch (srcCell.getCachedFormulaResultType()) {
-                        case NUMERIC -> new NumberEval(srcCell.getNumericCellValue());
-                        case STRING -> new StringEval(srcCell.getStringCellValue());
-                        case BLANK -> BlankEval.instance;
-                        case BOOLEAN -> BoolEval.valueOf(srcCell.getBooleanCellValue());
-                        case ERROR -> ErrorEval.valueOf(srcCell.getErrorCellValue());
-                        default ->
-                                throw new IllegalStateException("Unexpected cell type '" + srcCell.getCellType() + "' found!");
-                    };
-                } else {
-                    throw re;
-                }
-            } finally {
-                tracker.endEvaluate(cce);
+            tracker.updateCacheResult(result);
+        } catch (NotImplementedException e) {
+            throw addExceptionInfo(e, sheetIndex, rowIndex, columnIndex);
+        } catch (RuntimeException re) {
+            if (re.getCause() instanceof WorkbookNotFoundException && _ignoreMissingWorkbooks) {
+                LOG.atInfo().log("{} - Continuing with cached value!", re.getCause().getMessage());
+                result = switch (srcCell.getCachedFormulaResultType()) {
+                    case NUMERIC -> new NumberEval(srcCell.getNumericCellValue());
+                    case STRING -> new StringEval(srcCell.getStringCellValue());
+                    case BLANK -> BlankEval.instance;
+                    case BOOLEAN -> BoolEval.valueOf(srcCell.getBooleanCellValue());
+                    case ERROR -> ErrorEval.valueOf(srcCell.getErrorCellValue());
+                    default ->
+                            throw new IllegalStateException("Unexpected cell type '" + srcCell.getCellType() + "' found!");
+                };
+            } else {
+                throw re;
             }
-        } else {
-            if (evalListener != null) {
-                evalListener.onCacheHit(sheetIndex, rowIndex, columnIndex, cce.getValue());
-            }
-            return cce.getValue();
+        } finally {
+            tracker.endEvaluate(cce);
         }
         if (LOG.isDebugEnabled()) {
             // guarded so no capturing lambda is allocated per evaluated cell when debug is off
@@ -426,7 +443,7 @@ public final class WorkbookEvaluator {
         ArrayDeque<ValueEval> stack = new ArrayDeque<>();
         // for each token, whether its value ends up in an ArrayMode function; worked out on the
         // first operation with an area operand, as most formulas never need it
-        boolean[] arrayModeOperands = null;
+        ArrayModes arrayModes = null;
         for (int i = 0, iSize = ptgs.length; i < iSize; i++) {
             // since we don't know how to handle these yet :(
             Ptg ptg = ptgs[i];
@@ -438,6 +455,14 @@ public final class WorkbookEvaluator {
                     // Excel prefers to encode 'SUM()' as a tAttr token, but this evaluator
                     // expects the equivalent function token
                     ptg = FuncVarPtg.SUM;
+                }
+                if ((attrPtg.isOptimizedChoose() || attrPtg.isOptimizedIf()) && ArrayEvaluator.isArray(stack.peek())) {
+                    // there may be a different branch for each value
+                    if (arrayModes == null) {
+                        arrayModes = new ArrayModes(ptgs);
+                    }
+                    arrayModes.setArrayMode(i);
+                    continue;
                 }
                 if (attrPtg.isOptimizedChoose()) {
                     ValueEval arg0 = stack.pop();
@@ -463,13 +488,13 @@ public final class WorkbookEvaluator {
                     continue;
                 }
                 if (attrPtg.isOptimizedIf()) {
-                    if (arrayModeOperands == null) {
-                        arrayModeOperands = findArrayModeOperands(ptgs);
+                    if (arrayModes == null) {
+                        arrayModes = new ArrayModes(ptgs);
                     }
                     // the shortcut evaluates the condition as a single value and only one branch;
                     // an IF whose result feeds an ArrayMode function (as in an array formula) is
                     // evaluated element-wise by IfFunc instead, with all its arguments
-                    if (!evalCell.isPartOfArrayFormulaGroup() && !arrayModeOperands[i]) {
+                    if (!evalCell.isPartOfArrayFormulaGroup() && !arrayModes.arrayMode[i]) {
                         ValueEval arg0 = stack.pop();
                         boolean evaluatedPredicate;
 
@@ -504,7 +529,7 @@ public final class WorkbookEvaluator {
                     continue;
                 }
                 if (attrPtg.isSkip() && !evalCell.isPartOfArrayFormulaGroup()
-                        && !(arrayModeOperands != null && arrayModeOperands[i])) {
+                        && !(arrayModes != null && arrayModes.arrayMode[i])) {
                     int dist = attrPtg.getData() + 1;
                     i += countTokensToBeSkipped(ptgs, i, dist);
                     if (stack.peek() == MissingArgEval.instance) {
@@ -549,10 +574,10 @@ public final class WorkbookEvaluator {
                 }
 
                 if (areaArg) {
-                    if (arrayModeOperands == null) {
-                        arrayModeOperands = findArrayModeOperands(ptgs);
+                    if (arrayModes == null) {
+                        arrayModes = new ArrayModes(ptgs);
                     }
-                    ec.setArrayMode(arrayModeOperands[i]);
+                    ec.setArrayMode(arrayModes.arrayMode[i]);
                 }
 
 //                logDebug("invoke " + operation + " (nAgs=" + numops + ")");
@@ -601,7 +626,8 @@ public final class WorkbookEvaluator {
     /**
      * Works out, for every token of a formula, whether the value it produces ends up (possibly via
      * enclosing operators or functions) as an argument of a function that evaluates its arguments
-     * in array mode (an {@link ArrayMode} function such as SUMPRODUCT, INDEX or XLOOKUP). An
+     * in array mode (an {@link ArrayMode} function such as SUMPRODUCT, INDEX or XLOOKUP, or one with an
+     * argument that is an array, such as MMULT). An
      * operator with an area operand is then evaluated element-wise instead of being reduced to
      * the single value for the formula's row.
      * <p>
@@ -618,63 +644,108 @@ public final class WorkbookEvaluator {
      * @return one flag per token; only the flags of {@link OperationPtg}s and IF attribute tokens are used
      */
     /* package */ boolean[] findArrayModeOperands(Ptg[] ptgs) {
-        int n = ptgs.length;
-        int[] consumer = new int[n];
-        Arrays.fill(consumer, -1);
-        int[] attrOperand = new int[n]; // for tAttrIf/tAttrSkip: the IF operand just pushed
-        Arrays.fill(attrOperand, -1);
-        boolean[] arrayModeFunction = new boolean[n];
-        int[] producers = new int[n]; // stack of the tokens whose values are on the evaluation stack
-        int sp = 0;
-        for (int k = 0; k < n; k++) {
-            Ptg ptg = ptgs[k];
-            int numops;
-            boolean function = false;
-            if (ptg instanceof AttrPtg attrPtg) {
-                if ((attrPtg.isOptimizedIf() || attrPtg.isSkip()) && sp > 0) {
-                    attrOperand[k] = producers[sp - 1];
-                }
-                if (!attrPtg.isSum()) {
+        return new ArrayModes(ptgs).arrayMode;
+    }
+
+    /**
+     * The result of {@link #findArrayModeOperands(Ptg[])}
+     */
+    private final class ArrayModes {
+        private final boolean[] arrayMode;
+        /** for tAttrIf, tAttrChoose and tAttrSkip tokens, the index of the function, otherwise -1 */
+        private final int[] attrFunction;
+
+        ArrayModes(Ptg[] ptgs) {
+            int n = ptgs.length;
+            int[] consumer = new int[n];
+            Arrays.fill(consumer, -1);
+            int[] attrOperand = new int[n]; // for the attribute tokens: the operand just pushed
+            Arrays.fill(attrOperand, -1);
+            // whether the value of a token is an argument that is evaluated in array mode
+            boolean[] arrayArgument = new boolean[n];
+            int[] producers = new int[n]; // stack of the tokens whose values are on the evaluation stack
+            int sp = 0;
+            for (int k = 0; k < n; k++) {
+                Ptg ptg = ptgs[k];
+                int numops;
+                boolean function = false;
+                if (ptg instanceof AttrPtg attrPtg) {
+                    if ((attrPtg.isOptimizedIf() || attrPtg.isOptimizedChoose() || attrPtg.isSkip()) && sp > 0) {
+                        attrOperand[k] = producers[sp - 1];
+                    }
+                    if (!attrPtg.isSum()) {
+                        continue;
+                    }
+                    numops = 1; // tAttrSum stands for SUM(), which is not an ArrayMode function
+                } else if (ptg instanceof ControlPtg || ptg instanceof MemFuncPtg || ptg instanceof MemAreaPtg
+                        || ptg instanceof MemErrPtg) {
+                    continue;
+                } else if (ptg instanceof OperationPtg optg) {
+                    numops = optg.getNumberOfOperands();
+                    function = optg instanceof AbstractFunctionPtg;
+                } else {
+                    producers[sp++] = k;
                     continue;
                 }
-                numops = 1; // tAttrSum stands for SUM(), which is not an ArrayMode function
-            } else if (ptg instanceof ControlPtg || ptg instanceof MemFuncPtg || ptg instanceof MemAreaPtg
-                    || ptg instanceof MemErrPtg) {
-                continue;
-            } else if (ptg instanceof OperationPtg optg) {
-                numops = optg.getNumberOfOperands();
-                function = optg instanceof AbstractFunctionPtg;
-            } else {
+                int first = Math.max(0, sp - numops);
+                for (int j = first; j < sp; j++) {
+                    consumer[producers[j]] = k;
+                }
+                if (function && first < sp) {
+                    AbstractFunctionPtg fptg = (AbstractFunctionPtg) ptg;
+                    boolean all = isArrayModeFunction(fptg, ptgs[producers[first]]);
+                    for (int j = first; j < sp; j++) {
+                        arrayArgument[producers[j]] = all || isArrayParameter(fptg, j - first);
+                    }
+                }
+                sp = first;
                 producers[sp++] = k;
-                continue;
             }
-            int first = Math.max(0, sp - numops);
-            for (int j = first; j < sp; j++) {
-                consumer[producers[j]] = k;
-            }
-            if (function) {
-                Ptg firstOperand = first < sp ? ptgs[producers[first]] : null;
-                arrayModeFunction[k] = isArrayModeFunction((AbstractFunctionPtg) ptg, firstOperand);
-            }
-            sp = first;
-            producers[sp++] = k;
-        }
-        boolean[] result = new boolean[n];
-        // consumers come after their operands, so walking backwards has each consumer's flag ready
-        for (int k = n - 1; k >= 0; k--) {
-            int c = consumer[k];
-            if (c >= 0) {
-                result[k] = arrayModeFunction[c] || result[c];
-            }
-            if (attrOperand[k] >= 0) {
-                // the attribute belongs to the function consuming that operand - an IF, unless the
-                // skip is part of a CHOOSE, whose jumps must stay as they are
-                int fn = consumer[attrOperand[k]];
-                result[k] = fn >= 0 && result[fn] && ptgs[fn] instanceof FuncVarPtg fvp
-                        && fvp.getFunctionIndex() == FunctionMetadataRegistry.FUNCTION_INDEX_IF;
+            arrayMode = new boolean[n];
+            attrFunction = new int[n];
+            // consumers come after their operands, so walking backwards has each consumer's flag ready
+            for (int k = n - 1; k >= 0; k--) {
+                int c = consumer[k];
+                if (c >= 0) {
+                    arrayMode[k] = arrayArgument[k] || arrayMode[c];
+                }
+                attrFunction[k] = attrOperand[k] < 0 ? -1 : consumer[attrOperand[k]];
+                if (attrFunction[k] >= 0) {
+                    // the attribute belongs to the function consuming that operand - an IF, unless the
+                    // skip is part of a CHOOSE, whose jumps must stay as they are
+                    int fn = attrFunction[k];
+                    arrayMode[k] = arrayMode[fn] && ptgs[fn] instanceof FuncVarPtg fvp
+                            && fvp.getFunctionIndex() == FunctionMetadataRegistry.FUNCTION_INDEX_IF;
+                }
             }
         }
-        return result;
+
+        /**
+         * Evaluates the IF or CHOOSE of an attribute token in array mode, because what it depends on is an array
+         */
+        void setArrayMode(int attr) {
+            int function = attrFunction[attr];
+            arrayMode[function] = true;
+            for (int k = attr; k < function; k++) {
+                if (attrFunction[k] == function) {
+                    arrayMode[k] = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * @return whether the argument of a built-in function is an array according to the function's metadata, or also
+     * because Excel evaluates the function without having to make the formula an array formula
+     */
+    private static boolean isArrayParameter(AbstractFunctionPtg fptg, int index) {
+        int functionIndex = fptg.getFunctionIndex();
+        return switch (functionIndex) {
+            case FunctionMetadataRegistry.FUNCTION_INDEX_EXTERNAL -> false;
+            case FUNCTION_INDEX_LOOKUP -> index > 0;
+            case FUNCTION_INDEX_LINEST, FUNCTION_INDEX_TREND, FUNCTION_INDEX_LOGEST, FUNCTION_INDEX_GROWTH -> true;
+            default -> fptg.getParameterClass(index) == Ptg.CLASS_ARRAY;
+        };
     }
 
     private boolean isArrayModeFunction(AbstractFunctionPtg fptg, Ptg firstOperand) {
@@ -922,13 +993,14 @@ public final class WorkbookEvaluator {
             return getEvalForPtg(ptgs[0], ec);
         }
 
-        OperationEvaluationContext anyValueContext = new OperationEvaluationContext(this, ec.getWorkbook(), ec.getSheetIndex(), ec.getRowIndex(), ec.getColumnIndex(), new EvaluationTracker(_cache), false);
+        OperationEvaluationContext anyValueContext = new OperationEvaluationContext(this, ec.getWorkbook(), ec.getSheetIndex(), ec.getRowIndex(), ec.getColumnIndex(),
+                new EvaluationTracker(_cache, ec.getEvaluationTracker()), false);
         return evaluateFormula(anyValueContext, ptgs);
     }
 
     /**
-     * Whether the formula of the given cell calls {@code SUBTOTAL}, so that an enclosing
-     * {@code SUBTOTAL} skips it. Working that out means looking at the cell's tokens, which for
+     * Whether the formula of the given cell calls {@code SUBTOTAL} or {@code AGGREGATE}, so that an enclosing
+     * one of these skips it. Working that out means looking at the cell's tokens, which for
      * XSSF means parsing its formula, so the answer is kept with the cell's cache entry and
      * forgotten when the cell is notified as changed.
      *
@@ -941,7 +1013,7 @@ public final class WorkbookEvaluator {
         if (known == null) {
             boolean subtotal = false;
             for (Ptg ptg : _workbook.getFormulaTokens(cell)) {
-                if (ptg instanceof FuncVarPtg f && "SUBTOTAL".equals(f.getName())) {
+                if (ptg instanceof FuncVarPtg f && "SUBTOTAL".equals(f.getName()) || isAggregate(ptg)) {
                     subtotal = true;
                     break;
                 }
@@ -950,6 +1022,14 @@ public final class WorkbookEvaluator {
             cce.setSubTotal(known);
         }
         return known;
+    }
+
+    private boolean isAggregate(Ptg ptg) {
+        if (ptg instanceof NamePtg || ptg instanceof NameXPtg || ptg instanceof NameXPxg) {
+            String name = localFunctionName(ptg);
+            return name != null && findUserDefinedFunction(name) == Aggregate.instance;
+        }
+        return false;
     }
 
     /**
@@ -1164,6 +1244,20 @@ public final class WorkbookEvaluator {
     }
 
     /**
+     * Register an ATP function in runtime.
+     *
+     * @param name the function name
+     * @param func the function to register
+     * @param force force registration even if the function is already registered or unknown to POI
+     * @throws IllegalArgumentException if the function is unknown or already registered (and {@code force} is not true).
+     * @see AnalysisToolPak#registerFunction(String, FreeRefFunction, boolean)
+     * @since 6.1.0
+     */
+    public static void registerFunction(String name, FreeRefFunction func, boolean force) {
+        AnalysisToolPak.registerFunction(name, func, force);
+    }
+
+    /**
      * Register a function in runtime.
      *
      * @param name the function name
@@ -1173,6 +1267,21 @@ public final class WorkbookEvaluator {
      */
     public static void registerFunction(String name, Function func) {
         FunctionEval.registerFunction(name, func);
+    }
+
+    /**
+     * Register a function in runtime, or replace the implementation of one.
+     *
+     * @param name the function name
+     * @param func the function to register
+     * @param force force registration even if the function is already registered or POI implements it
+     * @throws IllegalArgumentException if the function is unknown, cannot be replaced, or is already registered
+     *      (and {@code force} is not true).
+     * @see FunctionEval#registerFunction(String, Function, boolean)
+     * @since 6.1.0
+     */
+    public static void registerFunction(String name, Function func, boolean force) {
+        FunctionEval.registerFunction(name, func, force);
     }
 
     public void setDebugEvaluationOutputForNextEval(boolean value) {

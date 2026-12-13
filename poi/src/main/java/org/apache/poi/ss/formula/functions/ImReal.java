@@ -19,9 +19,6 @@ package org.apache.poi.ss.formula.functions;
 
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
-import org.apache.poi.ss.formula.eval.EvaluationException;
-import org.apache.poi.ss.formula.eval.OperandResolver;
-import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 
 /**
@@ -45,30 +42,7 @@ public class ImReal extends Fixed1ArgFunction implements FreeRefFunction {
 
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval inumberVE) {
-        ValueEval veText1;
-        try {
-            veText1 = OperandResolver.getSingleValue(inumberVE, srcRowIndex, srcColumnIndex);
-        } catch (EvaluationException e) {
-            return e.getErrorEval();
-        }
-        String iNumber = OperandResolver.coerceValueToString(veText1);
-
-        String[] groups = Imaginary.parseComplexNumber(iNumber);
-        if (groups == null) {
-            return ErrorEval.NUM_ERROR;
-        }
-
-        String realGroup = groups[2];
-        if (realGroup.isEmpty() || Imaginary.isImaginaryOnly(groups)) {
-            return new StringEval("0");
-        }
-
-        String realSign = groups[Imaginary.GROUP1_REAL_SIGN];
-        String groupRealNumber = groups[Imaginary.GROUP2_IMAGINARY_INTEGER_OR_DOUBLE];
-        String sign = "+".equals(realSign) ? "" : realSign;
-        String real = groupRealNumber.isEmpty() ? "1" : groupRealNumber;
-
-        return new StringEval(sign + real);
+        return ComplexFunctions.real(inumberVE, srcRowIndex, srcColumnIndex);
     }
 
     @Override

@@ -44,12 +44,16 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
+import javax.xml.namespace.QName;
+
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
+import org.apache.poi.EncryptedDocumentException;
 import org.apache.poi.common.usermodel.HyperlinkType;
 import org.apache.poi.hssf.HSSFTestDataSamples;
 import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.poifs.crypt.CryptoFunctions;
 import org.apache.poi.poifs.crypt.HashAlgorithm;
+import org.apache.poi.poifs.crypt.agile.AgileEncryptionVerifier;
 import org.apache.poi.ss.tests.usermodel.BaseTestXSheet;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.AreaReference;
@@ -66,6 +70,7 @@ import org.apache.poi.xssf.model.CommentsTable;
 import org.apache.poi.xssf.model.StylesTable;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.poi.xssf.usermodel.helpers.ColumnHelper;
+import org.apache.xmlbeans.XmlCursor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -1354,6 +1359,39 @@ public final class TestXSSFSheet extends BaseTestXSheet {
         }
     }
 
+    @Test
+    void protectSheet_spinCountTooLarge() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet xs = wb.createSheet();
+            xs.setSheetPassword("test", HashAlgorithm.sha512);
+            xs.getCTWorksheet().getSheetProtection().setSpinCount(AgileEncryptionVerifier.getMaxSpinCount() + 1L);
+            assertThrows(EncryptedDocumentException.class, () -> xs.validateSheetPassword("test"));
+        }
+    }
+
+    @Test
+    void protectSheet_spinCountAboveIntRange() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet xs = wb.createSheet();
+            xs.setSheetPassword("test", HashAlgorithm.sha512);
+            // max xsd:unsignedInt, which Integer.parseInt rejects
+            xs.getCTWorksheet().getSheetProtection().setSpinCount(4294967295L);
+            assertThrows(EncryptedDocumentException.class, () -> xs.validateSheetPassword("test"));
+        }
+    }
+
+    @Test
+    void protectSheet_spinCountNotANumber() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet xs = wb.createSheet();
+            xs.setSheetPassword("test", HashAlgorithm.sha512);
+            try (XmlCursor cur = xs.getCTWorksheet().getSheetProtection().newCursor()) {
+                cur.setAttributeText(new QName("spinCount"), "abc");
+            }
+            assertThrows(EncryptedDocumentException.class, () -> xs.validateSheetPassword("test"));
+        }
+    }
+
 
     @Test
     void bug49966() throws IOException {
@@ -2436,6 +2474,26 @@ public final class TestXSSFSheet extends BaseTestXSheet {
             }
             assertEquals(10, count);
             assertEquals("2-1,2-1,1+2,2-1,2-1,3+3,3+3,3+3,2-1,2-1,", sb.toString());
+        }
+    }
+
+    @Test
+    void removeMergedRegionOutOfRange() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            // without merged regions there is nothing to remove
+            sheet.removeMergedRegion(1);
+
+            sheet.addMergedRegion(CellRangeAddress.valueOf("A1:B2"));
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> sheet.removeMergedRegion(1));
+            assertEquals("Specified merged region index 1 is outside the allowable range (0..0)", ex.getMessage());
+            // the only region was removed for any index before
+            assertEquals(1, sheet.getNumMergedRegions());
+
+            sheet.addMergedRegion(CellRangeAddress.valueOf("C3:D4"));
+            assertThrows(IllegalArgumentException.class, () -> sheet.removeMergedRegion(-1));
+            assertThrows(IllegalArgumentException.class, () -> sheet.removeMergedRegion(2));
+            assertEquals(2, sheet.getNumMergedRegions());
         }
     }
 }

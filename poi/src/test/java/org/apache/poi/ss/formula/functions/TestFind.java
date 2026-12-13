@@ -62,6 +62,46 @@ final class TestFind {
         wb.close();
     }
 
+    @Test
+    void testSearchWildcards() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFCell cell = wb.createSheet().createRow(0).createCell(0);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+
+            // plain text, as before
+            confirmResult(fe, cell, "search(\"e\", \"Statements\", 6)", 7);
+            confirmResult(fe, cell, "search(\"margin\", \"Profit Margin\")", 8);
+
+            // '?' matches any one character, '*' any run of characters (case-insensitive like the rest of SEARCH)
+            confirmResult(fe, cell, "search(\"?b\", \"abc\")", 1);
+            confirmResult(fe, cell, "search(\"a?c\", \"xabc\")", 2);
+            confirmResult(fe, cell, "search(\"B?D\", \"abcd\")", 2);
+            confirmResult(fe, cell, "search(\"b*\", \"abc\")", 2);
+            confirmResult(fe, cell, "search(\"c*e\", \"abcde\")", 3);
+            confirmResult(fe, cell, "search(\"*\", \"abc\")", 1);
+            confirmResult(fe, cell, "search(\"*c\", \"abc\", 2)", 2);
+            confirmResult(fe, cell, "search(\"a?c\", \"abc abc\", 2)", 5);
+            confirmResult(fe, cell, "search(\"a*c*e\", \"xxaxxcxxe\")", 3);
+
+            // '~' is dropped and makes the next character literal, whatever it is
+            confirmResult(fe, cell, "search(\"~?\", \"a?b\")", 2);
+            confirmResult(fe, cell, "search(\"~*\", \"a*b\")", 2);
+            confirmResult(fe, cell, "search(\"~~\", \"a~b\")", 2);
+            confirmResult(fe, cell, "search(\"~b\", \"a~b\")", 3);
+            confirmResult(fe, cell, "search(\"a~b\", \"xab\")", 2);
+
+            assertError(fe, cell, "search(\"x?\", \"abx\")", FormulaError.VALUE);
+            assertError(fe, cell, "search(\"a*c\", \"abab\")", FormulaError.VALUE);
+            assertError(fe, cell, "search(\"~?\", \"abc\")", FormulaError.VALUE);
+            assertError(fe, cell, "search(\"~b\", \"a~c\")", FormulaError.VALUE);
+            assertError(fe, cell, "search(\"b?\", \"abc\", 3)", FormulaError.VALUE);
+
+            // FIND has no wildcards
+            assertError(fe, cell, "find(\"?b\", \"abc\")", FormulaError.VALUE);
+            confirmResult(fe, cell, "find(\"?b\", \"a?b\")", 2);
+        }
+    }
+
     private static void confirmResult(HSSFFormulaEvaluator fe, HSSFCell cell, String formulaText,
             int expectedResult) {
         cell.setCellFormula(formulaText);

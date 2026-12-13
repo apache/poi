@@ -35,6 +35,7 @@ import org.apache.poi.ss.formula.functions.ArrayFunction;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
 import org.apache.poi.ss.formula.functions.Function;
 import org.apache.poi.ss.formula.functions.Indirect;
+import org.apache.poi.ss.formula.functions.Offset;
 import org.apache.poi.ss.formula.ptg.AbstractFunctionPtg;
 import org.apache.poi.ss.formula.ptg.AddPtg;
 import org.apache.poi.ss.formula.ptg.ConcatPtg;
@@ -126,6 +127,29 @@ final class OperationEvaluatorFactory {
                 if (eval != null) {
                     return eval;
                 }
+                if (ArrayEvaluator.isConditional(ptg, args)) {
+                    return func.evaluateArray(args, ec.getRowIndex(), ec.getColumnIndex());
+                }
+                if (!(ptg instanceof AbstractFunctionPtg)) {
+                    eval = ArrayEvaluator.evaluateOperator(func, args, ec);
+                    if (eval != null) {
+                        return eval;
+                    }
+                }
+            }
+
+            if (ptg instanceof AbstractFunctionPtg fptg) {
+                Function function = result;
+                ValueEval eval = ArrayEvaluator.evaluateFunction(fptg, args, ec,
+                        values -> function.evaluate(values, ec.getRowIndex(), ec.getColumnIndex()));
+                if (eval != null) {
+                    return eval;
+                }
+            }
+
+            if (result instanceof Offset offset) {
+                // OFFSET needs the workbook, to know how large a sheet is
+                return offset.evaluate(args, ec);
             }
 
             return  result.evaluate(args, ec.getRowIndex(), ec.getColumnIndex());

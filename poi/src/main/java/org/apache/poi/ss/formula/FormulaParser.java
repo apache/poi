@@ -28,6 +28,7 @@ import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.formula.constant.ErrorConstant;
+import org.apache.poi.ss.formula.atp.AnalysisToolPak;
 import org.apache.poi.ss.formula.function.FunctionMetadata;
 import org.apache.poi.ss.formula.function.FunctionMetadataRegistry;
 import org.apache.poi.ss.formula.ptg.AbstractFunctionPtg;
@@ -293,7 +294,8 @@ public final class FormulaParser {
     private void enterNesting() {
         if (++_nestingDepth > MAX_NESTING_DEPTH) {
             throw new FormulaParseException("Formula has more than " + MAX_NESTING_DEPTH
-                    + " levels of nested parentheses, functions or unary signs");
+                    + " levels of nested parentheses, functions or unary signs. "
+                    + "You can increase the limit via FormulaParser.setMaxNestingDepth()");
         }
     }
 
@@ -394,7 +396,7 @@ public final class FormulaParser {
 
     private static ParseNode augmentWithMemPtg(ParseNode root) {
         Ptg memPtg;
-        if (needsMemFunc(root)) {
+        if (needsMemFunc(root, 0)) {
             memPtg = new MemFuncPtg(root.getEncodedSize());
         } else {
             memPtg = new MemAreaPtg(root.getEncodedSize());
@@ -407,7 +409,13 @@ public final class FormulaParser {
      *  a tMemFunc token is used"
      *
      */
-    private static boolean needsMemFunc(ParseNode root) {
+    private static boolean needsMemFunc(ParseNode root, int nesting) {
+        if (nesting > FormulaParser.getMaxNestingDepth()) {
+            throw new FormulaParseException("Formula has more than " + FormulaParser.getMaxNestingDepth()
+                    + " levels of nested parentheses, functions or unary signs. "
+                    + "You can increase the limit via FormulaParser.setMaxNestingDepth()");
+        }
+
         Ptg token = root.getToken();
         if (token instanceof AbstractFunctionPtg) {
             return true;
@@ -422,7 +430,7 @@ public final class FormulaParser {
         if (token instanceof OperationPtg || token instanceof ParenthesisPtg) {
             // expect RangePtg, but perhaps also UnionPtg, IntersectionPtg etc
             for(ParseNode child : root.getChildren()) {
-                if (needsMemFunc(child)) {
+                if (needsMemFunc(child, nesting + 1)) {
                     return true;
                 }
             }
@@ -576,6 +584,11 @@ public final class FormulaParser {
         }
 
         if (look == '.') {
+            if (sheetIden == null && isFunctionNameAt(savePointer - 1)) {
+                // a dotted function name like VAR.P( or T.INV.2T( whose parts look like
+                // column or row references, not a dotted range such as A..B
+                return parseNonRange(savePointer);
+            }
             nextChar();
             int dotCount = 1;
             while (look =='.') {
@@ -974,6 +987,23 @@ public final class FormulaParser {
                 + name + "' is not a range as expected.");
     }
 
+    /**
+     * @param start index in the formula string of the first character of a name
+     * @return {@code true} if the defined-name characters starting at {@code start}
+     * are immediately followed by an opening parenthesis, i.e. they form a function call
+     */
+    private boolean isFunctionNameAt(int start) {
+        int i = start;
+        while (i < _formulaLength) {
+            int ch = _formulaString.codePointAt(i);
+            if (!isValidDefinedNameChar(ch)) {
+                break;
+            }
+            i += Character.charCount(ch);
+        }
+        return i > start && i < _formulaLength && _formulaString.charAt(i) == '(';
+    }
+
     private String parseAsName() {
         StringBuilder sb = new StringBuilder();
 
@@ -1288,7 +1318,16 @@ public final class FormulaParser {
      */
     private SheetIdentifier parseSheetRange(String bookname, NameIdentifier sheet1Name, boolean isSndPartOfQuotedRange) {
         nextChar();
-        SheetIdentifier sheet2 = parseSheetName(isSndPartOfQuotedRange);
+
+        // need to keep an eye on nesting to avoid stackoverflow
+        SheetIdentifier sheet2;
+        enterNesting();
+        try {
+            sheet2 = parseSheetName(isSndPartOfQuotedRange);
+        } finally {
+            _nestingDepth--;
+        }
+
         if (sheet2 != null) {
            return new SheetRangeIdentifier(bookname, sheet1Name, sheet2.getSheetIdentifier());
         }
@@ -1357,7 +1396,7 @@ public final class FormulaParser {
      */
     private ParseNode function(String name) {
         Ptg nameToken = null;
-        if(!AbstractFunctionPtg.isBuiltInFunctionName(name)) {
+        if(getBuiltInFunction(name) == null) {
             // user defined function
             // in the token tree, the name is more or less the first argument
 
@@ -1424,6 +1463,19 @@ public final class FormulaParser {
     }
 
     /**
+     * @return <code>null</code> if the name is not that of a built-in function. Some commands of macro sheets,
+     *      like FILTER, have the names of newer functions, which are those of formulas.
+     */
+    private static FunctionMetadata getBuiltInFunction(String name) {
+        String upperCase = name.toUpperCase(Locale.ROOT);
+        if (FunctionMetadataRegistry.getWorksheetFunctionByName(upperCase) == null
+                && AnalysisToolPak.isATPFunction(upperCase)) {
+            return null;
+        }
+        return FunctionMetadataRegistry.getFunctionByName(upperCase);
+    }
+
+    /**
      * Generates the variable function ptg for the formula.
      * <p>
      * For IF Formulas, additional PTGs are added to the tokens
@@ -1432,7 +1484,7 @@ public final class FormulaParser {
      */
     private ParseNode getFunction(String name, Ptg namePtg, ParseNode[] args) {
 
-        FunctionMetadata fm = FunctionMetadataRegistry.getFunctionByName(name.toUpperCase(Locale.ROOT));
+        FunctionMetadata fm = getBuiltInFunction(name);
         int numArgs = args.length;
         if(fm == null) {
             if (namePtg == null) {

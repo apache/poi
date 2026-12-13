@@ -104,6 +104,19 @@ public enum FormulaError {
      */
     NA(0x2A, "#N/A"),
 
+    /**
+     * Intended to indicate when a calculation cannot be done, like that of an empty array.
+     * <p>Example:
+     * FILTER, when nothing is included and there is no value for that case.
+     * </p>
+     * This error is newer than the file formats of Excel 97 (.xls) and of Excel 2007 (.xlsb), which have no code
+     * for it: the code here is that of Excel's VBA (xlErrCalc, 2050) less 2000, like those of the other errors.
+     * In .xlsx files, it is written as text.
+     *
+     * @since 6.1.0
+     */
+    CALC(0x32, "#CALC!"),
+
     // These are POI-specific error codes
     // It is desirable to make these (arbitrary) strings look clearly different from any other
     // value expression that might appear in a formula.  In addition these error strings should

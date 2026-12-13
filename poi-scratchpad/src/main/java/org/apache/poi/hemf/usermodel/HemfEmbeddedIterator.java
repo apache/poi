@@ -27,6 +27,7 @@ import java.util.NoSuchElementException;
 import javax.imageio.ImageIO;
 
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
+import org.apache.logging.log4j.Logger;
 import org.apache.poi.hemf.record.emf.HemfComment;
 import org.apache.poi.hemf.record.emf.HemfComment.EmfComment;
 import org.apache.poi.hemf.record.emf.HemfComment.EmfCommentDataFormat;
@@ -44,10 +45,13 @@ import org.apache.poi.hwmf.record.HwmfBitmapDib;
 import org.apache.poi.hwmf.record.HwmfFill;
 import org.apache.poi.hwmf.usermodel.HwmfEmbedded;
 import org.apache.poi.hwmf.usermodel.HwmfEmbeddedType;
+import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.poifs.filesystem.FileMagic;
 import org.apache.poi.util.IOUtils;
 
 public class HemfEmbeddedIterator implements Iterator<HwmfEmbedded> {
+    private static final Logger LOG = PoiLogManager.getLogger(HemfEmbeddedIterator.class);
+
     //arbitrarily selected; may need to increase
     private static final int DEFAULT_MAX_RECORD_LENGTH = 100_000_000;
     private static int MAX_RECORD_LENGTH = DEFAULT_MAX_RECORD_LENGTH;
@@ -230,7 +234,6 @@ public class HemfEmbeddedIterator implements Iterator<HwmfEmbedded> {
 
         assert(epo.getObjectType() == EmfPlusObjectType.IMAGE);
         EmfPlusImage img = epo.getObjectData();
-        assert(img.getImageDataType() != null);
 
         final HwmfEmbedded emb = getEmfPlusImageData();
         if (emb == null) {
@@ -238,6 +241,10 @@ public class HemfEmbeddedIterator implements Iterator<HwmfEmbedded> {
         }
 
         final HwmfEmbeddedType et;
+        if (img.getImageDataType() == null) {
+            emb.setEmbeddedType(HwmfEmbeddedType.UNKNOWN);
+            return emb;
+        }
         switch (img.getImageDataType()) {
             case BITMAP -> {
                 if (img.getBitmapType() == EmfPlusBitmapDataType.COMPRESSED) {
@@ -253,14 +260,13 @@ public class HemfEmbeddedIterator implements Iterator<HwmfEmbedded> {
                     compressGDIBitmap(img, emb, et);
                 }
             }
-            case METAFILE -> {
-                assert(img.getMetafileType() != null);
-                et = switch (img.getMetafileType()) {
+            case METAFILE -> et = (img.getMetafileType() == null)
+                ? HwmfEmbeddedType.UNKNOWN
+                : switch (img.getMetafileType()) {
                     case Wmf, WmfPlaceable -> HwmfEmbeddedType.WMF;
                     case Emf, EmfPlusDual, EmfPlusOnly -> HwmfEmbeddedType.EMF;
                     default -> HwmfEmbeddedType.UNKNOWN;
                 };
-            }
             default -> et = HwmfEmbeddedType.UNKNOWN;
         }
         emb.setEmbeddedType(et);
@@ -304,8 +310,9 @@ public class HemfEmbeddedIterator implements Iterator<HwmfEmbedded> {
             boolean hasNext = false;
             do {
                 EmfPlusImage img = epo.getObjectData();
-                assert(img.getImageDataType() != null);
-                assert(!hasNext || img.getImageDataType() == HemfPlusImage.EmfPlusImageDataType.CONTINUED);
+                if (hasNext && img.getImageDataType() != HemfPlusImage.EmfPlusImageDataType.CONTINUED) {
+                    LOG.atWarn().log("Unexpected image data type of continued emf+ image: {}", img.getImageDataType());
+                }
                 bos.write(img.getImageData());
                 current = null;
                 hasNext = moveNext() &&

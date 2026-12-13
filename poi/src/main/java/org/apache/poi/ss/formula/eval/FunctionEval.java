@@ -20,7 +20,10 @@ package org.apache.poi.ss.formula.eval;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
+import org.apache.logging.log4j.Logger;
+import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ss.formula.atp.AnalysisToolPak;
 import org.apache.poi.ss.formula.function.FunctionMetadata;
 import org.apache.poi.ss.formula.function.FunctionMetadataRegistry;
@@ -34,6 +37,8 @@ public final class FunctionEval {
     private FunctionEval() {
         // no instances of this class
     }
+
+    private static final Logger LOG = PoiLogManager.getLogger(FunctionEval.class);
 
     /**
      * Some function IDs that require special treatment
@@ -56,7 +61,7 @@ public final class FunctionEval {
     /**
      * Array elements corresponding to unimplemented functions are <code>null</code>
      */
-    private static final Function[] functions = produceFunctions();
+    private static final AtomicReferenceArray<Function> functions = new AtomicReferenceArray<>(produceFunctions());
 
     /**
      * See <a href="https://www.openoffice.org/sc/excelfileformat.pdf">Apache Open Office Excel File Format,
@@ -73,8 +78,8 @@ public final class FunctionEval {
         retval[5] = AggregateFunction.AVERAGE;
         retval[6] = AggregateFunction.MIN;
         retval[7] = AggregateFunction.MAX;
-        retval[8] = RowFunc::evaluate; // ROW
-        retval[9] = Column::evaluate;
+        retval[8] = RowFunc.instance; // ROW
+        retval[9] = Column.instance;
         retval[10] = Na::evaluate;
         retval[11] = new Npv();
         retval[12] = AggregateFunction.STDEV;
@@ -114,10 +119,10 @@ public final class FunctionEval {
         retval[46] = AggregateFunction.VAR;
         retval[47] = new DStarRunner(DStarRunner.DStarAlgorithmEnum.DVAR);
         retval[48] = TextFunction.TEXT;
-        // 49: LINEST
+        retval[49] = LinEst.LINEST;
         retval[50] = new Trend();
-        // 51: LOGEST
-        // 52: GROWTH
+        retval[51] = LinEst.LOGEST;
+        retval[52] = Trend.GROWTH;
 
         retval[56] = FinanceFunction.PV;
         retval[57] = FinanceFunction.FV;
@@ -146,7 +151,7 @@ public final class FunctionEval {
         retval[82] = TextFunction.SEARCH;
         retval[83] = MatrixFunction.TRANSPOSE;
 
-        // 86: TYPE
+        retval[86] = new Type();
 
         retval[97] = NumericFunction.ATAN2;
         retval[98] = NumericFunction.ASIN;
@@ -179,12 +184,12 @@ public final class FunctionEval {
         retval[128] = LogicalFunction.ISNUMBER;
         retval[129] = LogicalFunction.ISBLANK;
         retval[130] = new T();
-        // 131: N
+        retval[131] = new N();
         retval[140] = new DateValue();
         retval[141] = new TimeValue();
-        // 142: SLN
-        // 143: SYD
-        // 144: DDB
+        retval[142] = DepreciationFunction.SLN;
+        retval[143] = DepreciationFunction.SYD;
+        retval[144] = DepreciationFunction.DDB;
 
         retval[FunctionID.INDIRECT] = null; // Indirect.evaluate has different signature
 
@@ -213,22 +218,23 @@ public final class FunctionEval {
         retval[199] = new DStarRunner(DStarRunner.DStarAlgorithmEnum.DCOUNTA);
 
         //204: USDOLLAR (YEN in BIFF3)
-        //205: FINDB
-        //206: SEARCHB
-        //207: REPLACEB
-        //208: LEFTB
-        //209: RIGHTB
-        //210: MIDB
-        //211: LENB
+        // a character only counts as two bytes if the default language of Excel is Chinese, Japanese or Korean
+        retval[205] = TextFunction.FIND; // FINDB
+        retval[206] = TextFunction.SEARCH; // SEARCHB
+        retval[207] = new Replace(); // REPLACEB
+        retval[208] = TextFunction.LEFT; // LEFTB
+        retval[209] = TextFunction.RIGHT; // RIGHTB
+        retval[210] = TextFunction.MID; // MIDB
+        retval[211] = TextFunction.LEN; // LENB
         retval[212] = NumericFunction.ROUNDUP;
         retval[213] = NumericFunction.ROUNDDOWN;
-        //214: ASC
-        //215: DBCS (JIS in BIFF3)
+        retval[214] = CharacterFunctions.ASC;
+        retval[215] = CharacterFunctions.DBCS;
         retval[216] = new Rank();
         retval[219] = new Address();
         retval[220] = new Days360();
         retval[221] = Today::evaluate;
-        //222: VBD
+        retval[222] = DepreciationFunction.VDB;
 
         retval[227] = AggregateFunction.MEDIAN;
         retval[228] = new Sumproduct();
@@ -242,7 +248,7 @@ public final class FunctionEval {
 
         // 244: INFO
 
-        // 247: DB
+        retval[247] = DepreciationFunction.DB;
         retval[252] = Frequency.instance;
 
         retval[FunctionID.EXTERNAL_FUNC] = null; // ExternalFunction is a FreeRefFunction, nominally 255
@@ -250,69 +256,69 @@ public final class FunctionEval {
         retval[261] = new Errortype();
 
         retval[269] = AggregateFunction.AVEDEV;
-        // 270: BETADIST
-        // 271: GAMMALN
-        // 272: BETAINV
-        // 273: BINOMDIST
-        // 274: CHIDIST
-        // 275: CHIINV
+        retval[270] = DistributionFunctions.BETADIST;
+        retval[271] = DistributionFunctions.GAMMALN;
+        retval[272] = DistributionFunctions.BETA_INV;
+        retval[273] = DistributionFunctions.BINOM_DIST;
+        retval[274] = DistributionFunctions.CHISQ_DIST_RT;
+        retval[275] = DistributionFunctions.CHISQ_INV_RT;
         retval[276] = NumericFunction.COMBIN;
-        // 277: CONFIDENCE
-        // 278: CRITBINOM
+        retval[277] = DistributionFunctions.CONFIDENCE_NORM;
+        retval[278] = DistributionFunctions.BINOM_INV;
         retval[279] = NumericFunction.EVEN;
-        // 280: EXPONDIST
-        // 281: FDIST
-        // 282: FINV
-        // 283: FISHER
-        // 284: FISHERINV
+        retval[280] = DistributionFunctions.EXPON_DIST;
+        retval[281] = DistributionFunctions.F_DIST_RT;
+        retval[282] = DistributionFunctions.F_INV_RT;
+        retval[283] = DistributionFunctions.FISHER;
+        retval[284] = DistributionFunctions.FISHERINV;
         retval[285] = NumericFunction.FLOOR;
-        // 286: GAMMADIST
-        // 287: GAMMAINV
+        retval[286] = DistributionFunctions.GAMMA_DIST;
+        retval[287] = DistributionFunctions.GAMMA_INV;
         retval[288] = NumericFunction.CEILING;
-        // 289: HYPGEOMDIST
-        // 290: LOGNORMDIST
-        // 291: LOGINV
-        // 292: NEGBINOMDIST
+        retval[289] = DistributionFunctions.HYPGEOMDIST;
+        retval[290] = DistributionFunctions.LOGNORMDIST;
+        retval[291] = DistributionFunctions.LOGNORM_INV;
+        retval[292] = DistributionFunctions.NEGBINOMDIST;
         retval[293] = NormDist.instance;
         retval[294] = NormSDist.instance;
         retval[295] = NormInv.instance;
         retval[296] = NormSInv.instance;
         retval[297] = Standardize.instance;
         retval[298] = NumericFunction.ODD;
-        // 299: PERMUT
+        retval[299] = DistributionFunctions.PERMUT;
         retval[300] = NumericFunction.POISSON;
         retval[301] = TDist.instance;
-        // 302: WEIBULL
+        retval[302] = DistributionFunctions.WEIBULL_DIST;
         retval[303] = new Sumxmy2();
         retval[304] = new Sumx2my2();
         retval[305] = new Sumx2py2();
-        // 306: CHITEST
+        retval[306] = SampleFunctions.CHISQ_TEST;
         retval[307] = Correl.instance;
         retval[308] = Covar.instanceP;
         retval[309] = Forecast.instance;
-        // 310: FTEST
+        retval[310] = SampleFunctions.F_TEST;
         retval[311] = new Intercept();
         retval[312] = Correl.instance;
-        // 313: RSQ
-        // 314: STEYX
+        retval[313] = SampleFunctions.RSQ;
+        retval[314] = SampleFunctions.STEYX;
         retval[315] = new Slope();
-        // 316: TTEST
-        // 317: PROB
+        retval[316] = SampleFunctions.T_TEST;
+        retval[317] = SampleFunctions.PROB;
         retval[318] = AggregateFunction.DEVSQ;
         retval[319] = AggregateFunction.GEOMEAN;
-        // 320: HARMEAN
+        retval[320] = AggregateFunction.HARMEAN;
         retval[321] = AggregateFunction.SUMSQ;
-        // 322: KURT
-        // 323: SKEW
-        // 324: ZTEST
+        retval[322] = AggregateFunction.KURT;
+        retval[323] = AggregateFunction.SKEW;
+        retval[324] = SampleFunctions.Z_TEST;
         retval[325] = AggregateFunction.LARGE;
         retval[326] = AggregateFunction.SMALL;
-        // 327: QUARTILE
+        retval[327] = SampleFunctions.QUARTILE_INC;
         retval[328] = AggregateFunction.PERCENTILE;
         retval[329] = PercentRank.instance;
         retval[330] = new Mode();
-        // 331: TRIMMEAN
-        // 332: TINV
+        retval[331] = SampleFunctions.TRIMMEAN;
+        retval[332] = DistributionFunctions.T_INV_2T;
 
         retval[336] = TextFunction.CONCATENATE;
         retval[337] = NumericFunction.POWER;
@@ -324,8 +330,8 @@ public final class FunctionEval {
         retval[346] = new Countif();
         retval[347] = new Countblank();
 
-        // 350: ISPMT
-        // 351: DATEDIF
+        retval[350] = DepreciationFunction.ISPMT;
+        retval[351] = new DateDif();
         // 352: DATESTRING
         // 353: NUMBERSTRING
         retval[354] = new Roman();
@@ -364,7 +370,7 @@ public final class FunctionEval {
             return null;
         }
         // else - must be plain function
-        Function result = functions[functionIndex];
+        Function result = functions.get(functionIndex);
         if (result == null) {
             throw new NotImplementedException("FuncIx=" + functionIndex);
         }
@@ -381,7 +387,7 @@ public final class FunctionEval {
      * @since 6.0.0
      */
     public static Function getBasicFunctionOrNull(int functionIndex) {
-        if (functionIndex < 0 || functionIndex >= functions.length) {
+        if (functionIndex < 0 || functionIndex >= functions.length()) {
             return null;
         }
         switch (functionIndex) {
@@ -389,7 +395,7 @@ public final class FunctionEval {
         case FunctionID.EXTERNAL_FUNC:
             return null;
         }
-        return functions[functionIndex];
+        return functions.get(functionIndex);
     }
 
     /**
@@ -401,7 +407,33 @@ public final class FunctionEval {
      * @since 3.8 beta6
      */
     public static void registerFunction(String name, Function func){
-        FunctionMetadata metaData = FunctionMetadataRegistry.getFunctionByName(name);
+        registerFunction(name, func, false);
+    }
+
+    /**
+     * Register a new function in runtime, or replace the implementation of one.
+     * <ul>
+     *   <li>This affects all the workbooks of the JVM. Register functions before evaluating formulas, as
+     *   the results that an evaluator has cached do not change.</li>
+     *   <li>The number of arguments that a function accepts cannot be changed.</li>
+     *   <li>IF, CHOOSE and INDIRECT cannot be replaced, as formulas that use them are not
+     *   evaluated by calling a {@link Function}.</li>
+     *   <li>Functions that do the work of another one, as SUBTOTAL does that of SUM, do not call its
+     *   replacement.</li>
+     * </ul>
+     *
+     * @param name  the function name
+     * @param func  the function to register
+     * @param force force registration even if the function is already registered or POI implements it
+     * @throws IllegalArgumentException if the function is unknown, cannot be replaced, or is already registered
+     *      (and {@code force} is not true).
+     * @since 6.1.0
+     */
+    public static void registerFunction(String name, Function func, boolean force){
+        if (func == null) {
+            throw new IllegalArgumentException("func must not be null");
+        }
+        FunctionMetadata metaData = getMetadata(name);
         if(metaData == null) {
             if(AnalysisToolPak.isATPFunction(name)) {
                 throw new IllegalArgumentException(name + " is a function from the Excel Analysis Toolpack. " +
@@ -412,12 +444,37 @@ public final class FunctionEval {
         }
 
         int idx = metaData.getIndex();
-        if(functions[idx] instanceof NotImplementedFunction) {
-            functions[idx] = func;
+        switch (idx) {
+            case FunctionID.IF:
+            case FunctionID.CHOOSE:
+            case FunctionID.INDIRECT:
+            case FunctionID.EXTERNAL_FUNC:
+                // the evaluator would ignore the function
+                throw new IllegalArgumentException("POI already implements " + name +
+                        ". Its implementation cannot be replaced");
+        }
+        if (functions.get(idx) instanceof NotImplementedFunction) {
+            functions.set(idx, func);
+        } else if (force) {
+            LOG.info("POI already implements {}. You are overriding the implementation.", name);
+            functions.set(idx, func);
         } else {
             throw new IllegalArgumentException("POI already implements " + name +
                     ". You cannot override POI's implementations of Excel functions");
         }
+    }
+
+    /**
+     * @return <code>null</code> if the name is not that of one of {@link #functions}
+     */
+    private static FunctionMetadata getMetadata(String name) {
+        FunctionMetadata metaData = FunctionMetadataRegistry.getFunctionByName(name);
+        if (metaData == null || metaData.getIndex() >= functions.length()) {
+            return null;
+        }
+        // the functions of the Cetab have indexes of their own, which are those of other functions here
+        FunctionMetadata atIndex = FunctionMetadataRegistry.getFunctionByIndex(metaData.getIndex());
+        return atIndex != null && atIndex.getName().equals(metaData.getName()) ? metaData : null;
     }
 
     /**
@@ -428,8 +485,8 @@ public final class FunctionEval {
      */
     public static Collection<String> getSupportedFunctionNames() {
         Collection<String> lst = new TreeSet<>();
-        for (int i = 0; i < functions.length; i++) {
-            Function func = functions[i];
+        for (int i = 0; i < functions.length(); i++) {
+            Function func = functions.get(i);
             FunctionMetadata metaData = FunctionMetadataRegistry.getFunctionByIndex(i);
             if (func != null && !(func instanceof NotImplementedFunction)) {
                 lst.add(metaData.getName());
@@ -447,8 +504,8 @@ public final class FunctionEval {
      */
     public static Collection<String> getNotSupportedFunctionNames() {
         Collection<String> lst = new TreeSet<>();
-        for (int i = 0; i < functions.length; i++) {
-            Function func = functions[i];
+        for (int i = 0; i < functions.length(); i++) {
+            Function func = functions.get(i);
             if ((func instanceof NotImplementedFunction)) {
                 FunctionMetadata metaData = FunctionMetadataRegistry.getFunctionByIndex(i);
                 lst.add(metaData.getName());

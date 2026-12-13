@@ -84,7 +84,7 @@ public final class Count implements Function {
     };
 
     /**
-     * matches hidden rows but not subtotals
+     * matches hidden rows but not filtered rows or subtotals
      */
     private static final I_MatchPredicate subtotalPredicate = new I_MatchAreaPredicate() {
         public boolean matches(ValueEval valueEval) {
@@ -92,10 +92,10 @@ public final class Count implements Function {
         }
 
         /**
-         * don't count cells that are subtotals
+         * don't count cells that are subtotals or in filtered rows
          */
         public boolean matches(TwoDEval areEval, int rowIndex, int columnIndex) {
-            return !areEval.isSubTotal(rowIndex, columnIndex);
+            return !areEval.isSubTotal(rowIndex, columnIndex) && !areEval.isRowFiltered(rowIndex);
         }
     };
 
@@ -121,7 +121,8 @@ public final class Count implements Function {
      *     If there are other subtotals within argument refs (or nested subtotals),
      *     these nested subtotals are ignored to avoid double counting.
      * </p>
-     * @param includeHiddenRows true to include hidden rows in the aggregate, false to skip them
+     * @param includeHiddenRows true to include hidden rows in the aggregate (unless the sheet is filtered),
+     *                          false to skip them
      * @return function
      *
      *  @see Subtotal

@@ -53,6 +53,15 @@ public interface EvaluationSheet {
     boolean isRowHidden(int rowIndex);
 
     /**
+     * Used by SUBTOTAL, which ignores the hidden rows of a sheet that is filtered
+     * @return true if a filter is applied to the sheet, so that some of its rows may be hidden because of it
+     * @since 6.1.0
+     */
+    default boolean isFiltered() {
+        return false;
+    }
+
+    /**
      * Propagated from {@link WorkbookEvaluator#notifyDeleteCell(EvaluationCell)} so that an
      * implementation which caches {@link EvaluationCell} wrappers can drop the one for the
      * deleted cell. The default implementation does nothing.

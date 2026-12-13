@@ -91,8 +91,12 @@ public final class LinearRegressionFunction extends Fixed2ArgFunction {
         private final TwoDEval _ae;
         private final int _width;
 
-        public AreaValueArray(TwoDEval ae) {
-            super(ae.getWidth() * ae.getHeight());
+        /**
+         * @param height the number of rows to read, which is more than the height of an area
+         * that was cut short before the area it is paired with
+         */
+        public AreaValueArray(TwoDEval ae, int height) {
+            super(ae.getWidth() * height);
             _ae = ae;
             _width = ae.getWidth();
         }
@@ -115,8 +119,17 @@ public final class LinearRegressionFunction extends Fixed2ArgFunction {
             ValueEval arg0, ValueEval arg1) {
         double result;
         try {
-            ValueVector vvY = createValueVector(arg0);
-            ValueVector vvX = createValueVector(arg1);
+            // two areas of the same size may have been cut short at different rows, as
+            // whole-column ranges of different sheets are
+            int rows = -1;
+            if (arg0 instanceof TwoDEval tdY && arg1 instanceof TwoDEval tdX && tdX.getWidth() == tdY.getWidth()) {
+                rows = ClippedAreas.rowsToVisit(tdY, tdX);
+                if (rows < 0) {
+                    return ErrorEval.NA;
+                }
+            }
+            ValueVector vvY = createValueVector(arg0, rows);
+            ValueVector vvX = createValueVector(arg1, rows);
             int size = vvX.getSize();
             if (size == 0 || vvY.getSize() != size) {
                 return ErrorEval.NA;
@@ -139,6 +152,8 @@ public final class LinearRegressionFunction extends Fixed2ArgFunction {
         boolean accumlatedSome = false;
         // first pass: read in data, compute xbar and ybar
         double sumx = 0.0, sumy = 0.0;
+        // the number of pairs of numbers, which is less than size when cells are blank or hold text
+        int count = 0;
 
         for (int i = 0; i < size; i++) {
             ValueEval vx = x.getItem(i);
@@ -156,6 +171,7 @@ public final class LinearRegressionFunction extends Fixed2ArgFunction {
             // all other combinations of value types are silently ignored
             if (vx instanceof NumberEval nx && vy instanceof NumberEval ny) {
                 accumlatedSome = true;
+                count++;
                 sumx  += nx.getNumberValue();
                 sumy  += ny.getNumberValue();
             }
@@ -169,8 +185,8 @@ public final class LinearRegressionFunction extends Fixed2ArgFunction {
             throw new EvaluationException(ErrorEval.DIV_ZERO);
         }
 
-        double xbar = sumx / size;
-        double ybar = sumy / size;
+        double xbar = sumx / count;
+        double ybar = sumy / count;
 
          // second pass: compute summary statistics
         double xxbar = 0.0, xybar = 0.0;
@@ -196,12 +212,12 @@ public final class LinearRegressionFunction extends Fixed2ArgFunction {
         return (function == FUNCTION.INTERCEPT) ? beta0 : beta1;
     }
 
-    private static ValueVector createValueVector(ValueEval arg) throws EvaluationException {
+    private static ValueVector createValueVector(ValueEval arg, int rows) throws EvaluationException {
         if (arg instanceof ErrorEval errorEval) {
             throw new EvaluationException(errorEval);
         }
         if (arg instanceof TwoDEval twoDEval) {
-            return new AreaValueArray(twoDEval);
+            return new AreaValueArray(twoDEval, rows < 0 ? twoDEval.getHeight() : rows);
         }
         if (arg instanceof RefEval refEval) {
             return new RefValueArray(refEval);

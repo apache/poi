@@ -27,9 +27,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntConsumer;
 
 import javax.xml.namespace.QName;
@@ -37,6 +39,7 @@ import javax.xml.namespace.QName;
 import com.zaxxer.sparsebits.SparseBitSet;
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
+import org.apache.poi.ooxml.POIXMLDocument;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
@@ -62,8 +65,10 @@ import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.XmlOptions;
 import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMapping;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMappingOverride;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTHyperlink;
 import org.openxmlformats.schemas.drawingml.x2006.main.STColorSchemeIndex;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTConnector;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
@@ -77,6 +82,28 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 public abstract class XSLFSheet extends POIXMLDocumentPart
         implements XSLFShapeContainer, Sheet<XSLFShape,XSLFTextParagraph> {
     private static final Logger LOG = PoiLogManager.getLogger(XSLFSheet.class);
+    private static final String RELATIONSHIPS_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static final String STRICT_RELATIONSHIPS_NS = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+
+    /**
+     * The types of the relationships a graphic frame can use, i.e. the ones which may be removed
+     * together with the frame. A sheet has relationships which no attribute of its xml refers to,
+     * e.g. to its notes, layout or comments, and these must never be taken for unused.
+     */
+    private static final Set<String> GRAPHIC_FRAME_RELATION_TYPES = Set.of(
+        XSLFRelation.CHART.getRelation(),
+        POIXMLDocument.OLE_OBJECT_REL_TYPE,
+        POIXMLDocument.PACK_OBJECT_REL_TYPE,
+        XSLFRelation.IMAGES.getRelation(),
+        XSLFRelation.HDPHOTO_WDP.getRelation(),
+        XSLFRelation.HYPERLINK.getRelation(),
+        XSLFRelation.SLIDE.getRelation(),
+        RELATIONSHIPS_NS + "/diagramData",
+        RELATIONSHIPS_NS + "/diagramLayout",
+        RELATIONSHIPS_NS + "/diagramQuickStyle",
+        RELATIONSHIPS_NS + "/diagramColors",
+        XSLFRelation.DIAGRAM_DRAWING.getRelation()
+    );
 
     private XSLFDrawing _drawing;
     private List<XSLFShape> _shapes;
@@ -359,13 +386,17 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
      * Removes {@code obj} via {@code remover}, looking up its index in {@code elements}.
      * This avoids {@code List.remove(Object)} on an xmlbeans list, which looks up each element by index.
      */
-    static void removeElement(XmlObject[] elements, XmlObject obj, IntConsumer remover) {
+    /**
+     * @return true, if {@code obj} was one of the elements and has been removed
+     */
+    static boolean removeElement(XmlObject[] elements, XmlObject obj, IntConsumer remover) {
         for (int i = 0; i < elements.length; i++) {
             if (elements[i] == obj) {
                 remover.accept(i);
-                return;
+                return true;
             }
         }
+        return false;
     }
 
     @Override
@@ -382,7 +413,11 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         } else if (obj instanceof CTConnector) {
             removeElement(spTree.getCxnSpArray(), obj, spTree::removeCxnSp);
         } else if (obj instanceof CTGraphicalObjectFrame) {
-            removeElement(spTree.getGraphicFrameArray(), obj, spTree::removeGraphicFrame);
+            Set<String> relIds = getRelationIds(obj);
+            // the relationship ids of a frame of another sheet are not the ones of this sheet
+            if (removeElement(spTree.getGraphicFrameArray(), obj, spTree::removeGraphicFrame)) {
+                removeUnusedRelations((XSLFGraphicFrame)xShape, relIds);
+            }
         } else if (obj instanceof CTPicture) {
             XSLFPictureShape ps = (XSLFPictureShape)xShape;
             removePictureRelation(ps);
@@ -433,9 +468,50 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
             xmlOptions.setSaveSyntheticDocumentElement(new QName(NS_PRESENTATIONML, docName));
         }
 
+        removeLinksToMissingSlides();
+
         PackagePart part = getPackagePart();
         try (OutputStream out = part.getOutputStream()) {
             getXmlObject().save(out, xmlOptions);
+        }
+    }
+
+    /**
+     * Drops the hyperlinks to slides which are not part of the package of this sheet, so no relationship
+     * to a missing part is written. A link copied from another slideshow refers to its slide by part name
+     * only, and that slide might never have been imported.
+     */
+    private void removeLinksToMissingSlides() {
+        OPCPackage pkg = getPackagePart().getPackage();
+        Map<String, POIXMLDocumentPart> missing = new HashMap<>();
+        for (RelationPart rp : getRelationParts()) {
+            POIXMLDocumentPart target = rp.getDocumentPart();
+            if (target instanceof XSLFSlide && target.getPackagePart() != null
+                    && XSLFRelation.SLIDE.getRelation().equals(rp.getRelationship().getRelationshipType())
+                    && !pkg.containPart(target.getPackagePart().getPartName())) {
+                missing.put(rp.getRelationship().getId(), target);
+            }
+        }
+        if (missing.isEmpty()) {
+            return;
+        }
+
+        for (String name : new String[]{"hlinkClick", "hlinkHover", "hlinkMouseOver"}) {
+            String path = "declare namespace a='" + XSLFRelation.NS_DRAWINGML + "' .//a:" + name;
+            for (XmlObject xo : getXmlObject().selectPath(path)) {
+                if (xo instanceof CTHyperlink link && missing.containsKey(link.getId())) {
+                    LOG.atWarn().log("dropping the hyperlink to {}, as the slide is not in this slideshow",
+                        missing.get(link.getId()).getPackagePart().getPartName());
+                    link.setId("");
+                    if (link.isSetAction()) {
+                        link.unsetAction();
+                    }
+                }
+            }
+        }
+        // the slide belongs to another package (or was removed), so only the relation is removed
+        for (POIXMLDocumentPart target : missing.values()) {
+            removeRelation(target, false);
         }
     }
 
@@ -724,6 +800,131 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         }
         if (numberOfRelations <= 1) {
             removeRelation(pictureShape.getBlipId());
+        }
+        removeBlipExtensionRelations(pictureShape, targetBlipId);
+    }
+
+    /**
+     * Removes the relations to the images which the extensions of the blip of a picture refer to,
+     * e.g. its SVG image, only if nothing else on this sheet refers to them.
+     *
+     * @param pictureShape the picture shape, which is about to be removed and is still part of the sheet xml
+     * @param blipId the id of the main image of the picture, whose relation is handled by the caller
+     */
+    private void removeBlipExtensionRelations(XSLFPictureShape pictureShape, String blipId) {
+        CTBlip blip = pictureShape.getBlip();
+        // the relationship ids of a picture of another sheet are not the ones of this sheet
+        if (pictureShape.getSheet() != this || blip == null || !blip.isSetExtLst()) {
+            return;
+        }
+        Map<String, Integer> extRefs = countRelationIds(blip.getExtLst());
+        if (extRefs.isEmpty()) {
+            return;
+        }
+        Map<String, Integer> sheetRefs = countRelationIds(getXmlObject());
+        PackagePart sheetPart = getPackagePart();
+        for (Map.Entry<String, Integer> ref : extRefs.entrySet()) {
+            String relId = ref.getKey();
+            if (relId.equals(blipId) || !ref.getValue().equals(sheetRefs.get(relId))) {
+                // the main image, or something else on the sheet uses the relation as well
+                continue;
+            }
+            PackageRelationship rel = sheetPart.hasRelationships() ? sheetPart.getRelationship(relId) : null;
+            if (rel != null && XSLFRelation.IMAGES.getRelation().equals(rel.getRelationshipType())
+                    && getRelationById(relId) instanceof XSLFPictureData) {
+                removeRelation(relId);
+            }
+        }
+    }
+
+    /**
+     * Helper method for sheet and group shapes
+     *
+     * @param xml the xml of a shape, which is about to be removed
+     * @return the ids of the relationships of this sheet, which the shape uses
+     */
+    static Set<String> getRelationIds(XmlObject xml) {
+        return new HashSet<>(countRelationIds(xml).keySet());
+    }
+
+    /**
+     * @return the ids of the relationships, which the xml refers to, with the number of references
+     */
+    private static Map<String, Integer> countRelationIds(XmlObject xml) {
+        Map<String, Integer> ids = new HashMap<>();
+        try (XmlCursor cur = xml.newCursor(); XmlCursor end = xml.newCursor()) {
+            end.toEndToken();
+            while (cur.toNextToken() != XmlCursor.TokenType.NONE && cur.isLeftOf(end)) {
+                if (cur.isAttr() && isRelationshipsNamespace(cur.getName().getNamespaceURI())) {
+                    // an action hyperlink, e.g. to the next slide, has an empty id and no relationship
+                    String id = cur.getTextValue();
+                    if (id != null && !id.isEmpty()) {
+                        ids.merge(id, 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        return ids;
+    }
+
+    private static boolean isRelationshipsNamespace(String namespaceURI) {
+        return RELATIONSHIPS_NS.equals(namespaceURI) || STRICT_RELATIONSHIPS_NS.equals(namespaceURI);
+    }
+
+    /**
+     * Helper method for sheet and group shapes
+     *
+     * @param frame  the removed graphic frame of a chart, an embedded object, a diagram, ...
+     * @param relIds the relationship ids the frame used, collected before it was removed
+     */
+    void removeUnusedRelations(XSLFGraphicFrame frame, Set<String> relIds) {
+        removeUnusedRelations(relIds);
+        if (frame instanceof XSLFDiagram diagram) {
+            // the diagram drawing is referred to by the diagram data and not by the frame,
+            // so it is released together with the relation to the data
+            XSLFDiagramDrawing drawing = diagram.getDiagramDrawing();
+            if (drawing != null && getRelationById(diagram.getDataModelId()) == null) {
+                removeRelation(drawing);
+            }
+        }
+    }
+
+    /**
+     * Helper method for sheet and group shapes
+     *
+     * @param relIds the relationship ids of a removed shape, whose relations are to be removed,
+     *               only if nothing else on this sheet refers to them
+     */
+    void removeUnusedRelations(Set<String> relIds) {
+        if (relIds.isEmpty()) {
+            // e.g. a table without hyperlinks, no need to scan the sheet
+            return;
+        }
+        relIds.removeAll(getRelationIds(getXmlObject()));
+        PackagePart sheetPart = getPackagePart();
+        for (String relId : relIds) {
+            PackageRelationship rel = sheetPart.hasRelationships() ? sheetPart.getRelationship(relId) : null;
+            if (rel == null || !GRAPHIC_FRAME_RELATION_TYPES.contains(rel.getRelationshipType())) {
+                // e.g. the id of a frame copied from another sheet, which is the id of the notes here
+                continue;
+            }
+            POIXMLDocumentPart part = getRelationById(relId);
+            if (part == null) {
+                // not a relation to a part of the package, e.g. the url of a hyperlink in a table cell
+                removeExternalRelationship(rel);
+                continue;
+            }
+            removeRelation(relId);
+            if (part instanceof XSLFChart chart
+                    && !getPackagePart().getPackage().containPart(part.getPackagePart().getPartName())) {
+                getSlideShow().onChartRemoved(chart);
+            }
+        }
+    }
+
+    private void removeExternalRelationship(PackageRelationship rel) {
+        if (!removeReferenceRelationship(rel.getId()) && rel.getTargetMode() == TargetMode.EXTERNAL) {
+            getPackagePart().removeRelationship(rel.getId());
         }
     }
 

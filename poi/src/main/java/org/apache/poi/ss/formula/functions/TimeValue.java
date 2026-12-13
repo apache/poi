@@ -17,14 +17,8 @@
 
 package org.apache.poi.ss.formula.functions;
 
-import org.apache.logging.log4j.Logger;
-import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ss.formula.eval.*;
-import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.ss.util.DateParser;
 
-import java.time.DateTimeException;
-import java.time.LocalDate;
 
 /**
  * Implementation for the TIMEVALUE() Excel function.<p>
@@ -45,8 +39,6 @@ import java.time.LocalDate;
  */
 public class TimeValue extends Fixed1ArgFunction {
 
-    private static final Logger LOG = PoiLogManager.getLogger(TimeValue.class);
-
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval dateTimeTextArg) {
         try {
@@ -57,29 +49,10 @@ public class TimeValue extends Fixed1ArgFunction {
                 return BlankEval.instance;
             }
 
-            try {
-                return parseTimeFromDateTime(dateTimeText);
-            } catch (Exception e) {
-                try {
-                    //this could be a time (with no date part) - prepend a dummy date because
-                    //parseTimeFromDateTime needs it
-                    return parseTimeFromDateTime("1/01/2000 " + dateTimeText);
-                } catch (Exception e2) {
-                    LocalDate ld = DateParser.parseLocalDate(dateTimeText);
-                    //return 0 as this is a pure date with no time element
-                    return new NumberEval(0);
-                }
-            }
-        } catch (DateTimeException dte) {
-            LOG.atInfo().log("Failed to parse date/time", dte);
-            return ErrorEval.VALUE_INVALID;
+            Double time = ExcelDates.parseTime(dateTimeText);
+            return time == null ? ErrorEval.VALUE_INVALID : new NumberEval(time);
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
-    }
-
-    private NumberEval parseTimeFromDateTime(String dateTimeText) throws EvaluationException {
-        double dateTimeValue = DateUtil.parseDateTime(dateTimeText);
-        return new NumberEval(dateTimeValue - DateUtil.getExcelDate(DateParser.parseLocalDate(dateTimeText)));
     }
 }

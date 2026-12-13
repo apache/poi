@@ -50,7 +50,9 @@ public final class DollarDe extends Fixed2ArgFunction implements FreeRefFunction
             } else if (fraction == 0) {
                 return ErrorEval.DIV_ZERO;
             }
-            int fractionLength = String.valueOf(fraction).length();
+            // 10^ceil(log10(fraction)) is the smallest power of ten >= fraction: 10 for fractions 2 to 10,
+            // 100 for 11 to 100 and so on (the number of digits of fraction would give 100 for 10)
+            int fractionLength = (int) Math.ceil(Math.log10(fraction));
 
             boolean negative = number1 < 0;
             double absolute = Math.abs(number1);

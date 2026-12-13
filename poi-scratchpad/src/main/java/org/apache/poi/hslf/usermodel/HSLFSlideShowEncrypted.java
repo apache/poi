@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.Objects;
 import java.util.TreeMap;
 
 import org.apache.poi.EncryptedDocumentException;
@@ -424,15 +425,10 @@ public class HSLFSlideShowEncrypted implements Closeable {
             if (dea == null) {
                 dea = new DocumentEncryptionAtom();
             }
-            EncryptionInfo ei = dea.getEncryptionInfo();
-            byte[] salt = ei.getVerifier().getSalt();
-            Encryptor enc = getEncryptionInfo().getEncryptor();
-            if (salt == null) {
-                enc.confirmPassword(password);
-            } else {
-                byte[] verifier = ei.getDecryptor().getVerifier();
-                enc.confirmPassword(password, null, null, verifier, salt, null);
-            }
+            // always derive the key from a fresh salt and verifier: re-using the ones of the
+            // loaded file would encrypt the changed content with the same RC4 key stream as
+            // the original, and the two files would xor to the difference of their plaintext
+            dea.getEncryptionInfo().getEncryptor().confirmPassword(password);
 
             // move EncryptionRecord to last slide position
             records = normalizeRecords(records);
@@ -553,7 +549,7 @@ public class HSLFSlideShowEncrypted implements Closeable {
 
 
     protected static org.apache.poi.hslf.record.Record[] addEncryptionRecord(org.apache.poi.hslf.record.Record[] records, DocumentEncryptionAtom dea) {
-        assert(dea != null);
+        Objects.requireNonNull(dea, "dea");
         int ueaIdx = -1, ptrIdx = -1, deaIdx = -1, idx = -1;
         for (org.apache.poi.hslf.record.Record r : records) {
             idx++;
@@ -565,13 +561,16 @@ public class HSLFSlideShowEncrypted implements Closeable {
                 deaIdx = idx;
             }
         }
-        assert(ueaIdx != -1 && ptrIdx != -1 && ptrIdx < ueaIdx);
         if (deaIdx != -1) {
             DocumentEncryptionAtom deaOld = (DocumentEncryptionAtom)records[deaIdx];
             dea.setLastOnDiskOffset(deaOld.getLastOnDiskOffset());
             records[deaIdx] = dea;
             return records;
         } else {
+            if (ueaIdx == -1 || ptrIdx == -1 || ptrIdx > ueaIdx) {
+                throw new CorruptPowerPointFileException(
+                    "Expected a PersistPtrHolder followed by a UserEditAtom to add the encryption record");
+            }
             PersistPtrHolder ptr = (PersistPtrHolder)records[ptrIdx];
             UserEditAtom uea = ((UserEditAtom)records[ueaIdx]);
             dea.setLastOnDiskOffset(ptr.getLastOnDiskOffset()-1);

@@ -76,7 +76,9 @@ public class AverageIf extends Baseifs {
     protected ValueEval aggregateMatchingCells(Aggregator aggregator, AreaEval sumRange, AreaEval testRange, I_MatchPredicate mp)
             throws EvaluationException {
 
-        final int height = testRange.getHeight();
+        // when the two ranges are the same size, they may have been cut short at different rows
+        final int rows = ClippedAreas.rowsToVisit(testRange, sumRange);
+        final int height = rows < 0 ? testRange.getHeight() : rows;
         final int width = testRange.getWidth();
 
         for (int r = 0; r < height; r++) {

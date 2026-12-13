@@ -51,8 +51,7 @@ public final class TDistLt extends Fixed3ArgFunction implements FreeRefFunction 
     public static final TDistLt instance = new TDistLt();
 
     private static double tdistCumulative(double x, int degreesOfFreedom) {
-        TDistribution tdist = new TDistribution(null, degreesOfFreedom);
-        return tdist.cumulativeProbability(x);
+        return Distributions.tUpper(-x, degreesOfFreedom);
     }
 
     private static double tdistDensity(double x, int degreesOfFreedom) {

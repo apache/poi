@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula;
 
+import org.apache.poi.ss.formula.atp.AnalysisToolPak;
 import org.apache.poi.ss.formula.eval.FunctionNameEval;
 import org.apache.poi.ss.formula.eval.NotImplementedFunctionException;
 import org.apache.poi.ss.formula.eval.ValueEval;
@@ -69,6 +70,12 @@ final class UserDefinedFunction implements FreeRefFunction {
         System.arraycopy(args, 1, outGoingArgs, 0, nOutGoingArgs);
         if (targetFunc instanceof ArrayFunction func) {
             ValueEval eval = OperationEvaluatorFactory.evaluateArrayFunction(func, outGoingArgs, ec);
+            if (eval != null) {
+                return eval;
+            }
+        }
+        if (AnalysisToolPak.isFunctionOfSingleValues(functionName, targetFunc)) {
+            ValueEval eval = ArrayEvaluator.evaluateFunction(outGoingArgs, ec, values -> targetFunc.evaluate(values, ec));
             if (eval != null) {
                 return eval;
             }

@@ -113,6 +113,10 @@ public class OperationEvaluationContext {
         _isInArrayContext = value;
     }
 
+    /* package */ EvaluationTracker getEvaluationTracker() {
+        return _tracker;
+    }
+
     public EvaluationWorkbook getWorkbook() {
         return _workbook;
     }

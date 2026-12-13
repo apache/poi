@@ -34,16 +34,20 @@ import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackagePartName;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.openxml4j.opc.PackageRelationshipCollection;
+import org.apache.poi.openxml4j.opc.PackageRelationshipTypes;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
+import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.poi.openxml4j.opc.ZipPackage;
 import org.apache.poi.openxml4j.opc.internal.FileHelper;
 import org.apache.poi.openxml4j.opc.internal.InvalidZipException;
 import org.apache.poi.openxml4j.opc.internal.MemoryPackagePart;
 import org.apache.poi.openxml4j.opc.internal.PackagePropertiesPart;
 import org.apache.poi.openxml4j.util.ZipInputStreamZipEntrySource;
+import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.tests.usermodel.BaseTestXWorkbook;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellReferenceType;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Comment;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -65,7 +69,9 @@ import org.apache.poi.util.TempFile;
 import org.apache.poi.xddf.usermodel.chart.XDDFBarChartData;
 import org.apache.poi.xddf.usermodel.chart.XDDFChartData;
 import org.apache.poi.xssf.XSSFITestDataProvider;
+import org.apache.poi.xssf.model.SharedStringsTable;
 import org.apache.poi.xssf.model.StylesTable;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -84,12 +90,15 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.zip.CRC32;
 
 import static org.apache.poi.POITestCase.assertContains;
@@ -99,6 +108,9 @@ import static org.apache.poi.xssf.XSSFTestDataSamples.getSampleFile;
 import static org.apache.poi.xssf.XSSFTestDataSamples.openSampleWorkbook;
 import static org.apache.poi.xssf.XSSFTestDataSamples.writeOut;
 import static org.apache.poi.xssf.XSSFTestDataSamples.writeOutAndReadBack;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -1200,6 +1212,257 @@ public final class TestXSSFWorkbook extends BaseTestXWorkbook {
         assertEquals(sheet2Name, wb.getNameAt(0));
 
         wb.close();
+    }
+
+    @Test
+    void testRemoveUnusedSharedStrings() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet removed = wb.createSheet("Removed");
+            removed.createRow(0).createCell(0).setCellValue("only on removed");
+            removed.getRow(0).createCell(1).setCellValue("on both");
+
+            XSSFSheet kept = wb.createSheet("Kept");
+            XSSFRow row = kept.createRow(0);
+            row.createCell(0).setCellValue("on both");
+            XSSFRichTextString rich = new XSSFRichTextString("rich text");
+            XSSFFont font = wb.createFont();
+            font.setBold(true);
+            rich.applyFont(0, 4, font);
+            row.createCell(1).setCellValue(rich);
+            row.createCell(2).setCellValue("on both");
+
+            // changing a cell leaves its old string unused too
+            XSSFCell changed = row.createCell(3);
+            changed.setCellValue("old value");
+            changed.setCellValue("new value");
+
+            wb.removeSheetAt(0);
+            assertEquals(2, wb.removeUnusedSharedStrings());
+
+            SharedStringsTable sst = wb.getSharedStringSource();
+            assertEquals(3, sst.getUniqueCount());
+            assertEquals(4, sst.getCount());
+            List<String> texts = sst.getSharedStringItems().stream().map(RichTextString::getString).toList();
+            assertEquals(List.of("on both", "rich text", "new value"), texts);
+
+            // a string added afterwards reuses the renumbered entry
+            XSSFCell added = row.createCell(4);
+            added.setCellValue("new value");
+            assertEquals("2", added.getCTCell().getV());
+            assertEquals(0, wb.removeUnusedSharedStrings());
+
+            try (XSSFWorkbook wb2 = writeOutAndReadBack(wb)) {
+                SharedStringsTable sst2 = wb2.getSharedStringSource();
+                assertEquals(3, sst2.getUniqueCount());
+                List<String> texts2 = sst2.getSharedStringItems().stream().map(RichTextString::getString).toList();
+                assertThat(texts2, not(hasItem("only on removed")));
+                assertThat(texts2, not(hasItem("old value")));
+
+                XSSFRow row2 = wb2.getSheet("Kept").getRow(0);
+                assertEquals("on both", row2.getCell(0).getStringCellValue());
+                XSSFRichTextString rich2 = row2.getCell(1).getRichStringCellValue();
+                assertEquals("rich text", rich2.getString());
+                assertTrue(rich2.getFontAtIndex(0).getBold(), "formatting runs should be kept");
+                assertEquals("on both", row2.getCell(2).getStringCellValue());
+                assertEquals("new value", row2.getCell(3).getStringCellValue());
+            }
+        }
+    }
+
+    @Test
+    void testRemoveUnusedSharedStringsKeepsCellValues() throws IOException {
+        for (String file : new String[]{"sample.xlsx", "WithVariousData.xlsx", "Formatting.xlsx"}) {
+            try (XSSFWorkbook wb = openSampleWorkbook(file)) {
+                wb.removeSheetAt(0);
+                List<String> expected = stringCellValues(wb);
+                int before = wb.getSharedStringSource().getSharedStringItems().size();
+
+                int removed = wb.removeUnusedSharedStrings();
+                assertTrue(removed > 0, file + " should have strings only used by its first sheet");
+                assertEquals(before - removed, wb.getSharedStringSource().getSharedStringItems().size(), file);
+                assertEquals(expected, stringCellValues(wb), file);
+                try (XSSFWorkbook wb2 = writeOutAndReadBack(wb)) {
+                    assertEquals(expected, stringCellValues(wb2), file);
+                }
+            }
+        }
+    }
+
+    private static List<String> stringCellValues(XSSFWorkbook wb) {
+        List<String> values = new ArrayList<>();
+        for (Sheet sheet : wb) {
+            for (Row row : sheet) {
+                for (Cell cell : row) {
+                    if (cell.getCellType() == CellType.STRING) {
+                        values.add(cell.getAddress() + "=" + ((XSSFCell) cell).getRichStringCellValue().getCTRst());
+                    }
+                }
+            }
+        }
+        return values;
+    }
+
+    @Test
+    void testRemoveUnusedSharedStringsRefusesRevisionLogs() throws IOException {
+        try (XSSFWorkbook wb = openSampleWorkbook("workbookProtection_workbook_revision_protected.xlsx")) {
+            IllegalStateException ex = assertThrows(IllegalStateException.class, wb::removeUnusedSharedStrings);
+            assertEquals("The workbook has revision logs, which use the shared strings", ex.getMessage());
+        }
+    }
+
+    @Test
+    void testRemoveUnusedSharedStringsWithSXSSF() throws IOException {
+        // streamed rows refer to the shared strings by index, so they can't be renumbered
+        try (SXSSFWorkbook wb = new SXSSFWorkbook(null, 100, false, true)) {
+            wb.createSheet().createRow(0).createCell(0).setCellValue("streamed");
+            IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> wb.getXSSFWorkbook().removeUnusedSharedStrings());
+            assertEquals("The shared strings are used by streamed rows, so they can't be renumbered", ex.getMessage());
+        }
+        // without a shared strings table, streamed rows use inline strings
+        try (SXSSFWorkbook wb = new SXSSFWorkbook(null, 100, false, false)) {
+            wb.createSheet().createRow(0).createCell(0).setCellValue("streamed");
+            assertEquals(0, wb.getXSSFWorkbook().removeUnusedSharedStrings());
+        }
+    }
+
+    @Test
+    void testRemoveSheetRemovesDrawingParts() throws IOException {
+        try (XSSFWorkbook wb = openSampleWorkbook("WithThreeCharts.xlsx")) {
+            // Sheet2 has two charts, Sheet3 has one
+            wb.removeSheetAt(1);
+            try (XSSFWorkbook wb2 = writeOutAndReadBack(wb)) {
+                assertEquals(1, wb2.getPackage().getPartsByName(Pattern.compile("/xl/charts/.*")).size());
+                assertEquals(1, wb2.getSheet("Sheet3").getDrawingPatriarch().getCharts().size());
+            }
+        }
+
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            byte[] shared = {1, 2, 3};
+            byte[] own = {4, 5, 6};
+            int sharedIdx = wb.addPicture(shared, Workbook.PICTURE_TYPE_PNG);
+            int ownIdx = wb.addPicture(own, Workbook.PICTURE_TYPE_PNG);
+            XSSFDrawing dg1 = wb.createSheet("Sheet1").createDrawingPatriarch();
+            dg1.createPicture(new XSSFClientAnchor(), sharedIdx);
+            dg1.createPicture(new XSSFClientAnchor(), ownIdx);
+            wb.createSheet("Sheet2").createDrawingPatriarch().createPicture(new XSSFClientAnchor(), sharedIdx);
+
+            wb.removeSheetAt(0);
+            try (XSSFWorkbook wb2 = writeOutAndReadBack(wb)) {
+                // the picture used by the remaining sheet is kept, the other one is removed
+                assertEquals(1, wb2.getPackage().getPartsByName(Pattern.compile("/xl/media/.*")).size());
+                XSSFPicture pic = (XSSFPicture) wb2.getSheetAt(0).getDrawingPatriarch().getShapes().get(0);
+                assertArrayEquals(shared, pic.getPictureData().getData());
+            }
+        }
+    }
+
+    @Test
+    void testRemoveSheetUpdatesPictureList() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            byte[] removed = {1, 2, 3};
+            byte[] kept = {4, 5, 6};
+            int removedIdx = wb.addPicture(removed, Workbook.PICTURE_TYPE_PNG);
+            int keptIdx = wb.addPicture(kept, Workbook.PICTURE_TYPE_PNG);
+            wb.createSheet("Template").createDrawingPatriarch().createPicture(new XSSFClientAnchor(), removedIdx);
+            XSSFDrawing other = wb.createSheet("Other").createDrawingPatriarch();
+            other.createPicture(new XSSFClientAnchor(), keptIdx);
+
+            wb.removeSheetAt(wb.getSheetIndex("Template"));
+            // the picture only the removed sheet used is no longer listed
+            assertEquals(1, wb.getAllPictures().size());
+            assertArrayEquals(kept, wb.getAllPictures().get(0).getData());
+
+            // the remaining part names don't follow the list any more, so a new picture needs a free one
+            assertEquals(1, wb.addPicture(removed, Workbook.PICTURE_TYPE_PNG));
+            for (int i = 0; i < wb.getAllPictures().size(); i++) {
+                other.createPicture(new XSSFClientAnchor(), i);
+            }
+
+            try (XSSFWorkbook wb2 = writeOutAndReadBack(wb)) {
+                assertEquals(2, wb2.getPackage().getPartsByName(Pattern.compile("/xl/media/.*")).size());
+                List<XSSFShape> shapes = wb2.getSheetAt(0).getDrawingPatriarch().getShapes();
+                assertEquals(3, shapes.size());
+                assertArrayEquals(kept, ((XSSFPicture) shapes.get(0)).getPictureData().getData());
+                assertArrayEquals(kept, ((XSSFPicture) shapes.get(1)).getPictureData().getData());
+                assertArrayEquals(removed, ((XSSFPicture) shapes.get(2)).getPictureData().getData());
+            }
+        }
+    }
+
+    @Test
+    void testRemoveSheetKeepsPartTargetedByRelativeHyperlink() throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            int idx = wb.addPicture(new byte[]{1, 2, 3}, Workbook.PICTURE_TYPE_PNG);
+            PackagePartName image = wb.getAllPictures().get(idx).getPackagePart().getPartName();
+            wb.createSheet("Sheet1").createDrawingPatriarch().createPicture(new XSSFClientAnchor(), idx);
+            // internal hyperlinks keep their target as written, here relative to the sheet
+            wb.createSheet("Sheet2").getPackagePart().addRelationship(
+                    new URI("../media/image1.png"), TargetMode.INTERNAL, PackageRelationshipTypes.HYPERLINK_PART);
+
+            wb.removeSheetAt(0);
+            assertTrue(wb.getPackage().containPart(image));
+        }
+    }
+
+    @Test
+    void testRemoveSheetRemovesPivotCache() throws IOException {
+        try (XSSFWorkbook wb = openSampleWorkbook("ExcelPivotTableSample.xlsx")) {
+            // Tabelle2 has the pivot table with cache 0, Tabelle3 the one with cache 2
+            wb.removeSheetAt(wb.getSheetIndex("Tabelle2"));
+            assertEquals(1, wb.getPivotTables().size());
+            assertEquals(2, wb.getPivotTables().get(0).getCTPivotTableDefinition().getCacheId());
+
+            try (XSSFWorkbook wb2 = writeOutAndReadBack(wb)) {
+                CTPivotCache[] caches = wb2.getCTWorkbook().getPivotCaches().getPivotCacheArray();
+                assertEquals(1, caches.length);
+                assertEquals(2, caches[0].getCacheId());
+                assertEquals(0, wb2.getPackage().getPartsByName(Pattern.compile("/xl/pivotTables/pivotTable1.xml")).size());
+                assertEquals(0, wb2.getPackage().getPartsByName(Pattern.compile("/xl/pivotCache/pivotCache.*1.xml")).size());
+                assertEquals(2, wb2.getPackage().getPartsByName(Pattern.compile("/xl/pivotCache/pivotCache.*2.xml")).size());
+                XSSFPivotTable pivotTable = wb2.getSheet("Tabelle3").getPivotTables().get(0);
+                assertNotNull(pivotTable.getPivotCacheDefinition());
+
+                // removing the last pivot table removes the pivotCaches element
+                wb2.removeSheetAt(wb2.getSheetIndex("Tabelle3"));
+                assertFalse(wb2.getCTWorkbook().isSetPivotCaches(), "pivotCaches should be removed");
+                assertEquals(0, wb2.getPackage().getPartsByName(Pattern.compile("/xl/pivot\\w+/pivot\\w+\\.xml")).size());
+            }
+        }
+    }
+
+    @Test
+    void testRemoveSheetRemovesCreatedPivotCache() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet data = wb.createSheet("Data");
+            for (int r = 0; r < 3; r++) {
+                XSSFRow row = data.createRow(r);
+                row.createCell(0).setCellValue(r == 0 ? "Name" : "secret" + r);
+                row.createCell(1).setCellValue(r == 0 ? "Value" : String.valueOf(r));
+            }
+            AreaReference source = new AreaReference("Data!A1:B3", SpreadsheetVersion.EXCEL2007);
+            wb.createSheet("Pivot1").createPivotTable(source, new CellReference("A1"));
+            wb.createSheet("Pivot2").createPivotTable(source, new CellReference("A1"));
+
+            wb.removeSheetAt(wb.getSheetIndex("Pivot1"));
+            assertEquals(1, wb.getPivotTables().size());
+            assertEquals(1, wb.getCTWorkbook().getPivotCaches().sizeOfPivotCacheArray());
+            assertEquals(3, wb.getCTWorkbook().getPivotCaches().getPivotCacheArray(0).getCacheId());
+            assertEquals(0, wb.getPackage().getPartsByName(Pattern.compile("/xl/pivot\\w+/pivot\\w+1\\.xml")).size());
+
+            // a new pivot table gets ids and part names which don't clash with the remaining one
+            XSSFPivotTable created = wb.createSheet("Pivot3").createPivotTable(source, new CellReference("A1"));
+            assertEquals(4, created.getCTPivotTableDefinition().getCacheId());
+
+            try (XSSFWorkbook wb2 = writeOutAndReadBack(wb)) {
+                assertEquals(2, wb2.getPivotTables().size());
+                assertEquals(2, wb2.getCTWorkbook().getPivotCaches().sizeOfPivotCacheArray());
+                assertEquals(6, wb2.getPackage().getPartsByName(Pattern.compile("/xl/pivot\\w+/pivot\\w+\\.xml")).size());
+                for (XSSFPivotTable pivotTable : wb2.getPivotTables()) {
+                    assertNotNull(pivotTable.getPivotCacheDefinition());
+                }
+            }
+        }
     }
 
     /**

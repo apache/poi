@@ -20,6 +20,8 @@ package org.apache.poi.ss.formula.function;
 import java.util.Map;
 import java.util.Set;
 
+import org.apache.poi.util.Internal;
+
 /**
  * Allows clients to get {@link FunctionMetadata} instances for any built-in function of Excel.
  */
@@ -96,6 +98,17 @@ public final class FunctionMetadataRegistry {
 
     private FunctionMetadata getFunctionByNameInternal(String name) {
         return _functionDataByName.get(name);
+    }
+
+    /**
+     * @param name uppercase function name
+     * @return the function of worksheets with this name, leaving out the commands of macro sheets;
+     *      <code>null</code> if there is none
+     * @since 6.1.0
+     */
+    @Internal
+    public static FunctionMetadata getWorksheetFunctionByName(String name) {
+        return getInstance().getFunctionByNameInternal(name);
     }
 
     public static FunctionMetadata getFunctionByName(String name) {

@@ -18,6 +18,7 @@
 package org.apache.poi.poifs.macros;
 
 import org.apache.poi.POIDataSamples;
+import org.apache.poi.poifs.filesystem.DirectoryNode;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.StringUtil;
@@ -352,6 +353,35 @@ class TestVBAMacroReader {
         }
     }
 
+    @Test
+    void setMaxStreamSizeIsRespectedByVbaProject() throws IOException {
+        int prevLimit = VBAMacroReader.getMaxStreamSize();
+        try {
+            File f = POIDataSamples.getSpreadSheetInstance().getFile("SimpleMacro.xlsm");
+            int vbaSize = extractZipEntry(f, "xl/vbaProject.bin").length;
+
+            VBAMacroReader.setMaxStreamSize(vbaSize - 1);
+            assertThrows(RecordFormatException.class, () -> new VBAMacroReader(f),
+                    "Expected RecordFormatException when vbaProject.bin exceeds the limit");
+            try (InputStream is = new FileInputStream(f)) {
+                assertThrows(RecordFormatException.class, () -> new VBAMacroReader(is),
+                        "Expected RecordFormatException when vbaProject.bin exceeds the limit");
+            }
+
+            VBAMacroReader.setMaxStreamSize(vbaSize);
+            try (VBAMacroReader r = new VBAMacroReader(f)) {
+                assertFalse(r.readMacros().isEmpty(), "macros should be read when within the limit");
+            }
+        } finally {
+            VBAMacroReader.setMaxStreamSize(prevLimit);
+        }
+    }
+
+    @Test
+    void setMaxStreamSizeRejectsNonPositive() {
+        assertThrows(IllegalArgumentException.class, () -> VBAMacroReader.setMaxStreamSize(0));
+    }
+
     /**
      * Verify that VBAMacroReader prefers the vbaProject.bin at a canonical OPC path
      * (xl/vbaProject.bin) over one at a non-canonical path (docProps/vbaProject.bin),
@@ -461,6 +491,274 @@ class TestVBAMacroReader {
             }
         }
         return bos.toByteArray();
+    }
+
+    /**
+     * The module stream can be read before the dir stream that holds its offset (bug 59858 layout).
+     * A bad offset must then fall back to the brute-force search, as it does in the other order.
+     */
+    @Test
+    void badModuleOffsetFromLaterDirStream() throws IOException {
+        final String source = "Attribute VB_Name = \"Module1\"";
+        // the module stream starts with a chunk whose first token is a copy token,
+        // the real compressed source follows it
+        final ByteArrayOutputStream moduleStream = new ByteArrayOutputStream();
+        moduleStream.write(new byte[]{0x01, 0x02, (byte) 0xB0, 0x01, 0x00, 0x00});
+        moduleStream.write(compressLiterals(source.getBytes(StandardCharsets.US_ASCII)));
+
+        final ByteArrayOutputStream dir = new ByteArrayOutputStream();
+        // MODULE_STREAM_NAME "Module1", then MODULE_OFFSET 0, which points at the broken chunk
+        writeShort(dir, 0x1A);
+        writeInt(dir, 7);
+        dir.write("Module1".getBytes(StandardCharsets.US_ASCII));
+        writeShort(dir, 0x32);
+        writeInt(dir, 14);
+        dir.write("Module1".getBytes(StandardCharsets.UTF_16LE));
+        writeShort(dir, 0x31);
+        writeInt(dir, 4);
+        writeInt(dir, 0);
+
+        try (POIFSFileSystem fs = new POIFSFileSystem();
+             VBAMacroReader reader = new VBAMacroReader(fs)) {
+            DirectoryNode moduleDir = (DirectoryNode) fs.getRoot().createDirectory("first").createDirectory("VBA");
+            moduleDir.createDocument("Module1", new ByteArrayInputStream(moduleStream.toByteArray()));
+            DirectoryNode dirDir = (DirectoryNode) fs.getRoot().createDirectory("second").createDirectory("VBA");
+            dirDir.createDocument("dir", new ByteArrayInputStream(compressLiterals(dir.toByteArray())));
+
+            VBAMacroReader.ModuleMap modules = new VBAMacroReader.ModuleMap();
+            reader.readMacros(moduleDir, modules);
+            reader.readMacros(dirDir, modules);
+            assertEquals(source, new String(modules.get("Module1").buf, StandardCharsets.US_ASCII));
+        }
+    }
+
+    @Test
+    void moduleMapKeyedByStreamNameUnicode() throws IOException {
+        final String unicodeStreamName = "\u9ad9\u6a4b\u2460";
+        final String source = "Attribute VB_Name = \"Mod1\"\r\nSub Run()\r\nEnd Sub\r\n";
+        // Simulate an MBCS StreamName that does not round-trip to the UTF-16 entry name
+        final byte[] mbcsName = "???".getBytes(StandardCharsets.US_ASCII);
+        final byte[] utf16Name = unicodeStreamName.getBytes(StandardCharsets.UTF_16LE);
+
+        final ByteArrayOutputStream dir = new ByteArrayOutputStream();
+        // PROJECT_CODEPAGE = 1252
+        writeShort(dir, 0x0003);
+        writeInt(dir, 2);
+        writeShort(dir, 1252);
+        // MODULE_STREAM_NAME (MBCS + 0x0032 + UTF-16LE)
+        writeShort(dir, 0x001A);
+        writeInt(dir, mbcsName.length);
+        dir.writeBytes(mbcsName);
+        writeShort(dir, 0x0032);
+        writeInt(dir, utf16Name.length);
+        dir.writeBytes(utf16Name);
+        // MODULE_OFFSET = 0
+        writeShort(dir, 0x0031);
+        writeInt(dir, 4);
+        writeInt(dir, 0);
+        // DIR_STREAM_TERMINATOR
+        writeShort(dir, 0x0010);
+        writeInt(dir, 0);
+
+        final ByteArrayOutputStream projectWm = new ByteArrayOutputStream();
+        projectWm.writeBytes(mbcsName);
+        projectWm.write(0);
+        projectWm.writeBytes(utf16Name);
+        projectWm.write(new byte[]{0, 0, 0, 0});
+
+        try (POIFSFileSystem fs = new POIFSFileSystem();
+             VBAMacroReader reader = new VBAMacroReader(fs)) {
+            DirectoryNode vba = (DirectoryNode) fs.getRoot().createDirectory("VBA");
+            vba.createDocument("dir", new ByteArrayInputStream(compressLiterals(dir.toByteArray())));
+            vba.createDocument(unicodeStreamName, new ByteArrayInputStream(
+                    compressLiterals(source.getBytes(StandardCharsets.US_ASCII))));
+            fs.getRoot().createDocument("PROJECTwm", new ByteArrayInputStream(projectWm.toByteArray()));
+            fs.getRoot().createDocument("PROJECT", new ByteArrayInputStream(
+                    "Module=???\r\n".getBytes(StandardCharsets.US_ASCII)));
+
+            Map<String, String> macros = reader.readMacros();
+            assertEquals(Collections.singletonMap(unicodeStreamName, source), macros);
+
+            Map<String, Module> modules = reader.readMacroModules();
+            assertEquals(Module.ModuleType.Module, modules.get(unicodeStreamName).geModuleType());
+        }
+    }
+
+    /**
+     * a dir stream that fails to decompress is reported as an IOException
+     */
+    @Test
+    void badDirStreamIsIOException() throws IOException {
+        try (POIFSFileSystem fs = new POIFSFileSystem();
+             VBAMacroReader reader = new VBAMacroReader(fs)) {
+            DirectoryNode vba = (DirectoryNode) fs.getRoot().createDirectory("VBA");
+            // a chunk whose first token is a copy token
+            vba.createDocument("dir", new ByteArrayInputStream(
+                    new byte[]{0x01, 0x02, (byte) 0xB0, 0x01, 0x00, 0x00}));
+            VBAMacroReader.ModuleMap modules = new VBAMacroReader.ModuleMap();
+            assertThrows(IOException.class, () -> reader.readMacros(vba, modules));
+        }
+    }
+
+    @Test
+    void unsupportedProjectCodepageFallsBackToWindows1252() throws IOException {
+        final String source = "Attribute VB_Name = \"Module1\"\r\nSub Run()\r\nMsgBox \"\u00e9\"\r\nEnd Sub\r\n";
+        final byte[] sourceBytes = source.getBytes(StringUtil.WIN_1252);
+        final byte[] asciiName = "Module1".getBytes(StandardCharsets.US_ASCII);
+        final byte[] utf16Name = "Module1".getBytes(StandardCharsets.UTF_16LE);
+
+        // Test both an unknown positive code page (UnsupportedCharsetException)
+        // and code page 0 (UnsupportedEncodingException from CodePageUtil).
+        for (int unsupportedCodepage : new int[]{10025, 0}) {
+            final ByteArrayOutputStream dir = new ByteArrayOutputStream();
+            writeShort(dir, 0x0003);
+            writeInt(dir, 2);
+            writeShort(dir, unsupportedCodepage);
+            writeShort(dir, 0x001A);
+            writeInt(dir, asciiName.length);
+            dir.writeBytes(asciiName);
+            writeShort(dir, 0x0032);
+            writeInt(dir, utf16Name.length);
+            dir.writeBytes(utf16Name);
+            writeShort(dir, 0x0031);
+            writeInt(dir, 4);
+            writeInt(dir, 0);
+            writeShort(dir, 0x0010);
+            writeInt(dir, 0);
+
+            try (POIFSFileSystem fs = new POIFSFileSystem();
+                 VBAMacroReader reader = new VBAMacroReader(fs)) {
+                DirectoryNode vba = (DirectoryNode) fs.getRoot().createDirectory("VBA");
+                vba.createDocument("dir", new ByteArrayInputStream(compressLiterals(dir.toByteArray())));
+                vba.createDocument("Module1", new ByteArrayInputStream(compressLiterals(sourceBytes)));
+
+                Map<String, String> macros = reader.readMacros();
+                assertEquals(Collections.singletonMap("Module1", source), macros);
+            }
+        }
+    }
+
+    @Test
+    void setMaxStreamSizeIsRespectedByModule() throws IOException {
+        final int chunks = 100;
+        // RLE header + chunks that each expand to 4096 bytes
+        final ByteArrayOutputStream moduleStream = new ByteArrayOutputStream();
+        moduleStream.write(0x01);
+        moduleStream.writeBytes(expandingChunks(chunks));
+
+        int prevLimit = VBAMacroReader.getMaxStreamSize();
+        try {
+            VBAMacroReader.setMaxStreamSize(chunks * 4096);
+            VBAMacroReader.ModuleMap modules = readModuleWithDir(moduleStream.toByteArray(), 0);
+            assertEquals(chunks * 4096, modules.get("Module1").buf.length);
+
+            VBAMacroReader.setMaxStreamSize(chunks * 4096 - 1);
+            assertThrows(RecordFormatException.class, () -> readModuleWithDir(moduleStream.toByteArray(), 0));
+        } finally {
+            VBAMacroReader.setMaxStreamSize(prevLimit);
+        }
+    }
+
+    /**
+     * When the module offset is bad, the brute-force search for the module source
+     * must apply the stream size limit too
+     */
+    @Test
+    void setMaxStreamSizeIsRespectedByBruteForceSearch() throws IOException {
+        final int chunks = 100;
+        final byte[] source = "Attribute VB_Name = \"Module1\"".getBytes(StandardCharsets.US_ASCII);
+        final ByteArrayOutputStream moduleStream = new ByteArrayOutputStream();
+        // a chunk whose first token is a copy token, so the offset 0 is bad
+        moduleStream.write(new byte[]{0x01, 0x02, (byte) 0xB0, 0x01, 0x00, 0x00});
+        // the real compressed source, followed by chunks that each expand to 4096 bytes
+        moduleStream.writeBytes(compressLiterals(source));
+        moduleStream.writeBytes(expandingChunks(chunks));
+        final int expectedSize = source.length + chunks * 4096;
+
+        int prevLimit = VBAMacroReader.getMaxStreamSize();
+        try {
+            VBAMacroReader.setMaxStreamSize(expectedSize);
+            VBAMacroReader.ModuleMap modules = readModuleWithDir(moduleStream.toByteArray(), 0);
+            assertEquals(expectedSize, modules.get("Module1").buf.length);
+
+            VBAMacroReader.setMaxStreamSize(expectedSize - 1);
+            assertThrows(RecordFormatException.class, () -> readModuleWithDir(moduleStream.toByteArray(), 0));
+        } finally {
+            VBAMacroReader.setMaxStreamSize(prevLimit);
+        }
+    }
+
+    /**
+     * Reads the module stream "Module1" first, then a dir stream giving its offset
+     */
+    private static VBAMacroReader.ModuleMap readModuleWithDir(byte[] moduleStream, int moduleOffset) throws IOException {
+        final ByteArrayOutputStream dir = new ByteArrayOutputStream();
+        writeShort(dir, 0x1A);
+        writeInt(dir, 7);
+        dir.write("Module1".getBytes(StandardCharsets.US_ASCII));
+        writeShort(dir, 0x32);
+        writeInt(dir, 14);
+        dir.write("Module1".getBytes(StandardCharsets.UTF_16LE));
+        writeShort(dir, 0x31);
+        writeInt(dir, 4);
+        writeInt(dir, moduleOffset);
+
+        try (POIFSFileSystem fs = new POIFSFileSystem();
+             VBAMacroReader reader = new VBAMacroReader(fs)) {
+            DirectoryNode moduleDir = (DirectoryNode) fs.getRoot().createDirectory("first").createDirectory("VBA");
+            moduleDir.createDocument("Module1", new ByteArrayInputStream(moduleStream));
+            DirectoryNode dirDir = (DirectoryNode) fs.getRoot().createDirectory("second").createDirectory("VBA");
+            dirDir.createDocument("dir", new ByteArrayInputStream(compressLiterals(dir.toByteArray())));
+
+            VBAMacroReader.ModuleMap modules = new VBAMacroReader.ModuleMap();
+            reader.readMacros(moduleDir, modules);
+            reader.readMacros(dirDir, modules);
+            return modules;
+        }
+    }
+
+    /**
+     * RLE chunks (without the leading signature byte) that each hold one literal
+     * and one copy token, so that 6 bytes expand to 4096
+     */
+    private static byte[] expandingChunks(int count) {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (int c = 0; c < count; c++) {
+            // compressed chunk of 6 bytes in total
+            writeShort(out, 0xB000 | (6 - 3));
+            // flag: first token is a literal, second token is a copy token
+            out.write(0x02);
+            out.write('A');
+            // copy token: offset 1, length 4095 (4 bits of offset, 12 bits of length - 3)
+            writeShort(out, 4095 - 3);
+        }
+        return out.toByteArray();
+    }
+
+    /**
+     * RLE-compresses {@code data} into a single chunk of literals only
+     */
+    private static byte[] compressLiterals(byte[] data) {
+        final ByteArrayOutputStream chunk = new ByteArrayOutputStream();
+        for (int i = 0; i < data.length; i += 8) {
+            chunk.write(0);
+            chunk.write(data, i, Math.min(8, data.length - i));
+        }
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(0x01);
+        writeShort(out, 0xB000 | (chunk.size() - 1));
+        out.writeBytes(chunk.toByteArray());
+        return out.toByteArray();
+    }
+
+    private static void writeShort(ByteArrayOutputStream out, int value) {
+        out.write(value);
+        out.write(value >> 8);
+    }
+
+    private static void writeInt(ByteArrayOutputStream out, int value) {
+        writeShort(out, value);
+        writeShort(out, value >> 16);
     }
 
     private static void putZipEntry(ZipOutputStream zos, String name, byte[] data) throws IOException {

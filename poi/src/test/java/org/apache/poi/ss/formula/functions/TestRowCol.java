@@ -19,8 +19,18 @@ package org.apache.poi.ss.formula.functions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.IOException;
+
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.FormulaEvaluator;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Tests for ROW(), ROWS(), COLUMN(), COLUMNS()
@@ -81,6 +91,29 @@ final class TestRowCol {
         ValueEval[] args = { EvalFactory.createRefEval("C5"), };
         double actual = NumericFunctionInvoker.invoke(new Rows(), args);
         assertEquals(1, actual, 0D);
+    }
+
+    /**
+     * An area that reaches the last row of the sheet is cut short at the last row in use, which
+     * is row 3 here, but ROWS counts the rows that are referred to
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+        "ROWS(A1:A65536); 65536", "ROWS(A2:A65536); 65535", "ROWS(A5:A65536); 65532",
+        "ROWS(A:A); 65536", "ROWS(A:C); 65536", "ROWS(A1:A3); 3", "ROWS(A1:A10); 10",
+        "COLUMNS(A5:C65536); 3", "SUM(A1:A65536); 5", "SUM(A5:A65536); 0", "SUM(A:A); 5"
+    })
+    void testRowsOfAreaReachingLastRow(String formula, double expected) throws IOException {
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet();
+            sheet.createRow(0).createCell(0).setCellValue(5);
+            Cell cell = sheet.createRow(2).createCell(5);
+            cell.setCellFormula(formula);
+
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            assertEquals(CellType.NUMERIC, evaluator.evaluateFormulaCell(cell));
+            assertEquals(expected, cell.getNumericCellValue(), 0);
+        }
     }
 
     private static void confirmRowsFunc(String areaRefStr, int nCols, int nRows) {
