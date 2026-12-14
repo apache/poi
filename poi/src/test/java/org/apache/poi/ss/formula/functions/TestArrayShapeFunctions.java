@@ -136,8 +136,14 @@ class TestArrayShapeFunctions {
             assertString(fe, cell, "INDEX(EXPAND(A1:B2,3,3,\"-\"),3,3)", "-");
             assertError(fe, cell, "INDEX(EXPAND(A1:B2,,3),1,3)", FormulaError.NA);
             assertError(fe, cell, "EXPAND(A1:B2,1)", FormulaError.VALUE);
-            assertError(fe, cell, "EXPAND(A1:B2,4294967296,4294967296)", FormulaError.NUM);
-            assertError(fe, cell, "EXPAND(A1:B2,2,9.22337203685478E+18)", FormulaError.NUM);
+            // Excel gives #VALUE! for these counts, which do not fit in an int
+            assertError(fe, cell, "EXPAND(A1:B2,4294967296,4294967296)", FormulaError.VALUE);
+            assertError(fe, cell, "EXPAND(A1:B2,2,9.22337203685478E+18)", FormulaError.VALUE);
+            assertError(fe, cell, "EXPAND(A1:B2,2147483648)", FormulaError.VALUE);
+            assertError(fe, cell, "EXPAND(A1,46340,199037374477572)", FormulaError.VALUE);
+            // more cells than POI allows in a result
+            assertError(fe, cell, "EXPAND(A1:B2,16777216,2)", FormulaError.NUM);
+            assertError(fe, cell, "EXPAND(A1:B2,2147483647,2147483647)", FormulaError.NUM);
             assertBoolean(fe, cell, "ISBLANK(INDEX(EXPAND(E1:E3,4),2))", true);
         }
     }

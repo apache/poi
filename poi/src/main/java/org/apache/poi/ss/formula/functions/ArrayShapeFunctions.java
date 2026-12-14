@@ -316,6 +316,10 @@ public final class ArrayShapeFunctions {
         if (height < grid.height || width < grid.width) {
             throw EvaluationException.invalidValue();
         }
+        if (height > Integer.MAX_VALUE || width > Integer.MAX_VALUE) {
+            // as in Excel, which gives #VALUE! for a count that does not fit in an int
+            throw EvaluationException.invalidValue();
+        }
         if (height > MAX_CELLS || width > MAX_CELLS || height * width > MAX_CELLS) {
             throw new EvaluationException(ErrorEval.NUM_ERROR);
         }
