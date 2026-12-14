@@ -61,6 +61,11 @@ public class Mirr extends MultiOperandNumericFunction {
 
         final double[] mirrValues = Arrays.copyOf(values, values.length - 2);
 
+        // with fewer than two cash flows there is no period to calculate a rate for
+        if (mirrValues.length < 2) {
+            throw new EvaluationException(ErrorEval.DIV_ZERO);
+        }
+
         // zero cash flows are neither payments nor income, so they do not count here
         boolean hasNegative = false;
         boolean hasPositive = false;

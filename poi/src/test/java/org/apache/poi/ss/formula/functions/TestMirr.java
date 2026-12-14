@@ -178,12 +178,20 @@ final class TestMirr {
     }
 
     @Test
-    void testMirrSingleCashFlow() throws EvaluationException {
+    void testMirrSingleCashFlow() {
+        // Excel gives #DIV/0! for a single cash flow, whatever its sign
         Mirr mirr = new Mirr();
-        assertEquals(-1, mirr.evaluate(new double[]{-100d, 0.1, 0.1}), 0.0);
         EvaluationException e = assertThrows(EvaluationException.class,
+                () -> mirr.evaluate(new double[]{-100d, 0.1, 0.1}));
+        assertEquals(ErrorEval.DIV_ZERO, e.getErrorEval());
+        e = assertThrows(EvaluationException.class,
                 () -> mirr.evaluate(new double[]{100d, 0.1, 0.1}));
         assertEquals(ErrorEval.DIV_ZERO, e.getErrorEval());
+
+        // a blank cell is not a cash flow, so this is a single cash flow too
+        CellValue cv = evaluateMirr("MIRR(A1:A2,0.1,0.1)", -100d, null);
+        assertEquals(CellType.ERROR, cv.getCellType());
+        assertEquals(FormulaError.DIV0.getCode(), cv.getErrorValue());
     }
 
     @Test
