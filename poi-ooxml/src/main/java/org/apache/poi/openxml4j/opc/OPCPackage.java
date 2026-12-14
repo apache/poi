@@ -838,6 +838,9 @@ public abstract class OPCPackage implements RelationshipSource, Closeable {
 
     /**
      * Retrieve parts by content type.
+     * <p>
+     * A content type is a media type, whose type and subtype are compared without regard to case,
+     * so a part whose declared content type only differs in case is one of the parts returned here.
      *
      * @param contentType
      *            The content type criteria.
@@ -846,7 +849,7 @@ public abstract class OPCPackage implements RelationshipSource, Closeable {
     public ArrayList<PackagePart> getPartsByContentType(String contentType) {
         ArrayList<PackagePart> retArr = new ArrayList<>();
         for (PackagePart part : partList.sortedValues()) {
-            if (part.getContentType().equals(contentType)) {
+            if (StringUtil.equalsIgnoreCase(part.getContentType(), contentType)) {
                 retArr.add(part);
             }
         }
@@ -1801,7 +1804,7 @@ public abstract class OPCPackage implements RelationshipSource, Closeable {
         boolean success = false;
         ArrayList<PackagePart> list = getPartsByContentType(oldContentType);
         for (PackagePart packagePart : list) {
-            if (packagePart.getContentType().equals(oldContentType)) {
+            if (StringUtil.equalsIgnoreCase(packagePart.getContentType(), oldContentType)) {
                 PackagePartName partName = packagePart.getPartName();
                 contentTypeManager.addContentType(partName, newContentType);
                 try {

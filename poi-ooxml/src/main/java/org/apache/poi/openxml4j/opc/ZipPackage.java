@@ -483,8 +483,8 @@ public final class ZipPackage extends OPCPackage {
 
         @Override
         public int compareTo(EntryTriple o) {
-            final int contentTypeOrder1 = RELATIONSHIPS_PART.equals(contentType) ? -1 : 1;
-            final int contentTypeOrder2 = RELATIONSHIPS_PART.equals(o.contentType) ? -1 : 1;
+            final int contentTypeOrder1 = StringUtil.equalsIgnoreCase(RELATIONSHIPS_PART, contentType) ? -1 : 1;
+            final int contentTypeOrder2 = StringUtil.equalsIgnoreCase(RELATIONSHIPS_PART, o.contentType) ? -1 : 1;
             final int cmpCT = Integer.compare(contentTypeOrder1, contentTypeOrder2);
             return cmpCT != 0 ? cmpCT : partName.compareTo(o.partName);
         }
