@@ -61,17 +61,18 @@ public class Mirr extends MultiOperandNumericFunction {
 
         final double[] mirrValues = Arrays.copyOf(values, values.length - 2);
 
-        boolean mirrValuesAreAllNegatives = true;
-        boolean mirrValuesAreAllPositives = true;
+        // zero cash flows are neither payments nor income, so they do not count here
+        boolean hasNegative = false;
+        boolean hasPositive = false;
         for (double mirrValue : mirrValues) {
-            mirrValuesAreAllNegatives &= mirrValue < 0;
-            mirrValuesAreAllPositives &= mirrValue > 0;
+            hasNegative |= mirrValue < 0;
+            hasPositive |= mirrValue > 0;
         }
-        if (mirrValuesAreAllNegatives) {
-            return -1.0d;
-        }
-        if (mirrValuesAreAllPositives) {
+        if (!hasNegative) {
             throw new EvaluationException(ErrorEval.DIV_ZERO);
+        }
+        if (!hasPositive) {
+            return -1.0d;
         }
 
         return mirr(mirrValues, financeRate, reinvestRate);
@@ -83,12 +84,13 @@ public class Mirr extends MultiOperandNumericFunction {
         double pv = 0;
         double fv = 0;
 
-        int indexN = 0;
-        for (double anIn : in) {
+        // every value is a period, including the zero cash flows
+        for (int i = 0; i < in.length; i++) {
+            final double anIn = in[i];
             if (anIn > 0) {
-                fv += anIn * Math.pow(1 + reinvestRate, numOfYears - indexN++);
+                fv += anIn * Math.pow(1 + reinvestRate, numOfYears - i);
             } else if (anIn < 0) {
-                pv += anIn / Math.pow(1 + financeRate, indexN++);
+                pv += anIn / Math.pow(1 + financeRate, i);
             }
         }
 

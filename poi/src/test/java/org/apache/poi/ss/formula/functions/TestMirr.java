@@ -20,6 +20,8 @@ package org.apache.poi.ss.formula.functions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.IOException;
+
 import org.apache.poi.hssf.HSSFTestDataSamples;
 import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
@@ -30,6 +32,7 @@ import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.CellValue;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -85,6 +88,187 @@ final class TestMirr {
 
         EvaluationException e = assertThrows(EvaluationException.class, () -> mirr.evaluate(incomes));
         assertEquals(ErrorEval.DIV_ZERO, e.getErrorEval());
+    }
+
+    @Test
+    void testMirrZeroCashFlows() throws EvaluationException {
+        // github-1681: a zero cash flow is still a period
+        Mirr mirr = new Mirr();
+
+        assertEquals(Math.sqrt(95d / 100d) - 1,
+                mirr.evaluate(new double[]{-100d, 0d, 95d, 0.1, 0.1}), 0.0000000001);
+        assertEquals(-0.025320565519, mirr.evaluate(new double[]{-100d, 0d, 95d, 0.1, 0.1}), 0.0000000001);
+        assertEquals(0.144714242553, mirr.evaluate(new double[]{-100d, 0d, 0d, 150d, 0.1, 0.1}), 0.0000000001);
+        assertEquals(0.125571725860, mirr.evaluate(new double[]{-100d, 60d, 0d, 70d, 0.1, 0.1}), 0.0000000001);
+        // leading and trailing zeros are periods too
+        assertEquals(0.022252415013, mirr.evaluate(new double[]{0d, -100d, 95d, 0.1, 0.1}), 0.0000000001);
+        assertEquals(0.022252415013, mirr.evaluate(new double[]{-100d, 95d, 0d, 0.1, 0.1}), 0.0000000001);
+        // no zero, unchanged
+        assertEquals(-0.05, mirr.evaluate(new double[]{-100d, 95d, 0.1, 0.1}), 0.0000000001);
+    }
+
+    @Test
+    void testMirrZeroCashFlowsWithOneSign() throws EvaluationException {
+        Mirr mirr = new Mirr();
+
+        // no income
+        assertEquals(-1, mirr.evaluate(new double[]{-100d, 0d, -50d, 0.1, 0.1}), 0.0);
+        // no payments
+        EvaluationException e = assertThrows(EvaluationException.class,
+                () -> mirr.evaluate(new double[]{100d, 0d, 50d, 0.1, 0.1}));
+        assertEquals(ErrorEval.DIV_ZERO, e.getErrorEval());
+        e = assertThrows(EvaluationException.class,
+                () -> mirr.evaluate(new double[]{0d, 0d, 0d, 0.1, 0.1}));
+        assertEquals(ErrorEval.DIV_ZERO, e.getErrorEval());
+    }
+
+    @Test
+    void testZeroCashFlowInSheet() {
+        HSSFWorkbook wb = new HSSFWorkbook();
+        HSSFSheet sheet = wb.createSheet("Sheet1");
+        sheet.createRow(0).createCell(0).setCellValue(-100d);
+        sheet.createRow(1).createCell(0).setCellValue(0d);
+        sheet.createRow(2).createCell(0).setCellValue(95d);
+
+        HSSFCell cell = sheet.getRow(0).createCell(1);
+        cell.setCellFormula("MIRR(A1:A3,0.1,0.1)");
+
+        HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+        fe.evaluateFormulaCell(cell);
+        assertEquals(-0.025320565519, cell.getNumericCellValue(), 0.0000000001);
+    }
+
+    @Test
+    void testMirrZeroCashFlowIsContinuous() throws EvaluationException {
+        // a zero cash flow must give (almost) the same result as a tiny one of either sign
+        Mirr mirr = new Mirr();
+        double zero = mirr.evaluate(new double[]{-100d, 0d, 95d, 0.1, 0.1});
+        assertEquals(zero, mirr.evaluate(new double[]{-100d, 1e-9, 95d, 0.1, 0.1}), 0.00000001);
+        assertEquals(zero, mirr.evaluate(new double[]{-100d, -1e-9, 95d, 0.1, 0.1}), 0.00000001);
+    }
+
+    @Test
+    void testMirrRates() throws EvaluationException {
+        Mirr mirr = new Mirr();
+
+        // the finance rate discounts the payments, the reinvest rate compounds the income
+        assertEquals(0.083060305017,
+                mirr.evaluate(new double[]{-100d, 0d, -50d, 0d, 200d, 0.05, 0.2}), 0.0000000001);
+        assertEquals(0.103818553097,
+                mirr.evaluate(new double[]{-100d, 0d, -50d, 0d, 200d, 0.2, 0.05}), 0.0000000001);
+        assertEquals(0.117829985453,
+                mirr.evaluate(new double[]{-100d, 0d, 95d, -20d, 0d, 80d, 0.07, 0.09}), 0.0000000001);
+        // zero rates
+        assertEquals(0.1, mirr.evaluate(new double[]{-100d, 0d, 121d, 0d, 0d}), 0.0000000001);
+        // negative rates: one payment in the first period and one income in the last, so the rates have no effect
+        assertEquals(-0.025320565519,
+                mirr.evaluate(new double[]{-100d, 0d, 95d, -0.05, -0.02}), 0.0000000001);
+    }
+
+    @Test
+    void testMirrLongSeriesOfZeros() throws EvaluationException {
+        Mirr mirr = new Mirr();
+        double[] values = new double[13];
+        values[0] = -1000d;
+        values[10] = 2000d;
+        values[11] = 0.1;
+        values[12] = 0.1;
+        assertEquals(Math.pow(2, 0.1) - 1, mirr.evaluate(values), 0.0000000001);
+        assertEquals(0.071773462536, mirr.evaluate(values), 0.0000000001);
+    }
+
+    @Test
+    void testMirrSingleCashFlow() throws EvaluationException {
+        Mirr mirr = new Mirr();
+        assertEquals(-1, mirr.evaluate(new double[]{-100d, 0.1, 0.1}), 0.0);
+        EvaluationException e = assertThrows(EvaluationException.class,
+                () -> mirr.evaluate(new double[]{100d, 0.1, 0.1}));
+        assertEquals(ErrorEval.DIV_ZERO, e.getErrorEval());
+    }
+
+    @Test
+    void testBlankTextAndBooleanCellsAreIgnored() {
+        // unlike a zero, these are not periods
+        CellValue cv = evaluateMirr("MIRR(A1:A6,0.1,0.1)", -100d, null, "abc", "50", true, 95d);
+        assertEquals(CellType.NUMERIC, cv.getCellType());
+        assertEquals(-0.05, cv.getNumberValue(), 0.0000000001);
+
+        cv = evaluateMirr("MIRR(A1:A6,0.1,0.1)", -100d, null, 0d, "abc", false, 95d);
+        assertEquals(CellType.NUMERIC, cv.getCellType());
+        assertEquals(-0.025320565519, cv.getNumberValue(), 0.0000000001);
+    }
+
+    @Test
+    void testErrorInRange() {
+        CellValue cv = evaluateMirr("MIRR(A1:A3,0.1,0.1)", -100d, FormulaError.NA, 95d);
+        assertEquals(CellType.ERROR, cv.getCellType());
+        assertEquals(FormulaError.NA.getCode(), cv.getErrorValue());
+    }
+
+    @Test
+    void testErrorsInSheet() {
+        // no payments
+        CellValue cv = evaluateMirr("MIRR(A1:A3,0.1,0.1)", 100d, 0d, 95d);
+        assertEquals(CellType.ERROR, cv.getCellType());
+        assertEquals(FormulaError.DIV0.getCode(), cv.getErrorValue());
+
+        cv = evaluateMirr("MIRR(A1:A3,0.1,0.1)", 0d, 0d, 0d);
+        assertEquals(CellType.ERROR, cv.getCellType());
+        assertEquals(FormulaError.DIV0.getCode(), cv.getErrorValue());
+
+        // no income
+        cv = evaluateMirr("MIRR(A1:A3,0.1,0.1)", -100d, 0d, -95d);
+        assertEquals(CellType.NUMERIC, cv.getCellType());
+        assertEquals(-1, cv.getNumberValue(), 0.0);
+
+        // text rate
+        cv = evaluateMirr("MIRR(A1:A3,\"abc\",0.1)", -100d, 0d, 95d);
+        assertEquals(CellType.ERROR, cv.getCellType());
+        assertEquals(FormulaError.VALUE.getCode(), cv.getErrorValue());
+    }
+
+    @Test
+    void testArrayConstant() {
+        CellValue cv = evaluateMirr("MIRR({-100,0,95},0.1,0.1)");
+        assertEquals(CellType.NUMERIC, cv.getCellType());
+        assertEquals(-0.025320565519, cv.getNumberValue(), 0.0000000001);
+
+        cv = evaluateMirr("MIRR({-100;60;0;70},0.1,0.1)");
+        assertEquals(CellType.NUMERIC, cv.getCellType());
+        assertEquals(0.125571725860, cv.getNumberValue(), 0.0000000001);
+    }
+
+    @Test
+    void testRatesFromCells() {
+        CellValue cv = evaluateMirr("MIRR(A1:A5,A6,A7)", -100d, 0d, -50d, 0d, 200d, 0.05, 0.2);
+        assertEquals(CellType.NUMERIC, cv.getCellType());
+        assertEquals(0.083060305017, cv.getNumberValue(), 0.0000000001);
+    }
+
+    @Test
+    void testRowAndTwoDimensionalRanges() {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet("Sheet1");
+            HSSFRow row1 = sheet.createRow(0);
+            row1.createCell(0).setCellValue(-100d);
+            row1.createCell(1).setCellValue(60d);
+            HSSFRow row2 = sheet.createRow(1);
+            row2.createCell(0).setCellValue(0d);
+            row2.createCell(1).setCellValue(70d);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+
+            // a 2D range is read row by row: -100, 60, 0, 70
+            HSSFCell cell = sheet.createRow(3).createCell(0);
+            cell.setCellFormula("MIRR(A1:B2,0.1,0.1)");
+            assertEquals(0.125571725860, fe.evaluate(cell).getNumberValue(), 0.0000000001);
+
+            // a single row: -100, 60
+            cell.setCellFormula("MIRR(A1:B1,0.1,0.1)");
+            fe.clearAllCachedResultValues();
+            assertEquals(-0.4, fe.evaluate(cell).getNumberValue(), 0.0000000001);
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
     }
 
     @Test
@@ -172,6 +356,34 @@ final class TestMirr {
         assertEquals(ErrorEval.DIV_ZERO.getErrorCode(), cv.getErrorValue());
 
         assertEquals(0, failureCount, "IRR assertions failed");
+    }
+
+    /**
+     * Puts the values in A1, A2, ... (null leaves the cell blank) and evaluates the formula in B1.
+     */
+    private static CellValue evaluateMirr(String formula, Object... columnA) {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet("Sheet1");
+            for (int i = 0; i < columnA.length; i++) {
+                HSSFCell cell = sheet.createRow(i).createCell(0);
+                Object value = columnA[i];
+                if (value instanceof Double) {
+                    cell.setCellValue((Double) value);
+                } else if (value instanceof String) {
+                    cell.setCellValue((String) value);
+                } else if (value instanceof Boolean) {
+                    cell.setCellValue((Boolean) value);
+                } else if (value instanceof FormulaError) {
+                    cell.setCellErrorValue((FormulaError) value);
+                }
+            }
+            HSSFRow row = sheet.getRow(0) == null ? sheet.createRow(0) : sheet.getRow(0);
+            HSSFCell formulaCell = row.createCell(1);
+            formulaCell.setCellFormula(formula);
+            return new HSSFFormulaEvaluator(wb).evaluate(formulaCell);
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static void assertFormulaResult(CellValue cv, HSSFCell cell) {
