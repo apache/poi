@@ -112,6 +112,35 @@ final class TestCashFlowFunctions {
     }
 
     @Test
+    void testXirrEdgeCases() {
+        // the errors are the ones Excel gives
+        confirmError("XIRR({-100},{45000})", FormulaError.NA);
+        confirmError("XIRR({100},{45000})", FormulaError.NA);
+        confirmError("XIRR({-100,-50},{45000,45365})", FormulaError.NUM);
+        confirmError("XIRR({0,0},{45000,45365})", FormulaError.NUM);
+        confirmError("XIRR({-100,110},{45000,45000})", FormulaError.NUM);
+        // a zero cash flow does not change the rate
+        confirm("XIRR({-100,0,121},{45000,45365,45730})", 0.1, 1e-12);
+        confirm("XIRR({-100,50},{45000,45365})", -0.5, 1e-12);
+        confirm("XIRR({100,-110},{45000,45365})", 0.1, 1e-12);
+        confirm("XIRR({-100,1},{45000,45365})", -0.99, 1e-12);
+        // Excel gives 2.98E-09 here, which is not a rate that makes the present value zero
+        confirm("XIRR({0,-100,110},{45000,45365,45730})", 0.1, 1e-12);
+    }
+
+    @Test
+    void testXnpvEdgeCases() {
+        confirm("XNPV(0.1,{-100,0,121},{45000,45365,45730})", 0, 1e-12);
+        confirm("XNPV(0.1,{-100},{45000})", -100, 0);
+        confirm("XNPV(0.1,{100,50},{45000,45365})", 145.454545454545, 1e-12);
+        confirm("XNPV(0.1,{-100,110},{45000,45000})", 10, 0);
+        confirm("XNPV(0.1,{0,0},{45000,45365})", 0, 0);
+        confirmError("XNPV(0,{-100,110},{45000,45365})", FormulaError.NUM);
+        confirmError("XNPV(-0.1,{-100,110},{45000,45365})", FormulaError.NUM);
+        confirmError("XNPV(0.1,{-100,110},{45365,45000})", FormulaError.NUM);
+    }
+
+    @Test
     void testCumulative() {
         confirm("CUMIPMT(0.09/12,30*12,125000,13,24,0)", -11135.23213, 1e-05);
         confirm("CUMIPMT(0.09/12,30*12,125000,1,1,0)", -937.5, 1e-08);

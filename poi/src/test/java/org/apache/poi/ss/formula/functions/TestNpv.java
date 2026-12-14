@@ -19,13 +19,17 @@ package org.apache.poi.ss.formula.functions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.IOException;
+
 import org.apache.poi.hssf.HSSFTestDataSamples;
 import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
 import org.apache.poi.hssf.usermodel.HSSFRow;
 import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.CellValue;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -98,5 +102,40 @@ final class TestNpv {
         double actualValue = cv.getNumberValue();
         double expectedValue = cell.getNumericCellValue(); // cached formula result calculated by Excel
         assertEquals(expectedValue, actualValue, 1E-4); // should agree within 0.01%
+    }
+
+    @Test
+    void testEdgeCases() throws IOException {
+        // the values and errors are the ones Excel gives
+        assertNumber(0, "NPV(0.1,{-100,0,121})", 1e-12);
+        assertNumber(90.9090909090909, "NPV(0.1,0,0,121)", 1e-12);
+        assertNumber(6, "NPV(0,{1,2,3})", 0);
+        assertNumber(0, "NPV(0.1,{0,0})", 0);
+        assertNumber(600, "NPV(-0.5,{100,100})", 0);
+        assertNumber(90.9090909090909, "NPV(0.1,100)", 1e-12);
+        assertNumber(-100, "NPV(-2,{100,100,100})", 0);
+        assertFormulaError(FormulaError.DIV0, "NPV(-1,{1,2})");
+        // an error in the values comes before the one for the rate
+        assertFormulaError(FormulaError.NA, "NPV(-1,NA())");
+    }
+
+    private static CellValue evaluate(String formula) throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFCell cell = wb.createSheet().createRow(0).createCell(0);
+            cell.setCellFormula(formula);
+            return new HSSFFormulaEvaluator(wb).evaluate(cell);
+        }
+    }
+
+    private static void assertNumber(double expected, String formula, double delta) throws IOException {
+        CellValue cv = evaluate(formula);
+        assertEquals(CellType.NUMERIC, cv.getCellType(), formula);
+        assertEquals(expected, cv.getNumberValue(), delta, formula);
+    }
+
+    private static void assertFormulaError(FormulaError expected, String formula) throws IOException {
+        CellValue cv = evaluate(formula);
+        assertEquals(CellType.ERROR, cv.getCellType(), formula);
+        assertEquals(expected.getCode(), cv.getErrorValue(), formula);
     }
 }

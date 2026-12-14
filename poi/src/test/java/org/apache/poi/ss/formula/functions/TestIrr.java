@@ -30,6 +30,7 @@ import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.CellValue;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -190,5 +191,52 @@ final class TestIrr {
         double expectedValue = cell.getNumericCellValue(); // cached formula result calculated by Excel
         assertEquals(CellType.NUMERIC, cv.getCellType(), "Invalid formula result: " + cv);
         assertEquals(expectedValue, actualValue, 1E-4); // should agree within 0.01%
+    }
+
+    @Test
+    void testZeroCashFlows() throws IOException {
+        // a zero cash flow is still a period; the values are the ones Excel gives
+        assertNumber(0.1, "IRR({-100,0,121})", 1e-9);
+        assertNumber(0.14471424254546, "IRR({-100,0,0,150})", 1e-9);
+        assertNumber(0.1, "IRR({0,-100,110})", 1e-9);
+        assertNumber(0.1, "IRR({-100,110,0})", 1e-9);
+        assertNumber(-0.292893218813435, "IRR({-100,0,50})", 1e-9);
+        assertNumber(-0.5, "IRR({-100,50})", 1e-9);
+        assertNumber(0.1, "IRR({100,-110})", 1e-9);
+        assertNumber(-0.99, "IRR({-100,1})", 1e-9);
+    }
+
+    @Test
+    void testNoChangeOfSign() throws IOException {
+        // Excel gives #NUM! unless there is a positive and a negative value
+        assertFormulaError(FormulaError.NUM, "IRR({0,0,0})");
+        assertFormulaError(FormulaError.NUM, "IRR({-100})");
+        assertFormulaError(FormulaError.NUM, "IRR({100})");
+        assertFormulaError(FormulaError.NUM, "IRR({-100,-50})");
+        assertFormulaError(FormulaError.NUM, "IRR({100,50})");
+        assertFormulaError(FormulaError.NUM, "IRR({-100,0})");
+        assertFormulaError(FormulaError.NUM, "IRR({0,100})");
+        assertTrue(Double.isNaN(Irr.irr(new double[]{0, 0, 0})));
+        assertTrue(Double.isNaN(Irr.irr(new double[]{0, 0, 0}, 0.5)));
+    }
+
+    private static CellValue evaluate(String formula) throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFCell cell = wb.createSheet().createRow(0).createCell(0);
+            cell.setCellFormula(formula);
+            return new HSSFFormulaEvaluator(wb).evaluate(cell);
+        }
+    }
+
+    private static void assertNumber(double expected, String formula, double delta) throws IOException {
+        CellValue cv = evaluate(formula);
+        assertEquals(CellType.NUMERIC, cv.getCellType(), formula);
+        assertEquals(expected, cv.getNumberValue(), delta, formula);
+    }
+
+    private static void assertFormulaError(FormulaError expected, String formula) throws IOException {
+        CellValue cv = evaluate(formula);
+        assertEquals(CellType.ERROR, cv.getCellType(), formula);
+        assertEquals(expected.getCode(), cv.getErrorValue(), formula);
     }
 }
