@@ -46,14 +46,13 @@
     </section>
     <section><title>Version Support</title>
       <p>
-        Work on 6.0.0 has started in the trunk branch. Java 8 support is being removed.
-        Some deprecated APIs are being removed. The exact scope of changes will be
-        determined as development progresses.
+        6.x is the actively developed release line. POI 6.0.0 and newer require Java 17 or newer.
+        Bug fixes and security fixes are made on the trunk branch and released in 6.x versions.
+        Security fixes are only guaranteed for 6.x.
       </p>
       <p>
-        5.5.x releases will continue to be made for critical bug fixes and security issues.
-        When 6.0.0 is released, 5.5.x will be supported for a limited time after that.
-        The exact duration of support will be determined at that time.
+        5.5.x will only be updated in exceptional circumstances. Users who need security fixes
+        should upgrade to the latest 6.x release.
       </p>
       <p>
         There is no longer any support for POI releases 4.x and earlier. Users
