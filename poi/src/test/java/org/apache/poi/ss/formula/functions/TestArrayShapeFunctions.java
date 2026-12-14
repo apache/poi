@@ -70,6 +70,7 @@ class TestArrayShapeFunctions {
             assertDouble(fe, cell, "SUM(DROP(A1:C4,1,1))", 51);
             assertDouble(fe, cell, "SUM(DROP(A1:C4,-3))", 6);
             assertError(fe, cell, "DROP(A1:C4,4)", FormulaError.CALC);
+            assertError(fe, cell, "DROP(A1:C4,-9.22337203685478E+18)", FormulaError.CALC);
             assertDouble(fe, cell, "SUM(TAKE(A1:C4,1.9))", 6);
             assertDouble(fe, cell, "SUM(TAKE(A1:C4,-1.9))", 33);
             assertError(fe, cell, "TAKE(A1:C4,G1)", FormulaError.DIV0);
@@ -87,6 +88,8 @@ class TestArrayShapeFunctions {
             assertDouble(fe, cell, "INDEX(CHOOSEROWS(A1:C4,{2,2}),2,3)", 6);
             assertError(fe, cell, "CHOOSEROWS(A1:C4,0)", FormulaError.VALUE);
             assertError(fe, cell, "CHOOSEROWS(A1:C4,5)", FormulaError.VALUE);
+            assertError(fe, cell, "CHOOSEROWS(A1:C4,-9.22337203685478E+18)", FormulaError.VALUE);
+            assertError(fe, cell, "CHOOSECOLS(A1:C4,-9.22337203685478E+18)", FormulaError.VALUE);
             assertDouble(fe, cell, "SUM(CHOOSECOLS(A1:C4,-1))", 30);
             assertDouble(fe, cell, "INDEX(CHOOSECOLS(A1:C4,3,1),1,2)", 1);
         }
@@ -133,6 +136,14 @@ class TestArrayShapeFunctions {
             assertString(fe, cell, "INDEX(EXPAND(A1:B2,3,3,\"-\"),3,3)", "-");
             assertError(fe, cell, "INDEX(EXPAND(A1:B2,,3),1,3)", FormulaError.NA);
             assertError(fe, cell, "EXPAND(A1:B2,1)", FormulaError.VALUE);
+            // Excel gives #VALUE! for these counts, which do not fit in an int
+            assertError(fe, cell, "EXPAND(A1:B2,4294967296,4294967296)", FormulaError.VALUE);
+            assertError(fe, cell, "EXPAND(A1:B2,2,9.22337203685478E+18)", FormulaError.VALUE);
+            assertError(fe, cell, "EXPAND(A1:B2,2147483648)", FormulaError.VALUE);
+            assertError(fe, cell, "EXPAND(A1,46340,199037374477572)", FormulaError.VALUE);
+            // more cells than POI allows in a result
+            assertError(fe, cell, "EXPAND(A1:B2,16777216,2)", FormulaError.NUM);
+            assertError(fe, cell, "EXPAND(A1:B2,2147483647,2147483647)", FormulaError.NUM);
             assertBoolean(fe, cell, "ISBLANK(INDEX(EXPAND(E1:E3,4),2))", true);
         }
     }

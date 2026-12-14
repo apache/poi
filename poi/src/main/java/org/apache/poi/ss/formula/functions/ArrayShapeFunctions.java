@@ -43,6 +43,9 @@ import org.apache.poi.util.Internal;
 @Internal
 public final class ArrayShapeFunctions {
 
+    /** the most cells a result may hold */
+    private static final long MAX_CELLS = 1L << 24;
+
     private ArrayShapeFunctions() {
         // no instances of this class
     }
@@ -219,7 +222,8 @@ public final class ArrayShapeFunctions {
             return new int[]{0, size};
         }
         long n = number(args[index], srcRowIndex, srcColumnIndex);
-        int count = (int) Math.min(Math.abs(n), size);
+        // not Math.abs(n), which stays negative for Long.MIN_VALUE
+        int count = n >= size || n <= -size ? size : (int) Math.abs(n);
         if (take) {
             return n >= 0 ? new int[]{0, count} : new int[]{size - count, size};
         }
@@ -237,7 +241,7 @@ public final class ArrayShapeFunctions {
             }
             for (ValueEval value : grid(args[i]).values) {
                 long n = number(value, srcRowIndex, srcColumnIndex);
-                if (n == 0 || Math.abs(n) > size) {
+                if (n == 0 || n < -size || n > size) {
                     throw EvaluationException.invalidValue();
                 }
                 chosen.add((int) (n > 0 ? n - 1 : size + n));
@@ -312,7 +316,11 @@ public final class ArrayShapeFunctions {
         if (height < grid.height || width < grid.width) {
             throw EvaluationException.invalidValue();
         }
-        if (height * width > 1L << 24) {
+        if (height > Integer.MAX_VALUE || width > Integer.MAX_VALUE) {
+            // as in Excel, which gives #VALUE! for a count that does not fit in an int
+            throw EvaluationException.invalidValue();
+        }
+        if (height > MAX_CELLS || width > MAX_CELLS || height * width > MAX_CELLS) {
             throw new EvaluationException(ErrorEval.NUM_ERROR);
         }
         ValueEval pad = isOmitted(args, 3) ? ErrorEval.NA
