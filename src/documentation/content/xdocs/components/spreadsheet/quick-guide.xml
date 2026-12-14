@@ -341,8 +341,8 @@
 				<p>These iterators are available by calling <em>workbook.sheetIterator()</em>,
 				<em>sheet.rowIterator()</em>, and <em>row.cellIterator()</em>, or
 				implicitly using a for-each loop.
-				Note that a rowIterator and cellIterator iterate over rows or
-				cells that have been created, skipping empty rows and cells.</p>
+				These iterators visit rows and cells defined in the file. A
+				defined cell may be blank, for example if it has a style.</p>
 
 				<source>
     for (Sheet sheet : wb ) {
@@ -364,24 +364,26 @@
             information for a row, then call <em>getCell(int, MissingCellPolicy)</em>
             to fetch the cell. Use a
             <a href="../../apidocs/dev/org/apache/poi/ss/usermodel/Row.MissingCellPolicy.html">MissingCellPolicy</a>
-            to control how blank or null cells are handled.</p>
+            to control how blank or null cells are handled. A numeric zero
+            is a numeric cell under any of these policies.</p>
 				<source>
     // Decide which rows to process
-    int rowStart = Math.min(15, sheet.getFirstRowNum());
-    int rowEnd = Math.max(1400, sheet.getLastRowNum());
+    int firstRow = Math.max(0, sheet.getFirstRowNum());
+    int lastRow = sheet.getLastRowNum(); // inclusive
+    int minimumColumnCount = 1; // set this to your expected number of columns
 
-    for (int rowNum = rowStart; rowNum &lt; rowEnd; rowNum++) {
+    for (int rowNum = firstRow; rowNum &lt;= lastRow; rowNum++) {
        Row r = sheet.getRow(rowNum);
        if (r == null) {
-          // This whole row is empty
+          // No row is defined at this index
           // Handle it as needed
           continue;
        }
 
-       int lastColumn = Math.max(r.getLastCellNum(), MY_MINIMUM_COLUMN_COUNT);
+       int columnEnd = Math.max(r.getLastCellNum(), minimumColumnCount); // exclusive
 
-       for (int cn = 0; cn &lt; lastColumn; cn++) {
-          Cell c = r.getCell(cn, Row.RETURN_BLANK_AS_NULL);
+       for (int cn = 0; cn &lt; columnEnd; cn++) {
+          Cell c = r.getCell(cn, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
           if (c == null) {
              // The spreadsheet is empty in this cell
           } else {
@@ -390,6 +392,13 @@
        }
     }
 				</source>
+                <p>For a real workbook to try, open the original XLSX linked from the
+                <a href="https://spreadsheettoapp.ai/case-studies/berlin-cycle-counts#reproduzieren">Berlin cycle-counts walkthrough</a>.
+                On <code>Jahresdatei 2025</code>, use 36 as the expected column count.
+                In the Kaisersteg series, <code>AG27</code> contains a numeric zero,
+                <code>AG2116</code> is blank, and <code>AG8761</code> is on the last row.
+                With <code>RETURN_BLANK_AS_NULL</code>, the blank returns null and both
+                numeric cells are available, including the one on the last row.</p>
                 </section>
 
                 <anchor id="CellContents"/>
