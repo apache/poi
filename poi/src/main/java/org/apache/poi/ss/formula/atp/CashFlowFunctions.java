@@ -20,6 +20,7 @@ package org.apache.poi.ss.formula.atp;
 import static org.apache.poi.ss.formula.atp.FinancialArgs.check;
 import static org.apache.poi.ss.formula.atp.FinancialArgs.function;
 
+import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.functions.FinanceLib;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
@@ -227,6 +228,10 @@ final class CashFlowFunctions {
         }
 
         double internalRate(double guess) throws EvaluationException {
+            if (values.length < 2) {
+                // Excel gives #N/A for a single cash flow, not #NUM!
+                throw new EvaluationException(ErrorEval.NA);
+            }
             boolean income = false;
             boolean payment = false;
             for (double value : values) {

@@ -45,6 +45,10 @@ public final class Npv implements Function {
             ValueEval[] vargs = Arrays.copyOfRange(args, 1, args.length, ValueEval[].class);
             double[] values = AggregateFunction.ValueCollector.collectValues(vargs);
 
+            if (rate == -1) {
+                // every value would be divided by zero
+                return ErrorEval.DIV_ZERO;
+            }
             double result = FinanceLib.npv(rate, values);
             NumericFunction.checkValue(result);
             return new NumberEval(result);

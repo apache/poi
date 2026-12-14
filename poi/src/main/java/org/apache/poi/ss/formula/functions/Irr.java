@@ -123,6 +123,17 @@ public final class Irr implements Function {
      *     http://en.wikipedia.org/wiki/Newton%27s_method</a>
      */
     public static double irr(double[] values, double guess) {
+        // without a positive and a negative value, no rate gives an NPV of zero (or, if all the values are zero,
+        // every rate does) and Excel gives #NUM!
+        boolean hasPositive = false;
+        boolean hasNegative = false;
+        for (double value : values) {
+            hasPositive |= value > 0;
+            hasNegative |= value < 0;
+        }
+        if (!hasPositive || !hasNegative) {
+            return Double.NaN;
+        }
         double result = newtonIrr(values, guess);
         // Any finite rate above -100% is a genuinely converged root of NPV,
         // so it is returned as-is for backward compatibility; the fallback
