@@ -64,6 +64,10 @@ final class TestBin2Dec {
         confirmValueError("does not support more than 10 digits","01010101010", ErrorEval.NUM_ERROR);
         confirmValueError("not a valid binary number","GGGGGGG", ErrorEval.NUM_ERROR);
         confirmValueError("not a valid binary number","3.14159", ErrorEval.NUM_ERROR);
+        confirmValueError("2 is not a binary digit","102", ErrorEval.NUM_ERROR);
+        confirmValueError("9 is not a binary digit","1001001009", ErrorEval.NUM_ERROR);
+        confirmValueError("2 is not a binary digit, even as the sign bit","2000000000", ErrorEval.NUM_ERROR);
+        confirmValueError("a sign is not a binary digit","-101", ErrorEval.NUM_ERROR);
     }
 
     @Test

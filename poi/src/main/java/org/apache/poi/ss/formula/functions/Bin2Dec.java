@@ -55,6 +55,13 @@ public class Bin2Dec extends Fixed1ArgFunction implements FreeRefFunction {
         if (number.length() > 10) {
             return ErrorEval.NUM_ERROR;
         }
+        for (int i = 0; i < number.length(); i++) {
+            char c = number.charAt(i);
+            if (c != '0' && c != '1') {
+                // only binary digits are valid, e.g. BIN2DEC("102") is #NUM!
+                return ErrorEval.NUM_ERROR;
+            }
+        }
 
         String unsigned;
 
