@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextWrappingType;
 
+/**
+ * Text wrapping types.
+ *
+ * @since 6.1.0
+ */
 public enum TextWrappingType {
     NONE(STTextWrappingType.NONE),
     SQUARE(STTextWrappingType.SQUARE);

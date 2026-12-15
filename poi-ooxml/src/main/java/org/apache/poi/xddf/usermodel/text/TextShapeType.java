@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextShapeType;
 
+/**
+ * Preset text shape types.
+ *
+ * @since 6.1.0
+ */
 public enum TextShapeType {
     TEXT_NO_SHAPE(STTextShapeType.TEXT_NO_SHAPE),
     TEXT_PLAIN(STTextShapeType.TEXT_PLAIN),

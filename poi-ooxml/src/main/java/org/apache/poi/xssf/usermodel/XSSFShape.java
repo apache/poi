@@ -80,6 +80,7 @@ public abstract class XSSFShape implements Shape {
 
     /**
      * @return the shape properties as XDDF holder, or null if none are defined
+     * @since 6.1.0
      */
     protected XDDFShapeProperties getDrawingShapeProperties() {
         CTShapeProperties props = getShapeProperties();

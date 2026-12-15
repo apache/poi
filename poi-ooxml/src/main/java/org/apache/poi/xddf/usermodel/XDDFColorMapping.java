@@ -21,6 +21,11 @@ import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMapping;
 
+/**
+ * A color mapping of a slide master.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public class XDDFColorMapping {
     private final CTColorMapping map;

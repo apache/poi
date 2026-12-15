@@ -69,6 +69,9 @@ public class XDDFColorRgbBinary extends XDDFColor {
         return sb.toString().toUpperCase(Locale.ROOT);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public Color toAWTColor() {
         byte[] rgb = getValue();
         if (rgb == null) {

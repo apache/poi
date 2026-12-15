@@ -33,6 +33,8 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyleTextStyle;
 /**
  * Internal helper for schema types that contain an EG_ColorChoice group directly,
  * rather than wrapping it in a CTColor.
+ *
+ * @since 6.1.0
  */
 final class XDDFColorChoice {
     private XDDFColorChoice() {

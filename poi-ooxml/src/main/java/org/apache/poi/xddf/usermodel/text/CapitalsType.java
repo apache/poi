@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextCapsType;
 
+/**
+ * Capitalization types for text.
+ *
+ * @since 6.1.0
+ */
 public enum CapitalsType {
     ALL(STTextCapsType.ALL),
     NONE(STTextCapsType.NONE),

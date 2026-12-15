@@ -23,6 +23,11 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupTransform2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
 
+/**
+ * The 2D transform of a group shape.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public class XDDFGroupTransform2D {
     private final CTGroupTransform2D transform;

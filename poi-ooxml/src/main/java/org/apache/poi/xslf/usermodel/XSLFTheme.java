@@ -92,6 +92,9 @@ public class XSLFTheme extends POIXMLDocumentPart {
         return color == null ? null : color.getColorContainer();
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public XDDFColor getDrawingColor(String name) {
         XDDFThemeElements elements = _theme.getThemeElements();
@@ -107,6 +110,9 @@ public class XSLFTheme extends POIXMLDocumentPart {
         return _theme.getXmlObject();
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public XDDFOfficeStyleSheet getDrawingTheme() {
         return _theme;

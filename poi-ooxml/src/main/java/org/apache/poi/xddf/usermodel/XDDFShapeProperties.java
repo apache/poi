@@ -243,6 +243,9 @@ public class XDDFShapeProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFLineProperties getOrCreateLineProperties() {
         if (!props.isSetLn()) {
             props.addNewLn();
@@ -250,6 +253,9 @@ public class XDDFShapeProperties {
         return new XDDFLineProperties(props.getLn());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFCustomGeometry2D getOrCreateCustomGeometry2D() {
         if (!props.isSetCustGeom()) {
             unsetPresetGeometry2D();
@@ -258,6 +264,9 @@ public class XDDFShapeProperties {
         return new XDDFCustomGeometry2D(props.getCustGeom());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPresetGeometry2D getOrCreatePresetGeometry2D() {
         if (!props.isSetPrstGeom()) {
             unsetCustomGeometry2D();
@@ -278,6 +287,9 @@ public class XDDFShapeProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFEffectContainer getOrCreateEffectContainer() {
         if (!props.isSetEffectDag()) {
             unsetEffectList();
@@ -286,6 +298,9 @@ public class XDDFShapeProperties {
         return new XDDFEffectContainer(props.getEffectDag());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFEffectList getOrCreateEffectList() {
         if (!props.isSetEffectLst()) {
             unsetEffectContainer();
@@ -294,6 +309,9 @@ public class XDDFShapeProperties {
         return new XDDFEffectList(props.getEffectLst());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFExtensionList getOrCreateExtensionList() {
         if (!props.isSetExtLst()) {
             props.addNewExtLst();
@@ -301,6 +319,9 @@ public class XDDFShapeProperties {
         return new XDDFExtensionList(props.getExtLst());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFScene3D getOrCreateScene3D() {
         if (!props.isSetScene3D()) {
             props.addNewScene3D();
@@ -308,6 +329,9 @@ public class XDDFShapeProperties {
         return new XDDFScene3D(props.getScene3D());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFShape3D getOrCreateShape3D() {
         if (!props.isSetSp3D()) {
             props.addNewSp3D();
@@ -315,6 +339,9 @@ public class XDDFShapeProperties {
         return new XDDFShape3D(props.getSp3D());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFTransform2D getOrCreateTransform2D() {
         if (!props.isSetXfrm()) {
             props.addNewXfrm();

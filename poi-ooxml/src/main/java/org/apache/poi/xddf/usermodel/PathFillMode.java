@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STPathFillMode;
 
+/**
+ * Fill modes for custom geometry paths.
+ *
+ * @since 6.1.0
+ */
 public enum PathFillMode {
     NONE(STPathFillMode.NONE),
     NORMAL(STPathFillMode.NORM),

@@ -415,6 +415,9 @@ public class XSLFTextParagraph extends XDDFTextParagraph implements TextParagrap
         });
     }
 
+    /**
+     * @since 6.1.0
+     */
     @SuppressWarnings("WeakerAccess")
     public double getStopPoints(final int idx) {
         Double d = fetchParagraphProperty((props,val) -> fetchTabStop(idx,props,val));

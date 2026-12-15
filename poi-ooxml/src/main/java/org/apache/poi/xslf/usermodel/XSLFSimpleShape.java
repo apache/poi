@@ -156,6 +156,9 @@ public abstract class XSLFSimpleShape extends XSLFShape
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected XDDFTransform2D getDrawingXfrm(boolean create) {
         return XDDFTransform2D.of(getXfrm(create));
     }

@@ -33,6 +33,9 @@ public class XDDFPictureFillProperties implements XDDFFillProperties {
         this.props = properties;
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public static XDDFPictureFillProperties of(CTBlipFillProperties properties) {
         return properties == null ? null : new XDDFPictureFillProperties(properties);
@@ -43,6 +46,9 @@ public class XDDFPictureFillProperties implements XDDFFillProperties {
         return props;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPicture getOrCreatePicture() {
         return new XDDFPicture(props.isSetBlip() ? props.getBlip() : props.addNewBlip());
     }

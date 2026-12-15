@@ -22,6 +22,11 @@ import java.util.HashMap;
 import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextVerticalType;
 
+/**
+ * Vertical text orientations.
+ *
+ * @since 6.1.0
+ */
 public enum TextVerticalType {
     HORIZONTAL(STTextVerticalType.HORZ),
     VERTICAL(STTextVerticalType.VERT),

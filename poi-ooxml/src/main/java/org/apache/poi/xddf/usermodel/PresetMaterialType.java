@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STPresetMaterialType;
 
+/**
+ * Preset material types for 3D shapes.
+ *
+ * @since 6.1.0
+ */
 public enum PresetMaterialType {
     LEGACY_MATTE(STPresetMaterialType.LEGACY_MATTE),
     LEGACY_PLASTIC(STPresetMaterialType.LEGACY_PLASTIC),

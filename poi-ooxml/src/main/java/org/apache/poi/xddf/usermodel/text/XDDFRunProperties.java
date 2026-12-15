@@ -167,6 +167,7 @@ public class XDDFRunProperties {
      *
      * @param group the font group
      * @param typeface the typeface, a {@code null} value unsets the font for the group
+     * @since 6.1.0
      */
     public void setFont(FontGroup group, String typeface) {
         Objects.requireNonNull(group, "group");
@@ -181,6 +182,7 @@ public class XDDFRunProperties {
      * Unsets the font for the given font group.
      *
      * @param group the font group
+     * @since 6.1.0
      */
     public void unsetFont(FontGroup group) {
         Objects.requireNonNull(group, "group");
@@ -213,6 +215,7 @@ public class XDDFRunProperties {
      *
      * @param group the font group
      * @return the font xml object
+     * @since 6.1.0
      */
     @Internal
     public CTTextFont getOrCreateFont(FontGroup group) {
@@ -229,10 +232,16 @@ public class XDDFRunProperties {
         update(props::isSetU, props::unsetU, props::setU, underline == null ? null : underline.underlying);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setStrikethrough(StrikeType strike) {
         update(props::isSetStrike, props::unsetStrike, props::setStrike, strike == null ? null : strike.underlying);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setCapitals(CapitalsType caps) {
         update(props::isSetCap, props::unsetCap, props::setCap, caps == null ? null : caps.underlying);
     }

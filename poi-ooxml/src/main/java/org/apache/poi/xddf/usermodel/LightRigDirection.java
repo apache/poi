@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STLightRigDirection;
 
+/**
+ * Directions of a light rig.
+ *
+ * @since 6.1.0
+ */
 public enum LightRigDirection {
     TOP_LEFT(STLightRigDirection.TL),
     TOP(STLightRigDirection.T),

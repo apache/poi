@@ -56,6 +56,11 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DLineTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DMoveTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DQuadBezierTo;
 
+/**
+ * Converts preset geometry definitions into XDDF geometry.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public final class XSLFGeometryConverter {
     private XSLFGeometryConverter() {

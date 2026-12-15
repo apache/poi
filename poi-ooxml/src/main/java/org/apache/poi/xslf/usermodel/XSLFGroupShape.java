@@ -81,6 +81,9 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
         return _grpSpPr.getXmlObject().getXfrm();
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected XDDFGroupTransform2D getDrawingXfrm() {
         return _grpSpPr.getGroupTransform2D();
     }

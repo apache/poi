@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STLightRigType;
 
+/**
+ * Types of light rigs.
+ *
+ * @since 6.1.0
+ */
 public enum LightRigType {
     LEGACY_FLAT_1(STLightRigType.LEGACY_FLAT_1),
     LEGACY_FLAT_2(STLightRigType.LEGACY_FLAT_2),

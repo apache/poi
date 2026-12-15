@@ -25,6 +25,11 @@ import org.apache.poi.util.Units;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTOuterShadowEffect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
 
+/**
+ * An outer shadow effect.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public class XDDFOuterShadowEffect {
     private final CTOuterShadowEffect effect;

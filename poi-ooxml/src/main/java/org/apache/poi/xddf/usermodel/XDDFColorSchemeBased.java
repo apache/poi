@@ -50,6 +50,9 @@ public class XDDFColorSchemeBased extends XDDFColor {
         return color;
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public CTSchemeColor getSchemeColor() {
         return color;

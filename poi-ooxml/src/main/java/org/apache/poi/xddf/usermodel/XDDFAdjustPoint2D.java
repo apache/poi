@@ -21,6 +21,11 @@ import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
 
+/**
+ * A 2D adjust point of a custom geometry.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public class XDDFAdjustPoint2D {
     private final CTAdjPoint2D point;

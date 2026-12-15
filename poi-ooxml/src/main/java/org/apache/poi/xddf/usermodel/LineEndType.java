@@ -47,6 +47,9 @@ public enum LineEndType {
         return reverse.get(LineEndWidth);
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public STLineEndType.Enum toOoxml() {
         return underlying;

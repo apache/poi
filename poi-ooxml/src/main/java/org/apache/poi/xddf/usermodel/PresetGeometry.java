@@ -228,14 +228,23 @@ public enum PresetGeometry {
         return reverse.get(shape);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public int getOoxmlId() {
         return underlying.intValue();
     }
 
+    /**
+     * @since 6.1.0
+     */
     public String getOoxmlName() {
         return underlying.toString();
     }
 
+    /**
+     * @since 6.1.0
+     */
     public static PresetGeometry fromOoxmlId(int ooxmlId) {
         if (ooxmlId < 0) {
             return null;

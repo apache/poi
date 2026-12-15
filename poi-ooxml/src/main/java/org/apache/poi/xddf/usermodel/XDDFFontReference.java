@@ -21,6 +21,11 @@ import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontReference;
 
+/**
+ * A font reference of a theme font scheme.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public class XDDFFontReference {
     private final CTFontReference fontRef;

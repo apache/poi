@@ -115,6 +115,9 @@ public class XWPFTheme extends POIXMLDocumentPart {
         return color == null ? null : color.getColorContainer();
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public XDDFColor getDrawingColor(String name) {
         XDDFThemeElements elements = _theme.getThemeElements();
@@ -210,6 +213,9 @@ public class XWPFTheme extends POIXMLDocumentPart {
         _theme = XDDFOfficeStyleSheet.of(theme);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setTheme(XDDFOfficeStyleSheet theme) {
         _theme = theme;
     }

@@ -26,6 +26,8 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 
 /**
  * Text body of a XSLF shape, which creates XSLF text paragraphs.
+ *
+ * @since 6.1.0
  */
 @Beta
 public class XSLFTextBody extends XDDFTextBody {

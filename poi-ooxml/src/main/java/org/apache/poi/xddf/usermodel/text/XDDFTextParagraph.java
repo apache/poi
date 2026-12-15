@@ -76,6 +76,9 @@ public class XDDFTextParagraph {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public CTTextParagraph getXmlObject() {
         return _p;
@@ -110,6 +113,8 @@ public class XDDFTextParagraph {
     /**
      * Removes all runs from this paragraph, but keeps the paragraph properties
      * and the character properties of the last run as end paragraph properties.
+     *
+     * @since 6.1.0
      */
     @Internal
     public void clearButKeepProperties() {
@@ -227,6 +232,7 @@ public class XDDFTextParagraph {
      *
      * @param run the XML run
      * @return the run wrapper
+     * @since 6.1.0
      */
     @Internal
     protected XDDFTextRun newTextRun(CTRegularTextRun run) {
@@ -238,6 +244,7 @@ public class XDDFTextParagraph {
      *
      * @param run the XML text field
      * @return the run wrapper
+     * @since 6.1.0
      */
     @Internal
     protected XDDFTextRun newTextRun(CTTextField run) {
@@ -249,6 +256,7 @@ public class XDDFTextParagraph {
      *
      * @param run the XML line break
      * @return the run wrapper
+     * @since 6.1.0
      */
     @Internal
     protected XDDFTextRun newTextRun(CTTextLineBreak run) {
@@ -291,6 +299,7 @@ public class XDDFTextParagraph {
      *
      * @param rawLevel the raw OOXML level, between 0 and 8
      * @deprecated use {@link #setIndentationLevel(Integer)}, which is 1-based
+     * @since 6.1.0
      */
     @Deprecated
     @Removal(version = "8.0.0")
@@ -531,6 +540,7 @@ public class XDDFTextParagraph {
      * @param linespacing the vertical line spacing: a percentage of the normal
      *                    line height if positive, points if negative, or
      *                    {@code null} to unset
+     * @since 6.1.0
      */
     public void setLineSpacing(Double linespacing){
         if (linespacing == null) setLineSpacingObject(null);
@@ -544,6 +554,7 @@ public class XDDFTextParagraph {
      * Sets the line spacing in points.
      *
      * @param points the line spacing in points, or {@code null} to unset
+     * @since 6.1.0
      */
     public void setLineSpacingPoints(Double points) {
         setLineSpacingObject(points == null ? null : new XDDFSpacingPoints(points));
@@ -553,6 +564,7 @@ public class XDDFTextParagraph {
      * Sets the line spacing as a percentage of the normal line height.
      *
      * @param percent the percentage, where 100 means 100%, or {@code null} to unset
+     * @since 6.1.0
      */
     public void setLineSpacingPercent(Double percent) {
         setLineSpacingObject(percent == null ? null : new XDDFSpacingPercent(percent));
@@ -582,6 +594,7 @@ public class XDDFTextParagraph {
      * </p>
      *
      * @return the vertical white space before the paragraph.
+     * @since 6.1.0
      */
     public XDDFSpacing getDrawingSpaceBefore() {
         return findDefinedParagraphProperty(
@@ -614,6 +627,7 @@ public class XDDFTextParagraph {
      *
      * @param spaceBefore
      *            the vertical white space before the paragraph.
+     * @since 6.1.0
      */
     public void setDrawingSpaceBefore(XDDFSpacing spaceBefore) {
         if (spaceBefore != null || _p.isSetPPr()) {
@@ -625,6 +639,7 @@ public class XDDFTextParagraph {
      * Sets the space before this paragraph in points.
      *
      * @param points the space in points, or {@code null} to unset
+     * @since 6.1.0
      */
     public void setSpaceBeforePoints(Double points) {
         setDrawingSpaceBefore(points == null ? null : new XDDFSpacingPoints(points));
@@ -634,6 +649,7 @@ public class XDDFTextParagraph {
      * Sets the space before this paragraph as a percentage of the line height.
      *
      * @param percent the percentage, where 100 means 100%, or {@code null} to unset
+     * @since 6.1.0
      */
     public void setSpaceBeforePercent(Double percent) {
         setDrawingSpaceBefore(percent == null ? null : new XDDFSpacingPercent(percent));
@@ -641,6 +657,7 @@ public class XDDFTextParagraph {
 
     /**
      * @return spacing before in points, or null if unset/not point-based
+     * @since 6.1.0
      */
     public Double getSpaceBeforePoints() {
         XDDFSpacing spacing = getDrawingSpaceBefore();
@@ -658,6 +675,7 @@ public class XDDFTextParagraph {
      * </p>
      *
      * @return the vertical white space after the paragraph.
+     * @since 6.1.0
      */
     public XDDFSpacing getDrawingSpaceAfter() {
         return findDefinedParagraphProperty(
@@ -690,6 +708,7 @@ public class XDDFTextParagraph {
      *
      * @param spaceAfter
      *            the vertical white space after the paragraph.
+     * @since 6.1.0
      */
     public void setDrawingSpaceAfter(XDDFSpacing spaceAfter) {
         if (spaceAfter != null || _p.isSetPPr()) {
@@ -701,6 +720,7 @@ public class XDDFTextParagraph {
      * Sets the space after this paragraph in points.
      *
      * @param points the space in points, or {@code null} to unset
+     * @since 6.1.0
      */
     public void setSpaceAfterPoints(Double points) {
         setDrawingSpaceAfter(points == null ? null : new XDDFSpacingPoints(points));
@@ -710,6 +730,7 @@ public class XDDFTextParagraph {
      * Sets the space after this paragraph as a percentage of the line height.
      *
      * @param percent the percentage, where 100 means 100%, or {@code null} to unset
+     * @since 6.1.0
      */
     public void setSpaceAfterPercent(Double percent) {
         setDrawingSpaceAfter(percent == null ? null : new XDDFSpacingPercent(percent));
@@ -717,6 +738,7 @@ public class XDDFTextParagraph {
 
     /**
      * @return spacing after in points, or null if unset/not point-based
+     * @since 6.1.0
      */
     public Double getSpaceAfterPoints() {
         XDDFSpacing spacing = getDrawingSpaceAfter();
@@ -729,6 +751,7 @@ public class XDDFTextParagraph {
      *
      * @return the raw OOXML level, 0 if unset
      * @deprecated use {@link #getIndentationLevel()}, which is 1-based
+     * @since 6.1.0
      */
     @Deprecated
     @Removal(version = "8.0.0")
@@ -740,6 +763,7 @@ public class XDDFTextParagraph {
     /**
      * @return the left margin (in points) of the paragraph or null, if unset
      * @deprecated use {@link #getMarginLeft()} instead
+     * @since 6.1.0
      */
     @Deprecated
     @Removal(version = "8.0.0")
@@ -750,6 +774,7 @@ public class XDDFTextParagraph {
     /**
      * @return the right margin (in points) of the paragraph or null, if unset
      * @deprecated use {@link #getMarginRight()} instead
+     * @since 6.1.0
      */
     @Deprecated
     @Removal(version = "8.0.0")
@@ -760,6 +785,7 @@ public class XDDFTextParagraph {
     /**
      * @param leftMargin the left margin (in points) or null to unset
      * @deprecated use {@link #setMarginLeft(Double)} instead
+     * @since 6.1.0
      */
     @Deprecated
     @Removal(version = "8.0.0")
@@ -770,6 +796,7 @@ public class XDDFTextParagraph {
     /**
      * @param rightMargin the right margin (in points) or null to unset
      * @deprecated use {@link #setMarginRight(Double)} instead
+     * @since 6.1.0
      */
     @Deprecated
     @Removal(version = "8.0.0")
@@ -779,6 +806,7 @@ public class XDDFTextParagraph {
 
     /**
      * @return the font of bullet characters within a given paragraph, or null
+     * @since 6.1.0
      */
     public String getBulletFontName() {
         XDDFFont bulletFont = getDrawingBulletFont();
@@ -812,6 +840,7 @@ public class XDDFTextParagraph {
      * The opacity of the color is preserved as an alpha transform.
      *
      * @param color the bullet color, or {@code null} to unset
+     * @since 6.1.0
      */
     public void setBulletFontColor(Color color) {
         if (color == null) {
@@ -840,6 +869,7 @@ public class XDDFTextParagraph {
 
     /**
      * @return the character to be used in place of the standard bullet point
+     * @since 6.1.0
      */
     public String getBulletCharacter() {
         return findDefinedParagraphProperty(
@@ -851,6 +881,7 @@ public class XDDFTextParagraph {
      *
      * @return the font of bullet characters within a given paragraph. A
      *         {@code null} value means to use the text font.
+     * @since 6.1.0
      */
     public XDDFFont getDrawingBulletFont() {
         return findDefinedParagraphProperty(props -> props.isSetBuFont() || props.isSetBuFontTx(),
@@ -862,6 +893,7 @@ public class XDDFTextParagraph {
      *
      * @param font
      *            the bullet font
+     * @since 6.1.0
      */
     public void setDrawingBulletFont(XDDFFont font) {
         if (font != null || _p.isSetPPr()) {
@@ -917,12 +949,18 @@ public class XDDFTextParagraph {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFBulletStyle getDrawingBulletStyle() {
         return findDefinedParagraphProperty(
             props -> props.isSetBuAutoNum() || props.isSetBuBlip() || props.isSetBuChar() || props.isSetBuNone(),
             props -> new XDDFParagraphBulletProperties(props).getBulletStyle()).orElse(null);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setDrawingBulletStyle(XDDFBulletStyle style) {
         if (style != null || _p.isSetPPr()) {
             getOrCreateBulletProperties().setBulletStyle(style);
@@ -981,20 +1019,32 @@ public class XDDFTextParagraph {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFTabStop addStop() {
         return getOrCreateProperties().addTabStop();
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFTabStop insertStop(int index) {
         return getOrCreateProperties().insertTabStop(index);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void removeStop(int index) {
         if (_p.isSetPPr()) {
             getProperties().removeTabStop(index);
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFTabStop getStop(int index) {
         if (_p.isSetPPr()) {
             return getProperties().getTabStop(index);
@@ -1003,6 +1053,9 @@ public class XDDFTextParagraph {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public List<XDDFTabStop> getStops() {
         if (_p.isSetPPr()) {
             return getProperties().getTabStops();
@@ -1011,6 +1064,9 @@ public class XDDFTextParagraph {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public int countStops() {
         if (_p.isSetPPr()) {
             return getProperties().countTabStops();

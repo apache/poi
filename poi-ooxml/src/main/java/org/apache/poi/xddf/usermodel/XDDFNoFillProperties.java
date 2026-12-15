@@ -33,6 +33,9 @@ public class XDDFNoFillProperties implements XDDFFillProperties {
         this.props = properties;
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public static XDDFNoFillProperties of(CTNoFillProperties properties) {
         return properties == null ? null : new XDDFNoFillProperties(properties);

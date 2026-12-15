@@ -77,6 +77,8 @@ public class XDDFTextBody {
     /**
      * Initializes the body properties of an empty text body, without touching
      * existing list style or body property elements.
+     *
+     * @since 6.1.0
      */
     @Internal
     public void initializeProperties() {
@@ -96,6 +98,7 @@ public class XDDFTextBody {
      * defaults, but without creating an initial text run.
      *
      * @return the first paragraph of the text body
+     * @since 6.1.0
      */
     @Internal
     public XDDFTextParagraph initializeEmptyBody() {
@@ -115,6 +118,7 @@ public class XDDFTextBody {
      * multiple line breaks are collapsed into a single line break.
      *
      * @return the text of this body
+     * @since 6.1.0
      */
     public String getText() {
         final List<? extends XDDFTextParagraph> all = getParagraphs();
@@ -372,6 +376,8 @@ public class XDDFTextBody {
     /**
      * Removes all text from the body, but keeps the first paragraph and its
      * paragraph properties.
+     *
+     * @since 6.1.0
      */
     public void clearText() {
         syncParagraphs();
@@ -413,6 +419,7 @@ public class XDDFTextBody {
      * @param newParagraph whether the text should start in a new paragraph
      * @return the last text run of the appended text, or {@code null} if the
      *         text is {@code null}
+     * @since 6.1.0
      */
     public XDDFTextRun appendText(String text, boolean newParagraph) {
         if (text == null) {
@@ -482,6 +489,7 @@ public class XDDFTextBody {
      *
      * @param paragraph the XML paragraph
      * @return the paragraph wrapper
+     * @since 6.1.0
      */
     @Internal
     protected XDDFTextParagraph newTextParagraph(CTTextParagraph paragraph) {
@@ -507,6 +515,7 @@ public class XDDFTextBody {
      *
      * @param paragraph the paragraph to copy
      * @return the new paragraph wrapper
+     * @since 6.1.0
      */
     @Internal
     public XDDFTextParagraph addNewParagraph(CTTextParagraph paragraph) {
@@ -540,6 +549,7 @@ public class XDDFTextBody {
      *
      * @param paragraph the paragraph to remove
      * @return whether the paragraph was removed
+     * @since 6.1.0
      */
     @Internal
     public boolean removeParagraph(XDDFTextParagraph paragraph) {
@@ -562,6 +572,8 @@ public class XDDFTextBody {
 
     /**
      * Removes all paragraphs from the text body.
+     *
+     * @since 6.1.0
      */
     @Internal
     public void clearParagraphs() {

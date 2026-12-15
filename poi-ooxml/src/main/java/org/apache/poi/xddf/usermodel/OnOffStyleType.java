@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STOnOffStyleType;
 
+/**
+ * On/off style values.
+ *
+ * @since 6.1.0
+ */
 public enum OnOffStyleType {
     ON(STOnOffStyleType.ON),
     OFF(STOnOffStyleType.OFF),

@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STColorSchemeIndex;
 
+/**
+ * Indexes into a color scheme.
+ *
+ * @since 6.1.0
+ */
 public enum ColorSchemeIndex {
     DARK_1(STColorSchemeIndex.DK_1),
     LIGHT_1(STColorSchemeIndex.LT_1),

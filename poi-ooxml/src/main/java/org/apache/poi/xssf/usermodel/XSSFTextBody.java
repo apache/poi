@@ -42,6 +42,8 @@ import org.openxmlformats.schemas.spreadsheetml.x2006.main.STUnderlineValues;
 
 /**
  * Text body of a XSSF shape, which creates XSSF text paragraphs.
+ *
+ * @since 6.1.0
  */
 @Beta
 public class XSSFTextBody extends XDDFTextBody {

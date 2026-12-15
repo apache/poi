@@ -34,6 +34,9 @@ public enum RectangleAlignment {
 
     final STRectAlignment.Enum underlying;
 
+    /**
+     * @since 6.1.0
+     */
     public String getOoxmlName() {
         return underlying.toString();
     }

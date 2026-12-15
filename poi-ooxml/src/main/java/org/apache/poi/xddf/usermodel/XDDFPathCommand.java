@@ -33,6 +33,11 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DQuadBezierTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.STAdjAngle;
 import org.openxmlformats.schemas.drawingml.x2006.main.STAdjCoordinate;
 
+/**
+ * A command of a custom geometry path.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public class XDDFPathCommand {
     public enum Type {

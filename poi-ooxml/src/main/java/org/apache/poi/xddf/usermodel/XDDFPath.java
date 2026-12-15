@@ -41,6 +41,9 @@ public class XDDFPath {
         this.path = path;
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public static XDDFPath of(CTPath2D path) {
         return path == null ? null : new XDDFPath(path);
@@ -51,6 +54,9 @@ public class XDDFPath {
         return path;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public PathFillMode getFill() {
         if (path.isSetFill()) {
             return PathFillMode.valueOf(path.getFill());
@@ -59,6 +65,9 @@ public class XDDFPath {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setFill(PathFillMode fill) {
         if (fill == null) {
             if (path.isSetFill()) {
@@ -69,22 +78,37 @@ public class XDDFPath {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public long getWidth() {
         return path.getW();
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setWidth(long width) {
         path.setW(width);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public long getHeight() {
         return path.getH();
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setHeight(long height) {
         path.setH(height);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public List<XDDFPathCommand> getCommands() {
         List<XDDFPathCommand> commands = new ArrayList<>();
         try (XmlCursor cursor = path.newCursor()) {
@@ -98,14 +122,23 @@ public class XDDFPath {
         return commands;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public int countCommands() {
         return getCommands().size();
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPathCommand getCommand(int index) {
         return getCommands().get(index);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPathCommand addMoveTo() {
         CTPath2DMoveTo moveTo = path.addNewMoveTo();
         if (moveTo.getPt() == null) {
@@ -114,6 +147,9 @@ public class XDDFPath {
         return new XDDFPathCommand(XDDFPathCommand.Type.MOVE_TO, moveTo);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPathCommand addLineTo() {
         CTPath2DLineTo lineTo = path.addNewLnTo();
         if (lineTo.getPt() == null) {
@@ -122,6 +158,9 @@ public class XDDFPath {
         return new XDDFPathCommand(XDDFPathCommand.Type.LINE_TO, lineTo);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPathCommand addQuadBezierTo() {
         CTPath2DQuadBezierTo bezier = path.addNewQuadBezTo();
         while (bezier.sizeOfPtArray() < 2) {
@@ -130,6 +169,9 @@ public class XDDFPath {
         return new XDDFPathCommand(XDDFPathCommand.Type.QUAD_BEZIER_TO, bezier);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPathCommand addCubicBezierTo() {
         CTPath2DCubicBezierTo bezier = path.addNewCubicBezTo();
         while (bezier.sizeOfPtArray() < 3) {
@@ -138,14 +180,23 @@ public class XDDFPath {
         return new XDDFPathCommand(XDDFPathCommand.Type.CUBIC_BEZIER_TO, bezier);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPathCommand addArcTo() {
         return new XDDFPathCommand(XDDFPathCommand.Type.ARC_TO, path.addNewArcTo());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPathCommand addClosePath() {
         return new XDDFPathCommand(XDDFPathCommand.Type.CLOSE, path.addNewClose());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void removeCommand(int index) {
         List<XDDFPathCommand> commands = getCommands();
         XDDFPathCommand command = commands.get(index);

@@ -269,6 +269,9 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
         return props == null ? null : props.getXmlObject();
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected XDDFNonVisualDrawingProps getDrawingCNvPr() {
         try {
             if (_nvPr == null) {
@@ -281,6 +284,9 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     @SuppressWarnings("WeakerAccess")
     protected XDDFShapeStyle getDrawingSpStyle() {
         if (_spStyle == null) {
@@ -464,6 +470,9 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
         return DrawPaint.createSolidPaint(c.getColorStyle());
     }
 
+    /**
+     * @since 6.1.0
+     */
     @SuppressWarnings("WeakerAccess")
     protected PaintStyle selectPaint(XDDFSolidFillProperties solidFill, CTSchemeColor phClr, final XSLFTheme theme) {
         var nestedPhClr = solidFill.getXmlObject().getSchemeClr();
@@ -473,11 +482,17 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
         return DrawPaint.createSolidPaint(c.getColorStyle());
     }
 
+    /**
+     * @since 6.1.0
+     */
     @SuppressWarnings("WeakerAccess")
     protected PaintStyle selectPaint(final XDDFPictureFillProperties blipFill, final PackagePart parentPart, CTSchemeColor phClr, final XSLFTheme theme) {
         return new XSLFTexturePaint(this, blipFill, parentPart, phClr, theme, _sheet);
     }
 
+    /**
+     * @since 6.1.0
+     */
     @SuppressWarnings("WeakerAccess")
     protected PaintStyle selectPaint(final XDDFGradientFillProperties gradFill, CTSchemeColor phClr, final XSLFTheme theme) {
         return new XSLFGradientPaint(gradFill.getXmlObject(), phClr, theme, _sheet);
@@ -488,6 +503,9 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
         return selectPaint(XDDFStyleMatrixReference.of(fillRef), theme, isLineStyle, hasPlaceholder);
     }
 
+    /**
+     * @since 6.1.0
+     */
     @SuppressWarnings("WeakerAccess")
     protected PaintStyle selectPaint(XDDFStyleMatrixReference fillRef, final XSLFTheme theme, boolean isLineStyle, boolean hasPlaceholder) {
         if (fillRef == null) {
@@ -550,6 +568,7 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
 
     /**
      * @return the shape properties as XDDF holder, or null if none are defined
+     * @since 6.1.0
      */
     protected XDDFShapeProperties getDrawingShapeProperties() {
         XmlObject props = getShapeProperties();

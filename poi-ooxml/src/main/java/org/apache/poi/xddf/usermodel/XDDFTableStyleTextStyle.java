@@ -22,6 +22,11 @@ import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontReference;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyleTextStyle;
 
+/**
+ * The text style of a table style.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public class XDDFTableStyleTextStyle {
     private final CTTableStyleTextStyle style;

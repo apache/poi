@@ -176,6 +176,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      *
      * @param p the XML paragraph
      * @return the text paragraph
+     * @since 6.1.0
      */
     protected XSSFTextParagraph newTextParagraph(CTTextParagraph p) {
         return new XSSFTextParagraph(p, this);

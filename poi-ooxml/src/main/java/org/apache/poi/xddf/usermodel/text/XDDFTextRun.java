@@ -89,6 +89,7 @@ public class XDDFTextRun {
      * {@link CTTextLineBreak} or usually a {@link CTRegularTextRun}
      *
      * @return the xmlbeans object
+     * @since 6.1.0
      */
     @Internal
     public XmlObject getXmlObject(){
@@ -104,6 +105,7 @@ public class XDDFTextRun {
     /**
      * @return the raw text of this run
      * @deprecated use {@link #getText()} instead
+     * @since 6.1.0
      */
     @Deprecated
     @Removal(version = "8.0.0")
@@ -114,6 +116,7 @@ public class XDDFTextRun {
     /**
      * @return the containing paragraph
      * @deprecated use {@link #getParentParagraph()} instead
+     * @since 6.1.0
      */
     @Deprecated
     public XDDFTextParagraph getParagraph() {
@@ -124,6 +127,7 @@ public class XDDFTextRun {
      * Returns the font family for the font group which matches the first character of the run.
      *
      * @return the font family or {@code null} if not set
+     * @since 6.1.0
      */
     public String getFontFamily() {
         return getFontFamily(null);
@@ -134,6 +138,7 @@ public class XDDFTextRun {
      *
      * @param fontGroup the font group, if {@code null} the group matching the first character is used
      * @return the font family or {@code null} if not set
+     * @since 6.1.0
      */
     public String getFontFamily(FontGroup fontGroup) {
         return findFont(resolveFontGroup(fontGroup))
@@ -146,6 +151,7 @@ public class XDDFTextRun {
      * character of the run, or {@code 0} if not set.
      *
      * @return the combined pitch and family
+     * @since 6.1.0
      */
     public byte getPitchAndFamily() {
         return findFont(resolveFontGroup(null))
@@ -312,6 +318,7 @@ public class XDDFTextRun {
     /**
      * @param strike
      *            which strike style this run of text is formatted with.
+     * @since 6.1.0
      */
     public void setStrikethrough(StrikeType strike) {
         getOrCreateProperties().setStrikethrough(strike);
@@ -319,6 +326,7 @@ public class XDDFTextRun {
 
     /**
      * @return whether this run of text is formatted as striked text.
+     * @since 6.1.0
      */
     public boolean isStrikethrough() {
         return findDefinedProperty(
@@ -330,6 +338,7 @@ public class XDDFTextRun {
 
     /**
      * @return which strike style this run of text is formatted with.
+     * @since 6.1.0
      */
     public StrikeType getStrikethrough() {
         return findDefinedProperty(
@@ -349,6 +358,7 @@ public class XDDFTextRun {
 
     /**
      * @return whether this run of text is formatted as underlined text.
+     * @since 6.1.0
      */
     public boolean isUnderlined() {
         return findDefinedProperty(
@@ -372,6 +382,7 @@ public class XDDFTextRun {
     /**
      * @param caps
      *            which caps style this run of text is formatted with.
+     * @since 6.1.0
      */
     public void setCapitals(CapitalsType caps) {
         getOrCreateProperties().setCapitals(caps);
@@ -473,12 +484,18 @@ public class XDDFTextRun {
         getOrCreateProperties().setFillProperties(properties);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setSolidFontColor(XDDFColor color) {
         XDDFSolidFillProperties props = new XDDFSolidFillProperties();
         props.setColor(color);
         setFillProperties(props);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFColor getSolidFontColor() {
         XDDFSolidFillProperties solid = findDefinedProperty(
                 CTTextCharacterProperties::isSetSolidFill,
@@ -646,6 +663,9 @@ public class XDDFTextRun {
         return link;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFHyperlink getLink() {
         return findDefinedProperty(
                 CTTextCharacterProperties::isSetHlinkClick,
@@ -720,6 +740,7 @@ public class XDDFTextRun {
      * Sets the latin font of this run.
      *
      * @param typeface the font to apply to this run, {@code null} unsets the font of all font groups
+     * @since 6.1.0
      */
     public void setFont(String typeface) {
         if (typeface == null) {
@@ -736,6 +757,7 @@ public class XDDFTextRun {
      * The charset, pitch and panose info of an already existing font are preserved.
      *
      * @param typeface the font to apply to this run, {@code null} unsets the font for the group
+     * @since 6.1.0
      */
     public void setFontFamily(String typeface) {
         setFontFamily(typeface, null);
@@ -747,6 +769,7 @@ public class XDDFTextRun {
      *
      * @param typeface the font to apply to this run, {@code null} unsets the font for the group
      * @param fontGroup the font group, if {@code null} the group matching the first character is used
+     * @since 6.1.0
      */
     public void setFontFamily(String typeface, FontGroup fontGroup) {
         FontGroup group = resolveFontGroup(fontGroup);
@@ -762,6 +785,7 @@ public class XDDFTextRun {
      * inherited defaults are kept.
      *
      * @param fontGroup the font group, if {@code null} the group matching the first character is used
+     * @since 6.1.0
      */
     public void unsetFont(FontGroup fontGroup) {
         FontGroup group = resolveFontGroup(fontGroup);
@@ -778,6 +802,7 @@ public class XDDFTextRun {
      *
      * @param fontGroup the font group, if {@code null} the group matching the first character is used
      * @return the font
+     * @since 6.1.0
      */
     public XDDFFont getOrCreateFont(FontGroup fontGroup) {
         FontGroup group = resolveFontGroup(fontGroup);
@@ -790,6 +815,7 @@ public class XDDFTextRun {
      * @param create if true, create an empty character properties object if it doesn't exist
      * @return the run's own character properties or null if create was false and the
      *     properties haven't been set
+     * @since 6.1.0
      */
     @Internal
     public CTTextCharacterProperties getRPr(boolean create) {
@@ -822,6 +848,7 @@ public class XDDFTextRun {
      * paragraph or text body defaults.
      *
      * @return the run's own character properties or {@code null} if not set
+     * @since 6.1.0
      */
     @Internal
     protected CTTextCharacterProperties getOwnProperties() {
@@ -836,6 +863,9 @@ public class XDDFTextRun {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     protected CTTextCharacterProperties getOrCreateProps() {
         if (isLineBreak()) {
@@ -852,6 +882,7 @@ public class XDDFTextRun {
 
     /**
      * @return the solid font color as an XDDFColor, or null if not set or not a solid fill
+     * @since 6.1.0
      */
     public XDDFColor getFontColoring() {
         CTTextCharacterProperties rPr = getProperties();
@@ -866,6 +897,7 @@ public class XDDFTextRun {
      * Sets the font color from an XDDFColor (solid fill).
      *
      * @param color the color
+     * @since 6.1.0
      */
     public void setFontColoring(XDDFColor color) {
         if (color == null) {
@@ -881,6 +913,7 @@ public class XDDFTextRun {
      * The opacity of the color is preserved as an alpha transform.
      *
      * @param color the color
+     * @since 6.1.0
      */
     public void setFontColoring(Color color) {
         if (color == null) {
@@ -907,6 +940,7 @@ public class XDDFTextRun {
 
     /**
      * @deprecated use {@link setFontColoring(Color)} instead
+     * @since 6.1.0
      */
     @Deprecated
     @Removal(version = "8.0.0")

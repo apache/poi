@@ -33,6 +33,8 @@ import org.apache.xmlbeans.XmlObject;
 
 /**
  * Internal helper for schema types that contain an EG_FillProperties choice group directly.
+ *
+ * @since 6.1.0
  */
 final class XDDFFillChoice {
     private XDDFFillChoice() {

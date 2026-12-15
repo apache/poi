@@ -38,6 +38,9 @@ public class XDDFEffectContainer {
         return container;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public EffectContainerType getType() {
         if (container.isSetType()) {
             return EffectContainerType.valueOf(container.getType());
@@ -46,6 +49,9 @@ public class XDDFEffectContainer {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setType(EffectContainerType type) {
         if (type == null) {
             if (container.isSetType()) {
@@ -56,16 +62,25 @@ public class XDDFEffectContainer {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public List<XDDFBlendEffect> getBlendEffects() {
         return Arrays.stream(container.getBlendArray())
             .map(XDDFBlendEffect::new)
             .toList();
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFBlendEffect addNewBlend() {
         return new XDDFBlendEffect(container.addNewBlend());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void removeBlend(int index) {
         container.removeBlend(index);
     }

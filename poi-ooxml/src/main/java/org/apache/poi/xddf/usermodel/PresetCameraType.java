@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STPresetCameraType;
 
+/**
+ * Preset camera types for 3D scenes.
+ *
+ * @since 6.1.0
+ */
 public enum PresetCameraType {
     LEGACY_OBLIQUE_TOP_LEFT(STPresetCameraType.LEGACY_OBLIQUE_TOP_LEFT),
     LEGACY_OBLIQUE_TOP(STPresetCameraType.LEGACY_OBLIQUE_TOP),

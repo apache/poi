@@ -123,6 +123,9 @@ public class XSSFTextParagraph extends XDDFTextParagraph implements TextContaine
         return _xssfParentShape;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XSSFTextRun addRegularRun(String text) {
         return super.appendRegularRun(text);
     }

@@ -33,6 +33,9 @@ public class XDDFCustomGeometry2D {
         this.geometry = geometry;
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public static XDDFCustomGeometry2D of(CTCustomGeometry2D geometry) {
         return geometry == null ? null : new XDDFCustomGeometry2D(geometry);

@@ -49,6 +49,9 @@ public final class CharacterPropertyFetcher<T> extends PropertyFetcher<T> {
         this(run, run.getParagraph(), fetcher);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public CharacterPropertyFetcher(XSLFTextParagraph para, CharPropFetcher<T> fetcher) {
         this(null, para, fetcher);
     }

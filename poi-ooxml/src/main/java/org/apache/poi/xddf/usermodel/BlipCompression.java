@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STBlipCompression;
 
+/**
+ * Compression types for blip images.
+ *
+ * @since 6.1.0
+ */
 public enum BlipCompression {
     EMAIL(STBlipCompression.EMAIL),
     SCREEN(STBlipCompression.SCREEN),

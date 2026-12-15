@@ -70,6 +70,9 @@ public class XSLFTableStyle {
         return part == null ? null : part.getXmlObject();
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     protected XDDFTablePartStyle getDrawingTablePartStyle(TablePartStyle tps) {
         return _tblStyle.getPartStyle(XDDFTableStyle.TablePart.valueOf(tps.name()));

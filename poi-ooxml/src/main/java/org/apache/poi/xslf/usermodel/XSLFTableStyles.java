@@ -64,6 +64,9 @@ public class XSLFTableStyles extends POIXMLDocumentPart implements Iterable<XSLF
         return _tblStyleLst.getXmlObject();
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFTableStyleList getDrawingTableStyleList() {
         return _tblStyleLst;
     }

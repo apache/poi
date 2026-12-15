@@ -48,6 +48,9 @@ public enum TextAlignment {
         return reverse.get(align);
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public STTextAlignType.Enum toOoxml() {
         return underlying;

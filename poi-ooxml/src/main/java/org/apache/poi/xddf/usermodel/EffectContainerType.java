@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STEffectContainerType;
 
+/**
+ * Container types for effects.
+ *
+ * @since 6.1.0
+ */
 public enum EffectContainerType {
     SIBLING(STEffectContainerType.SIB),
     TREE(STEffectContainerType.TREE);

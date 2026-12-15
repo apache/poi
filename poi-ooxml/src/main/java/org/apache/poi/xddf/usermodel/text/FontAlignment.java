@@ -46,6 +46,9 @@ public enum FontAlignment {
         return reverse.get(align);
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public STTextFontAlignType.Enum toOoxml() {
         return underlying;

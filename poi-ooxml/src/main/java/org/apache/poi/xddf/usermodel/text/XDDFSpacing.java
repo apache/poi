@@ -35,6 +35,9 @@ public abstract class XDDFSpacing {
         this.spacing = spacing;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public static XDDFSpacing of(CTTextSpacing spacing) {
         if (spacing == null) {
             return null;

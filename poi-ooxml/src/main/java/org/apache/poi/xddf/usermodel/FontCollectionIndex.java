@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STFontCollectionIndex;
 
+/**
+ * Indexes into a font collection.
+ *
+ * @since 6.1.0
+ */
 public enum FontCollectionIndex {
     MAJOR(STFontCollectionIndex.MAJOR),
     MINOR(STFontCollectionIndex.MINOR),

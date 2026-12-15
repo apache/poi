@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STPresetShadowVal;
 
+/**
+ * Preset shadow types.
+ *
+ * @since 6.1.0
+ */
 public enum PresetShadow {
     SHADOW_1(STPresetShadowVal.SHDW_1),
     SHADOW_2(STPresetShadowVal.SHDW_2),

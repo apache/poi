@@ -42,10 +42,16 @@ public enum AnchorType {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public static AnchorType valueOf(STTextAnchoringType.Enum caps) {
         return reverse.get(caps);
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public STTextAnchoringType.Enum toOoxml() {
         return underlying;

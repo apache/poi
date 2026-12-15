@@ -37,44 +37,71 @@ public class XDDFEffectList {
         return list;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFFillOverlayEffect getFillOverlay() {
         return list.isSetFillOverlay() ? new XDDFFillOverlayEffect(list.getFillOverlay()) : null;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFFillOverlayEffect getOrCreateFillOverlay() {
         CTFillOverlayEffect effect = list.isSetFillOverlay() ? list.getFillOverlay() : list.addNewFillOverlay();
         return new XDDFFillOverlayEffect(effect);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void removeFillOverlay() {
         if (list.isSetFillOverlay()) {
             list.unsetFillOverlay();
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPresetShadowEffect getPresetShadow() {
         return list.isSetPrstShdw() ? new XDDFPresetShadowEffect(list.getPrstShdw()) : null;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFPresetShadowEffect getOrCreatePresetShadow() {
         CTPresetShadowEffect effect = list.isSetPrstShdw() ? list.getPrstShdw() : list.addNewPrstShdw();
         return new XDDFPresetShadowEffect(effect);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void removePresetShadow() {
         if (list.isSetPrstShdw()) {
             list.unsetPrstShdw();
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFOuterShadowEffect getOuterShadow() {
         return list.isSetOuterShdw() ? new XDDFOuterShadowEffect(list.getOuterShdw()) : null;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFOuterShadowEffect getOrCreateOuterShadow() {
         return new XDDFOuterShadowEffect(list.isSetOuterShdw() ? list.getOuterShdw() : list.addNewOuterShdw());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void removeOuterShadow() {
         if (list.isSetOuterShdw()) {
             list.unsetOuterShdw();

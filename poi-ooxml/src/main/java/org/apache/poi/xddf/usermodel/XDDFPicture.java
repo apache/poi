@@ -39,30 +39,48 @@ public class XDDFPicture {
         return blip;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFExtensionList getExtensionList() {
         return blip.isSetExtLst() ? new XDDFExtensionList(blip.getExtLst()) : null;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFExtensionList getOrCreateExtensionList() {
         return new XDDFExtensionList(blip.isSetExtLst() ? blip.getExtLst() : blip.addNewExtLst());
     }
 
+    /**
+     * @since 6.1.0
+     */
     public Integer getAlpha() {
         return blip.sizeOfAlphaModFixArray() > 0
             ? POIXMLUnits.parsePercent(blip.getAlphaModFixArray(0).xgetAmt())
             : null;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public List<XDDFDuotoneEffect> getDuotoneEffects() {
         return Arrays.stream(blip.getDuotoneArray())
             .map(XDDFDuotoneEffect::new)
             .toList();
     }
 
+    /**
+     * @since 6.1.0
+     */
     public String getEmbedId() {
         return blip.isSetEmbed() ? blip.getEmbed() : null;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setEmbedId(String embedId) {
         if (embedId == null) {
             if (blip.isSetEmbed()) {
@@ -73,10 +91,16 @@ public class XDDFPicture {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public String getLinkId() {
         return blip.isSetLink() ? blip.getLink() : null;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setLinkId(String linkId) {
         if (linkId == null) {
             if (blip.isSetLink()) {
@@ -87,6 +111,9 @@ public class XDDFPicture {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public BlipCompression getCompression() {
         if (blip.isSetCstate()) {
             return BlipCompression.valueOf(blip.getCstate());
@@ -95,6 +122,9 @@ public class XDDFPicture {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setCompression(BlipCompression compression) {
         if (compression == null) {
             if (blip.isSetCstate()) {

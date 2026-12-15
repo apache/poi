@@ -22,6 +22,11 @@ import org.apache.poi.util.Internal;
 import org.apache.poi.util.Units;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetShadowEffect;
 
+/**
+ * A preset shadow effect.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public class XDDFPresetShadowEffect {
     private final CTPresetShadowEffect effect;

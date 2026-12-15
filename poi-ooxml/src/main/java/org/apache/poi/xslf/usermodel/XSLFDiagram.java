@@ -267,6 +267,9 @@ public class XSLFDiagram extends XSLFGraphicFrame {
 
         private XSLFDiagramDrawing diagramDrawing;
 
+        /**
+         * @since 6.1.0
+         */
         protected XSLFDiagramGroupShape(CTGroupShape shape,
                                         XSLFSheet sheet) {
             super(shape, sheet);

@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STBevelPresetType;
 
+/**
+ * Preset bevel types for 3D shapes.
+ *
+ * @since 6.1.0
+ */
 public enum BevelPresetType {
     RELAXED_INSET(STBevelPresetType.RELAXED_INSET),
     CIRCLE(STBevelPresetType.CIRCLE),

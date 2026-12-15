@@ -33,6 +33,9 @@ public class XDDFBodyProperties {
         this.props = properties;
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public static XDDFBodyProperties of(CTTextBodyProperties properties) {
         return properties == null ? null : new XDDFBodyProperties(properties);
@@ -239,6 +242,9 @@ public class XDDFBodyProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public TextHorizontalOverflow getHorizontalOverflow() {
         if (props.isSetHorzOverflow()) {
             return TextHorizontalOverflow.valueOf(props.getHorzOverflow());
@@ -247,6 +253,9 @@ public class XDDFBodyProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setHorizontalOverflow(TextHorizontalOverflow overflow) {
         if (overflow == null) {
             if (props.isSetHorzOverflow()) {
@@ -257,6 +266,9 @@ public class XDDFBodyProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public TextVerticalOverflow getVerticalOverflow() {
         if (props.isSetVertOverflow()) {
             return TextVerticalOverflow.valueOf(props.getVertOverflow());
@@ -265,6 +277,9 @@ public class XDDFBodyProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setVerticalOverflow(TextVerticalOverflow overflow) {
         if (overflow == null) {
             if (props.isSetVertOverflow()) {
@@ -275,6 +290,9 @@ public class XDDFBodyProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public TextVerticalType getVerticalType() {
         if (props.isSetVert()) {
             return TextVerticalType.valueOf(props.getVert());
@@ -283,6 +301,9 @@ public class XDDFBodyProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setVerticalType(TextVerticalType type) {
         if (type == null) {
             if (props.isSetVert()) {
@@ -293,6 +314,9 @@ public class XDDFBodyProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public TextShapeType getTextShape() {
         if (props.isSetPrstTxWarp()) {
             return TextShapeType.valueOf(props.getPrstTxWarp().getPrst());
@@ -301,6 +325,9 @@ public class XDDFBodyProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setTextShape(TextShapeType shape) {
         if (shape == null) {
             if (props.isSetPrstTxWarp()) {
@@ -313,6 +340,9 @@ public class XDDFBodyProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public TextWrappingType getTextWrapping() {
         if (props.isSetWrap()) {
             return TextWrappingType.valueOf(props.getWrap());
@@ -321,6 +351,9 @@ public class XDDFBodyProperties {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public void setTextWrapping(TextWrappingType wrapping) {
         if (wrapping == null) {
             if (props.isSetWrap()) {

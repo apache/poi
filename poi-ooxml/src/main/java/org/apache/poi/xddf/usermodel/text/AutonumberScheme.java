@@ -82,10 +82,16 @@ public enum AutonumberScheme {
         return reverse.get(scheme);
     }
 
+    /**
+     * @since 6.1.0
+     */
     public static AutonumberScheme fromOoxmlId(int ooxmlId) {
         return valueOf(STTextAutonumberScheme.Enum.forInt(ooxmlId));
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public STTextAutonumberScheme.Enum toOoxml() {
         return underlying;

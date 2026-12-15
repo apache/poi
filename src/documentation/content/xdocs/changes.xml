@@ -70,6 +70,15 @@
         </p>
     </section>
 
+    <release version="6.1.0" date="TBD">
+        <summary>
+            <summary-item>Harmonize XDDF, XSLF and XSSF text, shape, table and geometry handling on the XDDF usermodel</summary-item>
+        </summary>
+        <actions>
+            <action type="update" breaks-compatibility="true" context="XDDF XSLF XSSF">Harmonize XSLF and XSSF handling of text, shapes, tables, themes/styles and geometry on the XDDF usermodel (XSLFText* and XSSFText* now extend XDDFText*, XSLF geometry drawing delegates to XDDF, and DrawingML types are increasingly hidden behind XDDF), adding XDDF support for colour mappings and overrides, effects, tables and table styles, themes, group transforms/properties and custom-geometry path commands</action>
+        </actions>
+    </release>
+
     <release version="6.0.1" date="2026-12-13">
         <summary>
             <summary-item>Upgrade bouncycastle dependency to 1.87</summary-item>

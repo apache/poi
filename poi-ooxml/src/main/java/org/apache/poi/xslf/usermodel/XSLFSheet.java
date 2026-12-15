@@ -965,6 +965,9 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         return mapSchemeColor(XDDFColorMappingOverride.of(cmapOver), schemeColor);
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected String mapSchemeColor(XDDFColorMappingOverride cmapOver, String schemeColor) {
         String slideColor = mapSchemeColor((cmapOver == null) ? null : cmapOver.getOverrideColorMapping(), schemeColor);
         if (slideColor != null) {
@@ -979,6 +982,9 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         return mapSchemeColor(cmap == null ? null : new XDDFColorMapping(cmap), schemeColor);
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected String mapSchemeColor(XDDFColorMapping cmap, String schemeColor) {
         ColorSchemeIndex schemeMap = null;
         if (cmap != null && schemeColor != null) {
@@ -1001,24 +1007,39 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         return (schemeMap == null) ? null : schemeMap.getOoxmlName();
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected XDDFColorMapping getColorMapping(CTColorMapping cmap) {
         return cmap == null ? null : new XDDFColorMapping(cmap);
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected XDDFColorMapping getColorMappingOverride(CTColorMappingOverride cmapOver) {
         return getColorMappingOverride(XDDFColorMappingOverride.of(cmapOver));
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected XDDFColorMapping getColorMappingOverride(XDDFColorMappingOverride cmapOver) {
         return cmapOver == null ? null : cmapOver.getOverrideColorMapping();
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected XDDFColorMapping getOrCreateColorMappingOverride(
             CTColorMappingOverride cmapOver, Supplier<CTColorMappingOverride> creator) {
         return getOrCreateColorMappingOverride(
             XDDFColorMappingOverride.of(cmapOver), () -> XDDFColorMappingOverride.of(creator.get()));
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected XDDFColorMapping getOrCreateColorMappingOverride(
             XDDFColorMappingOverride cmapOver, Supplier<XDDFColorMappingOverride> creator) {
         XDDFColorMappingOverride override = cmapOver == null ? creator.get() : cmapOver;

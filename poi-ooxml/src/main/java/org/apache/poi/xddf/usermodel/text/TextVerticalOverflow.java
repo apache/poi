@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextVertOverflowType;
 
+/**
+ * Vertical overflow behavior of text bodies.
+ *
+ * @since 6.1.0
+ */
 public enum TextVerticalOverflow {
     OVERFLOW(STTextVertOverflowType.OVERFLOW),
     ELLIPSIS(STTextVertOverflowType.ELLIPSIS),

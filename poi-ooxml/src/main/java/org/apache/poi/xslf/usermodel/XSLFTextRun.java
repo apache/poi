@@ -65,14 +65,23 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
 public class XSLFTextRun extends XDDFTextRun implements TextRun, HighlightColorSupport {
     private static final Logger LOG = PoiLogManager.getLogger(XSLFTextRun.class);
 
+    /**
+     * @since 6.1.0
+     */
     protected XSLFTextRun(CTTextLineBreak run, XSLFTextParagraph parent) {
         super(run, parent);
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected XSLFTextRun(CTTextField run, XSLFTextParagraph parent) {
         super(run, parent);
     }
 
+    /**
+     * @since 6.1.0
+     */
     protected XSLFTextRun(CTRegularTextRun run, XSLFTextParagraph parent) {
         super(run, parent);
     }

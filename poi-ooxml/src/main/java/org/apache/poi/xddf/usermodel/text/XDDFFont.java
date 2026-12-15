@@ -72,6 +72,7 @@ public class XDDFFont {
      * Sets the typeface of this font.
      *
      * @param typeface the typeface, a {@code null} value resets it to an empty string
+     * @since 6.1.0
      */
     public void setTypeface(String typeface) {
         font.setTypeface(typeface == null ? "" : typeface);
@@ -89,6 +90,7 @@ public class XDDFFont {
      * Sets the charset of this font.
      *
      * @param charset the charset, a {@code null} value unsets it
+     * @since 6.1.0
      */
     public void setCharset(Byte charset) {
         if (charset == null) {
@@ -104,6 +106,7 @@ public class XDDFFont {
      * Sets the charset of this font.
      *
      * @param charset the charset, a {@code null} value unsets it
+     * @since 6.1.0
      */
     public void setCharset(FontCharset charset) {
         setCharset(charset == null ? null : (byte) charset.getNativeId());
@@ -121,6 +124,7 @@ public class XDDFFont {
      * Sets the combined pitch and family of this font.
      *
      * @param pitch the combined pitch and family, a {@code null} value unsets it
+     * @since 6.1.0
      */
     public void setPitchFamily(Byte pitch) {
         if (pitch == null) {
@@ -136,6 +140,7 @@ public class XDDFFont {
      * Sets the pitch of this font, keeping the family if it is already set.
      *
      * @param pitch the pitch, a {@code null} value resets it to the default pitch
+     * @since 6.1.0
      */
     public void setPitch(FontPitch pitch) {
         if (pitch == null && !font.isSetPitchFamily()) {
@@ -151,6 +156,7 @@ public class XDDFFont {
      * Sets the family of this font, keeping the pitch if it is already set.
      *
      * @param family the family, a {@code null} value resets it to the default family
+     * @since 6.1.0
      */
     public void setFamily(FontFamily family) {
         if (family == null && !font.isSetPitchFamily()) {
@@ -174,6 +180,7 @@ public class XDDFFont {
      * Sets the panose info of this font.
      *
      * @param panose the panose bytes, a {@code null} or empty value unsets it
+     * @since 6.1.0
      */
     public void setPanose(byte[] panose) {
         if (panose == null || panose.length == 0) {

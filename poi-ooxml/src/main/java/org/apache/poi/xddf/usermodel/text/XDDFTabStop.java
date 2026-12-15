@@ -33,6 +33,9 @@ public class XDDFTabStop {
         this.stop = stop;
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public static XDDFTabStop of(CTTextTabStop stop) {
         return stop == null ? null : new XDDFTabStop(stop);
@@ -79,6 +82,9 @@ public class XDDFTabStop {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public TabAlignment getTabAlignment() {
         return getAlignment();
     }

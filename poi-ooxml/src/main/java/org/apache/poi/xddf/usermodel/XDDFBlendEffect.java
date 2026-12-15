@@ -22,6 +22,11 @@ import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlendEffect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectContainer;
 
+/**
+ * A blend effect.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public class XDDFBlendEffect {
     private final CTBlendEffect effect;

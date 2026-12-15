@@ -35,6 +35,9 @@ public class XDDFExtensionList {
         return list;
     }
 
+    /**
+     * @since 6.1.0
+     */
     public XDDFOfficeArtExtension addExtension() {
         return XDDFOfficeArtExtension.of(list.addNewExt());
     }

@@ -38,6 +38,9 @@ public class XDDFParagraphProperties {
         this.bullet = new XDDFParagraphBulletProperties(properties);
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public static XDDFParagraphProperties of(CTTextParagraphProperties properties) {
         return properties == null ? null : new XDDFParagraphProperties(properties);

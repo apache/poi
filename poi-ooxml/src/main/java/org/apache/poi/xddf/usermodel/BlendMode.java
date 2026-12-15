@@ -21,6 +21,11 @@ import java.util.HashMap;
 
 import org.openxmlformats.schemas.drawingml.x2006.main.STBlendMode;
 
+/**
+ * Blend modes for effect overlays.
+ *
+ * @since 6.1.0
+ */
 public enum BlendMode {
     OVER(STBlendMode.OVER),
     MULTIPLY(STBlendMode.MULT),

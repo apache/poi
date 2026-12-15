@@ -21,6 +21,11 @@ import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFillOverlayEffect;
 
+/**
+ * A fill overlay effect.
+ *
+ * @since 6.1.0
+ */
 @Beta
 public class XDDFFillOverlayEffect {
     private final CTFillOverlayEffect effect;

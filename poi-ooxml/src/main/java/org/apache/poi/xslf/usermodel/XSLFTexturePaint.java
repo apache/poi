@@ -55,6 +55,9 @@ public class XSLFTexturePaint implements PaintStyle.TexturePaint {
     private final XSLFTheme theme;
     private final XSLFSheet sheet;
 
+    /**
+     * @since 6.1.0
+     */
     public XSLFTexturePaint(final XSLFShape shape, final XDDFPictureFillProperties blipFill, final PackagePart parentPart, CTSchemeColor phClr, final XSLFTheme theme, final XSLFSheet sheet) {
         this.shape = shape;
         this.blipFill = blipFill;

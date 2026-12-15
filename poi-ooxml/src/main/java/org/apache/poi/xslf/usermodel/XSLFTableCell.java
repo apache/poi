@@ -134,6 +134,9 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
         return props == null ? null : props.getXmlObject();
     }
 
+    /**
+     * @since 6.1.0
+     */
     @SuppressWarnings("WeakerAccess")
     protected XDDFTableCellProperties getDrawingCellProperties(boolean create) {
         if (_tcPr == null) {

@@ -54,10 +54,16 @@ public enum SchemeColor {
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
     public static SchemeColor valueOf(STSchemeColorVal.Enum color) {
         return reverse.get(color);
     }
 
+    /**
+     * @since 6.1.0
+     */
     @Internal
     public STSchemeColorVal.Enum toOoxml() {
         return underlying;
