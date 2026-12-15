@@ -22,8 +22,6 @@ import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.ValueEval;
-import org.apache.poi.util.MathUtil;
-import org.apache.poi.util.StringUtil;
 
 /**
  * Implementation for Excel Bin2Dec() function.
@@ -52,77 +50,12 @@ public class Bin2Dec extends Fixed1ArgFunction implements FreeRefFunction {
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
-        if (number.length() > 10) {
-            return ErrorEval.NUM_ERROR;
-        }
-        for (int i = 0; i < number.length(); i++) {
-            char c = number.charAt(i);
-            if (c != '0' && c != '1') {
-                // only binary digits are valid, e.g. BIN2DEC("102") is #NUM!
-                return ErrorEval.NUM_ERROR;
-            }
-        }
-
-        String unsigned;
-
-        //If the leftmost bit is 0 -- number is positive.
-        boolean isPositive;
-        if (number.length() < 10) {
-            unsigned = number;
-            isPositive = true;
-        } else {
-            unsigned = number.substring(1);
-            isPositive = number.startsWith("0");
-        }
-
-        String value;
         try {
-            if (isPositive) {
-                //bit9*2^8 + bit8*2^7 + bit7*2^6 + bit6*2^5 + bit5*2^4+ bit3*2^2+ bit2*2^1+ bit1*2^0
-                int sum = getDecimalValue(unsigned);
-                value = String.valueOf(sum);
-            } else {
-                //The leftmost bit is 1 -- this is negative number
-                //Inverse bits [1-9]
-                String inverted = toggleBits(unsigned);
-                // Calculate decimal number
-                int sum = getDecimalValue(inverted);
-
-                //Add 1 to obtained number
-                sum++;
-
-                value = "-" + sum;
-            }
-        } catch (NumberFormatException e) {
+            // checks that every character is 0 or 1 and reads 10-character numbers as two's complement
+            return new NumberEval(BaseNumberUtils.convertToDecimal(number, 2, 10));
+        } catch (IllegalArgumentException e) {
             return ErrorEval.NUM_ERROR;
         }
-
-        return new NumberEval(Long.parseLong(value));
-    }
-
-    private int getDecimalValue(String unsigned) {
-        int sum = 0;
-        int numBits = unsigned.length();
-        int power = numBits - 1;
-
-        for (int i = 0; i < numBits; i++) {
-            int bit = Integer.parseInt(unsigned.substring(i, i + 1));
-            int term = MathUtil.safeDoubleToInt(bit * Math.pow(2, power));
-            sum += term;
-            power--;
-        }
-        return sum;
-    }
-
-    private static String toggleBits(String s) {
-        long i = Long.parseLong(s, 2);
-        long i2 = i ^ ((1L << s.length()) - 1);
-        StringBuilder s2 = new StringBuilder(Long.toBinaryString(i2));
-        int need0count = s.length() - s2.length();
-        if (need0count > 0) {
-            s2.insert(0, StringUtil.repeat('0', need0count));
-        }
-        return s2.toString();
     }
 
     @Override

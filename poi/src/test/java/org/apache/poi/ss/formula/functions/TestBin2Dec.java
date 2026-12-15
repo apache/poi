@@ -57,6 +57,7 @@ final class TestBin2Dec {
         confirmValue("Converts binary '1111111111' to decimal (-1)", "1111111111", "-1");
         confirmValue("Converts binary '1111111110' to decimal (-2)", "1111111110", "-2");
         confirmValue("Converts binary '0111111111' to decimal (511)", "0111111111", "511");
+        confirmValue("Converts binary '1000000000' to decimal (-512)", "1000000000", "-512");
     }
 
     @Test
