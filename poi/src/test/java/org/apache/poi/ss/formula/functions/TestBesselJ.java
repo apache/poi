@@ -74,6 +74,22 @@ final class TestBesselJ {
         }
     }
 
+    @Test
+    void testNegativeX() {
+        // Excel accepts a negative x: J_n(-x) = (-1)^n * J_n(x); values from mpmath
+        double tolerance = 0.000001;
+        confirmValue("-1", "1", -0.4400505857449335, tolerance);
+        confirmValue("-1", "0", 0.7651976865579666, tolerance);
+        confirmValue("-1.9", "2", 0.3299257276923872, tolerance);
+        confirmValue("-12.4", "7", 0.2171570000258719, tolerance);
+    }
+
+    private static void confirmValue(String number1, String number2, double expected, double tolerance) {
+        ValueEval result = invokeValue(number1, number2);
+        assertEquals(NumberEval.class, result.getClass(), "Had: " + result);
+        assertEquals(expected, ((NumberEval) result).getNumberValue(), tolerance);
+    }
+
     private static ValueEval invokeValue(String number1, String number2) {
         ValueEval[] args = new ValueEval[] { new StringEval(number1), new StringEval(number2) };
         return BesselJ.instance.evaluate(args, ec);

@@ -49,9 +49,13 @@ public final class BesselJ extends Fixed2ArgFunction implements FreeRefFunction 
             }
             int order = orderDouble.intValue();
 
-            final double result;
+            double result;
             try {
-                result = org.apache.commons.math3.special.BesselJ.value(order, xval);
+                // commons-math only takes x >= 0; J_n(-x) = (-1)^n * J_n(x)
+                result = org.apache.commons.math3.special.BesselJ.value(order, Math.abs(xval));
+                if (xval < 0 && order % 2 != 0) {
+                    result = -result;
+                }
             } catch (RuntimeException e) {
                 // commons-math cannot evaluate very large |x| (MathIllegalArgumentException) or orders
                 // (it allocates an array of order+1 elements): report #NUM! rather than throwing
