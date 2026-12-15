@@ -95,12 +95,6 @@ final class TestBesselJ {
         return BesselJ.instance.evaluate(args, ec);
     }
 
-    private static void confirmValue(String number1, String number2, double expected) {
-        ValueEval result = invokeValue(number1, number2);
-        assertEquals(NumberEval.class, result.getClass());
-        assertEquals(expected, ((NumberEval) result).getNumberValue(), 0.00000000000001);
-    }
-
     private static void confirmInvalidError(String number1, String number2) {
         ValueEval result = invokeValue(number1, number2);
         assertEquals(ErrorEval.class, result.getClass());
