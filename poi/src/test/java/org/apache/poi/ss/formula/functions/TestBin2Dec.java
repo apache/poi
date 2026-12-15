@@ -57,6 +57,7 @@ final class TestBin2Dec {
         confirmValue("Converts binary '1111111111' to decimal (-1)", "1111111111", "-1");
         confirmValue("Converts binary '1111111110' to decimal (-2)", "1111111110", "-2");
         confirmValue("Converts binary '0111111111' to decimal (511)", "0111111111", "511");
+        confirmValue("Converts binary '1000000000' to decimal (-512)", "1000000000", "-512");
     }
 
     @Test
@@ -64,6 +65,10 @@ final class TestBin2Dec {
         confirmValueError("does not support more than 10 digits","01010101010", ErrorEval.NUM_ERROR);
         confirmValueError("not a valid binary number","GGGGGGG", ErrorEval.NUM_ERROR);
         confirmValueError("not a valid binary number","3.14159", ErrorEval.NUM_ERROR);
+        confirmValueError("2 is not a binary digit","102", ErrorEval.NUM_ERROR);
+        confirmValueError("9 is not a binary digit","100100109", ErrorEval.NUM_ERROR);
+        confirmValueError("2 is not a binary digit, even as the sign bit","2000000000", ErrorEval.NUM_ERROR);
+        confirmValueError("a sign is not a binary digit","-101", ErrorEval.NUM_ERROR);
     }
 
     @Test
