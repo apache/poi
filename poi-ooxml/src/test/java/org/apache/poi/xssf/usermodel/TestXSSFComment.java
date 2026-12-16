@@ -428,6 +428,27 @@ public final class TestXSSFComment extends BaseTestCellComment {
         }
     }
 
+    @Test
+    void testEscapeLiteralUnicodeSequencesRichText() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            wb.setEscapeLiteralUnicodeSequences(true);
+            XSSFSheet sheet = wb.createSheet();
+            XSSFDrawing drawing = sheet.createDrawingPatriarch();
+            // an XSSFRichTextString holds the stored form of its text, so it is not escaped
+            XSSFComment stored = drawing.createCellComment(new XSSFClientAnchor(0, 0, 0, 0, 0, 0, 1, 1));
+            stored.setString(new XSSFRichTextString("_x0041_ literal"));
+            XSSFComment encoded = drawing.createCellComment(new XSSFClientAnchor(0, 0, 0, 0, 1, 1, 2, 2));
+            encoded.setString(new XSSFRichTextString(XSSFRichTextString.utfEncode("_x0041_ literal")));
+            assertEquals("_x0041_ literal", encoded.getString().getString());
+
+            try (XSSFWorkbook wb2 = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                XSSFSheet sheet2 = wb2.getSheetAt(0);
+                assertEquals("A literal", sheet2.getCellComment(stored.getAddress()).getString().getString());
+                assertEquals("_x0041_ literal", sheet2.getCellComment(encoded.getAddress()).getString().getString());
+            }
+        }
+    }
+
     private void _testMove(Workbook workbook) throws Exception {
         CommentsTable commentsTable = new CommentsTable();
         try {

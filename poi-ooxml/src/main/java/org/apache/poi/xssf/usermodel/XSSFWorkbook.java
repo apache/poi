@@ -201,7 +201,8 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
     private boolean cellFormulaValidation = true;
 
     /**
-     * Whether literal <code>_xHHHH_</code> sequences in string cell values are escaped when stored.
+     * Whether literal <code>_xHHHH_</code> sequences in string cell values and comment text are
+     * escaped when stored.
      */
     private boolean escapeLiteralUnicodeSequences;
 
@@ -2794,7 +2795,8 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
     }
 
     /**
-     * Whether literal <code>_xHHHH_</code> sequences in string cell values are escaped when stored.
+     * Whether literal <code>_xHHHH_</code> sequences in string cell values and comment text are
+     * escaped when stored.
      * <p>
      * OOXML uses <code>_xHHHH_</code> to escape characters, and POI and Excel decode such sequences
      * when reading string values. Without escaping, a value such as <code>_x0041_ col</code> is read
@@ -2805,9 +2807,10 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
      * <p>
      * This applies to string values set with {@link XSSFCell#setCellValue(String)}, to comment text
      * set with {@link XSSFComment#setString(String)}, to cached formula string results, and to
-     * {@link org.apache.poi.ss.usermodel.RichTextString}s that are not {@link XSSFRichTextString}s. An {@link XSSFRichTextString} already holds the stored form of its text (its
-     * {@link XSSFRichTextString#getString()} decodes <code>_xHHHH_</code> sequences), so it is stored
-     * as is; use {@link XSSFRichTextString#utfEncode(String)} on the text you put into it.
+     * {@link org.apache.poi.ss.usermodel.RichTextString} cell values that are not
+     * {@link XSSFRichTextString}s. An {@link XSSFRichTextString} already holds the stored form of its
+     * text (its {@link XSSFRichTextString#getString()} decodes <code>_xHHHH_</code> sequences), so it
+     * is stored as is; use {@link XSSFRichTextString#utfEncode(String)} on the text you put into it.
      * <p>
      * Defaults to {@code false}, which stores strings as given. This allows deliberate escapes,
      * e.g. <code>_x000D_</code>, to be written.
@@ -2820,7 +2823,8 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
     }
 
     /**
-     * Whether literal <code>_xHHHH_</code> sequences in string cell values are escaped when stored.
+     * Whether literal <code>_xHHHH_</code> sequences in string cell values and comment text are
+     * escaped when stored.
      *
      * @return true if literal <code>_xHHHH_</code> sequences are escaped
      * @see #setEscapeLiteralUnicodeSequences(boolean)
