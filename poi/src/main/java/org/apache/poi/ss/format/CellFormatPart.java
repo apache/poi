@@ -367,11 +367,19 @@ public class CellFormatPart {
      */
     private CellFormatter getFormatter(Locale locale, Matcher matcher) {
         String fdesc = matcher.group(SPECIFICATION_GROUP);
+        return type.formatter(locale, fdesc.contains("[$") ? simplifyCurrencyTokens(fdesc) : fdesc);
+    }
 
-        // For now, we don't support localised currencies, so simplify if there
-        Matcher currencyM = CURRENCY_PAT.matcher(fdesc);
-        if (currencyM.find()) {
-            String currencyPart = currencyM.group(1);
+    private static String simplifyCurrencyTokens(String format) {
+        StringBuilder simplified = new StringBuilder();
+        Matcher tokens = SPECIFICATION_PAT.matcher(format);
+        while (tokens.find()) {
+            String currencyPart = tokens.group();
+            if (!currencyPart.startsWith("[$")) {
+                continue;
+            }
+
+            // Keep the currency symbol and discard the locale, if present.
             String currencyRepl;
             if (currencyPart.startsWith("[$-")) {
                 // Default $ in a different locale
@@ -382,11 +390,9 @@ public class CellFormatPart {
             } else {
                 currencyRepl = currencyPart.substring(2, currencyPart.lastIndexOf('-'));
             }
-            fdesc = fdesc.replace(currencyPart, currencyRepl);
+            tokens.appendReplacement(simplified, Matcher.quoteReplacement(currencyRepl));
         }
-
-        // Build a formatter for this simplified string
-        return type.formatter(locale, fdesc);
+        return tokens.appendTail(simplified).toString();
     }
 
     /**

@@ -990,6 +990,14 @@ class TestCellFormat {
     }
 
     @Test
+    void testQuotedCurrencyLiterals() {
+        assertEquals("[$x]1234", CellFormat.getInstance(Locale.US, "\"[$x]\"0").apply(1234).text);
+        assertEquals("[$x]1234", CellFormat.getInstance(Locale.US, "\\[$x]0").apply(1234).text);
+        assertEquals("[$x]x1234[$x]",
+                CellFormat.getInstance(Locale.US, "\"[$x]\"[$x]0\"[$x]\"").apply(1234).text);
+    }
+
+    @Test
     void testAccountingFormats() {
         char pound = '\u00A3';
         char euro  = '\u20AC';
