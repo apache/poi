@@ -33,6 +33,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
@@ -40,6 +46,7 @@ import org.apache.poi.openxml4j.exceptions.InvalidOperationException;
 import org.apache.poi.openxml4j.opc.ContentTypes;
 import org.apache.poi.openxml4j.opc.OPCComplianceFlags;
 import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.openxml4j.opc.PackagePartName;
 import org.apache.poi.openxml4j.opc.PackageRelationshipTypes;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.openxml4j.opc.TargetMode;
@@ -129,6 +136,41 @@ public final class TestOPCComplianceCoreProperties {
                     "/docProps/core.xml",
                     pkg.getPartsByRelationshipType(PackageRelationshipTypes.CORE_PROPERTIES).get(0).getPartName().toString()
             );
+        }
+    }
+
+    @Test
+    void testCorePropertiesContentTypeCase() throws Exception {
+        // the content type is compared without regard to case
+        String sampleFileName = "OPCCompliance_CoreProperties_OnlyOneCorePropertiesPart.docx";
+        String contentType = ContentTypes.CORE_PROPERTIES_PART.toUpperCase(Locale.ROOT);
+
+        UnsynchronizedByteArrayOutputStream baos = UnsynchronizedByteArrayOutputStream.builder().get();
+        try (ZipInputStream zis = new ZipInputStream(openSampleStream(sampleFileName));
+             ZipOutputStream zos = new ZipOutputStream(baos)) {
+            for (ZipEntry entry = zis.getNextEntry(); entry != null; entry = zis.getNextEntry()) {
+                byte[] data = IOUtils.toByteArray(zis);
+                if ("[Content_Types].xml".equals(entry.getName())) {
+                    data = new String(data, StandardCharsets.UTF_8)
+                        .replace(ContentTypes.CORE_PROPERTIES_PART, contentType).getBytes(StandardCharsets.UTF_8);
+                }
+                zos.putNextEntry(new ZipEntry(entry.getName()));
+                zos.write(data);
+                zos.closeEntry();
+            }
+        }
+
+        try (InputStream is = openSampleStream(sampleFileName);
+             OPCPackage expected = OPCPackage.open(is);
+             OPCPackage pkg = OPCPackage.open(baos.toInputStream())) {
+            Optional<String> creator = expected.getPackageProperties().getCreatorProperty();
+            assertTrue(creator.isPresent());
+            assertEquals(creator, pkg.getPackageProperties().getCreatorProperty());
+
+            PackagePartName partName = PackagingURIHelper.createPartName("/docProps/core2.xml");
+            assertThrows(InvalidOperationException.class, () -> pkg.createPart(partName, contentType));
+            expected.revert();
+            pkg.revert();
         }
     }
 

@@ -958,7 +958,7 @@ public abstract class OPCPackage implements RelationshipSource, Closeable {
                 part.loadRelationships();
 
                 // Check OPC compliance rule M4.1
-                if (ContentTypes.CORE_PROPERTIES_PART.equals(part.getContentType())) {
+                if (StringUtil.equalsIgnoreCase(ContentTypes.CORE_PROPERTIES_PART, part.getContentType())) {
                     if (!hasCorePropertiesPart) {
                         hasCorePropertiesPart = true;
                     } else {
@@ -1063,7 +1063,7 @@ public abstract class OPCPackage implements RelationshipSource, Closeable {
         // relationship shall target the Core Properties part.
         // Note - POI will read files with more than one Core Properties, which
         //  Office sometimes produces, but is strict on generation
-        if (contentType.equals(ContentTypes.CORE_PROPERTIES_PART)) {
+        if (StringUtil.equalsIgnoreCase(ContentTypes.CORE_PROPERTIES_PART, contentType)) {
             if (this.packageProperties != null) {
                 throw new InvalidOperationException(
                         "OPC Compliance error [M4.1]: you try to add more than one core properties relationship in the package !");

@@ -538,6 +538,52 @@ class TestSignatureInfo {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"_rels/.rels", "_RELS/.RELS"})
+    void testAddedRelationshipWithAnotherContentType(String relsName) throws Exception {
+        // sign with references which don't have the content type of the part, so that it isn't checked
+        DummyKeystore ks = new DummyKeystore(STORE_PASS);
+        KeyCertPair certPair = ks.createDummyKey();
+        SignatureConfig sic = new SignatureConfig();
+        sic.setKey(certPair.getKey());
+        sic.setSigningCertificateChain(certPair.getX509Chain());
+        sic.setSignatureFacets(Arrays.asList(new OOXMLSignatureFacet() {
+            @Override
+            protected void addManifestReferences(SignatureInfo signatureInfo, List<Reference> manifestReferences)
+            throws XMLSignatureException {
+                super.addManifestReferences(signatureInfo, manifestReferences);
+                manifestReferences.replaceAll(ref -> signatureInfo.getSignatureFactory().newReference(
+                    ref.getURI().replaceFirst("\\?.*", ""), ref.getDigestMethod(), ref.getTransforms(), null, null));
+            }
+        }, new KeyInfoSignatureFacet()));
+
+        File signed = copy(testdata.getFile("hello-world-unsigned.docx"));
+        try (OPCPackage pkg = OPCPackage.open(signed, PackageAccess.READ_WRITE)) {
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(sic);
+            si.confirmSignature();
+        }
+        try (OPCPackage pkg = OPCPackage.open(signed, PackageAccess.READ)) {
+            assertTrue(signatureInfo(pkg).verifySignature());
+        }
+
+        // the package reads the relationships from the part with the matching name, ignoring case,
+        // whatever the content type of that part is
+        String rel = "<Relationship Id=\"rId0\" Type=\"" + PackageRelationshipTypes.CORE_DOCUMENT +
+            "\" Target=\"word/document.xml\"/>";
+        InputStream tampered = rewriteDocx(signed, entries -> {
+            entries.put(relsName, replace(entries.remove("_rels/.rels"), "</Relationships>", rel + "</Relationships>"));
+            entries.put("[Content_Types].xml", replace(entries.get("[Content_Types].xml"),
+                ContentTypes.RELATIONSHIPS_PART, "application/xml"));
+        });
+        try (OPCPackage pkg = OPCPackage.open(tampered)) {
+            assertEquals(2, pkg.getRelationshipsByType(PackageRelationshipTypes.CORE_DOCUMENT).size());
+            assertEquals(0, pkg.getPartsByContentType(ContentTypes.RELATIONSHIPS_PART).size());
+            assertFalse(signatureInfo(pkg).verifySignature(), "the added relationship is not signed");
+        }
+    }
+
     @Test
     void testForeignRelationshipElementIsIgnored() throws Exception {
         // an element named Relationship in another namespace is not a relationship,
