@@ -406,6 +406,28 @@ public final class TestXSSFComment extends BaseTestCellComment {
         }
     }
 
+    @Test
+    void testEscapeLiteralUnicodeSequences() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            XSSFDrawing drawing = sheet.createDrawingPatriarch();
+            XSSFComment before = drawing.createCellComment(new XSSFClientAnchor(0, 0, 0, 0, 0, 0, 1, 1));
+            before.setString("_x0041_ literal");
+
+            wb.setEscapeLiteralUnicodeSequences(true);
+            XSSFComment after = drawing.createCellComment(new XSSFClientAnchor(0, 0, 0, 0, 1, 1, 2, 2));
+            after.setString("_x0041_ literal");
+            assertEquals("_x0041_ literal", after.getString().getString());
+
+            try (XSSFWorkbook wb2 = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                XSSFSheet sheet2 = wb2.getSheetAt(0);
+                // written before the option was enabled
+                assertEquals("A literal", sheet2.getCellComment(before.getAddress()).getString().getString());
+                assertEquals("_x0041_ literal", sheet2.getCellComment(after.getAddress()).getString().getString());
+            }
+        }
+    }
+
     private void _testMove(Workbook workbook) throws Exception {
         CommentsTable commentsTable = new CommentsTable();
         try {

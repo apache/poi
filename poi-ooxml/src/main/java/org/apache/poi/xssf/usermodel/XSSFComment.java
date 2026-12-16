@@ -20,6 +20,7 @@ import static org.apache.poi.util.Units.EMU_PER_PIXEL;
 
 import java.math.BigInteger;
 
+import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ss.usermodel.ClientAnchor;
 import org.apache.poi.ss.usermodel.Comment;
 import org.apache.poi.ss.usermodel.RichTextString;
@@ -239,7 +240,18 @@ public class XSSFComment implements Comment {
         }
     }
     
+    /**
+     * Sets the text of this comment. Like {@link XSSFCell#setCellValue(String)}, this escapes
+     * literal <code>_xHHHH_</code> sequences if the workbook asks for it.
+     *
+     * @param string the text of the comment
+     * @see XSSFWorkbook#setEscapeLiteralUnicodeSequences(boolean)
+     */
     public void setString(String string) {
+        if (_comments instanceof POIXMLDocumentPart part && part.getParent() instanceof XSSFSheet sheet
+                && sheet.getWorkbook().isEscapeLiteralUnicodeSequences()) {
+            string = XSSFRichTextString.utfEncode(string);
+        }
         setString(new XSSFRichTextString(string));
     }
 
