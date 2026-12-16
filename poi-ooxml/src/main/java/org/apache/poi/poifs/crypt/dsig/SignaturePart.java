@@ -28,6 +28,7 @@ import java.security.cert.X509Certificate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,9 +57,12 @@ import org.apache.poi.ooxml.util.DocumentHelper;
 import org.apache.poi.ooxml.util.XPathHelper;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.opc.ContentTypes;
+import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackagePart;
+import org.apache.poi.openxml4j.opc.PackagePartName;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.openxml4j.opc.PackageRelationshipCollection;
+import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.poifs.crypt.dsig.services.RelationshipTransformService;
 import org.apache.xmlbeans.XmlException;
 import org.w3.x2000.x09.xmldsig.SignatureDocument;
@@ -277,7 +281,7 @@ public class SignaturePart {
             }
         }
 
-        for (PackagePart pp : signatureInfo.getOpcPackage().getPartsByContentType(ContentTypes.RELATIONSHIPS_PART)) {
+        for (PackagePart pp : getRelationshipParts()) {
             String partName = pp.getPartName().getName().toLowerCase(Locale.ROOT);
             PackageRelationshipCollection prc;
             try {
@@ -303,6 +307,35 @@ public class SignaturePart {
             }
         }
         return true;
+    }
+
+    /**
+     * The package loads the relationships of a part from the part with the matching name, whatever its
+     * content type is, so these are looked up in the same way. The parts declared as relationship parts
+     * are included too.
+     */
+    private Set<PackagePart> getRelationshipParts() throws XMLSignatureException {
+        OPCPackage pkg = signatureInfo.getOpcPackage();
+        Set<PackagePart> relParts = new LinkedHashSet<>(pkg.getPartsByContentType(ContentTypes.RELATIONSHIPS_PART));
+        try {
+            addRelationshipPart(pkg, PackagingURIHelper.PACKAGE_ROOT_PART_NAME, relParts);
+            for (PackagePart part : pkg.getParts()) {
+                if (!part.isRelationshipPart()) {
+                    addRelationshipPart(pkg, part.getPartName(), relParts);
+                }
+            }
+        } catch (InvalidFormatException e) {
+            throw new XMLSignatureException("Can't read the parts of the package", e);
+        }
+        return relParts;
+    }
+
+    private static void addRelationshipPart(OPCPackage pkg, PackagePartName source, Set<PackagePart> relParts) {
+        PackagePartName relName = PackagingURIHelper.getRelationshipPartName(source);
+        PackagePart relPart = relName == null ? null : pkg.getPart(relName);
+        if (relPart != null) {
+            relParts.add(relPart);
+        }
     }
 
     private static boolean hasRelationshipTransform(Element manifestRef) {
