@@ -385,11 +385,13 @@ public class SXSSFWorkbook implements Workbook {
     }
 
     /**
-     * Whether literal <code>_xHHHH_</code> sequences in string cell values are escaped when written.
+     * Whether literal <code>_xHHHH_</code> sequences in string cell values and comment text are
+     * escaped when written.
      * This sets the option on the underlying {@link XSSFWorkbook}.
      * <p>
-     * Values set with {@link SXSSFCell#setCellValue(String)} and cached formula string results are
-     * escaped. With a shared strings table, {@link org.apache.poi.xssf.usermodel.XSSFRichTextString} values are written as is, see
+     * Values set with {@link SXSSFCell#setCellValue(String)}, comment text set with
+     * {@link org.apache.poi.xssf.usermodel.XSSFComment#setString(String)} and cached formula string
+     * results are escaped. With a shared strings table, {@link org.apache.poi.xssf.usermodel.XSSFRichTextString} values are written as is, see
      * {@link XSSFWorkbook#setEscapeLiteralUnicodeSequences(boolean)}. Inline strings hold only the
      * text of an {@link org.apache.poi.xssf.usermodel.XSSFRichTextString}, so they are escaped and read back as its
      * {@link org.apache.poi.xssf.usermodel.XSSFRichTextString#getString()}.
@@ -403,7 +405,8 @@ public class SXSSFWorkbook implements Workbook {
     }
 
     /**
-     * Whether literal <code>_xHHHH_</code> sequences in string cell values are escaped when written.
+     * Whether literal <code>_xHHHH_</code> sequences in string cell values and comment text are
+     * escaped when written.
      *
      * @return true if literal <code>_xHHHH_</code> sequences are escaped
      * @see #setEscapeLiteralUnicodeSequences(boolean)
