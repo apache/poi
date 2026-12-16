@@ -101,6 +101,7 @@ import org.apache.poi.ooxml.POIXMLDocument;
 import org.apache.poi.ooxml.util.DocumentHelper;
 import org.apache.poi.ooxml.util.XPathHelper;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
+import org.apache.poi.openxml4j.opc.ContentTypes;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackageAccess;
 import org.apache.poi.openxml4j.opc.PackageRelationshipTypes;
@@ -504,6 +505,36 @@ class TestSignatureInfo {
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
             assertFalse(si.verifySignature(), "a relationship added after signing must invalidate the signature");
+        }
+    }
+
+    @Test
+    void testAddedRelationshipWithAnotherContentTypeCase() throws Exception {
+        // the same added relationship, with the content type of the relationship parts written in
+        // another case in the (unsigned) [Content_Types].xml - a media type is compared case
+        // insensitively, so these are still the relationship parts of the package
+        String rel = "<Relationship Id=\"rId0\" Type=\"" + PackageRelationshipTypes.CORE_DOCUMENT +
+            "\" Target=\"word/tampered.xml\"/>";
+
+        InputStream tampered = rewriteSignedDocx(entries -> {
+            entries.put("_rels/.rels", replace(entries.get("_rels/.rels"), "</Relationships>", rel + "</Relationships>"));
+            byte[] types = replace(entries.get("[Content_Types].xml"), ContentTypes.RELATIONSHIPS_PART,
+                ContentTypes.RELATIONSHIPS_PART.toUpperCase(Locale.ROOT));
+            entries.put("[Content_Types].xml", replace(types, "</Types>",
+                "<Override PartName=\"/word/tampered.xml\" ContentType=\"" +
+                XWPFRelation.DOCUMENT.getContentType() + "\"/></Types>"));
+            entries.put("word/tampered.xml", replace(entries.get("word/document.xml"), "Hello world", "Tampered"));
+        });
+
+        try (OPCPackage pkg = OPCPackage.open(tampered);
+             XWPFDocument doc = new XWPFDocument(pkg)) {
+            assertEquals("Tampered", doc.getParagraphs().get(0).getText());
+            assertEquals(3, pkg.getPartsByContentType(ContentTypes.RELATIONSHIPS_PART).size());
+
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(new SignatureConfig());
+            assertFalse(si.verifySignature(), "the relationships are checked whatever the case of their content type");
         }
     }
 
