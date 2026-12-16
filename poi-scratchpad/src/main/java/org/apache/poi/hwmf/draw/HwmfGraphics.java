@@ -27,6 +27,7 @@ import java.awt.GraphicsConfiguration;
 import java.awt.Insets;
 import java.awt.Paint;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.TexturePaint;
 import java.awt.font.FontRenderContext;
@@ -101,6 +102,21 @@ public class HwmfGraphics implements HwmfCharsetAware {
             g.draw(s);
         }
     }
+
+    /** Maximum nesting level of metafile images which are embedded in other metafiles */
+    private static final int MAX_IMAGE_NESTING = 10;
+
+    private static final RenderingHints.Key IMAGE_NESTING_LEVEL = new RenderingHints.Key(1) {
+        @Override
+        public boolean isCompatibleValue(Object val) {
+            return val instanceof Integer;
+        }
+
+        @Override
+        public String toString() {
+            return "IMAGE_NESTING_LEVEL";
+        }
+    };
 
     private static final Float[] WEIGHT_MAP = {
         900f, TextAttribute.WEIGHT_ULTRABOLD,
@@ -806,7 +822,7 @@ public class HwmfGraphics implements HwmfCharsetAware {
 
                 boolean useDeviceBounds = (img instanceof HwmfImageRenderer);
 
-                img.drawImage(graphicsCtx, normBounds,
+                drawNestedImage(img, normBounds,
                       getSubImageInsets(srcBounds, useDeviceBounds ? img.getNativeBounds() : img.getBounds()));
                 graphicsCtx.setComposite(old);
 
@@ -815,6 +831,26 @@ public class HwmfGraphics implements HwmfCharsetAware {
                 break;
         }
 
+    }
+
+    /**
+     * An embedded image can be a metafile itself, which renders its own embedded images - as a metafile
+     * is able to embed the metafile it is contained in, the nesting level is tracked on the graphics
+     * context and the recursion stops after {@link #MAX_IMAGE_NESTING} levels.
+     */
+    private void drawNestedImage(ImageRenderer img, Rectangle2D bounds, Insets clip) {
+        final Integer level = (Integer)graphicsCtx.getRenderingHint(IMAGE_NESTING_LEVEL);
+        final int nesting = (level == null) ? 0 : level;
+        if (nesting >= MAX_IMAGE_NESTING) {
+            return;
+        }
+
+        graphicsCtx.setRenderingHint(IMAGE_NESTING_LEVEL, nesting + 1);
+        try {
+            img.drawImage(graphicsCtx, bounds, clip);
+        } finally {
+            graphicsCtx.setRenderingHint(IMAGE_NESTING_LEVEL, nesting);
+        }
     }
 
     private static Rectangle2D normalizeRect(Rectangle2D dstBounds) {
