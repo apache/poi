@@ -22,13 +22,18 @@ import static org.apache.poi.POITestCase.assertContains;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Graphics2D;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -45,6 +50,10 @@ import org.apache.poi.hemf.record.emf.HemfHeader;
 import org.apache.poi.hemf.record.emf.HemfRecord;
 import org.apache.poi.hemf.record.emf.HemfRecordType;
 import org.apache.poi.hemf.record.emf.HemfText;
+import org.apache.poi.hemf.record.emfplus.HemfPlusDraw.EmfPlusUnitType;
+import org.apache.poi.hemf.record.emfplus.HemfPlusImage.EmfPlusImageDataType;
+import org.apache.poi.hemf.record.emfplus.HemfPlusImage.EmfPlusMetafileDataType;
+import org.apache.poi.hemf.record.emfplus.HemfPlusRecordType;
 import org.apache.poi.hwmf.record.HwmfRecord;
 import org.apache.poi.hwmf.record.HwmfText;
 import org.apache.poi.hwmf.usermodel.HwmfEmbedded;
@@ -409,6 +418,107 @@ public class TestHemfPicture {
 
         leos.write(descriptionBytes);
         leos.writeShort(0);
+        return bos.toByteArray();
+    }
+
+    @Test
+    void nestedMetafileImages() {
+        // an EMF+ image object whose embedded metafile contains the same construct again -
+        // every level doubles the number of image draws, so the 24 levels below expand to
+        // 2^24 of them when the nesting isn't bounded
+        byte[] emf = emfFile(null, 0);
+        for (int i = 0; i < 24; i++) {
+            emf = emfFile(emf, 2);
+        }
+        assertTrue(emf.length < 10_000, "unexpected size of the nested emf: " + emf.length);
+
+        BufferedImage bi = new BufferedImage(100, 100, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = bi.createGraphics();
+        try {
+            HemfPicture pic = new HemfPicture(new ByteArrayInputStream(emf));
+            assertTimeoutPreemptively(Duration.ofSeconds(30),
+                () -> pic.draw(g, new Rectangle2D.Double(0, 0, 100, 100)));
+        } finally {
+            g.dispose();
+        }
+    }
+
+    /** an EMF file which defines and draws {@code image} as an EMF+ metafile image */
+    private static byte[] emfFile(byte[] image, int drawCount) {
+        byte[] emfPlus = (image == null) ? new byte[0] : emfPlusImageRecords(image, drawCount);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        LittleEndianOutputStream leos = new LittleEndianOutputStream(bos);
+
+        // EMR_HEADER
+        leos.writeUInt(HemfRecordType.header.id);
+        leos.writeUInt(88);
+        for (int i = 0; i < 2; i++) {
+            // bounds and frame rectangle
+            leos.writeInt(0);
+            leos.writeInt(0);
+            leos.writeInt(100);
+            leos.writeInt(100);
+        }
+        leos.writeInt(0x464D4520);
+        leos.writeInt(0x00010000);
+        leos.writeUInt(88 + (emfPlus.length == 0 ? 0 : 16 + emfPlus.length));
+        leos.writeUInt(emfPlus.length == 0 ? 1 : 2);
+        leos.writeShort(1);
+        leos.writeShort(0);
+        // no description and no palette entries
+        leos.writeUInt(0);
+        leos.writeUInt(0);
+        leos.writeUInt(0);
+        for (int i = 0; i < 4; i++) {
+            // device and milli dimension
+            leos.writeInt(100);
+        }
+
+        if (emfPlus.length > 0) {
+            // EMR_COMMENT carrying the EMF+ records
+            leos.writeUInt(HemfRecordType.comment.id);
+            leos.writeUInt(16 + emfPlus.length);
+            leos.writeUInt(4 + emfPlus.length);
+            leos.writeUInt(HemfComment.HemfCommentRecordType.emfPlus.id);
+            leos.write(emfPlus);
+        }
+
+        return bos.toByteArray();
+    }
+
+    private static byte[] emfPlusImageRecords(byte[] image, int drawCount) {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        LittleEndianOutputStream leos = new LittleEndianOutputStream(bos);
+
+        // EmfPlusObject - object 1 is an image holding an embedded EMF
+        leos.writeShort((int) HemfPlusRecordType.object.id);
+        leos.writeShort(0x0500 | 1);
+        leos.writeUInt(28 + image.length);
+        leos.writeUInt(16 + image.length);
+        leos.writeInt(0xDBC01001);
+        leos.writeInt(EmfPlusImageDataType.METAFILE.id);
+        leos.writeInt(EmfPlusMetafileDataType.Emf.id);
+        leos.writeInt(image.length);
+        leos.write(image);
+
+        // EmfPlusDrawImage - draw object 1
+        for (int d = 0; d < drawCount; d++) {
+            leos.writeShort((int) HemfPlusRecordType.drawImage.id);
+            leos.writeShort(1);
+            leos.writeUInt(52);
+            leos.writeUInt(40);
+            // the image attributes point to a stock object
+            leos.writeInt(0x80000000);
+            leos.writeInt(EmfPlusUnitType.Pixel.id);
+            for (int i = 0; i < 2; i++) {
+                // source and destination rectangle
+                leos.writeInt(Float.floatToIntBits(0));
+                leos.writeInt(Float.floatToIntBits(0));
+                leos.writeInt(Float.floatToIntBits(100));
+                leos.writeInt(Float.floatToIntBits(100));
+            }
+        }
+
         return bos.toByteArray();
     }
 }
