@@ -2803,9 +2803,9 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
      * is read back unchanged. Characters that cannot be represented in XML 1.0, such as U+0001,
      * are stored as <code>_xHHHH_</code> escapes too, rather than being replaced with <code>?</code>.
      * <p>
-     * This applies to string values set with {@link XSSFCell#setCellValue(String)}, to cached
-     * formula string results, and to {@link org.apache.poi.ss.usermodel.RichTextString}s that are
-     * not {@link XSSFRichTextString}s. An {@link XSSFRichTextString} already holds the stored form of its text (its
+     * This applies to string values set with {@link XSSFCell#setCellValue(String)}, to comment text
+     * set with {@link XSSFComment#setString(String)}, to cached formula string results, and to
+     * {@link org.apache.poi.ss.usermodel.RichTextString}s that are not {@link XSSFRichTextString}s. An {@link XSSFRichTextString} already holds the stored form of its text (its
      * {@link XSSFRichTextString#getString()} decodes <code>_xHHHH_</code> sequences), so it is stored
      * as is; use {@link XSSFRichTextString#utfEncode(String)} on the text you put into it.
      * <p>
