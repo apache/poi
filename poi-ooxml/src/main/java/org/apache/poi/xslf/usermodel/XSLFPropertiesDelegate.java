@@ -20,6 +20,18 @@ package org.apache.poi.xslf.usermodel;
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.util.Internal;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFCustomGeometry2D;
+import org.apache.poi.xddf.usermodel.XDDFEffectContainer;
+import org.apache.poi.xddf.usermodel.XDDFEffectList;
+import org.apache.poi.xddf.usermodel.XDDFFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFGradientFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFGroupFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFNoFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFPatternFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFPictureFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFPresetGeometry2D;
+import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
@@ -233,6 +245,74 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
          * @return true, if this applies to a line
          */
         boolean isLineStyle();
+
+        /**
+         * @return the current fill as XDDF property, or null if no fill is set
+         */
+        default XDDFFillProperties getFill() {
+            if (isSetSolidFill()) {
+                return new XDDFSolidFillProperties(getSolidFill());
+            } else if (isSetGradFill()) {
+                return XDDFGradientFillProperties.of(getGradFill());
+            } else if (isSetBlipFill()) {
+                return XDDFPictureFillProperties.of(getBlipFill());
+            } else if (isSetPattFill()) {
+                return XDDFPatternFillProperties.of(getPattFill());
+            } else if (isSetGrpFill()) {
+                return XDDFGroupFillProperties.of(getGrpFill());
+            } else if (isSetNoFill()) {
+                return XDDFNoFillProperties.of(getNoFill());
+            } else {
+                return null;
+            }
+        }
+
+        /**
+         * Replaces the current fill with the given one, or unsets the fill if null.
+         *
+         * @param fill the new fill
+         */
+        default void setFill(XDDFFillProperties fill) {
+            if (isSetSolidFill()) {
+                unsetSolidFill();
+            }
+            if (isSetGradFill()) {
+                unsetGradFill();
+            }
+            if (isSetBlipFill()) {
+                unsetBlipFill();
+            }
+            if (isSetPattFill()) {
+                unsetPattFill();
+            }
+            if (isSetGrpFill()) {
+                unsetGrpFill();
+            }
+            if (isSetNoFill()) {
+                unsetNoFill();
+            }
+            if (fill instanceof XDDFSolidFillProperties xfill) {
+                setSolidFill(xfill.getXmlObject());
+            } else if (fill instanceof XDDFGradientFillProperties xfill) {
+                setGradFill(xfill.getXmlObject());
+            } else if (fill instanceof XDDFPictureFillProperties xfill) {
+                setBlipFill(xfill.getXmlObject());
+            } else if (fill instanceof XDDFPatternFillProperties xfill) {
+                setPattFill(xfill.getXmlObject());
+            } else if (fill instanceof XDDFGroupFillProperties xfill) {
+                setGrpFill(xfill.getXmlObject());
+            } else if (fill instanceof XDDFNoFillProperties xfill) {
+                setNoFill(xfill.getXmlObject());
+            }
+        }
+
+        default XDDFSolidFillProperties getOrCreateSolidFill() {
+            return new XDDFSolidFillProperties(isSetSolidFill() ? getSolidFill() : addNewSolidFill());
+        }
+
+        default XDDFNoFillProperties getOrCreateNoFill() {
+            return XDDFNoFillProperties.of(isSetNoFill() ? getNoFill() : addNewNoFill());
+        }
     }
 
     public interface XSLFGeometryProperties {
@@ -258,7 +338,13 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         
         /**
          * Unsets the "custGeom" element
+         *
+         * @deprecated use {@link org.apache.poi.xddf.usermodel.XDDFShapeProperties#setCustomGeometry2D}
+         *     or {@link org.apache.poi.xddf.usermodel.XDDFShapeProperties#getOrCreatePresetGeometry2D},
+         *     which keep the geometry choice of the shape properties exclusive
          */
+        @Deprecated
+        @Removal(version = "8.0.0")
         void unsetCustGeom();
         
         /**
@@ -285,6 +371,18 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
          * Unsets the "prstGeom" element
          */
         void unsetPrstGeom();
+
+        default XDDFCustomGeometry2D getCustomGeometry() {
+            return isSetCustGeom() ? XDDFCustomGeometry2D.of(getCustGeom()) : null;
+        }
+
+        default XDDFPresetGeometry2D getPresetGeometry() {
+            return isSetPrstGeom() ? XDDFPresetGeometry2D.of(getPrstGeom()) : null;
+        }
+
+        default XDDFPresetGeometry2D getOrCreatePresetGeometry() {
+            return XDDFPresetGeometry2D.of(isSetPrstGeom() ? getPrstGeom() : addNewPrstGeom());
+        }
     }
 
     public interface XSLFEffectProperties {
@@ -337,12 +435,20 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
          * Unsets the "effectDag" element
          */
         void unsetEffectDag();
+
+        default XDDFEffectList getEffectList() {
+            return isSetEffectLst() ? new XDDFEffectList(getEffectLst()) : null;
+        }
+
+        default XDDFEffectContainer getEffectContainer() {
+            return isSetEffectDag() ? new XDDFEffectContainer(getEffectDag()) : null;
+        }
     }
     
-    private static class ShapeDelegate implements XSLFFillProperties, XSLFGeometryProperties, XSLFEffectProperties {
+    private static class XDDFShape implements XSLFFillProperties, XSLFGeometryProperties, XSLFEffectProperties {
         final CTShapeProperties props;
         
-        ShapeDelegate(CTShapeProperties props) {
+        XDDFShape(CTShapeProperties props) {
             this.props = props;
         }
 
@@ -612,10 +718,10 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         }
     }
 
-    private static class BackgroundDelegate implements XSLFFillProperties, XSLFEffectProperties {
+    private static class XDDFBackground implements XSLFFillProperties, XSLFEffectProperties {
         final CTBackgroundProperties props;
         
-        BackgroundDelegate(CTBackgroundProperties props) {
+        XDDFBackground(CTBackgroundProperties props) {
             this.props = props;
         }
 
@@ -835,10 +941,10 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         }
     }
 
-    private static class TableCellDelegate implements XSLFFillProperties {
+    private static class XDDFTableCell implements XSLFFillProperties {
         final CTTableCellProperties props;
         
-        TableCellDelegate(CTTableCellProperties props) {
+        XDDFTableCell(CTTableCellProperties props) {
             this.props = props;
         }
 
@@ -1008,10 +1114,10 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         }
     }
 
-    private static class StyleMatrixDelegate implements XSLFFillProperties {
+    private static class XDDFStyleMatrixFill implements XSLFFillProperties {
         final CTStyleMatrixReference props;
         
-        StyleMatrixDelegate(CTStyleMatrixReference props) {
+        XDDFStyleMatrixFill(CTStyleMatrixReference props) {
             this.props = props;
         }
 
@@ -1161,10 +1267,10 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         }
     }
 
-    private static class FillDelegate implements XSLFFillProperties {
+    private static class XDDFFill implements XSLFFillProperties {
         final CTFillProperties props;
         
-        FillDelegate(CTFillProperties props) {
+        XDDFFill(CTFillProperties props) {
             this.props = props;
         }
 
@@ -1334,10 +1440,10 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         }
     }
 
-    private static class FillPartDelegate implements XSLFFillProperties {
+    private static class XDDFFillPart implements XSLFFillProperties {
         final XmlObject props;
         
-        FillPartDelegate(XmlObject props) {
+        XDDFFillPart(XmlObject props) {
             this.props = props;
         }
 
@@ -1483,10 +1589,10 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         }
     }
     
-    private static class LineStyleDelegate implements XSLFFillProperties {
+    private static class XDDFLineStyle implements XSLFFillProperties {
         final CTLineProperties props;
         
-        LineStyleDelegate(CTLineProperties props) {
+        XDDFLineStyle(CTLineProperties props) {
             this.props = props;
         }
 
@@ -1648,10 +1754,10 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         }
     }
     
-    private static class TextCharDelegate implements XSLFFillProperties {
+    private static class XDDFTextChar implements XSLFFillProperties {
         final CTTextCharacterProperties props;
         
-        TextCharDelegate(CTTextCharacterProperties props) {
+        XDDFTextChar(CTTextCharacterProperties props) {
             this.props = props;
         }
 
@@ -1827,26 +1933,26 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTBackgroundProperti
         if (props == null) {
             return null;
         } else if (props instanceof CTShapeProperties shapeProps) {
-            obj = new ShapeDelegate(shapeProps);
+            obj = new XDDFShape(shapeProps);
         } else if (props instanceof CTBackgroundProperties bgProps) {
-            obj = new BackgroundDelegate(bgProps);
+            obj = new XDDFBackground(bgProps);
         } else if (props instanceof CTStyleMatrixReference styleRef) {
-            obj = new StyleMatrixDelegate(styleRef);
+            obj = new XDDFStyleMatrixFill(styleRef);
         } else if (props instanceof CTTableCellProperties cellProps) {
-            obj = new TableCellDelegate(cellProps);
+            obj = new XDDFTableCell(cellProps);
         } else if (props instanceof CTNoFillProperties
             || props instanceof CTSolidColorFillProperties
             || props instanceof CTGradientFillProperties
             || props instanceof CTBlipFillProperties
             || props instanceof CTPatternFillProperties
             || props instanceof CTGroupFillProperties) {
-            obj = new FillPartDelegate(props);
+            obj = new XDDFFillPart(props);
         } else if (props instanceof CTFillProperties fillProps) {
-            obj = new FillDelegate(fillProps);
+            obj = new XDDFFill(fillProps);
         } else if (props instanceof CTLineProperties lineProps) {
-            obj = new LineStyleDelegate(lineProps);
+            obj = new XDDFLineStyle(lineProps);
         } else if (props instanceof CTTextCharacterProperties textProps) {
-            obj = new TextCharDelegate(textProps);
+            obj = new XDDFTextChar(textProps);
         } else {
             LOG.atError().log("{} is an unknown properties type", props.getClass());
             return null;

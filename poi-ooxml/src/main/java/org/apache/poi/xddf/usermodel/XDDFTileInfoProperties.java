@@ -35,6 +35,13 @@ public class XDDFTileInfoProperties {
         return props;
     }
 
+    /**
+     * @since 6.1.0
+     */
+    public RectangleAlignment getAlignment() {
+        return props.isSetAlgn() ? RectangleAlignment.valueOf(props.getAlgn()) : null;
+    }
+
     public void setAlignment(RectangleAlignment alignment) {
         if (alignment == null) {
             if (props.isSetAlgn()) {

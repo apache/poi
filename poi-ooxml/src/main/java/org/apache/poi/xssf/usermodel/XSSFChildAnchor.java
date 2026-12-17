@@ -18,8 +18,9 @@
 package org.apache.poi.xssf.usermodel;
 
 import org.apache.poi.util.Internal;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 
 public final class XSSFChildAnchor extends XSSFAnchor {
@@ -27,15 +28,11 @@ public final class XSSFChildAnchor extends XSSFAnchor {
 
     public XSSFChildAnchor(int x, int y, int cx, int cy) {
         t2d = CTTransform2D.Factory.newInstance();
-        CTPoint2D off = t2d.addNewOff();
-        CTPositiveSize2D ext = t2d.addNewExt();
-
-        off.setX(x);
-        off.setY(y);
-        ext.setCx(Math.abs(cx - x));
-        ext.setCy(Math.abs(cy - y));
-        if(x > cx)  t2d.setFlipH(true);
-        if(y > cy)  t2d.setFlipV(true);
+        XDDFTransform2D xfrm = XDDFTransform2D.of(t2d);
+        xfrm.setOffset(new XDDFPoint2D(x, y));
+        xfrm.setExtension(new XDDFPositiveSize2D(Math.abs(cx - x), Math.abs(cy - y)));
+        if(x > cx)  xfrm.setFlipHorizontal(true);
+        if(y > cy)  xfrm.setFlipVertical(true);
     }
 
     public XSSFChildAnchor(CTTransform2D t2d) {

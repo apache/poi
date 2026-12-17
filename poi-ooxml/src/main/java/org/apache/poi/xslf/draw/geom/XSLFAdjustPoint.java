@@ -19,48 +19,20 @@ package org.apache.poi.xslf.draw.geom;
 
 import org.apache.poi.sl.draw.geom.AdjustPointIf;
 import org.apache.poi.util.Beta;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFAdjustPoint2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFAdjustPoint2D} instead
  */
 @Beta
-public class XSLFAdjustPoint implements AdjustPointIf {
-
-    private final CTAdjPoint2D pnt;
-
+@Deprecated
+@Removal(version = "8.0.0")
+public class XSLFAdjustPoint extends XDDFAdjustPoint2D implements AdjustPointIf {
     public XSLFAdjustPoint(CTAdjPoint2D pnt) {
-        this.pnt = pnt;
-    }
-
-    @Override
-    public String getX() {
-        return pnt.xgetX().getStringValue();
-    }
-
-    @Override
-    public void setX(String value) {
-        pnt.setX(value);
-    }
-
-    @Override
-    public boolean isSetX() {
-        return pnt.xgetX() != null;
-    }
-
-    @Override
-    public String getY() {
-        return pnt.xgetY().getStringValue();
-    }
-
-    @Override
-    public void setY(String value) {
-        pnt.setY(value);
-    }
-
-    @Override
-    public boolean isSetY() {
-        return pnt.xgetY() != null;
-
+        super(pnt);
     }
 }

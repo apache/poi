@@ -37,7 +37,7 @@ import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontReference;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTHslColor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveFixedPercentage;
+import org.apache.poi.xddf.usermodel.XDDFPositiveFixedPercentage;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTScRgbColor;
@@ -123,6 +123,13 @@ public class XSLFColor {
     private Color toColor(CTSRgbColor srgb) {
         // color in sRGB color space, i.e. same as AWT Color
         byte[] val = srgb.getVal();
+        if (val == null || val.length < 3) {
+            return null;
+        }
+        // older POI versions wrote the alpha as leading byte of the value
+        if (val.length == 4) {
+            return new Color(0xFF & val[1], 0xFF & val[2], 0xFF & val[3], 0xFF & val[0]);
+        }
         return new Color(0xFF & val[0], 0xFF & val[1], 0xFF & val[2]);
     }
 
@@ -211,7 +218,7 @@ public class XSLFColor {
 
         float[] rgbaf = color.getRGBComponents(null);
         boolean addAlpha = (rgbaf.length == 4 && rgbaf[3] < 1f);
-        CTPositiveFixedPercentage alphaPct;
+        XDDFPositiveFixedPercentage alphaPct;
 
         // see office open xml part 4 - 5.1.2.2.30 and 5.1.2.2.32
         if (isInt(rgbaf[0]) && isInt(rgbaf[1]) && isInt(rgbaf[2])) {
@@ -220,19 +227,19 @@ public class XSLFColor {
 
             byte[] rgbBytes = {(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()};
             rgb.setVal(rgbBytes);
-            alphaPct = (addAlpha) ? rgb.addNewAlpha() : null;
+            alphaPct = (addAlpha) ? XDDFPositiveFixedPercentage.of(rgb.addNewAlpha()) : null;
         } else {
             CTScRgbColor rgb = fill.addNewScrgbClr();
             double[] scRGB = DrawPaint.RGB2SCRGB(color);
             rgb.setR(MathUtil.safeDoubleToInt(Math.rint(scRGB[0]*100_000d)));
             rgb.setG(MathUtil.safeDoubleToInt(Math.rint(scRGB[1]*100_000d)));
             rgb.setB(MathUtil.safeDoubleToInt(Math.rint(scRGB[2]*100_000d)));
-            alphaPct = (addAlpha) ? rgb.addNewAlpha() : null;
+            alphaPct = (addAlpha) ? XDDFPositiveFixedPercentage.of(rgb.addNewAlpha()) : null;
         }
 
         // alpha (%)
         if (alphaPct != null) {
-            alphaPct.setVal(MathUtil.safeDoubleToInt(Math.rint(rgbaf[3]*100_000)));
+            alphaPct.setValue(rgbaf[3]);
         }
     }
 

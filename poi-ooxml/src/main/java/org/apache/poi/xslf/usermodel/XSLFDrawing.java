@@ -21,11 +21,10 @@ import java.awt.geom.Rectangle2D;
 
 import org.apache.poi.util.Beta;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
+import org.apache.poi.xddf.usermodel.XDDFNonVisualDrawingProps;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTConnector;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
-import org.openxmlformats.schemas.presentationml.x2006.main.CTPicture;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 
 import static org.apache.poi.xssf.usermodel.XSSFRelation.NS_PRESENTATIONML;
@@ -49,7 +48,8 @@ public class XSLFDrawing {
             for(XmlObject o : cNvPr) {
                 // powerpoint generates AlternateContent elements which cNvPr elements aren't recognized
                 // ignore them for now
-                if (o instanceof CTNonVisualDrawingProps p) {
+                XDDFNonVisualDrawingProps p = XDDFNonVisualDrawingProps.of(o);
+                if (p != null) {
                     try {
                         sheet.registerShapeId(Math.toIntExact(p.getId()));
                     } catch (ArithmeticException e) {
@@ -103,7 +103,7 @@ public class XSLFDrawing {
     }
 
     public XSLFPictureShape createPicture(String rel){
-        CTPicture sp = _spTree.addNewPic();
+        var sp = _spTree.addNewPic();
         sp.set(XSLFPictureShape.prototype(_sheet.allocateShapeId(), rel));
         XSLFPictureShape shape = new XSLFPictureShape(sp, _sheet);
         shape.setAnchor(new Rectangle2D.Double());

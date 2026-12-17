@@ -46,17 +46,16 @@ class TestXSSFTextRun {
             assertNotNull(run.getXmlObject());
             assertNotNull(run.getRPr());
 
-            assertArrayEquals(new byte[]{0, 0, 0}, run.getFontColorAsBytes());
+            assertEquals(new Color(0, 0, 0), run.getFontColor());
 
-            final byte[] colorBytes = new byte[]{0, (byte) 255, (byte) 255};
             Color color = new Color(0, 255, 255);
             run.setFontColor(color);
             assertEquals(color, run.getFontColor());
-            assertArrayEquals(colorBytes, run.getFontColorAsBytes());
+            assertArrayEquals(new byte[]{0, (byte) 255, (byte) 255}, run.getFontColorAsBytes());
 
-            run.setFontColor(colorBytes);
-            assertEquals(color, run.getFontColor());
-            assertArrayEquals(colorBytes, run.getFontColorAsBytes());
+            run.setFontColor(new byte[]{1, 2, 3});
+            assertArrayEquals(new byte[]{1, 2, 3}, run.getFontColorAsBytes());
+            assertEquals(new Color(1, 2, 3), run.getFontColor());
 
             assertEquals(11.0, run.getFontSize(), 0.01);
             run.setFontSize(12.32);
@@ -68,6 +67,13 @@ class TestXSSFTextRun {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> run.setFontSize(0.9));
             assertContains(e.getMessage(), "0.9");
             assertEquals(11.0, run.getFontSize(), 0.01);
+
+            e = assertThrows(IllegalArgumentException.class, () -> run.setFontSize(401.0));
+            assertContains(e.getMessage(), "401.0");
+            assertEquals(11.0, run.getFontSize(), 0.01);
+
+            run.setFontSize(42.0);
+            assertEquals(42.0, run.getFontSize(), 0.01);
 
             assertEquals(0.0, run.getCharacterSpacing(), 0.01);
             run.setCharacterSpacing(12.31);

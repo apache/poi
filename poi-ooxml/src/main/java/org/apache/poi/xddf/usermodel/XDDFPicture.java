@@ -17,6 +17,10 @@
 
 package org.apache.poi.xddf.usermodel;
 
+import java.util.Arrays;
+import java.util.List;
+
+import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
@@ -33,5 +37,101 @@ public class XDDFPicture {
     @Internal
     public CTBlip getXmlObject() {
         return blip;
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public XDDFExtensionList getExtensionList() {
+        return blip.isSetExtLst() ? new XDDFExtensionList(blip.getExtLst()) : null;
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public XDDFExtensionList getOrCreateExtensionList() {
+        return new XDDFExtensionList(blip.isSetExtLst() ? blip.getExtLst() : blip.addNewExtLst());
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public Integer getAlpha() {
+        return blip.sizeOfAlphaModFixArray() > 0
+            ? POIXMLUnits.parsePercent(blip.getAlphaModFixArray(0).xgetAmt())
+            : null;
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public List<XDDFDuotoneEffect> getDuotoneEffects() {
+        return Arrays.stream(blip.getDuotoneArray())
+            .map(XDDFDuotoneEffect::new)
+            .toList();
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public String getEmbedId() {
+        return blip.isSetEmbed() ? blip.getEmbed() : null;
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setEmbedId(String embedId) {
+        if (embedId == null) {
+            if (blip.isSetEmbed()) {
+                blip.unsetEmbed();
+            }
+        } else {
+            blip.setEmbed(embedId);
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public String getLinkId() {
+        return blip.isSetLink() ? blip.getLink() : null;
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setLinkId(String linkId) {
+        if (linkId == null) {
+            if (blip.isSetLink()) {
+                blip.unsetLink();
+            }
+        } else {
+            blip.setLink(linkId);
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public BlipCompression getCompression() {
+        if (blip.isSetCstate()) {
+            return BlipCompression.valueOf(blip.getCstate());
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setCompression(BlipCompression compression) {
+        if (compression == null) {
+            if (blip.isSetCstate()) {
+                blip.unsetCstate();
+            }
+        } else {
+            blip.setCstate(compression.underlying);
+        }
     }
 }

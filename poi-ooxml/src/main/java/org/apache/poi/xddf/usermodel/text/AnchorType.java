@@ -19,6 +19,7 @@ package org.apache.poi.xddf.usermodel.text;
 
 import java.util.HashMap;
 
+import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextAnchoringType;
 
 public enum AnchorType {
@@ -41,7 +42,18 @@ public enum AnchorType {
         }
     }
 
-    static AnchorType valueOf(STTextAnchoringType.Enum caps) {
+    /**
+     * @since 6.1.0
+     */
+    public static AnchorType valueOf(STTextAnchoringType.Enum caps) {
         return reverse.get(caps);
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public STTextAnchoringType.Enum toOoxml() {
+        return underlying;
     }
 }

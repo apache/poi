@@ -35,6 +35,9 @@ public class XDDFSpacingPercent extends XDDFSpacing {
             spacing.unsetSpcPts();
         }
         spacing.setSpcPct(percent);
+        // XmlBeans copies the element when it is attached, so operate on the
+        // stored copy from here on instead of the detached original
+        this.percent = spacing.getSpcPct();
         setPercent(value);
     }
 

@@ -20,31 +20,35 @@ package org.apache.poi.xslf.draw.geom;
 import org.apache.poi.sl.draw.geom.AdjustPointIf;
 import org.apache.poi.sl.draw.geom.ConnectionSiteIf;
 import org.apache.poi.util.Beta;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFConnectionSite;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTConnectionSite;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFConnectionSite} instead
  */
 @Beta
-public class XSLFConnectionSite implements ConnectionSiteIf {
-
-    final CTConnectionSite cxn;
+@Deprecated
+@Removal(version = "8.0.0")
+public class XSLFConnectionSite extends XDDFConnectionSite implements ConnectionSiteIf {
 
     public XSLFConnectionSite(CTConnectionSite cxn) {
-        this.cxn = cxn;
+        super(cxn);
     }
 
     @Override
     public AdjustPointIf getPos() {
-        return new XSLFAdjustPoint(cxn.getPos());
+        return new XSLFAdjustPoint(getXmlObject().getPos());
     }
 
     @Override
     public void setPos(AdjustPointIf pos) {
-        CTAdjPoint2D p = cxn.getPos();
+        CTAdjPoint2D p = getXmlObject().getPos();
         if (p == null) {
-            p = cxn.addNewPos();
+            p = getXmlObject().addNewPos();
         }
         p.setX(pos.getX());
         p.setY(pos.getY());
@@ -52,20 +56,16 @@ public class XSLFConnectionSite implements ConnectionSiteIf {
 
     @Override
     public String getAng() {
-        return cxn.xgetAng().getStringValue();
+        return getXmlObject().xgetAng().getStringValue();
     }
 
-    /**
-     * Sets the value of the ang property.
-     */
     @Override
     public void setAng(String value) {
-        cxn.setAng(value);
+        getXmlObject().setAng(value);
     }
 
     @Override
     public boolean isSetAng() {
-        return cxn.xgetAng() == null;
+        return getXmlObject().xgetAng() != null;
     }
-
 }

@@ -33,6 +33,14 @@ public class XDDFBodyProperties {
         this.props = properties;
     }
 
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public static XDDFBodyProperties of(CTTextBodyProperties properties) {
+        return properties == null ? null : new XDDFBodyProperties(properties);
+    }
+
     @Internal
     protected CTTextBodyProperties getXmlObject() {
         return props;
@@ -75,6 +83,10 @@ public class XDDFBodyProperties {
     }
 
     public XDDFAutoFit getAutoFit() {
+        if (props == null) {
+            // no body properties: the default is no explicit autofit settings
+            return new XDDFNormalAutoFit();
+        }
         if (props.isSetNoAutofit()) {
             return new XDDFNoAutoFit(props.getNoAutofit());
         } else if (props.isSetNormAutofit()) {
@@ -227,6 +239,128 @@ public class XDDFBodyProperties {
             }
         } else {
             props.setRtlCol(rightToLeft);
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public TextHorizontalOverflow getHorizontalOverflow() {
+        if (props.isSetHorzOverflow()) {
+            return TextHorizontalOverflow.valueOf(props.getHorzOverflow());
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setHorizontalOverflow(TextHorizontalOverflow overflow) {
+        if (overflow == null) {
+            if (props.isSetHorzOverflow()) {
+                props.unsetHorzOverflow();
+            }
+        } else {
+            props.setHorzOverflow(overflow.underlying);
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public TextVerticalOverflow getVerticalOverflow() {
+        if (props.isSetVertOverflow()) {
+            return TextVerticalOverflow.valueOf(props.getVertOverflow());
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setVerticalOverflow(TextVerticalOverflow overflow) {
+        if (overflow == null) {
+            if (props.isSetVertOverflow()) {
+                props.unsetVertOverflow();
+            }
+        } else {
+            props.setVertOverflow(overflow.underlying);
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public TextVerticalType getVerticalType() {
+        if (props.isSetVert()) {
+            return TextVerticalType.valueOf(props.getVert());
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setVerticalType(TextVerticalType type) {
+        if (type == null) {
+            if (props.isSetVert()) {
+                props.unsetVert();
+            }
+        } else {
+            props.setVert(type.underlying);
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public TextShapeType getTextShape() {
+        if (props.isSetPrstTxWarp()) {
+            return TextShapeType.valueOf(props.getPrstTxWarp().getPrst());
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setTextShape(TextShapeType shape) {
+        if (shape == null) {
+            if (props.isSetPrstTxWarp()) {
+                props.unsetPrstTxWarp();
+            }
+        } else if (props.isSetPrstTxWarp()) {
+            props.getPrstTxWarp().setPrst(shape.underlying);
+        } else {
+            props.addNewPrstTxWarp().setPrst(shape.underlying);
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public TextWrappingType getTextWrapping() {
+        if (props.isSetWrap()) {
+            return TextWrappingType.valueOf(props.getWrap());
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setTextWrapping(TextWrappingType wrapping) {
+        if (wrapping == null) {
+            if (props.isSetWrap()) {
+                props.unsetWrap();
+            }
+        } else {
+            props.setWrap(wrapping.underlying);
         }
     }
 }

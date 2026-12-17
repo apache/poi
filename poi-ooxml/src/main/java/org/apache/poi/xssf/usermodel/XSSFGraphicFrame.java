@@ -23,13 +23,14 @@ import javax.xml.namespace.QName;
 
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.util.Internal;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObject;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObjectData;
+import org.apache.poi.xddf.usermodel.XDDFNonVisualDrawingProps;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.apache.xmlbeans.XmlCursor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTGraphicalObjectFrameNonVisual;
 import org.openxmlformats.schemas.officeDocument.x2006.relationships.STRelationshipId;
@@ -56,10 +57,10 @@ public final class XSSFGraphicFrame extends XSSFShape {
         this.graphicFrame = ctGraphicFrame;
 
         // TODO: there may be a better way to delegate this
-        CTGraphicalObjectData graphicData = graphicFrame.getGraphic() == null ?
-                null : graphicFrame.getGraphic().getGraphicData();
+        XDDFGraphicalObject graphic = XDDFGraphicalObject.of(graphicFrame.getGraphic());
+        XDDFGraphicalObjectData graphicData = graphic == null ? null : graphic.getGraphicData();
         if (graphicData != null) {
-            NodeList nodes = graphicData.getDomNode().getChildNodes();
+            NodeList nodes = graphicData.getXmlObject().getDomNode().getChildNodes();
             for (int i = 0; i < nodes.getLength(); i++) {
                 final Node node = nodes.item(i);
                 // if the frame references a chart, associate the chart with this instance
@@ -91,19 +92,14 @@ public final class XSSFGraphicFrame extends XSSFShape {
             CTGraphicalObjectFrame graphicFrame = CTGraphicalObjectFrame.Factory.newInstance();
 
             CTGraphicalObjectFrameNonVisual nvGraphic = graphicFrame.addNewNvGraphicFramePr();
-            CTNonVisualDrawingProps props = nvGraphic.addNewCNvPr();
+            var props = nvGraphic.addNewCNvPr();
             props.setId(0);
             props.setName("Diagramm 1");
             nvGraphic.addNewCNvGraphicFramePr();
 
-            CTTransform2D transform = graphicFrame.addNewXfrm();
-            CTPositiveSize2D extPoint = transform.addNewExt();
-            CTPoint2D offPoint = transform.addNewOff();
-
-            extPoint.setCx(0);
-            extPoint.setCy(0);
-            offPoint.setX(0);
-            offPoint.setY(0);
+            var transform = XDDFTransform2D.of(graphicFrame.addNewXfrm());
+            transform.setExtension(new XDDFPositiveSize2D(0, 0));
+            transform.setOffset(new XDDFPoint2D(0, 0));
 
             /* CTGraphicalObject graphic = */ graphicFrame.addNewGraphic();
 
@@ -134,9 +130,9 @@ public final class XSSFGraphicFrame extends XSSFShape {
         return getNonVisualProperties().getName();
     }
 
-    private CTNonVisualDrawingProps getNonVisualProperties() {
+    private XDDFNonVisualDrawingProps getNonVisualProperties() {
         CTGraphicalObjectFrameNonVisual nvGraphic = graphicFrame.getNvGraphicFramePr();
-        return nvGraphic.getCNvPr();
+        return XDDFNonVisualDrawingProps.of(nvGraphic.getCNvPr());
     }
 
     /**
@@ -159,7 +155,7 @@ public final class XSSFGraphicFrame extends XSSFShape {
      * Assign a DrawingML chart to the graphic frame.
      */
     protected void setChart(XSSFChart chart, String relId) {
-        CTGraphicalObjectData data = graphicFrame.getGraphic().addNewGraphicData();
+        XDDFGraphicalObjectData data = XDDFGraphicalObject.of(graphicFrame.getGraphic()).getOrCreateGraphicData();
         appendChartElement(data, relId);
         chart.setGraphicFrame(this);
     }
@@ -168,14 +164,14 @@ public final class XSSFGraphicFrame extends XSSFShape {
      * Gets the frame id.
      */
     public long getId() {
-        return graphicFrame.getNvGraphicFramePr().getCNvPr().getId();
+        return getNonVisualProperties().getId();
     }
 
     /**
      * Sets the frame id.
      */
     protected void setId(long id) {
-        graphicFrame.getNvGraphicFramePr().getCNvPr().setId(id);
+        getNonVisualProperties().setId(id);
     }
 
     /**
@@ -194,10 +190,10 @@ public final class XSSFGraphicFrame extends XSSFShape {
      * }
      * </pre>
      */
-    private void appendChartElement(CTGraphicalObjectData data, String id) {
+    private void appendChartElement(XDDFGraphicalObjectData data, String id) {
         String r_namespaceUri = STRelationshipId.type.getName().getNamespaceURI();
         String c_namespaceUri = XSSFDrawing.NAMESPACE_C;
-        try (XmlCursor cursor = data.newCursor()) {
+        try (XmlCursor cursor = data.getXmlObject().newCursor()) {
             cursor.toNextToken();
             cursor.beginElement(new QName(c_namespaceUri, "chart", "c"));
             cursor.insertAttributeWithValue(new QName(r_namespaceUri, "id", "r"), id);
@@ -212,6 +208,6 @@ public final class XSSFGraphicFrame extends XSSFShape {
 
     @Override
     public String getShapeName() {
-        return graphicFrame.getNvGraphicFramePr().getCNvPr().getName();
+        return getNonVisualProperties().getName();
     }
 }

@@ -27,14 +27,15 @@ import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ooxml.POIXMLTypeLoader;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.util.Beta;
+import org.apache.poi.xddf.usermodel.XDDFTableStyle;
+import org.apache.poi.xddf.usermodel.XDDFTableStyleList;
+import org.apache.poi.xddf.usermodel.XDDFTableStyleListDocument;
 import org.apache.xmlbeans.XmlException;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableStyleList;
-import org.openxmlformats.schemas.drawingml.x2006.main.TblStyleLstDocument;
 
 @Beta
 public class XSLFTableStyles extends POIXMLDocumentPart implements Iterable<XSLFTableStyle>{
-    private CTTableStyleList _tblStyleLst;
+    private XDDFTableStyleList _tblStyleLst;
     private List<XSLFTableStyle> _styles;
 
     public XSLFTableStyles(){
@@ -47,19 +48,26 @@ public class XSLFTableStyles extends POIXMLDocumentPart implements Iterable<XSLF
     public XSLFTableStyles(PackagePart part) throws IOException, XmlException {
         super(part);
 
-        TblStyleLstDocument styleDoc;
+        XDDFTableStyleListDocument styleDoc;
         try (InputStream is = getPackagePart().getInputStream()) {
-            styleDoc = TblStyleLstDocument.Factory.parse(is, POIXMLTypeLoader.DEFAULT_XML_OPTIONS);
+            styleDoc = XDDFTableStyleListDocument.parse(is, POIXMLTypeLoader.DEFAULT_XML_OPTIONS);
         }
-        _tblStyleLst = styleDoc.getTblStyleLst();
-        CTTableStyle[] tblStyles = _tblStyleLst.getTblStyleArray();
-        _styles = new ArrayList<>(tblStyles.length);
-        for(CTTableStyle c : tblStyles){
-            _styles.add(new XSLFTableStyle(c));
+        _tblStyleLst = styleDoc.getTableStyleList();
+        final int styleCount = _tblStyleLst.size();
+        _styles = new ArrayList<>(styleCount);
+        for (XDDFTableStyle style : _tblStyleLst.getStyles()) {
+            _styles.add(new XSLFTableStyle(style));
         }
     }
 
     public CTTableStyleList getXmlObject(){
+        return _tblStyleLst.getXmlObject();
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public XDDFTableStyleList getDrawingTableStyleList() {
         return _tblStyleLst;
     }
 

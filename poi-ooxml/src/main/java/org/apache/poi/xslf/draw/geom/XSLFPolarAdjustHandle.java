@@ -19,17 +19,21 @@ package org.apache.poi.xslf.draw.geom;
 
 import org.apache.poi.sl.draw.geom.AdjustHandle;
 import org.apache.poi.util.Beta;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFAdjustHandlePolar;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPolarAdjustHandle;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFAdjustHandlePolar} instead
  */
 @Beta
-public class XSLFPolarAdjustHandle implements AdjustHandle {
-    final CTPolarAdjustHandle xobj;
-
+@Deprecated
+@Removal(version = "8.0.0")
+public class XSLFPolarAdjustHandle extends XDDFAdjustHandlePolar implements AdjustHandle {
     public XSLFPolarAdjustHandle(CTPolarAdjustHandle xobj) {
-        this.xobj = xobj;
+        super(xobj);
     }
 
     // define more getter/setter when needed

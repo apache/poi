@@ -144,7 +144,7 @@ public class XWPFComments extends POIXMLDocumentPart {
      * @deprecated use {@link #addPictureData(byte[], PictureType)} instead.
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public String addPictureData(byte[] pictureData, int format) throws InvalidFormatException {
         return addPictureData(pictureData, PictureType.findByOoxmlId(format));
     }

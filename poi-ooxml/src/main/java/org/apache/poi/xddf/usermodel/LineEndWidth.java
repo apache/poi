@@ -19,6 +19,7 @@ package org.apache.poi.xddf.usermodel;
 
 import java.util.HashMap;
 
+import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.STLineEndWidth;
 
 public enum LineEndWidth {
@@ -41,5 +42,13 @@ public enum LineEndWidth {
 
     static LineEndWidth valueOf(STLineEndWidth.Enum LineEndWidth) {
         return reverse.get(LineEndWidth);
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public STLineEndWidth.Enum toOoxml() {
+        return underlying;
     }
 }

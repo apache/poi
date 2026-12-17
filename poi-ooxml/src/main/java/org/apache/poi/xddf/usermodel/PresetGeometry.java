@@ -227,4 +227,31 @@ public enum PresetGeometry {
     static PresetGeometry valueOf(STShapeType.Enum shape) {
         return reverse.get(shape);
     }
+
+    /**
+     * @since 6.1.0
+     */
+    public int getOoxmlId() {
+        return underlying.intValue();
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public String getOoxmlName() {
+        return underlying.toString();
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public static PresetGeometry fromOoxmlId(int ooxmlId) {
+        if (ooxmlId < 0) {
+            return null;
+        }
+        STShapeType.Enum shape = STShapeType.Enum.forInt(ooxmlId);
+        return shape == null ? null : valueOf(shape);
+    }
+
 }
+

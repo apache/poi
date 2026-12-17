@@ -84,7 +84,7 @@ public class XWPFPictureData extends POIXMLDocumentPart {
      * @deprecated the field will be removed
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     protected static final POIXMLRelation[] RELATIONS = PICTURE_RELATIONS.clone();
 
     /**
@@ -175,7 +175,7 @@ public class XWPFPictureData extends POIXMLDocumentPart {
      * @deprecated use #getPictureTypeEnum()
      */
     @Deprecated
-    @Removal(version = "7.0.0") // repurpose to return PictureType
+    @Removal(version = "8.0.0") // repurpose to return PictureType
     public int getPictureType() {
         String contentType = getPackagePart().getContentType();
         for (int i = 0; i < PICTURE_RELATIONS.length; i++) {

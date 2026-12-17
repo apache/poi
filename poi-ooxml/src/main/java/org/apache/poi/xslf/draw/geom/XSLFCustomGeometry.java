@@ -19,51 +19,51 @@ package org.apache.poi.xslf.draw.geom;
 
 import org.apache.poi.sl.draw.geom.CustomGeometry;
 import org.apache.poi.util.Beta;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjustHandleList;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTConnectionSite;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFAdjustHandlePolar;
+import org.apache.poi.xddf.usermodel.XDDFAdjustHandleXY;
+import org.apache.poi.xddf.usermodel.XDDFConnectionSite;
+import org.apache.poi.xddf.usermodel.XDDFCustomGeometry2D;
+import org.apache.poi.xddf.usermodel.XDDFGeometryGuide;
+import org.apache.poi.xddf.usermodel.XDDFGeometryRectangle;
+import org.apache.poi.xddf.usermodel.XDDFPath;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTCustomGeometry2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGeomGuide;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGeomGuideList;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGeomRect;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DList;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPolarAdjustHandle;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTXYAdjustHandle;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFCustomGeometry2D} instead
  */
 @Beta
-public class XSLFCustomGeometry {
+@Deprecated
+@Removal(version = "8.0.0")
+public class XSLFCustomGeometry extends XDDFCustomGeometry2D {
+
+    private XSLFCustomGeometry(CTCustomGeometry2D custGeom) {
+        super(custGeom);
+    }
+
     public static CustomGeometry convertCustomGeometry(CTCustomGeometry2D custGeom) {
+        XSLFCustomGeometry geom = new XSLFCustomGeometry(custGeom);
         CustomGeometry cg = new CustomGeometry();
 
-        if (custGeom.isSetAhLst()) {
-            CTAdjustHandleList ahLst = custGeom.getAhLst();
-            for (CTXYAdjustHandle xy : ahLst.getAhXYArray()) {
-                cg.addAdjustHandle(new XSLFXYAdjustHandle(xy));
-            }
-            for (CTPolarAdjustHandle pol : ahLst.getAhPolarArray()) {
-                cg.addAdjustHandle(new XSLFPolarAdjustHandle(pol));
-            }
+        for (XDDFAdjustHandleXY xy : geom.getXYAdjustHandles()) {
+            cg.addAdjustHandle(new XSLFXYAdjustHandle(xy.getXmlObject()));
+        }
+        for (XDDFAdjustHandlePolar pol : geom.getPolarAdjustHandles()) {
+            cg.addAdjustHandle(new XSLFPolarAdjustHandle(pol.getXmlObject()));
+        }
+        for (XDDFGeometryGuide gg : geom.getAdjustValues()) {
+            cg.addAdjustGuide(new XSLFAdjustValue(gg.getXmlObject()));
+        }
+        for (XDDFGeometryGuide gg : geom.getGuides()) {
+            cg.addGeomGuide(new XSLFGuide(gg.getXmlObject()));
         }
 
-        if (custGeom.isSetAvLst()) {
-            CTGeomGuideList avLst = custGeom.getAvLst();
-            for (CTGeomGuide gg : avLst.getGdArray()) {
-                cg.addAdjustGuide(new XSLFAdjustValue(gg));
-            }
-        }
-
-        if (custGeom.isSetGdLst()) {
-            CTGeomGuideList gdLst = custGeom.getGdLst();
-            for (CTGeomGuide gg : gdLst.getGdArray()) {
-                cg.addGeomGuide(new XSLFGuide(gg));
-            }
-        }
-
-        if (custGeom.isSetRect()) {
-            CTGeomRect r = custGeom.getRect();
+        XDDFGeometryRectangle rectangle = geom.getRectangle();
+        if (rectangle != null) {
+            CTGeomRect r = rectangle.getXmlObject();
             cg.setTextBounds(
                 r.xgetL().getStringValue(),
                 r.xgetT().getStringValue(),
@@ -71,17 +71,12 @@ public class XSLFCustomGeometry {
                 r.xgetB().getStringValue());
         }
 
-        if (custGeom.isSetCxnLst()) {
-            for (CTConnectionSite cxn : custGeom.getCxnLst().getCxnArray()) {
-                cg.addConnectionSite(new XSLFConnectionSite((cxn)));
-            }
+        for (XDDFConnectionSite cxn : geom.getConnectionSites()) {
+            cg.addConnectionSite(new XSLFConnectionSite(cxn.getXmlObject()));
         }
 
-        CTPath2DList pl = custGeom.getPathLst();
-        if (pl != null) {
-            for (CTPath2D p : pl.getPathArray()) {
-                cg.addPath(new XSLFPath(p));
-            }
+        for (XDDFPath p : geom.getPaths()) {
+            cg.addPath(new XSLFPath(p.getXmlObject()));
         }
 
         return cg;

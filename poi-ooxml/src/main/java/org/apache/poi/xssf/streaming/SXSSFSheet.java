@@ -849,7 +849,7 @@ public class SXSSFSheet implements Sheet, OoxmlSheetExtensions {
      */
     @Override
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public double getMargin(short margin) {
         return _sh.getMargin(margin);
     }
@@ -882,7 +882,7 @@ public class SXSSFSheet implements Sheet, OoxmlSheetExtensions {
      */
     @Override
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void setMargin(short margin, double size) {
         _sh.setMargin(margin, size);
     }
@@ -1093,7 +1093,7 @@ public class SXSSFSheet implements Sheet, OoxmlSheetExtensions {
      */
     @Override
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     public void createSplitPane(int xSplitPos, int ySplitPos, int leftmostColumn, int topRow, int activePane) {
         _sh.createSplitPane(xSplitPos, ySplitPos, leftmostColumn, topRow, activePane);
     }

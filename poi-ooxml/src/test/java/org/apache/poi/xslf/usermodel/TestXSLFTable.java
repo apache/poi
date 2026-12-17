@@ -474,6 +474,26 @@ class TestXSLFTable {
     }
 
     @Test
+    void testSetCellFillColor() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFTable table = slide.createTable(1, 1);
+            XSLFTableCell cell = table.getCell(0, 0);
+
+            cell.setFillColor(Color.RED);
+            assertEquals(Color.RED, cell.getFillColor());
+
+            // overwriting an existing solid fill must not disconnect the attached xml
+            cell.setFillColor(Color.BLUE);
+            assertEquals(Color.BLUE, cell.getFillColor());
+
+            // null only removes the solid fill
+            cell.setFillColor(null);
+            assertNull(cell.getFillColor());
+        }
+    }
+
+    @Test
     void simpleMerge() throws IOException {
         // github-221
         try (XMLSlideShow slideshow = new XMLSlideShow()) {

@@ -33,6 +33,7 @@ import org.apache.poi.ss.usermodel.FontUnderline;
 import org.apache.poi.ss.usermodel.ShapeTypes;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.text.TextAlignment;
 import org.apache.poi.xssf.XSSFTestDataSamples;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupTransform2D;
@@ -112,6 +113,9 @@ class TestXSSFDrawing {
 
         XSSFConnector c1= drawing.createConnector(new XSSFClientAnchor(0,0,0,0,0,0,2,2));
         c1.setLineWidth(2.5);
+        // the line width is stored in EMUs and exposed in points
+        assertEquals(Units.toEMU(2.5), c1.getShapeProperties().getLn().getW());
+        assertEquals(2.5, c1.getDrawingShapeProperties().getLineProperties().getWidth(), 0.0);
         c1.setLineStyle(1);
 
         XSSFShapeGroup c2 = drawing.createGroup(new XSSFClientAnchor(0,0,0,0,0,0,5,5));
@@ -120,6 +124,11 @@ class TestXSSFDrawing {
         XSSFSimpleShape c3 = drawing.createSimpleShape(new XSSFClientAnchor(0,0,0,0,2,2,3,4));
         c3.setText(new XSSFRichTextString("Test String"));
         c3.setFillColor(128, 128, 128);
+        // setting a preset shape type removes an existing custom geometry
+        assertNotNull(c3.getDrawingShapeProperties().getOrCreateCustomGeometry2D());
+        c3.setShapeType(ShapeTypes.RECT);
+        assertNull(c3.getDrawingShapeProperties().getCustomGeometry2D());
+        assertNotNull(c3.getDrawingShapeProperties().getPresetGeometry2D());
 
         XSSFTextBox c4 = drawing.createTextbox(new XSSFClientAnchor(0,0,0,0,4,4,5,6));
         XSSFRichTextString rt = new XSSFRichTextString("Test String");
@@ -250,11 +259,32 @@ class TestXSSFDrawing {
         assertTrue(rPr.getI());
         assertEquals(STTextUnderlineType.SNG, rPr.getU());
         assertArrayEquals(
-                new byte[]{-1, 0, (byte)128, (byte)128} ,
+                new byte[]{0, (byte)128, (byte)128} ,
                 rPr.getSolidFill().getSrgbClr().getVal());
 
         checkRewrite(wb);
         wb.close();
+    }
+
+    @Test
+    void testRichTextWithAlpha() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            XSSFDrawing drawing = sheet.createDrawingPatriarch();
+            XSSFTextBox shape = drawing.createTextbox(new XSSFClientAnchor(0, 0, 0, 0, 2, 2, 3, 4));
+            XSSFRichTextString rt = new XSSFRichTextString("Test String");
+
+            XSSFFont font = wb.createFont();
+            font.setColor(new XSSFColor(new Color(0, 128, 128, 128), wb.getStylesSource().getIndexedColors()));
+            rt.applyFont(font);
+
+            shape.setText(rt);
+
+            CTTextParagraph pr = shape.getCTShape().getTxBody().getPArray(0);
+            var rgb = pr.getRArray(0).getRPr().getSolidFill().getSrgbClr();
+            assertArrayEquals(new byte[]{0, (byte) 128, (byte) 128}, rgb.getVal());
+            assertEquals(50196, rgb.getAlphaArray(0).getVal());
+        }
     }
 
     /**
@@ -308,7 +338,7 @@ class TestXSSFDrawing {
         XSSFRichTextString rt = new XSSFRichTextString("Test String");
 
         XSSFFont font = wb.createFont();
-        font.setColor(new XSSFColor(new Color(0, 128, 128), wb.getStylesSource().getIndexedColors()));
+        font.setColor(new XSSFColor(new Color(0, 128, 128, 42), wb.getStylesSource().getIndexedColors()));
         font.setFontName("Arial");
         rt.applyFont(font);
 
@@ -320,8 +350,9 @@ class TestXSSFDrawing {
         CTTextCharacterProperties rPr = pr.getRArray(0).getRPr();
         assertEquals("Arial", rPr.getLatin().getTypeface());
         assertArrayEquals(
-                new byte[]{-1, 0, (byte)128, (byte)128} ,
+                new byte[]{0, (byte)128, (byte)128} ,
                 rPr.getSolidFill().getSrgbClr().getVal());
+        assertEquals(16471, rPr.getSolidFill().getSrgbClr().getAlphaArray(0).getVal());
         checkRewrite(wb);
         wb.close();
     }
@@ -377,7 +408,7 @@ class TestXSSFDrawing {
         para.addNewTextRun().setText("Line 1");
 
         List<XSSFTextParagraph> paras = shape.getTextParagraphs();
-        assertEquals(2, paras.size());  // this should be 2 as XSSFSimpleShape creates a default paragraph (no text), and then we add a string to that.
+        assertEquals(2, paras.size()); // this should be 2 as XSSFSimpleShape creates a default paragraph (no text), and then we add a string to that.
 
         List<XSSFTextRun> runs = para.getTextRuns();
         assertEquals(1, runs.size());
@@ -405,8 +436,8 @@ class TestXSSFDrawing {
         rt.applyFont(font);
 
         XSSFFont midfont = wb1.createFont();
-        midfont.setColor(new XSSFColor(new Color(0, 255, 0), wb1.getStylesSource().getIndexedColors()));
-        rt.applyFont(5, 14, midfont);   // set the text "Rich Text" to be green and the default font
+        midfont.setColor(new XSSFColor(new Color(0, 255, 0, 42), wb1.getStylesSource().getIndexedColors()));
+        rt.applyFont(5, 14, midfont); // set the text "Rich Text" to be green and the default font
 
         XSSFTextParagraph para = shape.addNewTextParagraph(rt);
 
@@ -425,7 +456,7 @@ class TestXSSFDrawing {
         XSSFSimpleShape sshape = (XSSFSimpleShape) shapes.get(0);
 
         List<XSSFTextParagraph> paras = sshape.getTextParagraphs();
-        assertEquals(2, paras.size());  // this should be 2 as XSSFSimpleShape creates a default paragraph (no text), and then we add a string to that.
+        assertEquals(2, paras.size()); // this should be 2 as XSSFSimpleShape creates a default paragraph (no text), and then we add a string to that.
 
         List<XSSFTextRun> runs = para.getTextRuns();
         assertEquals(3, runs.size());
@@ -445,8 +476,8 @@ class TestXSSFDrawing {
 
         clr = runs.get(1).getFontColor();
         assertArrayEquals(
-                new int[] { 0, 255, 0 } ,
-                new int[] { clr.getRed(), clr.getGreen(), clr.getBlue() });
+                new int[] { 42, 0, 255, 0 } ,
+                new int[] { clr.getAlpha(), clr.getRed(), clr.getGreen(), clr.getBlue() });
 
         // third run properties
         assertEquals(" String", runs.get(2).getText());
@@ -481,7 +512,7 @@ class TestXSSFDrawing {
         para.addNewTextRun().setText("Line 3");
 
         List<XSSFTextParagraph> paras = shape.getTextParagraphs();
-        assertEquals(4, paras.size());  // this should be 4 as XSSFSimpleShape creates a default paragraph (no text), and then we added 3 paragraphs
+        assertEquals(4, paras.size()); // this should be 4 as XSSFSimpleShape creates a default paragraph (no text), and then we added 3 paragraphs
         assertEquals("Line 1\nLine 2\nLine 3", shape.getText());
 
         checkRewrite(wb);
@@ -508,7 +539,7 @@ class TestXSSFDrawing {
         para.addNewTextRun().setText("Line 3");
 
         List<XSSFTextParagraph> paras = shape.getTextParagraphs();
-        assertEquals(3, paras.size());  // this should be 3 as we overwrote the default paragraph with setText, then added 2 new paragraphs
+        assertEquals(3, paras.size()); // this should be 3 as we overwrote the default paragraph with setText, then added 2 new paragraphs
         assertEquals("Line 1\nLine 2\nLine 3", shape.getText());
 
         checkRewrite(wb);
@@ -586,12 +617,15 @@ class TestXSSFDrawing {
 
         assertEquals("Line 2", paras.get(1).getText()); // check content of second paragraph
 
-        assertEquals("Line 1\nLine 2\nLine 3", textbox.getText());  // check content of entire textbox
+        assertEquals("Line 1\nLine 2\nLine 3", textbox.getText()); // check content of entire textbox
 
         // check attributes of paragraphs
         assertEquals(TextAlign.LEFT, paras.get(0).getTextAlign());
         assertEquals(TextAlign.CENTER, paras.get(1).getTextAlign());
         assertEquals(TextAlign.RIGHT, paras.get(2).getTextAlign());
+        assertEquals(TextAlignment.LEFT, paras.get(0).getTextAlignment());
+        assertEquals(TextAlignment.CENTER, paras.get(1).getTextAlignment());
+        assertEquals(TextAlignment.RIGHT, paras.get(2).getTextAlignment());
 
         Color clr = paras.get(0).getTextRuns().get(0).getFontColor();
         assertArrayEquals(
@@ -744,8 +778,8 @@ class TestXSSFDrawing {
                 "2. content2A\n" +
                 "\t3. content2BStartAt3\n" +
                 "\t\n\t\n\t" +
-                "4. content2BStartAt3Incremented\n" +
-                "\t\n\t\n\t\n\t";
+                // trailing empty lines are trimmed
+                "4. content2BStartAt3Incremented";
 
         assertEquals(sb, extracted);
         checkRewrite(wb);

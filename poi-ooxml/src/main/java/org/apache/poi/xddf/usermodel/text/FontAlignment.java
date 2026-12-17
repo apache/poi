@@ -19,6 +19,7 @@ package org.apache.poi.xddf.usermodel.text;
 
 import java.util.HashMap;
 
+import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextFontAlignType;
 
 public enum FontAlignment {
@@ -43,5 +44,13 @@ public enum FontAlignment {
 
     static FontAlignment valueOf(STTextFontAlignType.Enum align) {
         return reverse.get(align);
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public STTextFontAlignType.Enum toOoxml() {
+        return underlying;
     }
 }

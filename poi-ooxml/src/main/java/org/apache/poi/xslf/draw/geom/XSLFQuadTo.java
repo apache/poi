@@ -20,37 +20,54 @@ package org.apache.poi.xslf.draw.geom;
 import org.apache.poi.sl.draw.geom.AdjustPointIf;
 import org.apache.poi.sl.draw.geom.QuadToCommandIf;
 import org.apache.poi.util.Beta;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFPathCommand;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DQuadBezierTo;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFPathCommand} instead
  */
 @Beta
-public class XSLFQuadTo implements QuadToCommandIf {
+@Deprecated
+@Removal(version = "8.0.0")
+public class XSLFQuadTo extends XDDFPathCommand implements QuadToCommandIf {
 
     private final CTPath2DQuadBezierTo bezier;
 
     public XSLFQuadTo(CTPath2DQuadBezierTo bezier) {
+        super(Type.QUAD_BEZIER_TO, bezier);
         this.bezier = bezier;
     }
 
     @Override
-    public AdjustPointIf getPt1() {
+    public XSLFAdjustPoint getPt1() {
         return new XSLFAdjustPoint(bezier.getPtArray(0));
     }
 
     @Override
     public void setPt1(AdjustPointIf pt1) {
-
+        setPoint(0, pt1);
     }
 
     @Override
-    public AdjustPointIf getPt2() {
+    public XSLFAdjustPoint getPt2() {
         return new XSLFAdjustPoint(bezier.getPtArray(1));
     }
 
     @Override
     public void setPt2(AdjustPointIf pt2) {
+        setPoint(1, pt2);
+    }
 
+    private void setPoint(int idx, AdjustPointIf pt) {
+        for (int i = (idx + 1) - bezier.sizeOfPtArray(); i > 0; i--) {
+            bezier.addNewPt();
+        }
+        CTAdjPoint2D xpt = bezier.getPtArray(idx);
+        xpt.setX(pt.getX());
+        xpt.setY(pt.getY());
     }
 }

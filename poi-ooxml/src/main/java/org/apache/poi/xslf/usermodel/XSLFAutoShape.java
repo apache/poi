@@ -21,12 +21,10 @@ package org.apache.poi.xslf.usermodel;
 
 import org.apache.poi.sl.usermodel.AutoShape;
 import org.apache.poi.util.Beta;
+import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBody;
-import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTShapeNonVisual;
 
@@ -59,15 +57,14 @@ public class XSLFAutoShape extends XSLFTextShape implements AutoShape<XSLFShape,
     static CTShape prototype(int shapeId) {
         CTShape ct = CTShape.Factory.newInstance();
         CTShapeNonVisual nvSpPr = ct.addNewNvSpPr();
-        CTNonVisualDrawingProps cnv = nvSpPr.addNewCNvPr();
+        var cnv = nvSpPr.addNewCNvPr();
         cnv.setName("AutoShape " + shapeId);
         cnv.setId(shapeId);
         nvSpPr.addNewCNvSpPr();
         nvSpPr.addNewNvPr();
-        CTShapeProperties spPr = ct.addNewSpPr();
-        CTPresetGeometry2D prst = spPr.addNewPrstGeom();
-        prst.setPrst(STShapeType.RECT);
-        prst.addNewAvLst();
+        var spPr = ct.addNewSpPr();
+        new XDDFShapeProperties(spPr).getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.RECTANGLE);
+        spPr.getPrstGeom().addNewAvLst();
         return ct;
     }
 

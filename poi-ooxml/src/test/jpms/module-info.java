@@ -120,6 +120,7 @@ module org.apache.poi.ooxml {
 
 
     // test specific exports
+    exports org.apache.poi.xddf.usermodel.geom to org.junit.platform.commons;
     requires org.junit.jupiter.api;
     requires org.junit.jupiter.params;
     requires com.google.common;
@@ -201,6 +202,7 @@ module org.apache.poi.ooxml {
     opens org.apache.poi.xssf.util to org.junit.platform.commons;
     opens org.apache.poi.xslf.draw to org.junit.platform.commons;
     opens org.apache.poi.xslf.draw.geom to org.junit.platform.commons;
+    opens org.apache.poi.xddf.usermodel.geom to org.junit.platform.commons;
     opens org.apache.poi.xslf.usermodel to org.junit.platform.commons;
     opens org.apache.poi.xslf.model to org.junit.platform.commons;
     opens org.apache.poi.xslf.util to org.junit.platform.commons;

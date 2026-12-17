@@ -24,31 +24,34 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 
-import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Units;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTableCell;
+import org.apache.poi.xddf.usermodel.XDDFTableCell;
+import org.apache.poi.xddf.usermodel.XDDFTableRow;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTableRow;
 
 /**
  * Represents a table in a .pptx presentation
  */
 public class XSLFTableRow implements Iterable<XSLFTableCell> {
-    private final CTTableRow _row;
+    private final XDDFTableRow _row;
     private final List<XSLFTableCell> _cells;
     private final XSLFTable _table;
 
     /*package*/ XSLFTableRow(CTTableRow row, XSLFTable table){
+        this(XDDFTableRow.of(row), table);
+    }
+
+    /*package*/ XSLFTableRow(XDDFTableRow row, XSLFTable table){
         _row = row;
         _table = table;
-        CTTableCell[] tcArray = _row.getTcArray();
-        _cells = new ArrayList<>(tcArray.length);
-        for(CTTableCell cell : tcArray) {
+        _cells = new ArrayList<>(row.getCellCount());
+        for(XDDFTableCell cell : row.getCells()) {
             _cells.add(new XSLFTableCell(cell, table));
         }
     }
 
     public CTTableRow getXmlObject(){
-        return _row;
+        return _row.getXmlObject();
     }
 
     @Override
@@ -61,21 +64,21 @@ public class XSLFTableRow implements Iterable<XSLFTableCell> {
     }
 
     public double getHeight(){
-        return Units.toPoints(POIXMLUnits.parseLength(_row.xgetH()));
+        return Units.toPoints(_row.getHeight());
     }
 
     public void setHeight(double height){
-        _row.setH(Units.toEMU(height));
+        _row.setHeight(Units.toEMU(height));
     }
 
     public XSLFTableCell addCell(){
-        CTTableCell c = _row.addNewTc();
-        c.set(XSLFTableCell.prototype());
+        XDDFTableCell c = _row.addCell();
+        c.getXmlObject().set(XSLFTableCell.prototype().getXmlObject());
         XSLFTableCell cell = new XSLFTableCell(c, _table);
         _cells.add(cell);
 
-        if(_table.getNumberOfColumns() < _row.sizeOfTcArray()) {
-            _table.getCTTable().getTblGrid().addNewGridCol().setW(Units.toEMU(100.0));
+        if(_table.getNumberOfColumns() < _row.getCellCount()) {
+            _table.getTableGrid().addColumn(Units.toEMU(100.0));
         }
         _table.updateRowColIndexes();
         return cell;
@@ -87,13 +90,13 @@ public class XSLFTableRow implements Iterable<XSLFTableCell> {
      * @since 4.1.2
      */
     public XSLFTableCell insertCell(int colIdx){
-        CTTableCell c = _row.insertNewTc(colIdx);
-        c.set(XSLFTableCell.prototype());
+        XDDFTableCell c = _row.insertCell(colIdx);
+        c.getXmlObject().set(XSLFTableCell.prototype().getXmlObject());
         XSLFTableCell cell = new XSLFTableCell(c, _table);
         _cells.add(colIdx, cell);
 
-        if(_table.getNumberOfColumns() < _row.sizeOfTcArray()) {
-            _table.getCTTable().getTblGrid().insertNewGridCol(colIdx).setW(Units.toEMU(100.0));
+        if(_table.getNumberOfColumns() < _row.getCellCount()) {
+            _table.getTableGrid().insertColumn(colIdx, Units.toEMU(100.0));
         }
         _table.updateRowColIndexes();
         return cell;
@@ -105,10 +108,10 @@ public class XSLFTableRow implements Iterable<XSLFTableCell> {
      * @since 4.1.2
      */
     public void removeCell(int colIdx){
-        if (_row.sizeOfTcArray() < colIdx) {
-            throw new IndexOutOfBoundsException("Cannot remove cell at " + colIdx + "; row has only " + _row.sizeOfTcArray() + "columns.");
+        if (_row.getCellCount() < colIdx) {
+            throw new IndexOutOfBoundsException("Cannot remove cell at " + colIdx + "; row has only " + _row.getCellCount() + "columns.");
         }
-        _row.removeTc(colIdx);
+        _row.removeCell(colIdx);
         _cells.remove(colIdx);
         _table.updateRowColIndexes();
     }

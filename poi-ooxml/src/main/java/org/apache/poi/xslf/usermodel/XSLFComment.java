@@ -25,7 +25,6 @@ import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.sl.usermodel.Comment;
 import org.apache.poi.util.LocaleUtil;
 import org.apache.poi.util.Units;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTComment;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentAuthor;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentAuthorList;
@@ -113,7 +112,7 @@ public class XSLFComment implements Comment {
 
     @Override
     public Point2D getOffset() {
-        final CTPoint2D pos = comment.getPos();
+        final var pos = comment.getPos();
         return new Point2D.Double(
             Units.toPoints(POIXMLUnits.parseLength(pos.xgetX())),
             Units.toPoints(POIXMLUnits.parseLength(pos.xgetY())));
@@ -121,7 +120,7 @@ public class XSLFComment implements Comment {
 
     @Override
     public void setOffset(final Point2D offset) {
-        CTPoint2D pos = comment.getPos();
+        var pos = comment.getPos();
         if (pos == null) {
             pos = comment.addNewPos();
         }

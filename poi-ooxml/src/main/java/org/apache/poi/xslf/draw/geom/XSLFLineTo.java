@@ -20,18 +20,25 @@ package org.apache.poi.xslf.draw.geom;
 import org.apache.poi.sl.draw.geom.AdjustPointIf;
 import org.apache.poi.sl.draw.geom.LineToCommandIf;
 import org.apache.poi.util.Beta;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFPathCommand;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DLineTo;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFPathCommand} instead
  */
 @Beta
-public class XSLFLineTo implements LineToCommandIf {
+@Deprecated
+@Removal(version = "8.0.0")
+public class XSLFLineTo extends XDDFPathCommand implements LineToCommandIf {
 
     private final CTPath2DLineTo lineTo;
 
     public XSLFLineTo(CTPath2DLineTo lineTo) {
+        super(Type.LINE_TO, lineTo);
         this.lineTo = lineTo;
     }
 

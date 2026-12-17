@@ -22,6 +22,7 @@ import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.Units;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStop;
+import org.openxmlformats.schemas.drawingml.x2006.main.STTextTabAlignType;
 
 @Beta
 public class XDDFTabStop {
@@ -30,6 +31,14 @@ public class XDDFTabStop {
     @Internal
     protected XDDFTabStop(CTTextTabStop stop) {
         this.stop = stop;
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public static XDDFTabStop of(CTTextTabStop stop) {
+        return stop == null ? null : new XDDFTabStop(stop);
     }
 
     @Internal
@@ -71,5 +80,12 @@ public class XDDFTabStop {
         } else {
             stop.setPos(Units.toEMU(position));
         }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public TabAlignment getTabAlignment() {
+        return getAlignment();
     }
 }

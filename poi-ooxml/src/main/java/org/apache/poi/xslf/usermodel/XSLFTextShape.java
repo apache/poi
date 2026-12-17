@@ -21,7 +21,6 @@ package org.apache.poi.xslf.usermodel;
 
 import java.awt.Graphics2D;
 import java.awt.geom.Rectangle2D;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -41,7 +40,11 @@ import org.apache.poi.sl.usermodel.VerticalAlignment;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.text.AnchorType;
 import org.apache.poi.xddf.usermodel.text.TextContainer;
+import org.apache.poi.xddf.usermodel.text.TextVerticalType;
+import org.apache.poi.xddf.usermodel.text.TextWrappingType;
+import org.apache.poi.xddf.usermodel.text.XDDFBodyProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xslf.model.PropertyFetcher;
 import org.apache.poi.xslf.model.TextBodyPropertyFetcher;
@@ -52,9 +55,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextListStyle;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextAnchoringType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextVerticalType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextWrappingType;
 
 /**
  * Represents a shape that can hold text.
@@ -62,27 +62,57 @@ import org.openxmlformats.schemas.drawingml.x2006.main.STTextWrappingType;
 @Beta
 public abstract class XSLFTextShape extends XSLFSimpleShape
     implements TextContainer, TextShape<XSLFShape, XSLFTextParagraph> {
-    private final List<XSLFTextParagraph> _paragraphs;
+    private XDDFTextBody _textBody;
 
     /* package */ XSLFTextShape(XmlObject shape, XSLFSheet sheet) {
         super(shape, sheet);
-
-        _paragraphs = new ArrayList<>();
-        CTTextBody txBody = getTextBody(false);
-        if (txBody != null) {
-            for (CTTextParagraph p : txBody.getPArray()) {
-                _paragraphs.add(newTextParagraph(p));
-            }
-        }
+        // initialize the cached text body wrapper, if the shape already has a text body
+        getTextBody();
     }
 
+    /**
+     * Returns the text body of this shape, or {@code null} if the shape has no text body.
+     * The text body is cached, so repeated calls return the same instance.
+     *
+     * @return the text body or {@code null}
+     */
     @Beta
     public XDDFTextBody getTextBody() {
         CTTextBody txBody = getTextBody(false);
         if (txBody == null) {
             return null;
         }
-        return new XDDFTextBody(this, txBody);
+        if (_textBody == null || _textBody.getXmlObject() != txBody) {
+            _textBody = new XSLFTextBody(this, txBody);
+        }
+        return _textBody;
+    }
+
+    /**
+     * Returns the text body of this shape, creating the underlying XML text body if necessary.
+     *
+     * @return the text body or {@code null} if the text body cannot be created for this shape
+     */
+    private XSLFTextBody getOrCreateTextBody() {
+        CTTextBody txBody = getTextBody(true);
+        if (txBody == null) {
+            return null;
+        }
+        return (XSLFTextBody) getTextBody();
+    }
+
+    /**
+     * Returns the text body of this shape, creating and initializing it if necessary.
+     *
+     * @return the text body or {@code null} if the text body cannot be created for this shape
+     */
+    private XSLFTextBody getOrCreateInitializedTextBody() {
+        final boolean created = getTextBody(false) == null;
+        XSLFTextBody body = getOrCreateTextBody();
+        if (body != null && created) {
+            body.initializeProperties();
+        }
+        return body;
     }
 
     @Override
@@ -100,14 +130,8 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
 
     @Override
     public String getText() {
-        StringBuilder out = new StringBuilder();
-        for (XSLFTextParagraph p : _paragraphs) {
-            if (out.length() > 0) {
-                out.append('\n');
-            }
-            out.append(p.getText());
-        }
-        return out.toString();
+        XDDFTextBody body = getTextBody();
+        return body == null ? "" : body.getText();
     }
 
     /**
@@ -116,39 +140,24 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
     public void clearText() {
         // Removing every paragraph leaves the text body with zero <a:p> elements,
         // which violates the OOXML schema requirement that a text body contain at
-        // least one paragraph. Here we keep the first paragraph and clear its
-        // contents instead, similarly to the approach in setText(). See
+        // least one paragraph. The text body keeps the first paragraph and clears
+        // its contents instead. See
         // https://github.com/apache/poi/issues/919
-        if (_paragraphs.isEmpty()) {
-            return;
+        XDDFTextBody body = getTextBody();
+        if (body != null) {
+            body.clearText();
         }
-
-        CTTextBody txBody = getTextBody(true);
-        int cntPs = txBody.sizeOfPArray();
-        for (int i = cntPs; i > 1; i--) {
-            txBody.removeP(i - 1);
-            _paragraphs.remove(i - 1);
-        }
-
-        _paragraphs.get(0).clearButKeepProperties();
     }
 
     @Override
     public XSLFTextRun setText(String text) {
         // calling clearText or setting to a new Array leads to a
         // XmlValueDisconnectedException
-        if (!_paragraphs.isEmpty()) {
-            CTTextBody txBody = getTextBody(false);
-            int cntPs = txBody.sizeOfPArray();
-            for (int i = cntPs; i > 1; i--) {
-                txBody.removeP(i - 1);
-                _paragraphs.remove(i - 1);
-            }
-
-            _paragraphs.get(0).clearButKeepProperties();
+        XSLFTextBody body = getOrCreateInitializedTextBody();
+        if (body == null) {
+            throw new IllegalStateException("A text body cannot be created for this shape");
         }
-
-        return appendText(text, false);
+        return body.setText(text);
     }
 
     @Override
@@ -156,67 +165,8 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
         if (text == null) {
             return null;
         }
-
-        // copy properties from last paragraph / textrun or paragraph end marker
-        CTTextParagraphProperties otherPPr = null;
-        CTTextCharacterProperties otherRPr = null;
-
-        boolean firstPara;
-        XSLFTextParagraph para;
-        if (_paragraphs.isEmpty()) {
-            firstPara = false;
-            para = null;
-        } else {
-            firstPara = !newParagraph;
-            para = _paragraphs.get(_paragraphs.size() - 1);
-            CTTextParagraph ctp = para.getXmlObject();
-            otherPPr = ctp.getPPr();
-            List<XSLFTextRun> runs = para.getTextRuns();
-            if (!runs.isEmpty()) {
-                XSLFTextRun r0 = runs.get(runs.size() - 1);
-                otherRPr = r0.getRPr(false);
-                if (otherRPr == null) {
-                    otherRPr = ctp.getEndParaRPr();
-                }
-            }
-            // don't copy endParaRPr to the run in case there aren't any other
-            // runs
-            // this is the case when setText() was called initially
-            // otherwise the master style will be overridden/ignored
-        }
-
-        XSLFTextRun run = null;
-        for (String lineTxt : text.split("\\r\\n?|\\n")) {
-            if (!firstPara) {
-                if (para != null) {
-                    CTTextParagraph ctp = para.getXmlObject();
-                    CTTextCharacterProperties unexpectedRPr = ctp.getEndParaRPr();
-                    if (unexpectedRPr != null && unexpectedRPr != otherRPr) {
-                        ctp.unsetEndParaRPr();
-                    }
-                }
-                para = addNewTextParagraph();
-                if (otherPPr != null) {
-                    para.getXmlObject().setPPr(otherPPr);
-                }
-            }
-            boolean firstRun = true;
-            for (String runText : lineTxt.split("[\u000b]")) {
-                if (!firstRun) {
-                    para.addLineBreak();
-                }
-                run = para.addNewTextRun();
-                run.setText(runText);
-                if (otherRPr != null) {
-                    run.getRPr(true).set(otherRPr);
-                }
-                firstRun = false;
-            }
-            firstPara = false;
-        }
-
-        assert (run != null);
-        return run;
+        XSLFTextBody body = getOrCreateInitializedTextBody();
+        return body == null ? null : body.appendText(text, newParagraph);
     }
 
     /**
@@ -227,7 +177,8 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
      */
     @Override
     public List<XSLFTextParagraph> getTextParagraphs() {
-        return Collections.unmodifiableList(_paragraphs);
+        XSLFTextBody body = (XSLFTextBody) getTextBody();
+        return body == null ? Collections.emptyList() : body.getParagraphs();
     }
 
     /**
@@ -236,19 +187,16 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
      * @return created paragraph run
      */
     public XSLFTextParagraph addNewTextParagraph() {
-        CTTextBody txBody = getTextBody(false);
-        CTTextParagraph p;
-        if (txBody == null) {
-            txBody = getTextBody(true);
-            new XDDFTextBody(this, txBody).initialize();
-            p = txBody.getPArray(0);
-            p.removeR(0);
-        } else {
-            p = txBody.addNewP();
+        final boolean created = getTextBody(false) == null;
+        XSLFTextBody body = getOrCreateTextBody();
+        if (body == null) {
+            throw new IllegalStateException("A text body cannot be created for this shape");
         }
-        XSLFTextParagraph paragraph = newTextParagraph(p);
-        _paragraphs.add(paragraph);
-        return paragraph;
+        if (created) {
+            // a text body which was just created needs its properties and defaults
+            return body.initializeEmptyBody();
+        }
+        return body.addNewParagraph();
     }
 
     /**
@@ -257,35 +205,21 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
      * @since 5.2.2
      */
     public boolean removeTextParagraph(XSLFTextParagraph paragraph) {
-        CTTextParagraph ctTextParagraph = paragraph.getXmlObject();
-        CTTextBody txBody = getTextBody(false);
-        if (txBody != null) {
-            if (_paragraphs.remove(paragraph)) {
-                final CTTextParagraph[] ps = txBody.getPArray();
-                for (int i = 0; i < ps.length; i++) {
-                    if (ps[i].equals(ctTextParagraph)) {
-                        txBody.removeP(i);
-                        return true;
-                    }
-                }
-            }
-            return false;
-        } else {
-            return false;
-        }
+        XSLFTextBody body = (XSLFTextBody) getTextBody();
+        return body != null && body.removeParagraph(paragraph);
     }
 
     @Override
     public void setVerticalAlignment(VerticalAlignment anchor) {
         CTTextBodyProperties bodyPr = getTextBodyPr(true);
         if (bodyPr != null) {
-            if (anchor == null) {
-                if (bodyPr.isSetAnchor()) {
-                    bodyPr.unsetAnchor();
-                }
-            } else {
-                bodyPr.setAnchor(STTextAnchoringType.Enum.forInt(anchor.ordinal() + 1));
-            }
+            XDDFBodyProperties.of(bodyPr).setAnchoring(anchor == null ? null : switch (anchor) {
+                case TOP -> AnchorType.TOP;
+                case MIDDLE -> AnchorType.CENTER;
+                case BOTTOM -> AnchorType.BOTTOM;
+                case JUSTIFIED -> AnchorType.JUSTIFIED;
+                case DISTRIBUTED -> AnchorType.DISTRIBUTED;
+            });
         }
     }
 
@@ -340,13 +274,12 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
     public void setTextDirection(TextDirection orientation) {
         CTTextBodyProperties bodyPr = getTextBodyPr(true);
         if (bodyPr != null) {
-            if (orientation == null) {
-                if (bodyPr.isSetVert()) {
-                    bodyPr.unsetVert();
-                }
-            } else {
-                bodyPr.setVert(STTextVerticalType.Enum.forInt(orientation.ordinal() + 1));
-            }
+            XDDFBodyProperties.of(bodyPr).setVerticalType(orientation == null ? null : switch (orientation) {
+                case HORIZONTAL -> TextVerticalType.HORIZONTAL;
+                case VERTICAL -> TextVerticalType.VERTICAL;
+                case VERTICAL_270 -> TextVerticalType.VERTICAL_270;
+                case STACKED -> TextVerticalType.WORD_ART_VERTICAL;
+            });
         }
     }
 
@@ -354,13 +287,13 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
     public TextDirection getTextDirection() {
         CTTextBodyProperties bodyPr = getTextBodyPr();
         if (bodyPr != null) {
-            STTextVerticalType.Enum val = bodyPr.getVert();
+            TextVerticalType val = XDDFBodyProperties.of(bodyPr).getVerticalType();
             if (val != null) {
-                return switch (val.intValue()) {
-                    case STTextVerticalType.INT_EA_VERT, STTextVerticalType.INT_MONGOLIAN_VERT,
-                         STTextVerticalType.INT_VERT -> TextDirection.VERTICAL;
-                    case STTextVerticalType.INT_VERT_270 -> TextDirection.VERTICAL_270;
-                    case STTextVerticalType.INT_WORD_ART_VERT_RTL, STTextVerticalType.INT_WORD_ART_VERT ->
+                return switch (val) {
+                    case EAST_ASIAN_VERTICAL, MONGOLIAN_VERTICAL,
+                         VERTICAL -> TextDirection.VERTICAL;
+                    case VERTICAL_270 -> TextDirection.VERTICAL_270;
+                    case WORD_ART_VERTICAL_RTL, WORD_ART_VERTICAL ->
                             TextDirection.STACKED;
                     default -> TextDirection.HORIZONTAL;
                 };
@@ -576,7 +509,7 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
             @Override
             public boolean fetch(CTTextBodyProperties props) {
                 if (props.isSetWrap()) {
-                    setValue(props.getWrap() == STTextWrappingType.SQUARE);
+                    setValue(XDDFBodyProperties.of(props).getTextWrapping() == TextWrappingType.SQUARE);
                     return true;
                 }
                 return false;
@@ -590,7 +523,7 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
     public void setWordWrap(boolean wrap) {
         CTTextBodyProperties bodyPr = getTextBodyPr(true);
         if (bodyPr != null) {
-            bodyPr.setWrap(wrap ? STTextWrappingType.SQUARE : STTextWrappingType.NONE);
+            XDDFBodyProperties.of(bodyPr).setTextWrapping(wrap ? TextWrappingType.SQUARE : TextWrappingType.NONE);
         }
     }
 
@@ -767,8 +700,10 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
         // https://github.com/apache/poi/issues/919
         List<XSLFTextParagraph> srcParagraphs = otherTS.getTextParagraphs();
         if (!srcParagraphs.isEmpty()) {
-            getTextBody(true).removeP(0);
-            _paragraphs.remove(0);
+            XSLFTextBody body = getOrCreateTextBody();
+            if (body != null && !body.getParagraphs().isEmpty()) {
+                body.removeParagraph(0);
+            }
         }
 
         for (XSLFTextParagraph srcP : srcParagraphs) {
@@ -834,14 +769,16 @@ public abstract class XSLFTextShape extends XSLFSimpleShape
     @Override
     public <R> Optional<R> findDefinedParagraphProperty(Predicate<CTTextParagraphProperties> isSet,
         Function<CTTextParagraphProperties, R> getter) {
-        // TODO Auto-generated method stub
+        // indirect text properties are resolved by XSLFTextParagraph, which has
+        // the paragraph level and placeholder context needed to walk the style hierarchy
         return Optional.empty();
     }
 
     @Override
     public <R> Optional<R> findDefinedRunProperty(Predicate<CTTextCharacterProperties> isSet,
         Function<CTTextCharacterProperties, R> getter) {
-        // TODO Auto-generated method stub
+        // indirect text properties are resolved by XSLFTextParagraph, which has
+        // the paragraph level and placeholder context needed to walk the style hierarchy
         return Optional.empty();
     }
 

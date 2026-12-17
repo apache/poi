@@ -168,6 +168,21 @@ class TestXSLFSimpleShape {
     }
 
     @Test
+    void testFillUnsetRemovesPatternFill() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFAutoShape shape = ppt.createSlide().createAutoShape();
+            CTShapeProperties spPr = getSpPr(shape);
+            spPr.addNewPattFill();
+
+            shape.setFillColor(null);
+
+            assertFalse(spPr.isSetPattFill());
+            assertFalse(spPr.isSetGradFill());
+            assertTrue(spPr.isSetNoFill());
+        }
+    }
+
+    @Test
     void testDefaultProperties() throws IOException {
         try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("shapes.pptx")) {
             XSLFSlide slide6 = ppt.getSlides().get(5);

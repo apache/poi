@@ -53,11 +53,9 @@ import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.XmlOptions;
 import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFGroupShapeProperties;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTAbsoluteAnchor;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTConnector;
@@ -361,11 +359,11 @@ public final class XSSFDrawing extends POIXMLDocumentPart implements Drawing<XSS
         CTTwoCellAnchor ctAnchor = createTwoCellAnchor(anchor);
         CTGroupShape ctGroup = ctAnchor.addNewGrpSp();
         ctGroup.set(XSSFShapeGroup.prototype());
-        CTTransform2D xfrm = createXfrm(anchor);
-        CTGroupTransform2D grpXfrm = ctGroup.getGrpSpPr().getXfrm();
-        grpXfrm.setOff(xfrm.getOff());
-        grpXfrm.setExt(xfrm.getExt());
-        grpXfrm.setChExt(xfrm.getExt());
+        var xfrm = XDDFTransform2D.of(createXfrm(anchor));
+        var grpXfrm = new XDDFGroupShapeProperties(ctGroup.getGrpSpPr()).getOrCreateGroupTransform2D();
+        grpXfrm.setOffset(xfrm.getOffset());
+        grpXfrm.setExtension(xfrm.getExtension());
+        grpXfrm.setChildExtension(xfrm.getExtension());
 
         XSSFShapeGroup shape = new XSSFShapeGroup(this, ctGroup);
         shape.anchor = anchor;
@@ -490,11 +488,11 @@ public final class XSSFDrawing extends POIXMLDocumentPart implements Drawing<XSS
         ctShape.getSpPr().setXfrm(createXfrm((XSSFClientAnchor) anchor));
 
         // workaround for not having the vmlDrawing filled
-        CTBlipFillProperties blipFill = ctShape.getSpPr().addNewBlipFill();
+        var blipFill = ctShape.getSpPr().addNewBlipFill();
         blipFill.addNewBlip().setEmbed(imgDrawPR.getId());
         blipFill.addNewStretch().addNewFillRect();
 
-        CTNonVisualDrawingProps cNvPr = ctShape.getNvSpPr().getCNvPr();
+        var cNvPr = ctShape.getNvSpPr().getCNvPr();
         cNvPr.setId(shapeId);
         cNvPr.setName("Object " + shapeId);
 
@@ -547,9 +545,8 @@ public final class XSSFDrawing extends POIXMLDocumentPart implements Drawing<XSS
 
     private CTTransform2D createXfrm(XSSFClientAnchor anchor) {
         CTTransform2D xfrm = CTTransform2D.Factory.newInstance();
-        CTPoint2D off = xfrm.addNewOff();
-        off.setX(anchor.getDx1());
-        off.setY(anchor.getDy1());
+        XDDFTransform2D xfrm2d = XDDFTransform2D.of(xfrm);
+        xfrm2d.setOffset(new XDDFPoint2D(anchor.getDx1(), anchor.getDy1()));
         XSSFSheet sheet = getSheet();
         double widthPx = 0;
         for (int col = anchor.getCol1(); col < anchor.getCol2(); col++) {
@@ -561,7 +558,8 @@ public final class XSSFDrawing extends POIXMLDocumentPart implements Drawing<XSS
         }
         long width = Units.pixelToEMU(MathUtil.safeDoubleToInt(widthPx));
         long height = Units.pixelToEMU(MathUtil.safeDoubleToInt(heightPx));
-        CTPositiveSize2D ext = xfrm.addNewExt();
+        // extents may be temporarily negative for one-cell anchors, hence the raw xml bean is used
+        var ext = xfrm.addNewExt();
         ext.setCx(width - anchor.getDx1() + anchor.getDx2());
         ext.setCy(height - anchor.getDy1() + anchor.getDy2());
 

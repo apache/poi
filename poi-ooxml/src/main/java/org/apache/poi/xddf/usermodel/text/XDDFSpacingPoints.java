@@ -33,6 +33,9 @@ public class XDDFSpacingPoints extends XDDFSpacing {
             spacing.unsetSpcPct();
         }
         spacing.setSpcPts(points);
+        // XmlBeans copies the element when it is attached, so operate on the
+        // stored copy from here on instead of the detached original
+        this.points = spacing.getSpcPts();
         setPoints(value);
     }
 

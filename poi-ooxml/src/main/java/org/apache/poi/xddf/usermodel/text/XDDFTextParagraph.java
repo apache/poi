@@ -17,12 +17,11 @@
 
 package org.apache.poi.xddf.usermodel.text;
 
+import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
-import java.util.Spliterator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -32,10 +31,13 @@ import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.LocaleUtil;
+import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFPositiveFixedPercentage;
 import org.apache.xmlbeans.QNameSet;
 import org.apache.xmlbeans.XmlObject;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
@@ -49,11 +51,11 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextSpacing;
  * is the highest level text separation mechanism.
  */
 @Beta
-public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
-    private XDDFTextBody _parent;
+public class XDDFTextParagraph {
+    protected final XDDFTextBody _parent;
     private XDDFParagraphProperties _properties;
-    private final CTTextParagraph _p;
-    private final ArrayList<XDDFTextRun> _runs;
+    protected final CTTextParagraph _p;
+    protected final ArrayList<XDDFTextRun> _runs;
 
     @Internal
     protected XDDFTextParagraph(CTTextParagraph paragraph, XDDFTextBody parent) {
@@ -65,23 +67,31 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
 
         for (XmlObject xo : paragraph.selectChildren(QNameSet.ALL)) {
             if (xo instanceof CTTextLineBreak ctTextLineBreak) {
-                _runs.add(new XDDFTextRun(ctTextLineBreak, this));
+                _runs.add(newTextRun(ctTextLineBreak));
             } else if (xo instanceof CTTextField ctTextField) {
-                _runs.add(new XDDFTextRun(ctTextField, this));
+                _runs.add(newTextRun(ctTextField));
             } else if (xo instanceof CTRegularTextRun ctRegularTextRun) {
-                _runs.add(new XDDFTextRun(ctRegularTextRun, this));
+                _runs.add(newTextRun(ctRegularTextRun));
             }
         }
+    }
 
-        addDefaultRunProperties();
-        addAfterLastRunProperties();
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public CTTextParagraph getXmlObject() {
+        return _p;
     }
 
     public void setText(String text) {
         // keep the properties of current last run
         XmlObject existing = null;
         if (!_runs.isEmpty()) {
-            existing = _runs.get(_runs.size() - 1).getProperties().copy();
+            CTTextCharacterProperties lastProps = _runs.get(_runs.size() - 1).getProperties();
+            if (lastProps != null) {
+                existing = lastProps.copy();
+            }
         }
         // remove all runs
         for (int i = _p.sizeOfBrArray() - 1; i >= 0; i--) {
@@ -100,6 +110,43 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         }
     }
 
+    /**
+     * Removes all runs from this paragraph, but keeps the paragraph properties
+     * and the character properties of the last run as end paragraph properties.
+     *
+     * @since 6.1.0
+     */
+    @Internal
+    public void clearButKeepProperties() {
+        // Capture the last run's properties before removing anything - _runs can
+        // include field-backed runs (<a:fld>, e.g. slide number/date placeholders),
+        // and reading from one after its underlying XML has already been removed
+        // throws XmlValueDisconnectedException. See
+        // https://github.com/apache/poi/issues/919
+        if (!_runs.isEmpty()) {
+            XDDFTextRun lastRun = _runs.get(_runs.size() - 1);
+            CTTextCharacterProperties cpOther = lastRun.getProperties();
+            if (cpOther != null) {
+                if (_p.isSetEndParaRPr()) {
+                    _p.unsetEndParaRPr();
+                }
+                CTTextCharacterProperties cp = _p.addNewEndParaRPr();
+                cp.set(cpOther);
+            }
+        }
+
+        for (int i = _p.sizeOfBrArray(); i > 0; i--) {
+            _p.removeBr(i - 1);
+        }
+        for (int i = _p.sizeOfFldArray(); i > 0; i--) {
+            _p.removeFld(i - 1);
+        }
+        for (int i = _p.sizeOfRArray(); i > 0; i--) {
+            _p.removeR(i - 1);
+        }
+        _runs.clear();
+    }
+
     public String getText() {
         StringBuilder out = new StringBuilder();
         for (XDDFTextRun r : _runs) {
@@ -112,21 +159,8 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         return _parent;
     }
 
-    public List<XDDFTextRun> getTextRuns() {
+    public List<? extends XDDFTextRun> getTextRuns() {
         return Collections.unmodifiableList(_runs);
-    }
-
-    @Override
-    public Iterator<XDDFTextRun> iterator() {
-        return _runs.iterator();
-    }
-
-    /**
-     * @since 5.2.0
-     */
-    @Override
-    public Spliterator<XDDFTextRun> spliterator() {
-        return _runs.spliterator();
     }
 
     /**
@@ -134,18 +168,27 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *
      * @return text run representing this line break ('\n').
      */
-    public XDDFTextRun appendLineBreak() {
+    public <T extends XDDFTextRun> T appendLineBreak() {
         CTTextLineBreak br = _p.addNewBr();
         // by default, line break has the font properties of the last text run
         for (XDDFTextRun tr : new IteratorIterable<>(new ReverseListIterator<>(_runs))) {
             CTTextCharacterProperties prevProps = tr.getProperties();
             // let's find one which is not undefined
             if (prevProps != null) {
-                br.setRPr((CTTextCharacterProperties) prevProps.copy());
+                CTTextCharacterProperties brProps = (CTTextCharacterProperties) prevProps.copy();
+                // don't copy hlink properties
+                if (brProps.isSetHlinkClick()) {
+                    brProps.unsetHlinkClick();
+                }
+                if (brProps.isSetHlinkMouseOver()) {
+                    brProps.unsetHlinkMouseOver();
+                }
+                br.setRPr(brProps);
                 break;
             }
         }
-        XDDFTextRun run = new XDDFTextRun(br, this);
+        @SuppressWarnings("unchecked")
+        T run = (T) newTextRun(br);
         _runs.add(run);
         return run;
     }
@@ -162,7 +205,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         f.setT(text);
         CTTextCharacterProperties rPr = f.addNewRPr();
         rPr.setLang(LocaleUtil.getUserLocale().toLanguageTag());
-        XDDFTextRun run = new XDDFTextRun(f, this);
+        XDDFTextRun run = newTextRun(f);
         _runs.add(run);
         return run;
     }
@@ -172,14 +215,52 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *
      * @return the new run of text.
      */
-    public XDDFTextRun appendRegularRun(String text) {
+    public <T extends XDDFTextRun> T appendRegularRun(String text) {
         CTRegularTextRun r = _p.addNewR();
         r.setT(text);
         CTTextCharacterProperties rPr = r.addNewRPr();
         rPr.setLang(LocaleUtil.getUserLocale().toLanguageTag());
-        XDDFTextRun run = new XDDFTextRun(r, this);
+        @SuppressWarnings("unchecked")
+        T run = (T) newTextRun(r);
         _runs.add(run);
         return run;
+    }
+
+    /**
+     * Creates the run wrapper for a regular text run.
+     * Subclasses override this to return their specific run implementations.
+     *
+     * @param run the XML run
+     * @return the run wrapper
+     * @since 6.1.0
+     */
+    @Internal
+    protected XDDFTextRun newTextRun(CTRegularTextRun run) {
+        return new XDDFTextRun(run, this);
+    }
+
+    /**
+     * Creates the run wrapper for a text field.
+     *
+     * @param run the XML text field
+     * @return the run wrapper
+     * @since 6.1.0
+     */
+    @Internal
+    protected XDDFTextRun newTextRun(CTTextField run) {
+        return new XDDFTextRun(run, this);
+    }
+
+    /**
+     * Creates the run wrapper for a line break.
+     *
+     * @param run the XML line break
+     * @return the run wrapper
+     * @since 6.1.0
+     */
+    @Internal
+    protected XDDFTextRun newTextRun(CTTextLineBreak run) {
+        return new XDDFTextRun(run, this);
     }
 
     /**
@@ -203,9 +284,30 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *            Use <code>null</code> to unset the indentation level.
      */
     public void setIndentationLevel(Integer level) {
-        if (_p.isSetPPr()) {
-            getProperties().setLevel(level);
+        if (level == null) {
+            if (_p.isSetPPr()) {
+                getProperties().setLevel(null);
+            }
+        } else {
+            getOrCreateProperties().setLevel(level);
         }
+    }
+
+    /**
+     * Sets the paragraph indentation using the raw OOXML level, i.e. the
+     * value stored in the {@code lvl} attribute (0-based).
+     *
+     * @param rawLevel the raw OOXML level, between 0 and 8
+     * @deprecated use {@link #setIndentationLevel(Integer)}, which is 1-based
+     * @since 6.1.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setIndentLevel(int rawLevel) {
+        if (rawLevel < 0 || 8 < rawLevel) {
+            throw new IllegalArgumentException("Minimum inclusive = 0. Maximum inclusive = 8, but was: " + rawLevel);
+        }
+        setIndentationLevel(rawLevel + 1);
     }
 
     /**
@@ -300,7 +402,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
 
     /**
      *
-     * @return the left margin, in points, of the paragraph.
+     * @return the left margin, in points, of the paragraph or null, if unset
      */
     public Double getMarginLeft() {
         return findDefinedParagraphProperty(
@@ -333,7 +435,7 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
 
     /**
      *
-     * @return the right margin, in points, of the paragraph.
+     * @return the right margin, in points, of the paragraph or null, if unset
      */
     public Double getMarginRight() {
         return findDefinedParagraphProperty(
@@ -391,52 +493,91 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
 
     /**
      * Returns the vertical line spacing that is to be used within a paragraph.
-     * This may be specified in two different ways, percentage spacing or font
-     * points spacing:
+     * This may be specified in two different ways, percentage spacing and font point spacing:
      * <p>
-     * If line spacing is a percentage of normal line height, result is instance
-     * of XDDFSpacingPercent. If line spacing is expressed in points, result is
-     * instance of XDDFSpacingPoints.
+     * If linespacing &gt;= 0, then linespacing is a percentage of normal line height.
+     * If linespacing &lt; 0, the absolute value of linespacing is the spacing in points
      * </p>
      *
-     * @return the vertical line spacing.
+     * @return the vertical line spacing or null, if unset.
      */
-    public XDDFSpacing getLineSpacing() {
+    public Double getLineSpacing(){
+        XDDFSpacing spacing = getLineSpacingObject();
+        Double lnSpc = null;
+        if (spacing != null) {
+            switch (spacing.getType()) {
+                case PERCENT:
+                    // the line space reduction is already applied by extractSpacing
+                    lnSpc = (double) ((XDDFSpacingPercent) spacing).getPercent();
+                    break;
+                case POINTS:
+                    lnSpc = - ((XDDFSpacingPoints) spacing).getPoints();
+                    break;
+            }
+        }
+        return lnSpc;
+    }
+
+    /**
+     * This element specifies the vertical line spacing that is to be used within a paragraph.
+     * This may be specified in two different ways, percentage spacing and font point spacing:
+     * <p>
+     * If linespacing &gt;= 0, then linespacing is a percentage of normal line height
+     * If linespacing &lt; 0, the absolute value of linespacing is the spacing in points
+     * </p>
+     * Examples:
+     * <pre><code>
+     *      // spacing will be 120% of the size of the largest text on each line
+     *      paragraph.setLineSpacing(120.0);
+     *
+     *      // spacing will be 200% of the size of the largest text on each line
+     *      paragraph.setLineSpacing(200.0);
+     *
+     *      // spacing will be 48 points
+     *      paragraph.setLineSpacing(-48.0);
+     * </code></pre>
+     *
+     * @param linespacing the vertical line spacing: a percentage of the normal
+     *                    line height if positive, points if negative, or
+     *                    {@code null} to unset
+     * @since 6.1.0
+     */
+    public void setLineSpacing(Double linespacing){
+        if (linespacing == null) setLineSpacingObject(null);
+        else if (linespacing >= 0)
+            setLineSpacingObject(new XDDFSpacingPercent(linespacing));
+        else
+            setLineSpacingObject(new XDDFSpacingPoints(-linespacing));
+    }
+
+    /**
+     * Sets the line spacing in points.
+     *
+     * @param points the line spacing in points, or {@code null} to unset
+     * @since 6.1.0
+     */
+    public void setLineSpacingPoints(Double points) {
+        setLineSpacingObject(points == null ? null : new XDDFSpacingPoints(points));
+    }
+
+    /**
+     * Sets the line spacing as a percentage of the normal line height.
+     *
+     * @param percent the percentage, where 100 means 100%, or {@code null} to unset
+     * @since 6.1.0
+     */
+    public void setLineSpacingPercent(Double percent) {
+        setLineSpacingObject(percent == null ? null : new XDDFSpacingPercent(percent));
+    }
+
+    private XDDFSpacing getLineSpacingObject() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetLnSpc,
                 CTTextParagraphProperties::getLnSpc)
             .map(this::extractSpacing).orElse(null);
-
     }
 
-    /**
-     * This element specifies the vertical line spacing that is to be used
-     * within a paragraph. This may be specified in two different ways,
-     * percentage spacing or font points spacing:
-     * <p>
-     * If spacing is instance of XDDFSpacingPercent, then line spacing is a
-     * percentage of normal line height. If spacing is instance of
-     * XDDFSpacingPoints, then line spacing is expressed in points.
-     * </p>
-     * Examples:
-     *
-     * <pre>
-     * <code>
-     *      // spacing will be 120% of the size of the largest text on each line
-     *      paragraph.setLineSpacing(new XDDFSpacingPercent(120));
-     *
-     *      // spacing will be 200% of the size of the largest text on each line
-     *      paragraph.setLineSpacing(new XDDFSpacingPercent(200));
-     *
-     *      // spacing will be 48 points
-     *      paragraph.setLineSpacing(new XDDFSpacingPoints(48.0));
-     * </code>
-     * </pre>
-     *
-     * @param linespacing
-     *            the vertical line spacing
-     */
-    public void setLineSpacing(XDDFSpacing linespacing) {
+    private void setLineSpacingObject(XDDFSpacing linespacing) {
         if (linespacing != null || _p.isSetPPr()) {
             getOrCreateProperties().setLineSpacing(linespacing);
         }
@@ -453,8 +594,9 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      * </p>
      *
      * @return the vertical white space before the paragraph.
+     * @since 6.1.0
      */
-    public XDDFSpacing getSpaceBefore() {
+    public XDDFSpacing getDrawingSpaceBefore() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetSpcBef,
                 CTTextParagraphProperties::getSpcBef)
@@ -485,11 +627,41 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *
      * @param spaceBefore
      *            the vertical white space before the paragraph.
+     * @since 6.1.0
      */
-    public void setSpaceBefore(XDDFSpacing spaceBefore) {
+    public void setDrawingSpaceBefore(XDDFSpacing spaceBefore) {
         if (spaceBefore != null || _p.isSetPPr()) {
             getOrCreateProperties().setSpaceBefore(spaceBefore);
         }
+    }
+
+    /**
+     * Sets the space before this paragraph in points.
+     *
+     * @param points the space in points, or {@code null} to unset
+     * @since 6.1.0
+     */
+    public void setSpaceBeforePoints(Double points) {
+        setDrawingSpaceBefore(points == null ? null : new XDDFSpacingPoints(points));
+    }
+
+    /**
+     * Sets the space before this paragraph as a percentage of the line height.
+     *
+     * @param percent the percentage, where 100 means 100%, or {@code null} to unset
+     * @since 6.1.0
+     */
+    public void setSpaceBeforePercent(Double percent) {
+        setDrawingSpaceBefore(percent == null ? null : new XDDFSpacingPercent(percent));
+    }
+
+    /**
+     * @return spacing before in points, or null if unset/not point-based
+     * @since 6.1.0
+     */
+    public Double getSpaceBeforePoints() {
+        XDDFSpacing spacing = getDrawingSpaceBefore();
+        return spacing instanceof XDDFSpacingPoints points ? points.getPoints() : null;
     }
 
     /**
@@ -503,8 +675,9 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      * </p>
      *
      * @return the vertical white space after the paragraph.
+     * @since 6.1.0
      */
-    public XDDFSpacing getSpaceAfter() {
+    public XDDFSpacing getDrawingSpaceAfter() {
         return findDefinedParagraphProperty(
                 CTTextParagraphProperties::isSetSpcAft,
                 CTTextParagraphProperties::getSpcAft)
@@ -535,11 +708,109 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *
      * @param spaceAfter
      *            the vertical white space after the paragraph.
+     * @since 6.1.0
      */
-    public void setSpaceAfter(XDDFSpacing spaceAfter) {
+    public void setDrawingSpaceAfter(XDDFSpacing spaceAfter) {
         if (spaceAfter != null || _p.isSetPPr()) {
             getOrCreateProperties().setSpaceAfter(spaceAfter);
         }
+    }
+
+    /**
+     * Sets the space after this paragraph in points.
+     *
+     * @param points the space in points, or {@code null} to unset
+     * @since 6.1.0
+     */
+    public void setSpaceAfterPoints(Double points) {
+        setDrawingSpaceAfter(points == null ? null : new XDDFSpacingPoints(points));
+    }
+
+    /**
+     * Sets the space after this paragraph as a percentage of the line height.
+     *
+     * @param percent the percentage, where 100 means 100%, or {@code null} to unset
+     * @since 6.1.0
+     */
+    public void setSpaceAfterPercent(Double percent) {
+        setDrawingSpaceAfter(percent == null ? null : new XDDFSpacingPercent(percent));
+    }
+
+    /**
+     * @return spacing after in points, or null if unset/not point-based
+     * @since 6.1.0
+     */
+    public Double getSpaceAfterPoints() {
+        XDDFSpacing spacing = getDrawingSpaceAfter();
+        return spacing instanceof XDDFSpacingPoints points ? points.getPoints() : null;
+    }
+
+    /**
+     * Returns the paragraph indentation using the raw OOXML level, i.e. the
+     * value stored in the {@code lvl} attribute (0-based).
+     *
+     * @return the raw OOXML level, 0 if unset
+     * @deprecated use {@link #getIndentationLevel()}, which is 1-based
+     * @since 6.1.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public int getIndentLevel() {
+        CTTextParagraphProperties pPr = _p.getPPr();
+        return pPr == null || !pPr.isSetLvl() ? 0 : pPr.getLvl();
+    }
+
+    /**
+     * @return the left margin (in points) of the paragraph or null, if unset
+     * @deprecated use {@link #getMarginLeft()} instead
+     * @since 6.1.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public Double getLeftMargin() {
+        return getMarginLeft();
+    }
+
+    /**
+     * @return the right margin (in points) of the paragraph or null, if unset
+     * @deprecated use {@link #getMarginRight()} instead
+     * @since 6.1.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public Double getRightMargin() {
+        return getMarginRight();
+    }
+
+    /**
+     * @param leftMargin the left margin (in points) or null to unset
+     * @deprecated use {@link #setMarginLeft(Double)} instead
+     * @since 6.1.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setLeftMargin(Double leftMargin) {
+        setMarginLeft(leftMargin);
+    }
+
+    /**
+     * @param rightMargin the right margin (in points) or null to unset
+     * @deprecated use {@link #setMarginRight(Double)} instead
+     * @since 6.1.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setRightMargin(Double rightMargin) {
+        setMarginRight(rightMargin);
+    }
+
+    /**
+     * @return the font of bullet characters within a given paragraph, or null
+     * @since 6.1.0
+     */
+    public String getBulletFontName() {
+        XDDFFont bulletFont = getDrawingBulletFont();
+        return bulletFont == null ? null : bulletFont.getTypeface();
     }
 
     /**
@@ -565,6 +836,30 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
     }
 
     /**
+     * Sets the bullet color from an AWT color.
+     * The opacity of the color is preserved as an alpha transform.
+     *
+     * @param color the bullet color, or {@code null} to unset
+     * @since 6.1.0
+     */
+    public void setBulletFontColor(Color color) {
+        if (color == null) {
+            getOrCreateBulletProperties().setBulletColor(null);
+            return;
+        }
+        getOrCreateBulletProperties().setBulletColor(
+            XDDFColor.from(new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()}));
+        if (color.getAlpha() < 255) {
+            // keep the opacity, DrawingML stores the alpha as a fraction between 0 and 1
+            CTColor buClr = _p.getPPr().getBuClr();
+            if (buClr != null && buClr.isSetSrgbClr()) {
+                XDDFPositiveFixedPercentage.of(buClr.getSrgbClr().addNewAlpha())
+                    .setValue(color.getAlpha() / 255.0d);
+            }
+        }
+    }
+
+    /**
      * Specifies the color to be used on bullet characters has to follow text
      * color within a given paragraph.
      */
@@ -573,11 +868,22 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
     }
 
     /**
+     * @return the character to be used in place of the standard bullet point
+     * @since 6.1.0
+     */
+    public String getBulletCharacter() {
+        return findDefinedParagraphProperty(
+            props -> props.isSetBuChar(),
+            props -> props.getBuChar().getChar()).orElse(null);
+    }
+
+    /**
      *
      * @return the font of bullet characters within a given paragraph. A
-     *         <code>null</code> value means to use the text font.
+     *         {@code null} value means to use the text font.
+     * @since 6.1.0
      */
-    public XDDFFont getBulletFont() {
+    public XDDFFont getDrawingBulletFont() {
         return findDefinedParagraphProperty(props -> props.isSetBuFont() || props.isSetBuFontTx(),
             props -> new XDDFParagraphBulletProperties(props).getBulletFont()).orElse(null);
     }
@@ -587,8 +893,9 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
      *
      * @param font
      *            the bullet font
+     * @since 6.1.0
      */
-    public void setBulletFont(XDDFFont font) {
+    public void setDrawingBulletFont(XDDFFont font) {
         if (font != null || _p.isSetPPr()) {
             getOrCreateBulletProperties().setBulletFont(font);
         }
@@ -642,13 +949,19 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         }
     }
 
-    public XDDFBulletStyle getBulletStyle() {
+    /**
+     * @since 6.1.0
+     */
+    public XDDFBulletStyle getDrawingBulletStyle() {
         return findDefinedParagraphProperty(
             props -> props.isSetBuAutoNum() || props.isSetBuBlip() || props.isSetBuChar() || props.isSetBuNone(),
             props -> new XDDFParagraphBulletProperties(props).getBulletStyle()).orElse(null);
     }
 
-    public void setBulletStyle(XDDFBulletStyle style) {
+    /**
+     * @since 6.1.0
+     */
+    public void setDrawingBulletStyle(XDDFBulletStyle style) {
         if (style != null || _p.isSetPPr()) {
             getOrCreateBulletProperties().setBulletStyle(style);
         }
@@ -706,21 +1019,33 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         }
     }
 
-    public XDDFTabStop addTabStop() {
+    /**
+     * @since 6.1.0
+     */
+    public XDDFTabStop addStop() {
         return getOrCreateProperties().addTabStop();
     }
 
-    public XDDFTabStop insertTabStop(int index) {
+    /**
+     * @since 6.1.0
+     */
+    public XDDFTabStop insertStop(int index) {
         return getOrCreateProperties().insertTabStop(index);
     }
 
-    public void removeTabStop(int index) {
+    /**
+     * @since 6.1.0
+     */
+    public void removeStop(int index) {
         if (_p.isSetPPr()) {
             getProperties().removeTabStop(index);
         }
     }
 
-    public XDDFTabStop getTabStop(int index) {
+    /**
+     * @since 6.1.0
+     */
+    public XDDFTabStop getStop(int index) {
         if (_p.isSetPPr()) {
             return getProperties().getTabStop(index);
         } else {
@@ -728,7 +1053,10 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         }
     }
 
-    public List<XDDFTabStop> getTabStops() {
+    /**
+     * @since 6.1.0
+     */
+    public List<XDDFTabStop> getStops() {
         if (_p.isSetPPr()) {
             return getProperties().getTabStops();
         } else {
@@ -736,7 +1064,10 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         }
     }
 
-    public int countTabStops() {
+    /**
+     * @since 6.1.0
+     */
+    public int countStops() {
         if (_p.isSetPPr()) {
             return getProperties().countTabStops();
         } else {
@@ -804,7 +1135,9 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
 
     private XDDFSpacing extractSpacing(CTTextSpacing spacing) {
         if (spacing.isSetSpcPct()) {
-            double scale = 1 - _parent.getBodyProperties().getAutoFit().getLineSpaceReduction() / 100_000.0;
+            double scale = _parent == null
+                ? 1
+                : 1 - _parent.getBodyProperties().getAutoFit().getLineSpaceReduction() / 100_000.0;
             return new XDDFSpacingPercent(spacing, spacing.getSpcPct(), scale);
         } else if (spacing.isSetSpcPts()) {
             return new XDDFSpacingPoints(spacing, spacing.getSpcPts());
@@ -813,7 +1146,9 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
     }
 
     private XDDFParagraphProperties getProperties() {
-        if (_properties == null) {
+        // the cached wrapper may point to a paragraph properties element that was
+        // removed in the meantime, e.g. when the paragraph content is replaced
+        if (_properties == null || _properties.getXmlObject() != _p.getPPr()) {
             _properties = new XDDFParagraphProperties(_p.getPPr());
         }
         return _properties;
@@ -832,7 +1167,9 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
             int level = _p.getPPr().isSetLvl() ? 1 + _p.getPPr().getLvl() : 0;
             return findDefinedParagraphProperty(isSet, getter, level);
         } else {
-            return _parent.findDefinedParagraphProperty(isSet, getter, 0);
+            return _parent == null
+                ? Optional.empty()
+                : _parent.findDefinedParagraphProperty(isSet, getter, 0);
         }
     }
 
@@ -842,7 +1179,9 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         if (props != null && isSet.test(props)) {
             return Optional.ofNullable(getter.apply(props));
         } else {
-            return _parent.findDefinedParagraphProperty(isSet, getter, level);
+            return _parent == null
+                ? Optional.empty()
+                : _parent.findDefinedParagraphProperty(isSet, getter, level);
         }
     }
 
@@ -852,7 +1191,9 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
             int level = _p.getPPr().isSetLvl() ? 1 + _p.getPPr().getLvl() : 0;
             return findDefinedRunProperty(isSet, getter, level);
         } else {
-            return _parent.findDefinedRunProperty(isSet, getter, 0);
+            return _parent == null
+                ? Optional.empty()
+                : _parent.findDefinedRunProperty(isSet, getter, 0);
         }
     }
 
@@ -862,7 +1203,9 @@ public class XDDFTextParagraph implements Iterable<XDDFTextRun> {
         if (props != null && isSet.test(props)) {
             return Optional.ofNullable(getter.apply(props));
         } else {
-            return _parent.findDefinedRunProperty(isSet, getter, level);
+            return _parent == null
+                ? Optional.empty()
+                : _parent.findDefinedRunProperty(isSet, getter, level);
         }
     }
 }

@@ -30,16 +30,16 @@ import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackageRelationshipTypes;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.MathUtil;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObject;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObjectData;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.apache.poi.xddf.usermodel.chart.XDDFChart;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.drawingml.x2006.chart.CTTitle;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBody;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrameNonVisual;
 
@@ -119,27 +119,20 @@ public final class XSLFChart extends XDDFChart {
         CTGraphicalObjectFrame frame = CTGraphicalObjectFrame.Factory.newInstance();
         CTGraphicalObjectFrameNonVisual nvGr = frame.addNewNvGraphicFramePr();
 
-        CTNonVisualDrawingProps cnv = nvGr.addNewCNvPr();
+        var cnv = nvGr.addNewCNvPr();
         cnv.setName("Chart " + shapeId);
         cnv.setId(shapeId);
         nvGr.addNewCNvGraphicFramePr().addNewGraphicFrameLocks().setNoGrp(true);
         nvGr.addNewNvPr();
 
-        CTTransform2D xfrm = frame.addNewXfrm();
+        var xfrm = XDDFTransform2D.of(frame.addNewXfrm());
+        xfrm.setOffset(new XDDFPoint2D(
+                MathUtil.safeDoubleToInt(anchor.getX()), MathUtil.safeDoubleToInt(anchor.getY())));
+        xfrm.setExtension(new XDDFPositiveSize2D(
+                MathUtil.safeDoubleToInt(anchor.getWidth()), MathUtil.safeDoubleToInt(anchor.getHeight())));
 
-        CTPoint2D off = xfrm.addNewOff();
-        off.setX(MathUtil.safeDoubleToInt(anchor.getX()));
-        off.setY(MathUtil.safeDoubleToInt(anchor.getY()));
-
-        CTPositiveSize2D ext = xfrm.addNewExt();
-        ext.setCx(MathUtil.safeDoubleToInt(anchor.getWidth()));
-        ext.setCy(MathUtil.safeDoubleToInt(anchor.getHeight()));
-
-        xfrm.setExt(ext);
-        xfrm.setOff(off);
-
-        CTGraphicalObjectData gr = frame.addNewGraphic().addNewGraphicData();
-        try (XmlCursor grCur = gr.newCursor()) {
+        XDDFGraphicalObjectData gr = XDDFGraphicalObject.of(frame.addNewGraphic()).getOrCreateGraphicData();
+        try (XmlCursor grCur = gr.getXmlObject().newCursor()) {
             grCur.toNextToken();
             grCur.beginElement(new QName(CHART_URI, "chart"));
             grCur.insertAttributeWithValue("id", PackageRelationshipTypes.CORE_PROPERTIES_ECMA376_NS, rID);

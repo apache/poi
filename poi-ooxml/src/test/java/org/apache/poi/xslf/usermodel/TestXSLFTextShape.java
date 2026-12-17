@@ -23,6 +23,7 @@ import static org.apache.poi.xslf.usermodel.TestXSLFSimpleShape.getSpPr;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -48,9 +49,11 @@ import org.apache.poi.sl.usermodel.TextRun;
 import org.apache.poi.sl.usermodel.TextRun.FieldType;
 import org.apache.poi.sl.usermodel.TextShape;
 import org.apache.poi.sl.usermodel.VerticalAlignment;
+import org.apache.poi.util.LocaleUtil;
 import org.apache.poi.xddf.usermodel.text.XDDFBodyProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
+import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.apache.poi.xslf.XSLFTestDataSamples;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -59,6 +62,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextAlignType;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPlaceholder;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 import org.openxmlformats.schemas.presentationml.x2006.main.STPlaceholderType;
 
 class TestXSLFTextShape {
@@ -742,7 +746,9 @@ class TestXSLFTextShape {
             assertEquals(TextAlign.LEFT, paragraph.getTextAlign());
 
             // level 5: text properties are defined in the text run
-            CTTextParagraphProperties lv5PPr = paragraph.getXmlObject().addNewPPr();
+            CTTextParagraphProperties lv5PPr = paragraph.getXmlObject().isSetPPr()
+                ? paragraph.getXmlObject().getPPr()
+                : paragraph.getXmlObject().addNewPPr();
             CTTextCharacterProperties lv5CPr = textRun.getRPr(false);
             lv5CPr.setSz(3600);
             assertEquals(36.0, textRun.getFontSize(), 0);
@@ -999,9 +1005,105 @@ class TestXSLFTextShape {
             // check metro shapes on slides
             Shape<?, ?> sh = ppt.getSlides().get(1).getShapes().get(3);
             XSLFAutoShape xsh = (XSLFAutoShape) sh.getClass().getMethod("getMetroShape").invoke(sh);
-            String textExp = " ___ ___ ___ ________ __  _______ ___  ___________  __________ __ _____ ___ ___ ___ _______ ____ ______ ___________  _____________ ___ _______ ______  ____ ______ __ ___________  __________ ___ _________  _____ ________ __________  ___ _______ __________ ";
+            // the first paragraph is bulleted, so the bullet character is part of the text
+            String textExp = "n  ___ ___ ___ ________ __  _______ ___  ___________  __________ __ _____ ___ ___ ___ _______ ____ ______ ___________  _____________ ___ _______ ______  ____ ______ __ ___________  __________ ___ _________  _____ ________ __________  ___ _______ __________ ";
             textAct = xsh.getText();
             assertEquals(textExp, textAct);
+        }
+    }
+
+    @Test
+    void textBodySharesParagraphInstances() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFTextShape sh = ppt.createSlide().createAutoShape();
+            XSLFTextParagraph p1 = sh.addNewTextParagraph();
+            XSLFTextParagraph p2 = sh.addNewTextParagraph();
+
+            XDDFTextBody body = sh.getTextBody();
+            assertNotNull(body);
+            assertSame(p1, body.getParagraph(0));
+            assertSame(p2, body.getParagraph(1));
+            assertSame(p1, sh.getTextParagraphs().get(0));
+            // repeated access is stable
+            assertSame(body.getParagraph(0), body.getParagraph(0));
+
+            // paragraphs added through the text body are visible through the shape
+            XDDFTextParagraph p3 = body.addNewParagraph();
+            assertInstanceOf(XSLFTextParagraph.class, p3);
+            assertEquals(3, sh.getTextParagraphs().size());
+            assertSame(p3, sh.getTextParagraphs().get(2));
+
+            // paragraphs removed through the text body are removed from the shape
+            body.removeParagraph(0);
+            assertEquals(2, sh.getTextParagraphs().size());
+            assertSame(p2, sh.getTextParagraphs().get(0));
+        }
+    }
+
+    @Test
+    void textBodyCreatesXslfTypes() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFTextShape sh = ppt.createSlide().createAutoShape();
+            // force the "no text body" state
+            CTShape xmlShape = (CTShape) sh.getXmlObject();
+            if (xmlShape.isSetTxBody()) {
+                xmlShape.unsetTxBody();
+            }
+
+            // the public getter must not create the XML text body
+            assertNull(sh.getTextBody());
+            assertEquals(0, sh.getTextParagraphs().size());
+
+            XSLFTextParagraph p = sh.addNewTextParagraph();
+            XDDFTextBody body = sh.getTextBody();
+            assertNotNull(body);
+            assertSame(p, body.getParagraph(0));
+            assertInstanceOf(XSLFTextRun.class, p.appendRegularRun("x"));
+
+            XDDFTextParagraph added = body.addNewParagraph();
+            assertInstanceOf(XSLFTextParagraph.class, added);
+            assertInstanceOf(XSLFTextRun.class, added.appendRegularRun("y"));
+        }
+    }
+
+    @Test
+    void tableCellTextBodyCreatesCellTypes() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFTable tab = ppt.createSlide().createTable(1, 1);
+            XSLFTableCell cell = tab.getCell(0, 0);
+            XSLFTextParagraph first = cell.addNewTextParagraph();
+            XDDFTextBody body = cell.getTextBody();
+            assertNotNull(body);
+            assertSame(first, body.getParagraph(0));
+
+            XDDFTextParagraph p = body.addNewParagraph();
+            assertEquals("XSLFCellTextParagraph", p.getClass().getSimpleName());
+            assertEquals("XSLFCellTextRun", p.appendRegularRun("x").getClass().getSimpleName());
+        }
+    }
+
+    @Test
+    void clearTextKeepsFirstParagraph() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFTextShape sh = ppt.createSlide().createAutoShape();
+            sh.setText("first\nsecond\nthird");
+            assertEquals(3, sh.getTextParagraphs().size());
+
+            sh.clearText();
+            assertEquals(1, sh.getTextParagraphs().size());
+            assertEquals("", sh.getTextParagraphs().get(0).getText());
+            assertEquals("", sh.getText());
+        }
+    }
+
+    @Test
+    void setTextReturnsRunAndUsesUserLocale() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFTextShape sh = ppt.createSlide().createAutoShape();
+            XSLFTextRun run = sh.setText("Hello");
+            assertNotNull(run);
+            assertEquals(LocaleUtil.getUserLocale().toLanguageTag(), run.getLanguage().toLanguageTag());
+            assertEquals("Hello", sh.getText());
         }
     }
 }

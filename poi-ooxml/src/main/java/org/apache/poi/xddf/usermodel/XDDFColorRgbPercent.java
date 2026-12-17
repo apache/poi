@@ -36,6 +36,7 @@ public class XDDFColorRgbPercent extends XDDFColor {
         setRed(red);
         setGreen(green);
         setBlue(blue);
+        container.setScrgbClr(this.color);
     }
 
     @Internal

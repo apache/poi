@@ -17,6 +17,7 @@
 
 package org.apache.poi.xddf.usermodel;
 
+import java.awt.Color;
 import java.util.Locale;
 
 import org.apache.poi.util.Beta;
@@ -32,6 +33,7 @@ public class XDDFColorRgbBinary extends XDDFColor {
     public XDDFColorRgbBinary(byte[] color) {
         this(CTSRgbColor.Factory.newInstance(), CTColor.Factory.newInstance());
         setValue(color);
+        container.setSrgbClr(this.color);
     }
 
     @Internal
@@ -60,10 +62,36 @@ public class XDDFColorRgbBinary extends XDDFColor {
     }
 
     public String toRGBHex() {
-        StringBuilder sb = new StringBuilder(6);
-        for (byte b: color.getVal()) {
+        StringBuilder sb = new StringBuilder(8);
+        for (byte b: getValue()) {
             sb.append(String.format(Locale.ROOT, "%02X", b));
         }
         return sb.toString().toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public Color toAWTColor() {
+        byte[] rgb = getValue();
+        if (rgb == null) {
+            return null;
+        }
+        final Color awtColor;
+        if (rgb.length == 3) {
+            awtColor = new Color(0xFF & rgb[0], 0xFF & rgb[1], 0xFF & rgb[2]);
+        } else {
+            return new Color(0xFF & rgb[1], 0xFF & rgb[2], 0xFF & rgb[3], 0xFF & rgb[0]);
+        }
+        if (color.sizeOfAlphaArray() == 0) {
+            return awtColor;
+        }
+        // apply the alpha transforms, DrawingML stores them as a fraction between 0 and 1
+        double alpha = 1.0;
+        for (var percentage : color.getAlphaArray()) {
+            alpha *= XDDFPositiveFixedPercentage.of(percentage).getValue();
+        }
+        return new Color(awtColor.getRed(), awtColor.getGreen(), awtColor.getBlue(),
+            Math.max(0, Math.min(255, (int) Math.round(alpha * 255d))));
     }
 }

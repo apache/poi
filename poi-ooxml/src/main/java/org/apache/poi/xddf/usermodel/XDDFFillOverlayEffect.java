@@ -15,31 +15,44 @@
    limitations under the License.
 ==================================================================== */
 
-package org.apache.poi.xddf.usermodel.text;
+package org.apache.poi.xddf.usermodel;
 
-import java.util.HashMap;
+import org.apache.poi.util.Beta;
+import org.apache.poi.util.Internal;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTFillOverlayEffect;
 
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextCapsType;
+/**
+ * A fill overlay effect.
+ *
+ * @since 6.1.0
+ */
+@Beta
+public class XDDFFillOverlayEffect {
+    private final CTFillOverlayEffect effect;
 
-public enum CapsType {
-    ALL(STTextCapsType.ALL),
-    NONE(STTextCapsType.NONE),
-    SMALL(STTextCapsType.SMALL);
-
-    final STTextCapsType.Enum underlying;
-
-    CapsType(STTextCapsType.Enum caps) {
-        this.underlying = caps;
+    @Internal
+    public XDDFFillOverlayEffect(CTFillOverlayEffect effect) {
+        this.effect = effect;
     }
 
-    private static final HashMap<STTextCapsType.Enum, CapsType> reverse = new HashMap<>();
-    static {
-        for (CapsType value : values()) {
-            reverse.put(value.underlying, value);
-        }
+    @Internal
+    public CTFillOverlayEffect getXmlObject() {
+        return effect;
     }
 
-    static CapsType valueOf(STTextCapsType.Enum caps) {
-        return reverse.get(caps);
+    public BlendMode getBlendMode() {
+        return BlendMode.valueOf(effect.getBlend());
+    }
+
+    public void setBlendMode(BlendMode mode) {
+        effect.setBlend(mode.underlying);
+    }
+
+    public XDDFFillProperties getFillProperties() {
+        return XDDFFillChoice.get(effect);
+    }
+
+    public void setFillProperties(XDDFFillProperties properties) {
+        XDDFFillChoice.set(effect, properties);
     }
 }

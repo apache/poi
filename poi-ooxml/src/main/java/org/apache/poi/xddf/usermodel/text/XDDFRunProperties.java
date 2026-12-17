@@ -18,9 +18,11 @@
 package org.apache.poi.xddf.usermodel.text;
 
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import org.apache.poi.common.usermodel.fonts.FontGroup;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
@@ -36,6 +38,13 @@ import org.apache.poi.xddf.usermodel.XDDFNoFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFPatternFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFPictureFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
+import org.apache.xmlbeans.XmlObject;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTGradientFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTNoFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTPatternFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 
@@ -92,13 +101,15 @@ public class XDDFRunProperties {
 
     public void setFontSize(Double size) {
         if (size != null && (size < 1 || 400 < size)) {
-            throw new IllegalArgumentException("Minimum inclusive = 1. Maximum inclusive = 400.");
+            throw new IllegalArgumentException("Minimum inclusive = 1. Maximum inclusive = 400, but was: " + size);
         }
 
         update(props::isSetSz, props::unsetSz, props::setSz, size == null ? null : MathUtil.safeDoubleToInt(100 * size));
     }
 
     public void setFillProperties(XDDFFillProperties properties) {
+        // copy before unsetting: the unset disconnects the object if it is the current fill
+        XmlObject xml = properties == null ? null : properties.getXmlObject().copy();
         if (props.isSetBlipFill()) {
             props.unsetBlipFill();
         }
@@ -120,24 +131,24 @@ public class XDDFRunProperties {
         if (properties == null) {
             return;
         }
-        if (properties instanceof XDDFGradientFillProperties xprops) {
-            props.setGradFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFGroupFillProperties xprops) {
-            props.setGrpFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFNoFillProperties xprops) {
-            props.setNoFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFPatternFillProperties xprops) {
-            props.setPattFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFPictureFillProperties xprops) {
-            props.setBlipFill(xprops.getXmlObject());
-        } else if (properties instanceof XDDFSolidFillProperties xprops) {
-            props.setSolidFill(xprops.getXmlObject());
+        if (properties instanceof XDDFGradientFillProperties) {
+            props.setGradFill((CTGradientFillProperties) xml);
+        } else if (properties instanceof XDDFGroupFillProperties) {
+            props.setGrpFill((CTGroupFillProperties) xml);
+        } else if (properties instanceof XDDFNoFillProperties) {
+            props.setNoFill((CTNoFillProperties) xml);
+        } else if (properties instanceof XDDFPatternFillProperties) {
+            props.setPattFill((CTPatternFillProperties) xml);
+        } else if (properties instanceof XDDFPictureFillProperties) {
+            props.setBlipFill((CTBlipFillProperties) xml);
+        } else if (properties instanceof XDDFSolidFillProperties) {
+            props.setSolidFill((CTSolidColorFillProperties) xml);
         }
     }
 
     public void setCharacterKerning(Double kerning) {
         if (kerning != null && (kerning < 0 || 4000 < kerning)) {
-            throw new IllegalArgumentException("Minimum inclusive = 0. Maximum inclusive = 4000.");
+            throw new IllegalArgumentException("Minimum inclusive = 0. Maximum inclusive = 4000, but was: " + kerning);
         }
 
         update(props::isSetKern, props::unsetKern, props::setKern, kerning == null ? null : MathUtil.safeDoubleToInt(100 * kerning));
@@ -145,41 +156,93 @@ public class XDDFRunProperties {
 
     public void setCharacterSpacing(Double spacing) {
         if (spacing != null && (spacing < -4000 || 4000 < spacing)) {
-            throw new IllegalArgumentException("Minimum inclusive = -4000. Maximum inclusive = 4000.");
+            throw new IllegalArgumentException("Minimum inclusive = -4000. Maximum inclusive = 4000, but was: " + spacing);
         }
 
-        update(props::isSetSpc, props::unsetSpc, props::setSpc, spacing == null ? null : MathUtil.safeDoubleToInt(100 * spacing));
+        update(props::isSetSpc, props::unsetSpc, props::setSpc, (spacing == null || spacing == 0.0) ? null : MathUtil.safeDoubleToInt(100 * spacing));
     }
 
-    public void setFonts(XDDFFont[] fonts) {
-        for (XDDFFont font : fonts) {
-            CTTextFont xml = font.getXmlObject();
-            switch (font.getGroup()) {
-            case COMPLEX_SCRIPT:
-                update(props::isSetCs, props::unsetCs, props::setCs, xml);
-                break;
-            case EAST_ASIAN:
-                update(props::isSetEa, props::unsetEa, props::setEa, xml);
-                break;
-            case LATIN:
-                update(props::isSetLatin, props::unsetLatin, props::setLatin, xml);
-                break;
-            case SYMBOL:
-                update(props::isSetSym, props::unsetSym, props::setSym, xml);
-                break;
-            }
+    /**
+     * Sets the typeface of the font for the given font group.
+     *
+     * @param group the font group
+     * @param typeface the typeface, a {@code null} value unsets the font for the group
+     * @since 6.1.0
+     */
+    public void setFont(FontGroup group, String typeface) {
+        Objects.requireNonNull(group, "group");
+        if (typeface == null) {
+            unsetFont(group);
+        } else {
+            getOrCreateFont(group).setTypeface(typeface);
         }
+    }
+
+    /**
+     * Unsets the font for the given font group.
+     *
+     * @param group the font group
+     * @since 6.1.0
+     */
+    public void unsetFont(FontGroup group) {
+        Objects.requireNonNull(group, "group");
+        switch (group) {
+        case COMPLEX_SCRIPT:
+            if (props.isSetCs()) {
+                props.unsetCs();
+            }
+            break;
+        case EAST_ASIAN:
+            if (props.isSetEa()) {
+                props.unsetEa();
+            }
+            break;
+        case LATIN:
+            if (props.isSetLatin()) {
+                props.unsetLatin();
+            }
+            break;
+        case SYMBOL:
+            if (props.isSetSym()) {
+                props.unsetSym();
+            }
+            break;
+        }
+    }
+
+    /**
+     * Returns the font for the given font group, creating it if necessary.
+     *
+     * @param group the font group
+     * @return the font xml object
+     * @since 6.1.0
+     */
+    @Internal
+    public CTTextFont getOrCreateFont(FontGroup group) {
+        Objects.requireNonNull(group, "group");
+        return switch (group) {
+            case COMPLEX_SCRIPT -> props.isSetCs() ? props.getCs() : props.addNewCs();
+            case EAST_ASIAN -> props.isSetEa() ? props.getEa() : props.addNewEa();
+            case LATIN -> props.isSetLatin() ? props.getLatin() : props.addNewLatin();
+            case SYMBOL -> props.isSetSym() ? props.getSym() : props.addNewSym();
+        };
     }
 
     public void setUnderline(UnderlineType underline) {
         update(props::isSetU, props::unsetU, props::setU, underline == null ? null : underline.underlying);
     }
 
-    public void setStrikeThrough(StrikeType strike) {
+    /**
+     * @since 6.1.0
+     */
+    public void setStrikethrough(StrikeType strike) {
         update(props::isSetStrike, props::unsetStrike, props::setStrike, strike == null ? null : strike.underlying);
     }
 
-    public void setCapitals(CapsType caps) {
+    /**
+     * @since 6.1.0
+     */
+    public void setCapitals(CapitalsType caps) {
         update(props::isSetCap, props::unsetCap, props::setCap, caps == null ? null : caps.underlying);
     }
 

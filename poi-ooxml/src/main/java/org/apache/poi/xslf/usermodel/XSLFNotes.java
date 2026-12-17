@@ -27,6 +27,7 @@ import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.sl.usermodel.Notes;
 import org.apache.poi.util.Beta;
+import org.apache.poi.xddf.usermodel.XDDFColorMapping;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommonSlideData;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesSlide;
@@ -105,6 +106,22 @@ implements Notes<XSLFShape,XSLFTextParagraph> {
             }
         }
         return tp;
+    }
+
+    /**
+     * @return the color mapping override, or null if these notes inherit the master mapping
+     * @since 6.1.0
+     */
+    public XDDFColorMapping getColorMappingOverride() {
+        return getColorMappingOverride(_notes.getClrMapOvr());
+    }
+
+    /**
+     * @return the color mapping override, creating one if these notes inherit the master mapping
+     * @since 6.1.0
+     */
+    public XDDFColorMapping getOrCreateColorMappingOverride() {
+        return getOrCreateColorMappingOverride(_notes.getClrMapOvr(), _notes::addNewClrMapOvr);
     }
 
     @Override

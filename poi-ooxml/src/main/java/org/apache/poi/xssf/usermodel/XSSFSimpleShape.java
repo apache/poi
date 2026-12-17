@@ -17,55 +17,44 @@
 
 package org.apache.poi.xssf.usermodel;
 
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Spliterator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import org.apache.poi.hssf.util.HSSFColor;
 import org.apache.poi.ss.usermodel.SimpleShape;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
-import org.apache.poi.util.MathUtil;
+import org.apache.poi.xddf.usermodel.PresetGeometry;
 import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.XDDFColorRgbBinary;
 import org.apache.poi.xddf.usermodel.XDDFFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
+import org.apache.poi.xddf.usermodel.text.AnchorType;
 import org.apache.poi.xddf.usermodel.text.TextContainer;
+import org.apache.poi.xddf.usermodel.text.TextVerticalType;
+import org.apache.poi.xddf.usermodel.text.TextWrappingType;
+import org.apache.poi.xddf.usermodel.text.UnderlineType;
+import org.apache.poi.xddf.usermodel.text.XDDFBodyProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFRunProperties;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBody;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBodyProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraphProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextAnchoringType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextHorzOverflowType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextUnderlineType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextVertOverflowType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextVerticalType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextWrappingType;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShape;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShapeNonVisual;
-import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTRElt;
-import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTRPrElt;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.STUnderlineValues;
 
 /**
@@ -77,11 +66,8 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
     /**
      * The text body containing the paragraphs for this shape.
      */
-    private final XDDFTextBody _textBody;
-    /**
-     * List of the paragraphs that make up the text in this shape
-     */
-    private final List<XSSFTextParagraph> _paragraphs;
+    private XDDFTextBody _textBody;
+
     /**
      * A default instance of CTShape used for creating new shapes.
      */
@@ -96,20 +82,11 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
         this.drawing = drawing;
         this.ctShape = ctShape;
 
-        _paragraphs = new ArrayList<>();
-
-        // initialize any existing paragraphs - this will be the default body
-        // paragraph in a new shape,
+        // initialize the text body wrapper - the paragraphs are created on demand
+        // from the default body paragraph in a new shape,
         // or existing paragraphs that have been loaded from the file
         CTTextBody body = ctShape.getTxBody();
-        if (body == null) {
-            _textBody = null;
-        } else {
-            _textBody = new XDDFTextBody(this, body);
-            for (CTTextParagraph p : body.getPArray()) {
-                _paragraphs.add(new XSSFTextParagraph(p, ctShape));
-            }
-        }
+        _textBody = body == null ? null : new XSSFTextBody(this, body);
     }
 
     /**
@@ -120,23 +97,18 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
             CTShape shape = CTShape.Factory.newInstance();
 
             CTShapeNonVisual nv = shape.addNewNvSpPr();
-            CTNonVisualDrawingProps nvp = nv.addNewCNvPr();
+            var nvp = nv.addNewCNvPr();
             nvp.setId(1);
             nvp.setName("Shape 1");
             nv.addNewCNvSpPr();
 
-            CTShapeProperties sp = shape.addNewSpPr();
-            CTTransform2D t2d = sp.addNewXfrm();
-            CTPositiveSize2D p1 = t2d.addNewExt();
-            p1.setCx(0);
-            p1.setCy(0);
-            CTPoint2D p2 = t2d.addNewOff();
-            p2.setX(0);
-            p2.setY(0);
-
-            CTPresetGeometry2D geom = sp.addNewPrstGeom();
-            geom.setPrst(STShapeType.RECT);
-            geom.addNewAvLst();
+            var spPr = shape.addNewSpPr();
+            var props = new XDDFShapeProperties(spPr);
+            var t2d = props.getOrCreateTransform2D();
+            t2d.setExtension(new XDDFPositiveSize2D(0, 0));
+            t2d.setOffset(new XDDFPoint2D(0, 0));
+            props.getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.RECTANGLE);
+            spPr.getPrstGeom().addNewAvLst();
 
             XDDFTextBody body = new XDDFTextBody(null, shape.addNewTxBody());
             XDDFTextParagraph p = body.initialize();
@@ -155,9 +127,59 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
         return ctShape;
     }
 
+    /**
+     * Returns the text body of this shape, or {@code null} if the shape has no text body.
+     * The text body is cached, so repeated calls return the same instance.
+     *
+     * @return the text body or {@code null}
+     */
     @Beta
     public XDDFTextBody getTextBody() {
+        CTTextBody txBody = ctShape.getTxBody();
+        if (txBody == null) {
+            return null;
+        }
+        if (_textBody == null || _textBody.getXmlObject() != txBody) {
+            _textBody = new XSSFTextBody(this, txBody);
+        }
         return _textBody;
+    }
+
+    /**
+     * Returns the text body of this shape, creating the underlying XML text body if necessary.
+     *
+     * @return the text body
+     */
+    private XSSFTextBody getOrCreateTextBody() {
+        if (ctShape.getTxBody() == null) {
+            ctShape.addNewTxBody();
+        }
+        return (XSSFTextBody) getTextBody();
+    }
+
+    /**
+     * Returns the text body of this shape, creating and initializing it if necessary.
+     *
+     * @return the text body
+     */
+    private XSSFTextBody getOrCreateInitializedTextBody() {
+        final boolean created = ctShape.getTxBody() == null;
+        XSSFTextBody body = getOrCreateTextBody();
+        if (created) {
+            body.initializeProperties();
+        }
+        return body;
+    }
+
+    /**
+     * Creates the text paragraph wrapper for the given XML paragraph.
+     *
+     * @param p the XML paragraph
+     * @return the text paragraph
+     * @since 6.1.0
+     */
+    protected XSSFTextParagraph newTextParagraph(CTTextParagraph p) {
+        return new XSSFTextParagraph(p, this);
     }
 
     protected void setXfrm(CTTransform2D t2d) {
@@ -166,7 +188,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
 
     @Override
     public Iterator<XSSFTextParagraph> iterator() {
-        return _paragraphs.iterator();
+        return getTextParagraphs().iterator();
     }
 
     /**
@@ -174,7 +196,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      */
     @Override
     public Spliterator<XSSFTextParagraph> spliterator() {
-        return _paragraphs.spliterator();
+        return getTextParagraphs().spliterator();
     }
 
     /**
@@ -184,260 +206,19 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      * @return text contained within this shape or empty string
      */
     public String getText() {
-        final int MAX_LEVELS = 9;
-        StringBuilder out = new StringBuilder();
-        List<Integer> levelCount = new ArrayList<>(MAX_LEVELS); // maximum 9
-                                                                // levels
-        // initialise the levelCount array - this maintains a record of the
-        // numbering to be used at each level
-        for (int k = 0; k < MAX_LEVELS; k++) {
-            levelCount.add(0);
-        }
-
-        for (int i = 0; i < _paragraphs.size(); i++) {
-            if (out.length() > 0) {
-                out.append('\n');
-            }
-            XSSFTextParagraph p = _paragraphs.get(i);
-
-            final String pText = p.getText();
-            if (p.isBullet() && !pText.isEmpty()) {
-
-                int level = Math.min(p.getLevel(), MAX_LEVELS - 1);
-
-                if (p.isBulletAutoNumber()) {
-                    i = processAutoNumGroup(i, level, levelCount, out);
-                } else {
-                    // indent appropriately for the level
-                    for (int j = 0; j < level; j++) {
-                        out.append('\t');
-                    }
-                    String character = p.getBulletCharacter();
-                    out.append(!character.isEmpty() ? character + " " : "- ");
-                    out.append(pText);
-                }
-            } else {
-                out.append(pText);
-
-                // this paragraph is not a bullet, so reset the count array
-                for (int k = 0; k < MAX_LEVELS; k++) {
-                    levelCount.set(k, 0);
-                }
-            }
-        }
-
-        return out.toString();
-    }
-
-    /**
-     *
-     */
-    private int processAutoNumGroup(int index, int level, List<Integer> levelCount, StringBuilder out) {
-        XSSFTextParagraph p = _paragraphs.get(index);
-
-        // The rules for generating the auto numbers are as follows. If the
-        // following paragraph is also
-        // an auto-number, has the same type/scheme (and startAt if defined on
-        // this paragraph) then they are
-        // considered part of the same group. An empty bullet paragraph is
-        // counted as part of the same
-        // group but does not increment the count for the group. A change of
-        // type, startAt or the paragraph
-        // not being a bullet resets the count for that level to 1.
-
-        // first auto-number paragraph so initialise to 1 or the bullets startAt
-        // if present
-        int startAt = p.getBulletAutoNumberStart();
-        ListAutoNumber scheme = p.getBulletAutoNumberScheme();
-        if (levelCount.get(level) == 0) {
-            levelCount.set(level, startAt == 0 ? 1 : startAt);
-        }
-        // indent appropriately for the level
-        for (int j = 0; j < level; j++) {
-            out.append('\t');
-        }
-        final String pText = p.getText();
-        if (!pText.isEmpty()) {
-            out.append(getBulletPrefix(scheme, levelCount.get(level)));
-            out.append(pText);
-        }
-        while (true) {
-            XSSFTextParagraph nextp = (index + 1) == _paragraphs.size() ? null : _paragraphs.get(index + 1);
-            if (nextp == null) {
-                break; // out of paragraphs
-            }
-            if (!(nextp.isBullet() && p.isBulletAutoNumber())) {
-                break; // not an auto-number bullet
-            }
-            if (nextp.getLevel() > level) {
-                // recurse into the new level group
-                if (out.length() > 0) {
-                    out.append('\n');
-                }
-                index = processAutoNumGroup(index + 1, nextp.getLevel(), levelCount, out);
-                continue; // restart the loop given the new index
-            } else if (nextp.getLevel() < level) {
-                break; // changed level
-            }
-            ListAutoNumber nextScheme = nextp.getBulletAutoNumberScheme();
-            int nextStartAt = nextp.getBulletAutoNumberStart();
-
-            if (nextScheme == scheme && nextStartAt == startAt) {
-                // bullet is valid, so increment i
-                ++index;
-                if (out.length() > 0) {
-                    out.append('\n');
-                }
-                // indent for the level
-                for (int j = 0; j < level; j++) {
-                    out.append('\t');
-                }
-                // check for empty text - only output a bullet if there is text,
-                // but it is still part of the group
-                final String npText = nextp.getText();
-                if (!npText.isEmpty()) {
-                    // increment the count for this level
-                    levelCount.set(level, levelCount.get(level) + 1);
-                    out.append(getBulletPrefix(nextScheme, levelCount.get(level)));
-                    out.append(npText);
-                }
-            } else {
-                // something doesn't match so stop
-                break;
-            }
-        }
-        // end of the group so reset the count for this level
-        levelCount.set(level, 0);
-
-        return index;
-    }
-
-    /**
-     * Returns a string containing an appropriate prefix for an auto-numbering
-     * bullet
-     *
-     * @param scheme
-     *            the auto-numbering scheme used by the bullet
-     * @param value
-     *            the value of the bullet
-     * @return appropriate prefix for an auto-numbering bullet
-     */
-    private String getBulletPrefix(ListAutoNumber scheme, int value) {
-        StringBuilder out = new StringBuilder();
-
-        switch (scheme) {
-        case ALPHA_LC_PARENT_BOTH:
-        case ALPHA_LC_PARENT_R:
-            if (scheme == ListAutoNumber.ALPHA_LC_PARENT_BOTH) {
-                out.append('(');
-            }
-            out.append(valueToAlpha(value).toLowerCase(Locale.ROOT));
-            out.append(')');
-            break;
-        case ALPHA_UC_PARENT_BOTH:
-        case ALPHA_UC_PARENT_R:
-            if (scheme == ListAutoNumber.ALPHA_UC_PARENT_BOTH) {
-                out.append('(');
-            }
-            out.append(valueToAlpha(value));
-            out.append(')');
-            break;
-        case ALPHA_LC_PERIOD:
-            out.append(valueToAlpha(value).toLowerCase(Locale.ROOT));
-            out.append('.');
-            break;
-        case ALPHA_UC_PERIOD:
-            out.append(valueToAlpha(value));
-            out.append('.');
-            break;
-        case ARABIC_PARENT_BOTH:
-        case ARABIC_PARENT_R:
-            if (scheme == ListAutoNumber.ARABIC_PARENT_BOTH) {
-                out.append('(');
-            }
-            out.append(value);
-            out.append(')');
-            break;
-        case ARABIC_PERIOD:
-            out.append(value);
-            out.append('.');
-            break;
-        case ARABIC_PLAIN:
-            out.append(value);
-            break;
-        case ROMAN_LC_PARENT_BOTH:
-        case ROMAN_LC_PARENT_R:
-            if (scheme == ListAutoNumber.ROMAN_LC_PARENT_BOTH) {
-                out.append('(');
-            }
-            out.append(valueToRoman(value).toLowerCase(Locale.ROOT));
-            out.append(')');
-            break;
-        case ROMAN_UC_PARENT_BOTH:
-        case ROMAN_UC_PARENT_R:
-            if (scheme == ListAutoNumber.ROMAN_UC_PARENT_BOTH) {
-                out.append('(');
-            }
-            out.append(valueToRoman(value));
-            out.append(')');
-            break;
-        case ROMAN_LC_PERIOD:
-            out.append(valueToRoman(value).toLowerCase(Locale.ROOT));
-            out.append('.');
-            break;
-        case ROMAN_UC_PERIOD:
-            out.append(valueToRoman(value));
-            out.append('.');
-            break;
-        default:
-            out.append('\u2022'); // can't set the font to wingdings so use the
-                                  // default bullet character
-            break;
-        }
-        out.append(" ");
-        return out.toString();
-    }
-
-    /**
-     * Convert an integer to its alpha equivalent e.g. 1 = A, 2 = B, 27 = AA etc
-     */
-    private String valueToAlpha(int value) {
-        StringBuilder alpha = new StringBuilder();
-        int modulo;
-        while (value > 0) {
-            modulo = (value - 1) % 26;
-            alpha.append((char) (65 + modulo));
-            value = (value - modulo) / 26;
-        }
-        alpha.reverse();
-        return alpha.toString();
-    }
-
-    private static String[] _romanChars = new String[] { "M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V",
-            "IV", "I" };
-    private static int[] _romanAlphaValues = new int[] { 1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1 };
-
-    /**
-     * Convert an integer to its roman equivalent e.g. 1 = I, 9 = IX etc
-     */
-    private String valueToRoman(int value) {
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; value > 0 && i < _romanChars.length; i++) {
-            while (_romanAlphaValues[i] <= value) {
-                out.append(_romanChars[i]);
-                value -= _romanAlphaValues[i];
-            }
-        }
-        return out.toString();
+        XDDFTextBody body = getTextBody();
+        return body == null ? "" : body.getText();
     }
 
     /**
      * Clear all text from this shape
      */
     public void clearText() {
-        _paragraphs.clear();
-        CTTextBody txBody = ctShape.getTxBody();
-        txBody.setPArray(null); // remove any existing paragraphs
+        XDDFTextBody body = getTextBody();
+        if (body != null) {
+            // remove the text, but keep the first paragraph's properties
+            body.clearText();
+        }
     }
 
     /**
@@ -448,9 +229,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      *            string representing the paragraph text
      */
     public void setText(String text) {
-        clearText();
-
-        addNewTextParagraph().addNewTextRun().setText(text);
+        getOrCreateInitializedTextBody().setText(text);
     }
 
     /**
@@ -461,38 +240,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      *            rich text string representing the paragraph text
      */
     public void setText(XSSFRichTextString str) {
-
-        XSSFWorkbook wb = (XSSFWorkbook) getDrawing().getParent().getParent();
-        str.setStylesTableReference(wb.getStylesSource());
-
-        CTTextParagraph p = CTTextParagraph.Factory.newInstance();
-        if (str.numFormattingRuns() == 0) {
-            CTRegularTextRun r = p.addNewR();
-            CTTextCharacterProperties rPr = r.addNewRPr();
-            rPr.setLang("en-US");
-            rPr.setSz(1100);
-            r.setT(str.getString());
-
-        } else {
-            for (CTRElt lt : str.getCTRst().getRArray()) {
-                CTRPrElt ltPr = lt.getRPr();
-                if (ltPr == null) {
-                    ltPr = lt.addNewRPr();
-                }
-
-                CTRegularTextRun r = p.addNewR();
-                CTTextCharacterProperties rPr = r.addNewRPr();
-                rPr.setLang("en-US");
-
-                applyAttributes(ltPr, rPr);
-
-                r.setT(lt.getT());
-            }
-        }
-
-        clearText();
-        ctShape.getTxBody().setPArray(new CTTextParagraph[] { p });
-        _paragraphs.add(new XSSFTextParagraph(ctShape.getTxBody().getPArray(0), ctShape));
+        getOrCreateInitializedTextBody().setText(str);
     }
 
     /**
@@ -502,7 +250,11 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      * @return text paragraphs in this shape
      */
     public List<XSSFTextParagraph> getTextParagraphs() {
-        return _paragraphs;
+        XDDFTextBody body = getTextBody();
+        if (body == null) {
+            return Collections.emptyList();
+        }
+        return ((XSSFTextBody) body).getParagraphs();
     }
 
     /**
@@ -511,11 +263,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      * @return created paragraph run
      */
     public XSSFTextParagraph addNewTextParagraph() {
-        CTTextBody txBody = ctShape.getTxBody();
-        CTTextParagraph p = txBody.addNewP();
-        XSSFTextParagraph paragraph = new XSSFTextParagraph(p, ctShape);
-        _paragraphs.add(paragraph);
-        return paragraph;
+        return getOrCreateInitializedTextBody().addNewParagraph();
     }
 
     /**
@@ -524,9 +272,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      * @return created paragraph run
      */
     public XSSFTextParagraph addNewTextParagraph(String text) {
-        XSSFTextParagraph paragraph = addNewTextParagraph();
-        paragraph.addNewTextRun().setText(text);
-        return paragraph;
+        return getOrCreateInitializedTextBody().addNewParagraph(text);
     }
 
     /**
@@ -536,39 +282,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      * @return created paragraph run
      */
     public XSSFTextParagraph addNewTextParagraph(XSSFRichTextString str) {
-        CTTextBody txBody = ctShape.getTxBody();
-        CTTextParagraph p = txBody.addNewP();
-
-        if (str.numFormattingRuns() == 0) {
-            CTRegularTextRun r = p.addNewR();
-            CTTextCharacterProperties rPr = r.addNewRPr();
-            rPr.setLang("en-US");
-            rPr.setSz(1100);
-            r.setT(str.getString());
-
-        } else {
-            for (CTRElt lt : str.getCTRst().getRArray()) {
-                CTRPrElt ltPr = lt.getRPr();
-                if (ltPr == null) {
-                    ltPr = lt.addNewRPr();
-                }
-
-                CTRegularTextRun r = p.addNewR();
-                CTTextCharacterProperties rPr = r.addNewRPr();
-                rPr.setLang("en-US");
-
-                applyAttributes(ltPr, rPr);
-
-                r.setT(lt.getT());
-            }
-        }
-
-        // Note: the XSSFTextParagraph constructor will create its required
-        // XSSFTextRuns from the provided CTTextParagraph
-        XSSFTextParagraph paragraph = new XSSFTextParagraph(p, ctShape);
-        _paragraphs.add(paragraph);
-
-        return paragraph;
+        return getOrCreateInitializedTextBody().addNewParagraph(str);
     }
 
     /**
@@ -586,7 +300,8 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
                     bodyPr.unsetHorzOverflow();
                 }
             } else {
-                bodyPr.setHorzOverflow(STTextHorzOverflowType.Enum.forInt(overflow.ordinal() + 1));
+                XDDFBodyProperties.of(bodyPr).setHorizontalOverflow(
+                    org.apache.poi.xddf.usermodel.text.TextHorizontalOverflow.valueOf(overflow.name()));
             }
         }
     }
@@ -621,7 +336,8 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
                     bodyPr.unsetVertOverflow();
                 }
             } else {
-                bodyPr.setVertOverflow(STTextVertOverflowType.Enum.forInt(overflow.ordinal() + 1));
+                XDDFBodyProperties.of(bodyPr).setVerticalOverflow(
+                    org.apache.poi.xddf.usermodel.text.TextVerticalOverflow.valueOf(overflow.name()));
             }
         }
     }
@@ -656,7 +372,13 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
                     bodyPr.unsetAnchor();
                 }
             } else {
-                bodyPr.setAnchor(STTextAnchoringType.Enum.forInt(anchor.ordinal() + 1));
+                XDDFBodyProperties.of(bodyPr).setAnchoring(switch (anchor) {
+                    case TOP -> AnchorType.TOP;
+                    case CENTER -> AnchorType.CENTER;
+                    case BOTTOM -> AnchorType.BOTTOM;
+                    case JUSTIFY -> AnchorType.JUSTIFIED;
+                    case DISTRIBUTED -> AnchorType.DISTRIBUTED;
+                });
             }
         }
     }
@@ -691,7 +413,12 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
                     bodyPr.unsetVert();
                 }
             } else {
-                bodyPr.setVert(STTextVerticalType.Enum.forInt(orientation.ordinal() + 1));
+                XDDFBodyProperties.of(bodyPr).setVerticalType(switch (orientation) {
+                    case HORIZONTAL -> TextVerticalType.HORIZONTAL;
+                    case VERTICAL -> TextVerticalType.VERTICAL;
+                    case VERTICAL_270 -> TextVerticalType.VERTICAL_270;
+                    case STACKED -> TextVerticalType.WORD_ART_VERTICAL;
+                });
             }
         }
     }
@@ -704,9 +431,14 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
     public TextDirection getTextDirection() {
         CTTextBodyProperties bodyPr = ctShape.getTxBody().getBodyPr();
         if (bodyPr != null) {
-            STTextVerticalType.Enum val = bodyPr.getVert();
+            TextVerticalType val = XDDFBodyProperties.of(bodyPr).getVerticalType();
             if (val != null) {
-                return TextDirection.values()[val.intValue() - 1];
+                return switch (val) {
+                    case VERTICAL, EAST_ASIAN_VERTICAL, MONGOLIAN_VERTICAL -> TextDirection.VERTICAL;
+                    case VERTICAL_270 -> TextDirection.VERTICAL_270;
+                    case WORD_ART_VERTICAL, WORD_ART_VERTICAL_RTL -> TextDirection.STACKED;
+                    default -> TextDirection.HORIZONTAL;
+                };
             }
         }
         return TextDirection.HORIZONTAL;
@@ -854,7 +586,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
         CTTextBodyProperties bodyPr = ctShape.getTxBody().getBodyPr();
         if (bodyPr != null) {
             if (bodyPr.isSetWrap()) {
-                return bodyPr.getWrap() == STTextWrappingType.SQUARE;
+                return XDDFBodyProperties.of(bodyPr).getTextWrapping() == TextWrappingType.SQUARE;
             }
         }
         return true;
@@ -868,7 +600,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
     public void setWordWrap(boolean wrap) {
         CTTextBodyProperties bodyPr = ctShape.getTxBody().getBodyPr();
         if (bodyPr != null) {
-            bodyPr.setWrap(wrap ? STTextWrappingType.SQUARE : STTextWrappingType.NONE);
+            XDDFBodyProperties.of(bodyPr).setTextWrapping(wrap ? TextWrappingType.SQUARE : TextWrappingType.NONE);
         }
     }
 
@@ -934,7 +666,7 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      * @see org.apache.poi.ss.usermodel.ShapeTypes
      */
     public int getShapeType() {
-        return ctShape.getSpPr().getPrstGeom().getPrst().intValue();
+        return getDrawingShapeProperties().getPresetGeometry2D().getGeometry().getOoxmlId();
     }
 
     /**
@@ -946,65 +678,15 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
      * @see org.apache.poi.ss.usermodel.ShapeTypes
      */
     public void setShapeType(int type) {
-        ctShape.getSpPr().getPrstGeom().setPrst(STShapeType.Enum.forInt(type));
+        PresetGeometry preset = PresetGeometry.fromOoxmlId(type);
+        if (preset != null) {
+            getDrawingShapeProperties().getOrCreatePresetGeometry2D().setGeometry(preset);
+        }
     }
 
     @Override
     protected CTShapeProperties getShapeProperties() {
         return ctShape.getSpPr();
-    }
-
-    /**
-     * org.openxmlformats.schemas.spreadsheetml.x2006.main.CTRPrElt to
-     * org.openxmlformats.schemas.drawingml.x2006.main.CTFont adapter
-     */
-    private static void applyAttributes(CTRPrElt pr, CTTextCharacterProperties rPr) {
-
-        if (pr.sizeOfBArray() > 0) {
-            rPr.setB(pr.getBArray(0).getVal());
-        }
-        if (pr.sizeOfUArray() > 0) {
-            STUnderlineValues.Enum u1 = pr.getUArray(0).getVal();
-            if (u1 == STUnderlineValues.SINGLE) {
-                rPr.setU(STTextUnderlineType.SNG);
-            } else if (u1 == STUnderlineValues.DOUBLE) {
-                rPr.setU(STTextUnderlineType.DBL);
-            } else if (u1 == STUnderlineValues.NONE) {
-                rPr.setU(STTextUnderlineType.NONE);
-            }
-        }
-        if (pr.sizeOfIArray() > 0) {
-            rPr.setI(pr.getIArray(0).getVal());
-        }
-
-        if (pr.sizeOfRFontArray() > 0) {
-            CTTextFont rFont = rPr.isSetLatin() ? rPr.getLatin() : rPr.addNewLatin();
-            rFont.setTypeface(pr.getRFontArray(0).getVal());
-        }
-
-        if (pr.sizeOfSzArray() > 0) {
-            int sz = MathUtil.safeDoubleToInt(pr.getSzArray(0).getVal() * 100);
-            rPr.setSz(sz);
-        }
-
-        if (pr.sizeOfColorArray() > 0) {
-            CTSolidColorFillProperties fill = rPr.isSetSolidFill() ? rPr.getSolidFill() : rPr.addNewSolidFill();
-            org.openxmlformats.schemas.spreadsheetml.x2006.main.CTColor xlsColor = pr.getColorArray(0);
-            if (xlsColor.isSetRgb()) {
-                CTSRgbColor clr = fill.isSetSrgbClr() ? fill.getSrgbClr() : fill.addNewSrgbClr();
-                clr.setVal(xlsColor.getRgb());
-            } else if (xlsColor.isSetIndexed()) {
-                HSSFColor indexed = HSSFColor.getIndexHash().get(Math.toIntExact(xlsColor.getIndexed()));
-                if (indexed != null) {
-                    byte[] rgb = new byte[3];
-                    rgb[0] = (byte) indexed.getTriplet()[0];
-                    rgb[1] = (byte) indexed.getTriplet()[1];
-                    rgb[2] = (byte) indexed.getTriplet()[2];
-                    CTSRgbColor clr = fill.isSetSrgbClr() ? fill.getSrgbClr() : fill.addNewSrgbClr();
-                    clr.setVal(rgb);
-                }
-            }
-        }
     }
 
     @Override
@@ -1020,14 +702,14 @@ public class XSSFSimpleShape extends XSSFShape implements Iterable<XSSFTextParag
     @Override
     public <R> Optional<R> findDefinedParagraphProperty(Predicate<CTTextParagraphProperties> isSet,
         Function<CTTextParagraphProperties, R> getter) {
-        // TODO Auto-generated method stub
+        // spreadsheet text has no master/theme style hierarchy beyond the text body
         return Optional.empty();
     }
 
     @Override
     public <R> Optional<R> findDefinedRunProperty(Predicate<CTTextCharacterProperties> isSet,
         Function<CTTextCharacterProperties, R> getter) {
-        // TODO Auto-generated method stub
+        // spreadsheet text has no master/theme style hierarchy beyond the text body
         return Optional.empty();
     }
 }

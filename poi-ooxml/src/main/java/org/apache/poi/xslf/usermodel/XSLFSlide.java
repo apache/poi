@@ -34,12 +34,11 @@ import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.sl.usermodel.Slide;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.NotImplemented;
+import org.apache.poi.xddf.usermodel.XDDFColorMapping;
+import org.apache.poi.xddf.usermodel.XDDFGroupShapeProperties;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
 import org.apache.xmlbeans.XmlException;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackground;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTComment;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommonSlideData;
@@ -95,26 +94,18 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
         CTGroupShape spTree = cSld.addNewSpTree();
 
         CTGroupShapeNonVisual nvGrpSpPr = spTree.addNewNvGrpSpPr();
-        CTNonVisualDrawingProps cnvPr = nvGrpSpPr.addNewCNvPr();
+        var cnvPr = nvGrpSpPr.addNewCNvPr();
         cnvPr.setId(1);
         cnvPr.setName("");
         nvGrpSpPr.addNewCNvGrpSpPr();
         nvGrpSpPr.addNewNvPr();
 
-        CTGroupShapeProperties grpSpr = spTree.addNewGrpSpPr();
-        CTGroupTransform2D xfrm = grpSpr.addNewXfrm();
-        CTPoint2D off = xfrm.addNewOff();
-        off.setX(0);
-        off.setY(0);
-        CTPositiveSize2D ext = xfrm.addNewExt();
-        ext.setCx(0);
-        ext.setCy(0);
-        CTPoint2D choff = xfrm.addNewChOff();
-        choff.setX(0);
-        choff.setY(0);
-        CTPositiveSize2D chExt = xfrm.addNewChExt();
-        chExt.setCx(0);
-        chExt.setCy(0);
+        var grpProps = new XDDFGroupShapeProperties(spTree.addNewGrpSpPr());
+        var xfrm = grpProps.getOrCreateGroupTransform2D();
+        xfrm.setOffset(new XDDFPoint2D(0, 0));
+        xfrm.setExtension(new XDDFPositiveSize2D(0, 0));
+        xfrm.setChildOffset(new XDDFPoint2D(0, 0));
+        xfrm.setChildExtension(new XDDFPositiveSize2D(0, 0));
         ctSlide.addNewClrMapOvr().addNewMasterClrMapping();
         return ctSlide;
     }
@@ -433,6 +424,22 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
     public String getSlideName() {
         final CTCommonSlideData cSld = getXmlObject().getCSld();
         return cSld.isSetName() ? cSld.getName() : "Slide"+getSlideNumber();
+    }
+
+    /**
+     * @return the color mapping override, or null if this slide inherits the master mapping
+     * @since 6.1.0
+     */
+    public XDDFColorMapping getColorMappingOverride() {
+        return getColorMappingOverride(_slide.getClrMapOvr());
+    }
+
+    /**
+     * @return the color mapping override, creating one if this slide inherits the master mapping
+     * @since 6.1.0
+     */
+    public XDDFColorMapping getOrCreateColorMappingOverride() {
+        return getOrCreateColorMappingOverride(_slide.getClrMapOvr(), _slide::addNewClrMapOvr);
     }
 
     @Override

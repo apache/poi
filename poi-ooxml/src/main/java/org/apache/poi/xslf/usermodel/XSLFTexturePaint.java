@@ -22,10 +22,8 @@ import java.awt.geom.Point2D;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 import org.apache.poi.ooxml.POIXMLDocumentPart;
-import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
@@ -36,30 +34,35 @@ import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.util.Dimension2DDouble;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.Units;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTDuotoneEffect;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTRelativeRect;
+import org.apache.poi.xddf.usermodel.RectangleAlignment;
+import org.apache.poi.xddf.usermodel.TileFlipMode;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFColorSchemeBased;
+import org.apache.poi.xddf.usermodel.XDDFDuotoneEffect;
+import org.apache.poi.xddf.usermodel.XDDFPicture;
+import org.apache.poi.xddf.usermodel.XDDFPictureFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFRelativeRectangle;
+import org.apache.poi.xddf.usermodel.XDDFTileInfoProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTileInfoProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.STPercentage;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTileFlipMode;
 
 @Internal
 public class XSLFTexturePaint implements PaintStyle.TexturePaint {
     private final XSLFShape shape;
-    private final CTBlipFillProperties blipFill;
+    private final XDDFPictureFillProperties blipFill;
     private final PackagePart parentPart;
-    private final CTBlip blip;
+    private final XDDFPicture blip;
     private final CTSchemeColor phClr;
     private final XSLFTheme theme;
     private final XSLFSheet sheet;
 
-    public XSLFTexturePaint(final XSLFShape shape, final CTBlipFillProperties blipFill, final PackagePart parentPart, CTSchemeColor phClr, final XSLFTheme theme, final XSLFSheet sheet) {
+    /**
+     * @since 6.1.0
+     */
+    public XSLFTexturePaint(final XSLFShape shape, final XDDFPictureFillProperties blipFill, final PackagePart parentPart, CTSchemeColor phClr, final XSLFTheme theme, final XSLFSheet sheet) {
         this.shape = shape;
         this.blipFill = blipFill;
         this.parentPart = parentPart;
-        blip = blipFill.getBlip();
+        blip = blipFill.getPicture();
         this.phClr = phClr;
         this.theme = theme;
         this.sheet = sheet;
@@ -67,7 +70,7 @@ public class XSLFTexturePaint implements PaintStyle.TexturePaint {
 
 
     private PackagePart getPart() throws InvalidFormatException {
-        String blipId = blip.getEmbed();
+        String blipId = blip.getEmbedId();
         if (shape.getParent() != null && shape.getParent() instanceof XSLFDiagram.XSLFDiagramGroupShape) {
             XSLFDiagram.XSLFDiagramGroupShape diagramGroupShape = (XSLFDiagram.XSLFDiagramGroupShape) shape.getParent();
             POIXMLDocumentPart documentPart = diagramGroupShape.getRelationById(blipId);
@@ -90,7 +93,7 @@ public class XSLFTexturePaint implements PaintStyle.TexturePaint {
 
     @Override
     public String getContentType() {
-        if (blip == null || !blip.isSetEmbed() || blip.getEmbed().isEmpty()) {
+        if (blip == null || blip.getEmbedId() == null || blip.getEmbedId().isEmpty()) {
             return null;
         }
         //TODO map content-type
@@ -103,69 +106,73 @@ public class XSLFTexturePaint implements PaintStyle.TexturePaint {
 
     @Override
     public int getAlpha() {
-        return (blip.sizeOfAlphaModFixArray() > 0)
-                ? POIXMLUnits.parsePercent(blip.getAlphaModFixArray(0).xgetAmt())
-                : 100000;
+        Integer alpha = blip.getAlpha();
+        return alpha == null ? 100000 : alpha;
     }
 
     @Override
     public boolean isRotatedWithShape() {
-        return !blipFill.isSetRotWithShape() || blipFill.getRotWithShape();
+        Boolean rotating = blipFill.isRotatingWithShape();
+        return rotating == null || rotating;
     }
 
     @Override
     public Dimension2D getScale() {
-        CTTileInfoProperties tile = blipFill.getTile();
+        XDDFTileInfoProperties tile = blipFill.getTileInfoProperties();
         return (tile == null) ? null : new Dimension2DDouble(
-                tile.isSetSx() ? POIXMLUnits.parsePercent(tile.xgetSx())/100_000. : 1,
-                tile.isSetSy() ? POIXMLUnits.parsePercent(tile.xgetSy())/100_000. : 1);
+                tile.getSx() == null ? 1 : tile.getSx()/100_000.,
+                tile.getSy() == null ? 1 : tile.getSy()/100_000.);
     }
 
     @Override
     public Point2D getOffset() {
-        CTTileInfoProperties tile = blipFill.getTile();
+        XDDFTileInfoProperties tile = blipFill.getTileInfoProperties();
         return (tile == null) ? null : new Point2D.Double(
-                tile.isSetTx() ? Units.toPoints(POIXMLUnits.parseLength(tile.xgetTx())) : 0,
-                tile.isSetTy() ? Units.toPoints(POIXMLUnits.parseLength(tile.xgetTy())) : 0);
+                tile.getTx() == null ? 0 : Units.toPoints(tile.getTx()),
+                tile.getTy() == null ? 0 : Units.toPoints(tile.getTy()));
     }
 
     @Override
     public PaintStyle.FlipMode getFlipMode() {
-        CTTileInfoProperties tile = blipFill.getTile();
-        return switch (tile == null || tile.getFlip() == null ? STTileFlipMode.INT_NONE : tile.getFlip().intValue()) {
-            case STTileFlipMode.INT_X -> FlipMode.X;
-            case STTileFlipMode.INT_Y -> FlipMode.Y;
-            case STTileFlipMode.INT_XY -> FlipMode.XY;
+        XDDFTileInfoProperties tile = blipFill.getTileInfoProperties();
+        TileFlipMode flip = tile == null || tile.getFlipMode() == null ? TileFlipMode.NONE : tile.getFlipMode();
+        return switch (flip) {
+            case X -> FlipMode.X;
+            case Y -> FlipMode.Y;
+            case XY -> FlipMode.XY;
             default -> FlipMode.NONE;
         };
     }
 
     @Override
     public PaintStyle.TextureAlignment getAlignment() {
-        CTTileInfoProperties tile = blipFill.getTile();
-        return (tile == null || !tile.isSetAlgn()) ? null
-                : PaintStyle.TextureAlignment.fromOoxmlId(tile.getAlgn().toString());
+        XDDFTileInfoProperties tile = blipFill.getTileInfoProperties();
+        RectangleAlignment alignment = tile == null ? null : tile.getAlignment();
+        return alignment == null ? null : PaintStyle.TextureAlignment.fromOoxmlId(alignment.getOoxmlName());
     }
 
     @Override
     public Insets2D getInsets() {
-        return getRectVal(blipFill.getSrcRect());
+        return getRectVal(blipFill.getSourceRectangle());
     }
 
     @Override
     public Insets2D getStretch() {
-        return getRectVal(blipFill.isSetStretch() ? blipFill.getStretch().getFillRect() : null);
+        return getRectVal(blipFill.getStetchInfoProperties() == null
+                ? null : blipFill.getStetchInfoProperties().getFillRectangle());
     }
 
     @Override
     public List<ColorStyle> getDuoTone() {
-        if (blip.sizeOfDuotoneArray() == 0) {
+        List<XDDFDuotoneEffect> duoEffects = blip.getDuotoneEffects();
+        if (duoEffects.isEmpty()) {
             return null;
         }
         List<ColorStyle> colors = new ArrayList<>();
-        CTDuotoneEffect duoEff = blip.getDuotoneArray(0);
-        for (CTSchemeColor phClrDuo : duoEff.getSchemeClrArray()) {
-            colors.add(new XSLFColor(phClrDuo, theme, phClr, sheet).getColorStyle());
+        for (XDDFColor color : duoEffects.get(0).getColors()) {
+            if (color instanceof XDDFColorSchemeBased scheme) {
+                colors.add(new XSLFColor(scheme.getSchemeColor(), theme, phClr, sheet).getColorStyle());
+            }
         }
         return colors;
     }
@@ -175,16 +182,16 @@ public class XSLFTexturePaint implements PaintStyle.TexturePaint {
         return shape;
     }
 
-    private static Insets2D getRectVal(CTRelativeRect rect) {
+    private static Insets2D getRectVal(XDDFRelativeRectangle rect) {
         return rect == null ? null : new Insets2D(
-            getRectVal(rect::isSetT, rect::xgetT),
-            getRectVal(rect::isSetL, rect::xgetL),
-            getRectVal(rect::isSetB, rect::xgetB),
-            getRectVal(rect::isSetR, rect::xgetR)
+            getRectVal(rect.getTop()),
+            getRectVal(rect.getLeft()),
+            getRectVal(rect.getBottom()),
+            getRectVal(rect.getRight())
         );
     }
 
-    private static int getRectVal(Supplier<Boolean> isSet, Supplier<STPercentage> val) {
-        return isSet.get() ? POIXMLUnits.parsePercent(val.get()) : 0;
+    private static int getRectVal(Integer val) {
+        return val == null ? 0 : val;
     }
 }

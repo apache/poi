@@ -31,6 +31,14 @@ public class XDDFTransform2D {
         this.transform = transform;
     }
 
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public static XDDFTransform2D of(CTTransform2D transform) {
+        return transform == null ? null : new XDDFTransform2D(transform);
+    }
+
     @Internal
     protected CTTransform2D getXmlObject() {
         return transform;

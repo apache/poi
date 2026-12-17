@@ -19,16 +19,21 @@ package org.apache.poi.xslf.draw.geom;
 
 import org.apache.poi.sl.draw.geom.AdjustHandle;
 import org.apache.poi.util.Beta;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFAdjustHandleXY;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTXYAdjustHandle;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFAdjustHandleXY} instead
  */
 @Beta
-public class XSLFXYAdjustHandle implements AdjustHandle {
-    final CTXYAdjustHandle xobj;
+@Deprecated
+@Removal(version = "8.0.0")
+public class XSLFXYAdjustHandle extends XDDFAdjustHandleXY implements AdjustHandle {
     public XSLFXYAdjustHandle(CTXYAdjustHandle xobj) {
-        this.xobj = xobj;
+        super(xobj);
     }
 
     // define more getter/setter when needed

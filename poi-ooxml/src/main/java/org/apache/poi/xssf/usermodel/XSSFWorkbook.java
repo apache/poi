@@ -2282,7 +2282,7 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
      * @deprecated use getExternalLinksTables() instead
      */
     @Deprecated
-    @Removal(version = "7.0.0")
+    @Removal(version = "8.0.0")
     @Internal
     public List<ExternalLinksTable> getExternalLinksTable() {
         // needs to be the live copy because unfortunately we don't have APIs to

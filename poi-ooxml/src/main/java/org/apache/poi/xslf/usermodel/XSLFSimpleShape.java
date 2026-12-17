@@ -21,10 +21,10 @@ package org.apache.poi.xslf.usermodel;
 
 import java.awt.Color;
 import java.awt.geom.Rectangle2D;
+import java.util.Optional;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
-import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.sl.draw.DrawPaint;
 import org.apache.poi.sl.draw.geom.CustomGeometry;
@@ -43,15 +43,41 @@ import org.apache.poi.sl.usermodel.StrokeStyle.LineCap;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineCompound;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
 import org.apache.poi.util.Beta;
-import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Units;
-import org.apache.poi.xslf.draw.geom.XSLFCustomGeometry;
+import org.apache.poi.xddf.usermodel.CompoundLine;
+import org.apache.poi.xddf.usermodel.LineEndLength;
+import org.apache.poi.xddf.usermodel.LineEndType;
+import org.apache.poi.xddf.usermodel.LineEndWidth;
+import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.PresetLineDash;
+import org.apache.poi.xddf.usermodel.XDDFCustomGeometry2D;
+import org.apache.poi.xddf.usermodel.XDDFEffectList;
+import org.apache.poi.xddf.usermodel.XDDFEffectStyle;
+import org.apache.poi.xddf.usermodel.XDDFGeometryGuide;
+import org.apache.poi.xddf.usermodel.XDDFLineProperties;
+import org.apache.poi.xddf.usermodel.XDDFLineStyleList;
+import org.apache.poi.xddf.usermodel.XDDFOuterShadowEffect;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFPresetGeometry2D;
+import org.apache.poi.xddf.usermodel.XDDFPresetLineDash;
+import org.apache.poi.xddf.usermodel.XDDFShapeStyle;
+import org.apache.poi.xddf.usermodel.XDDFStyleMatrix;
+import org.apache.poi.xddf.usermodel.XDDFStyleMatrixReference;
+import org.apache.poi.xddf.usermodel.XDDFThemeElements;
+import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.apache.poi.xslf.model.PropertyFetcher;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFEffectProperties;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFGeometryProperties;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.*;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTLineEndProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 
 /**
  * Represents a single (non-group) shape in a .pptx slide show
@@ -59,7 +85,6 @@ import org.openxmlformats.schemas.drawingml.x2006.main.*;
 @Beta
 public abstract class XSLFSimpleShape extends XSLFShape
     implements SimpleShape<XSLFShape,XSLFTextParagraph> {
-    private static final CTOuterShadowEffect NO_SHADOW = CTOuterShadowEffect.Factory.newInstance();
     private static final Logger LOG = PoiLogManager.getLogger(XSLFSimpleShape.class);
 
     /* package */XSLFSimpleShape(XmlObject shape, XSLFSheet sheet) {
@@ -73,22 +98,33 @@ public abstract class XSLFSimpleShape extends XSLFShape
             return;
         }
         if (gp.isSetCustGeom()) {
+            // TODO: remove when XSLFGeometryProperties.unsetCustGeom is removed,
+            //  getOrCreatePresetGeometry unsets the rival geometry as well
             gp.unsetCustGeom();
         }
-        CTPresetGeometry2D prst = (gp.isSetPrstGeom()) ? gp.getPrstGeom() : gp.addNewPrstGeom();
-        prst.setPrst(STShapeType.Enum.forInt(type.ooxmlId));
+        PresetGeometry preset = (type == null) ? null : PresetGeometry.fromOoxmlId(type.ooxmlId);
+        if (preset != null) {
+            gp.getOrCreatePresetGeometry().setGeometry(preset);
+        }
     }
 
     @Override
     public ShapeType getShapeType(){
         XSLFGeometryProperties gp = XSLFPropertiesDelegate.getGeometryDelegate(getShapeProperties());
-        if (gp != null && gp.isSetPrstGeom()) {
-            STShapeType.Enum geom = gp.getPrstGeom().getPrst();
-            if (geom != null) {
-                return ShapeType.forId(geom.intValue(), true);
+        XDDFPresetGeometry2D presetGeom = gp == null ? null : gp.getPresetGeometry();
+        if (presetGeom == null || presetGeom.getGeometry() == null) {
+            return null;
+        }
+        return shapeTypeFromOoxmlId(presetGeom.getGeometry().getOoxmlId());
+    }
+
+    private static ShapeType shapeTypeFromOoxmlId(int ooxmlId) {
+        for (ShapeType st : ShapeType.values()) {
+            if (st.ooxmlId == ooxmlId) {
+                return st;
             }
         }
-        return null;
+        return ShapeType.NOT_PRIMITIVE;
     }
 
     protected CTTransform2D getXfrm(boolean create) {
@@ -120,82 +156,79 @@ public abstract class XSLFSimpleShape extends XSLFShape
         }
     }
 
+    /**
+     * @since 6.1.0
+     */
+    protected XDDFTransform2D getDrawingXfrm(boolean create) {
+        return XDDFTransform2D.of(getXfrm(create));
+    }
+
     @Override
     public Rectangle2D getAnchor() {
 
-        CTTransform2D xfrm = getXfrm(false);
-        if (xfrm == null || !xfrm.isSetOff()) {
+        var xfrm = getDrawingXfrm(false);
+        if (xfrm == null || xfrm.getOffset() == null) {
             return null;
         }
 
-        CTPoint2D off = xfrm.getOff();
-        double x = Units.toPoints(POIXMLUnits.parseLength(off.xgetX()));
-        double y = Units.toPoints(POIXMLUnits.parseLength(off.xgetY()));
-        CTPositiveSize2D ext = xfrm.getExt();
-        double cx = Units.toPoints(ext.getCx());
-        double cy = Units.toPoints(ext.getCy());
+        double x = Units.toPoints(xfrm.getOffset().getX());
+        double y = Units.toPoints(xfrm.getOffset().getY());
+        double cx = Units.toPoints(xfrm.getExtension().getX());
+        double cy = Units.toPoints(xfrm.getExtension().getY());
         return new Rectangle2D.Double(x, y, cx, cy);
     }
 
     @Override
     public void setAnchor(Rectangle2D anchor) {
-        CTTransform2D xfrm = getXfrm(true);
+        var xfrm = getDrawingXfrm(true);
         if (xfrm == null) {
             return;
         }
-        CTPoint2D off = xfrm.isSetOff() ? xfrm.getOff() : xfrm.addNewOff();
-        long x = Units.toEMU(anchor.getX());
-        long y = Units.toEMU(anchor.getY());
-        off.setX(x);
-        off.setY(y);
-        CTPositiveSize2D ext = xfrm.isSetExt() ? xfrm.getExt() : xfrm
-                .addNewExt();
-        long cx = Units.toEMU(anchor.getWidth());
-        long cy = Units.toEMU(anchor.getHeight());
-        ext.setCx(cx);
-        ext.setCy(cy);
+        xfrm.setOffset(new XDDFPoint2D(Units.toEMU(anchor.getX()), Units.toEMU(anchor.getY())));
+        xfrm.setExtension(new XDDFPositiveSize2D(
+                Units.toEMU(anchor.getWidth()), Units.toEMU(anchor.getHeight())));
     }
 
     @Override
     public void setRotation(double theta) {
-        CTTransform2D xfrm = getXfrm(true);
+        var xfrm = getDrawingXfrm(true);
         if (xfrm != null) {
-            xfrm.setRot(MathUtil.safeDoubleToInt(theta * 60000));
+            xfrm.setRotation(theta);
         }
     }
 
     @Override
     public double getRotation() {
-        CTTransform2D xfrm = getXfrm(false);
-        return (xfrm == null || !xfrm.isSetRot()) ? 0 : (xfrm.getRot() / 60000.d);
+        var xfrm = getDrawingXfrm(false);
+        return (xfrm == null || xfrm.getRotation() == null) ? 0 : xfrm.getRotation();
     }
 
     @Override
     public void setFlipHorizontal(boolean flip) {
-        CTTransform2D xfrm = getXfrm(true);
+        var xfrm = getDrawingXfrm(true);
         if (xfrm != null) {
-            xfrm.setFlipH(flip);
+            xfrm.setFlipHorizontal(flip);
         }
     }
 
     @Override
     public void setFlipVertical(boolean flip) {
-        CTTransform2D xfrm = getXfrm(true);
+        var xfrm = getDrawingXfrm(true);
         if (xfrm != null) {
-            xfrm.setFlipV(flip);
+            xfrm.setFlipVertical(flip);
         }
     }
 
     @Override
     public boolean getFlipHorizontal() {
-        CTTransform2D xfrm = getXfrm(false);
-        return (xfrm != null && xfrm.isSetFlipH()) && xfrm.getFlipH();
+        var xfrm = getDrawingXfrm(false);
+        return xfrm != null && Boolean.TRUE.equals(xfrm.getFlipHorizontal());
     }
 
     @Override
     public boolean getFlipVertical() {
-        CTTransform2D xfrm = getXfrm(false);
-        return (xfrm != null && xfrm.isSetFlipV()) && xfrm.getFlipV();
+        var xfrm = getDrawingXfrm(false);
+        return xfrm != null && Boolean.TRUE.equals(xfrm.getFlipVertical());
     }
 
 
@@ -206,35 +239,35 @@ public abstract class XSLFSimpleShape extends XSLFShape
      * @return line properties from the theme of null
      */
     private CTLineProperties getDefaultLineProperties() {
-        CTShapeStyle style = getSpStyle();
+        XDDFShapeStyle style = getDrawingSpStyle();
         if (style == null) {
             return null;
         }
-        CTStyleMatrixReference lnRef = style.getLnRef();
+        XDDFStyleMatrixReference lnRef = style.getLineReference();
         if (lnRef == null) {
             return null;
         }
         // 1-based index of a line style within the style matrix
-        int idx = Math.toIntExact(lnRef.getIdx());
+        int idx = Math.toIntExact(lnRef.getIndex());
 
         XSLFTheme theme = getSheet().getTheme();
         if (theme == null) {
             return null;
         }
-        CTBaseStyles styles = theme.getXmlObject().getThemeElements();
+        XDDFThemeElements styles = theme.getDrawingTheme().getThemeElements();
         if (styles == null) {
             return null;
         }
-        CTStyleMatrix styleMatrix = styles.getFmtScheme();
+        XDDFStyleMatrix styleMatrix = styles.getFormatScheme();
         if (styleMatrix == null) {
             return null;
         }
-        CTLineStyleList lineStyles = styleMatrix.getLnStyleLst();
-        if (lineStyles == null || lineStyles.sizeOfLnArray() < idx) {
+        XDDFLineStyleList lineStyles = styleMatrix.getLineStyleList();
+        if (lineStyles == null || lineStyles.size() < idx) {
             return null;
         }
 
-        return lineStyles.getLnArray(idx - 1);
+        return lineStyles.getLine(idx - 1).getXmlObject();
     }
 
     /**
@@ -307,9 +340,9 @@ public abstract class XSLFSimpleShape extends XSLFShape
                     return true;
                 }
 
-                CTShapeStyle style = shape.getSpStyle();
-                if (style != null) {
-                    fp = XSLFPropertiesDelegate.getFillDelegate(style.getLnRef());
+                XDDFShapeStyle style = shape.getDrawingSpStyle();
+                if (style != null && style.getLineReference() != null) {
+                    fp = XSLFPropertiesDelegate.getFillDelegate(style.getLineReference().getXmlObject());
                     paint = selectPaint(fp, null, pp, theme, hasPlaceholder);
 
                     // line color was not found, check if it is defined in the theme
@@ -326,19 +359,20 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 return false;
             }
 
-            PaintStyle getThemePaint(CTShapeStyle style, PackagePart pp) {
+            PaintStyle getThemePaint(XDDFShapeStyle style, PackagePart pp) {
                 // get a reference to a line style within the style matrix.
-                CTStyleMatrixReference lnRef = style.getLnRef();
+                XDDFStyleMatrixReference lnRef = style.getLineReference();
                 if (lnRef == null) {
                     return null;
                 }
-                int idx = Math.toIntExact(lnRef.getIdx());
-                CTSchemeColor phClr = lnRef.getSchemeClr();
+                int idx = Math.toIntExact(lnRef.getIndex());
+                CTSchemeColor phClr = lnRef.getXmlObject().getSchemeClr();
                 if(idx <= 0){
                     return null;
                 }
 
-                CTLineProperties props = theme.getXmlObject().getThemeElements().getFmtScheme().getLnStyleLst().getLnArray(idx - 1);
+                CTLineProperties props = theme.getDrawingTheme().getThemeElements().getFormatScheme()
+                    .getLineStyleList().getLine(idx - 1).getXmlObject();
                 XSLFFillProperties fp = XSLFPropertiesDelegate.getFillDelegate(props);
                 return selectPaint(fp, phClr, pp, theme, hasPlaceholder);
             }
@@ -439,14 +473,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 ln.unsetCmpd();
             }
         } else {
-            STCompoundLine.Enum xCmpd = switch (compound) {
-                case DOUBLE -> STCompoundLine.DBL;
-                case THICK_THIN -> STCompoundLine.THICK_THIN;
-                case THIN_THICK -> STCompoundLine.THIN_THICK;
-                case TRIPLE -> STCompoundLine.TRI;
-                default -> STCompoundLine.SNG;
-            };
-            ln.setCmpd(xCmpd);
+            new XDDFLineProperties(ln).setCompoundLine(CompoundLine.valueOf(compound.name()));
         }
     }
 
@@ -455,14 +482,14 @@ public abstract class XSLFSimpleShape extends XSLFShape
      */
     @SuppressWarnings("WeakerAccess")
     public LineCompound getLineCompound() {
-        PropertyFetcher<Integer> fetcher = new PropertyFetcher<Integer>() {
+        PropertyFetcher<LineCompound> fetcher = new PropertyFetcher<LineCompound>() {
             @Override
             public boolean fetch(XSLFShape shape) {
                 CTLineProperties ln = getLn(shape, false);
                 if (ln != null) {
-                    STCompoundLine.Enum stCmpd = ln.getCmpd();
+                    CompoundLine stCmpd = new XDDFLineProperties(ln).getCompoundLine();
                     if (stCmpd != null) {
-                        setValue(stCmpd.intValue());
+                        setValue(LineCompound.valueOf(stCmpd.name()));
                         return true;
                     }
                 }
@@ -471,21 +498,16 @@ public abstract class XSLFSimpleShape extends XSLFShape
         };
         fetchShapeProperty(fetcher);
 
-        Integer cmpd = fetcher.getValue();
+        LineCompound cmpd = fetcher.getValue();
         if (cmpd == null) {
             CTLineProperties defaultLn = getDefaultLineProperties();
             if (defaultLn != null && defaultLn.isSetCmpd()) {
-                return switch (defaultLn.getCmpd().intValue()) {
-                    case STCompoundLine.INT_DBL -> LineCompound.DOUBLE;
-                    case STCompoundLine.INT_THICK_THIN -> LineCompound.THICK_THIN;
-                    case STCompoundLine.INT_THIN_THICK -> LineCompound.THIN_THICK;
-                    case STCompoundLine.INT_TRI -> LineCompound.TRIPLE;
-                    default -> LineCompound.SINGLE;
-                };
+                CompoundLine defCmpd = new XDDFLineProperties(defaultLn).getCompoundLine();
+                return (defCmpd == null) ? LineCompound.SINGLE : LineCompound.valueOf(defCmpd.name());
             }
         }
 
-        return null;
+        return cmpd;
     }
 
     /**
@@ -503,8 +525,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 ln.unsetPrstDash();
             }
         } else {
-            CTPresetLineDashProperties ldp = ln.isSetPrstDash() ? ln.getPrstDash() : ln.addNewPrstDash();
-            ldp.setVal(STPresetLineDashVal.Enum.forInt(dash.ooxmlId));
+            new XDDFLineProperties(ln).setPresetDash(new XDDFPresetLineDash(PresetLineDash.fromOoxmlId(dash.ooxmlId)));
         }
     }
 
@@ -554,7 +575,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 ln.unsetCap();
             }
         } else {
-            ln.setCap(STLineCap.Enum.forInt(cap.ooxmlId));
+            new XDDFLineProperties(ln).setLineCap(org.apache.poi.xddf.usermodel.LineCap.valueOf(cap.name()));
         }
     }
 
@@ -603,7 +624,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
             }
 
             if (fp.isSetPattFill()) {
-                fp.unsetGradFill();
+                fp.unsetPattFill();
             }
 
             if (fp.isSetBlipFill()) {
@@ -639,13 +660,14 @@ public abstract class XSLFSimpleShape extends XSLFShape
      */
     @Override
     public XSLFShadow getShadow() {
-        PropertyFetcher<CTOuterShadowEffect> fetcher = new PropertyFetcher<CTOuterShadowEffect>() {
+        PropertyFetcher<Optional<XDDFOuterShadowEffect>> fetcher = new PropertyFetcher<>() {
             @Override
             public boolean fetch(XSLFShape shape) {
                 XSLFEffectProperties ep = XSLFPropertiesDelegate.getEffectDelegate(shape.getShapeProperties());
-                if (ep != null && ep.isSetEffectLst()) {
-                    CTOuterShadowEffect obj = ep.getEffectLst().getOuterShdw();
-                    setValue(obj == null ? NO_SHADOW : obj);
+                XDDFEffectList effectList = ep == null ? null : ep.getEffectList();
+                if (effectList != null) {
+                    XDDFOuterShadowEffect obj = effectList.getOuterShadow();
+                    setValue(obj == null ? Optional.empty() : Optional.of(obj));
                     return true;
                 }
                 return false;
@@ -653,26 +675,29 @@ public abstract class XSLFSimpleShape extends XSLFShape
         };
         fetchShapeProperty(fetcher);
 
-        CTOuterShadowEffect obj = fetcher.getValue();
+        Optional<XDDFOuterShadowEffect> obj = fetcher.getValue();
         if (obj == null) {
             // fill color was not found, check if it is defined in the theme
-            CTShapeStyle style = getSpStyle();
-            if (style != null && style.getEffectRef() != null) {
+            XDDFShapeStyle style = getDrawingSpStyle();
+            XDDFStyleMatrixReference effectRef = style == null ? null : style.getEffectReference();
+            if (effectRef != null) {
                 // 1-based index of a shadow style within the style matrix
                 int idx;
                 try {
-                    idx = Math.toIntExact(style.getEffectRef().getIdx());
+                    idx = Math.toIntExact(effectRef.getIndex());
                 } catch (ArithmeticException e) {
-                    throw new IllegalStateException("Int overflow with effect ref id " + style.getEffectRef().getIdx());
+                    throw new IllegalStateException("Int overflow with effect ref id " + effectRef.getIndex());
                 }
                 if(idx != 0) {
-                    CTStyleMatrix styleMatrix = getSheet().getTheme().getXmlObject().getThemeElements().getFmtScheme();
-                    CTEffectStyleItem ef = styleMatrix.getEffectStyleLst().getEffectStyleArray(idx - 1);
-                    obj = ef.getEffectLst().getOuterShdw();
+                    XDDFEffectStyle ef = getSheet().getTheme().getDrawingTheme().getThemeElements()
+                        .getFormatScheme().getEffectStyle(idx - 1);
+                    XDDFEffectList effectList = ef.getEffectList();
+                    XDDFOuterShadowEffect shadow = effectList == null ? null : effectList.getOuterShadow();
+                    obj = shadow == null ? Optional.empty() : Optional.of(shadow);
                 }
             }
         }
-        return (obj == null || obj == NO_SHADOW) ? null : new XSLFShadow(obj, this);
+        return (obj == null || obj.isEmpty()) ? null : new XSLFShadow(obj.get(), this);
     }
 
     /**
@@ -689,13 +714,13 @@ public abstract class XSLFSimpleShape extends XSLFShape
         CustomGeometry geom;
         PresetGeometries dict = PresetGeometries.getInstance();
         if(gp.isSetPrstGeom()){
-            String name = gp.getPrstGeom().getPrst().toString();
+            String name = gp.getPresetGeometry().getGeometry().getOoxmlName();
             geom = dict.get(name);
             if(geom == null) {
                 throw new IllegalStateException("Unknown shape geometry: " + name + ", available geometries are: " + dict.keySet());
             }
         } else if (gp.isSetCustGeom()){
-            geom = XSLFCustomGeometry.convertCustomGeometry(gp.getCustGeom());
+            geom = XSLFGeometryConverter.convert(XDDFCustomGeometry2D.of(gp.getCustGeom()));
         } else {
             geom = dict.get("rect");
         }
@@ -766,7 +791,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetType();
             }
         } else {
-            lnEnd.setType(STLineEndType.Enum.forInt(style.ooxmlId));
+            lnEnd.setType(LineEndType.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -800,7 +825,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetW();
             }
         } else {
-            lnEnd.setW(STLineEndWidth.Enum.forInt(style.ooxmlId));
+            lnEnd.setW(LineEndWidth.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -833,7 +858,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetLen();
             }
         } else {
-            lnEnd.setLen(STLineEndLength.Enum.forInt(style.ooxmlId));
+            lnEnd.setLen(LineEndLength.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -867,7 +892,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetType();
             }
         } else {
-            lnEnd.setType(STLineEndType.Enum.forInt(style.ooxmlId));
+            lnEnd.setType(LineEndType.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -901,7 +926,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetW();
             }
         } else {
-            lnEnd.setW(STLineEndWidth.Enum.forInt(style.ooxmlId));
+            lnEnd.setW(LineEndWidth.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -934,7 +959,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 lnEnd.unsetLen();
             }
         } else {
-            lnEnd.setLen(STLineEndLength.Enum.forInt(style.ooxmlId));
+            lnEnd.setLen(LineEndLength.valueOf(style.name()).toOoxml());
         }
     }
 
@@ -956,12 +981,13 @@ public abstract class XSLFSimpleShape extends XSLFShape
     public Guide getAdjustValue(String name) {
         XSLFGeometryProperties gp = XSLFPropertiesDelegate.getGeometryDelegate(getShapeProperties());
 
-        if (gp != null && gp.isSetPrstGeom() && gp.getPrstGeom().isSetAvLst()) {
-            for (CTGeomGuide g : gp.getPrstGeom().getAvLst().getGdArray()) {
+        XDDFPresetGeometry2D presetGeom = gp == null ? null : gp.getPresetGeometry();
+        if (presetGeom != null) {
+            for (XDDFGeometryGuide g : presetGeom.getAdjustValues()) {
                 if (g.getName().equals(name)) {
                     Guide gd = new Guide();
                     gd.setName(g.getName());
-                    gd.setFmla(g.getFmla());
+                    gd.setFmla(g.getFormula());
                     return gd;
                 }
             }
@@ -1072,7 +1098,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
 
     @Override
     public XSLFHyperlink getHyperlink() {
-        CTNonVisualDrawingProps cNvPr = getCNvPr();
+        var cNvPr = getCNvPr();
         if (cNvPr == null || !cNvPr.isSetHlinkClick()) {
             return null;
         }
@@ -1083,7 +1109,7 @@ public abstract class XSLFSimpleShape extends XSLFShape
     public XSLFHyperlink createHyperlink() {
         XSLFHyperlink hl = getHyperlink();
         if (hl == null) {
-            CTNonVisualDrawingProps cNvPr = getCNvPr();
+            var cNvPr = getCNvPr();
             hl = new XSLFHyperlink(cNvPr.addNewHlinkClick(), getSheet());
         }
         return hl;

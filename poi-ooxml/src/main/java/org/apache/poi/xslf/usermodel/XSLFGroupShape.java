@@ -29,20 +29,19 @@ import java.util.Set;
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.POIXMLDocumentPart.RelationPart;
-import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.sl.draw.DrawPictureShape;
 import org.apache.poi.sl.usermodel.GroupShape;
 import org.apache.poi.sl.usermodel.PictureData;
 import org.apache.poi.util.Beta;
-import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.XDDFGroupShapeProperties;
+import org.apache.poi.xddf.usermodel.XDDFGroupTransform2D;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTConnector;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
@@ -60,54 +59,51 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
     private static final Logger LOG = PoiLogManager.getLogger(XSLFGroupShape.class);
 
     private final List<XSLFShape> _shapes;
-    private final CTGroupShapeProperties _grpSpPr;
+    private final XDDFGroupShapeProperties _grpSpPr;
     private XSLFDrawing _drawing;
 
     protected XSLFGroupShape(CTGroupShape shape, XSLFSheet sheet){
         super(shape,sheet);
         _shapes = XSLFSheet.buildShapes(shape, this);
-        _grpSpPr = shape.getGrpSpPr();
+        _grpSpPr = new XDDFGroupShapeProperties(shape.getGrpSpPr());
     }
 
     @Override
     protected CTGroupShapeProperties getGrpSpPr() {
-        return _grpSpPr;
+        return _grpSpPr.getXmlObject();
     }
 
-    private CTGroupTransform2D getSafeXfrm() {
-        CTGroupTransform2D xfrm = getXfrm();
-        return (xfrm == null ? getGrpSpPr().addNewXfrm() : xfrm);
+    private XDDFGroupTransform2D getSafeXDDFXfrm() {
+        return _grpSpPr.getOrCreateGroupTransform2D();
     }
 
     protected CTGroupTransform2D getXfrm() {
-        return getGrpSpPr().getXfrm();
+        return _grpSpPr.getXmlObject().getXfrm();
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    protected XDDFGroupTransform2D getDrawingXfrm() {
+        return _grpSpPr.getGroupTransform2D();
     }
 
     @Override
     public Rectangle2D getAnchor(){
-        CTGroupTransform2D xfrm = getXfrm();
-        CTPoint2D off = xfrm.getOff();
-        double x = Units.toPoints(POIXMLUnits.parseLength(off.xgetX()));
-        double y = Units.toPoints(POIXMLUnits.parseLength(off.xgetY()));
-        CTPositiveSize2D ext = xfrm.getExt();
-        double cx = Units.toPoints(ext.getCx());
-        double cy = Units.toPoints(ext.getCy());
+        var xfrm = getDrawingXfrm();
+        double x = Units.toPoints(xfrm.getOffset().getX());
+        double y = Units.toPoints(xfrm.getOffset().getY());
+        double cx = Units.toPoints(xfrm.getExtension().getX());
+        double cy = Units.toPoints(xfrm.getExtension().getY());
         return new Rectangle2D.Double(x,y,cx,cy);
     }
 
     @Override
     public void setAnchor(Rectangle2D anchor){
-        CTGroupTransform2D xfrm = getSafeXfrm();
-        CTPoint2D off = xfrm.isSetOff() ? xfrm.getOff() : xfrm.addNewOff();
-        long x = Units.toEMU(anchor.getX());
-        long y = Units.toEMU(anchor.getY());
-        off.setX(x);
-        off.setY(y);
-        CTPositiveSize2D ext = xfrm.isSetExt() ? xfrm.getExt() : xfrm.addNewExt();
-        long cx = Units.toEMU(anchor.getWidth());
-        long cy = Units.toEMU(anchor.getHeight());
-        ext.setCx(cx);
-        ext.setCy(cy);
+        var xfrm = getSafeXDDFXfrm();
+        xfrm.setOffset(new XDDFPoint2D(Units.toEMU(anchor.getX()), Units.toEMU(anchor.getY())));
+        xfrm.setExtension(new XDDFPositiveSize2D(
+                Units.toEMU(anchor.getWidth()), Units.toEMU(anchor.getHeight())));
     }
 
     /**
@@ -118,13 +114,11 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
      */
     @Override
     public Rectangle2D getInteriorAnchor(){
-        CTGroupTransform2D xfrm = getXfrm();
-        CTPoint2D off = xfrm.getChOff();
-        double x = Units.toPoints(POIXMLUnits.parseLength(off.xgetX()));
-        double y = Units.toPoints(POIXMLUnits.parseLength(off.xgetY()));
-        CTPositiveSize2D ext = xfrm.getChExt();
-        double cx = Units.toPoints(ext.getCx());
-        double cy = Units.toPoints(ext.getCy());
+        var xfrm = getDrawingXfrm();
+        double x = Units.toPoints(xfrm.getChildOffset().getX());
+        double y = Units.toPoints(xfrm.getChildOffset().getY());
+        double cx = Units.toPoints(xfrm.getChildExtension().getX());
+        double cy = Units.toPoints(xfrm.getChildExtension().getY());
         return new Rectangle2D.Double(x, y, cx, cy);
     }
 
@@ -136,17 +130,10 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
      */
     @Override
     public void setInteriorAnchor(Rectangle2D anchor) {
-        CTGroupTransform2D xfrm = getSafeXfrm();
-        CTPoint2D off = xfrm.isSetChOff() ? xfrm.getChOff() : xfrm.addNewChOff();
-        long x = Units.toEMU(anchor.getX());
-        long y = Units.toEMU(anchor.getY());
-        off.setX(x);
-        off.setY(y);
-        CTPositiveSize2D ext = xfrm.isSetChExt() ? xfrm.getChExt() : xfrm.addNewChExt();
-        long cx = Units.toEMU(anchor.getWidth());
-        long cy = Units.toEMU(anchor.getHeight());
-        ext.setCx(cx);
-        ext.setCy(cy);
+        var xfrm = getSafeXDDFXfrm();
+        xfrm.setChildOffset(new XDDFPoint2D(Units.toEMU(anchor.getX()), Units.toEMU(anchor.getY())));
+        xfrm.setChildExtension(new XDDFPositiveSize2D(
+                Units.toEMU(anchor.getWidth()), Units.toEMU(anchor.getHeight())));
     }
 
     /**
@@ -208,7 +195,7 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
     static CTGroupShape prototype(int shapeId) {
         CTGroupShape ct = CTGroupShape.Factory.newInstance();
         CTGroupShapeNonVisual nvSpPr = ct.addNewNvGrpSpPr();
-        CTNonVisualDrawingProps cnv = nvSpPr.addNewCNvPr();
+        var cnv = nvSpPr.addNewCNvPr();
         cnv.setName("Group " + shapeId);
         cnv.setId(shapeId);
 
@@ -327,35 +314,35 @@ implements XSLFShapeContainer, GroupShape<XSLFShape,XSLFTextParagraph> {
 
     @Override
     public void setFlipHorizontal(boolean flip){
-        getSafeXfrm().setFlipH(flip);
+        getSafeXDDFXfrm().setFlipHorizontal(flip);
     }
 
     @Override
     public void setFlipVertical(boolean flip){
-        getSafeXfrm().setFlipV(flip);
+        getSafeXDDFXfrm().setFlipVertical(flip);
     }
 
     @Override
     public boolean getFlipHorizontal(){
-        CTGroupTransform2D xfrm = getXfrm();
-        return !(xfrm == null || !xfrm.isSetFlipH()) && xfrm.getFlipH();
+        var xfrm = getDrawingXfrm();
+        return xfrm != null && Boolean.TRUE.equals(xfrm.getFlipHorizontal());
     }
 
     @Override
     public boolean getFlipVertical(){
-        CTGroupTransform2D xfrm = getXfrm();
-        return !(xfrm == null || !xfrm.isSetFlipV()) && xfrm.getFlipV();
+        var xfrm = getDrawingXfrm();
+        return xfrm != null && Boolean.TRUE.equals(xfrm.getFlipVertical());
     }
 
     @Override
     public void setRotation(double theta){
-        getSafeXfrm().setRot(MathUtil.safeDoubleToInt(theta * 60000));
+        getSafeXDDFXfrm().setRotation(theta);
     }
 
     @Override
     public double getRotation(){
-        CTGroupTransform2D xfrm = getXfrm();
-        return (xfrm == null || !xfrm.isSetRot()) ? 0 : (xfrm.getRot() / 60000.d);
+        var xfrm = getDrawingXfrm();
+        return (xfrm == null || xfrm.getRotation() == null) ? 0 : xfrm.getRotation();
     }
 
     @Override

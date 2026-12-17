@@ -20,18 +20,25 @@ package org.apache.poi.xslf.draw.geom;
 import org.apache.poi.sl.draw.geom.AdjustPointIf;
 import org.apache.poi.sl.draw.geom.MoveToCommandIf;
 import org.apache.poi.util.Beta;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFPathCommand;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTAdjPoint2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DMoveTo;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFPathCommand} instead
  */
 @Beta
-public class XSLFMoveTo implements MoveToCommandIf {
+@Deprecated
+@Removal(version = "8.0.0")
+public class XSLFMoveTo extends XDDFPathCommand implements MoveToCommandIf {
 
     private final CTPath2DMoveTo moveTo;
 
     public XSLFMoveTo(CTPath2DMoveTo moveTo) {
+        super(Type.MOVE_TO, moveTo);
         this.moveTo = moveTo;
     }
 

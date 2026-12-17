@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
@@ -34,6 +35,7 @@ import org.apache.poi.xddf.usermodel.text.XDDFNormalAutoFit;
 import org.apache.poi.xddf.usermodel.text.XDDFShapeAutoFit;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xddf.usermodel.text.XDDFTextParagraph;
+import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.junit.jupiter.api.Test;
 
 class TestXSSFSimpleShape {
@@ -77,11 +79,12 @@ class TestXSSFSimpleShape {
             shape.addNewTextParagraph("test-other-text");
             shape.addNewTextParagraph(new XSSFRichTextString("rtstring"));
             shape.addNewTextParagraph(new XSSFRichTextString());
-            assertEquals("null\n\ntest-other-text\nrtstring\nnull", shape.getText());
+            // consecutive line breaks are collapsed
+            assertEquals("null\ntest-other-text\nrtstring\nnull", shape.getText());
 
             XDDFTextBody body = shape.getTextBody();
             assertNotNull(body);
-            List<XDDFTextParagraph> paragraphs = body.getParagraphs();
+            List<? extends XDDFTextParagraph> paragraphs = body.getParagraphs();
             assertEquals(5, paragraphs.size());
             assertEquals("null", body.getParagraph(0).getText());
             assertEquals("", body.getParagraph(1).getText());
@@ -209,6 +212,77 @@ class TestXSSFSimpleShape {
             // assertEquals(-1, shape.getShapeType());
 
             assertNotNull(shape.getShapeProperties());
+        }
+    }
+
+    @Test
+    void textBodySharesParagraphInstances() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            XSSFTextBox shape = sheet.createDrawingPatriarch()
+                .createTextbox(new XSSFClientAnchor(0, 0, 0, 0, 2, 2, 3, 4));
+
+            XDDFTextBody body = shape.getTextBody();
+            // clearText keeps the first paragraph, so remove it to start empty
+            body.clearText();
+            body.removeParagraph(0);
+
+            XSSFTextParagraph p1 = shape.addNewTextParagraph();
+            XSSFTextParagraph p2 = shape.addNewTextParagraph();
+            assertNotNull(body);
+            assertSame(p1, body.getParagraph(0));
+            assertSame(p2, body.getParagraph(1));
+            assertSame(p1, shape.getTextParagraphs().get(0));
+            // repeated access is stable
+            assertSame(body.getParagraph(0), body.getParagraph(0));
+
+            // paragraphs added through the text body are visible through the shape
+            XDDFTextParagraph p3 = body.addNewParagraph();
+            assertInstanceOf(XSSFTextParagraph.class, p3);
+            assertEquals(3, shape.getTextParagraphs().size());
+            assertSame(p3, shape.getTextParagraphs().get(2));
+
+            // paragraphs removed through the text body are removed from the shape
+            body.removeParagraph(0);
+            assertEquals(2, shape.getTextParagraphs().size());
+            assertSame(p2, shape.getTextParagraphs().get(0));
+        }
+    }
+
+    @Test
+    void textBodyIsCreatedOnDemandButNotByGetter() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            XSSFTextBox shape = sheet.createDrawingPatriarch()
+                .createTextbox(new XSSFClientAnchor(0, 0, 0, 0, 2, 2, 3, 4));
+            shape.getCTShape().unsetTxBody();
+
+            // the public getter must not create the XML text body
+            assertNull(shape.getTextBody());
+            assertEquals(0, shape.getTextParagraphs().size());
+
+            XSSFTextParagraph p = shape.addNewTextParagraph();
+            assertNotNull(shape.getTextBody());
+            assertSame(p, shape.getTextParagraphs().get(0));
+            XDDFTextRun run = p.appendRegularRun("x");
+            assertInstanceOf(XSSFTextRun.class, run);
+        }
+    }
+
+    @Test
+    void clearTextKeepsFirstParagraph() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            XSSFTextBox shape = sheet.createDrawingPatriarch()
+                .createTextbox(new XSSFClientAnchor(0, 0, 0, 0, 2, 2, 3, 4));
+            shape.setText("a");
+            shape.addNewTextParagraph("b");
+            assertEquals(2, shape.getTextParagraphs().size());
+
+            shape.clearText();
+            assertEquals(1, shape.getTextParagraphs().size());
+            assertEquals("", shape.getTextParagraphs().get(0).getText());
+            assertEquals("", shape.getText());
         }
     }
 }

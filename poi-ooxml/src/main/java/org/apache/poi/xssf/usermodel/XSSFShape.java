@@ -18,15 +18,14 @@
 package org.apache.poi.xssf.usermodel;
 
 import org.apache.poi.ss.usermodel.Shape;
-import org.apache.poi.util.MathUtil;
-import org.apache.poi.util.Units;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNoFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetLineDashProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
+import org.apache.poi.xddf.usermodel.PresetLineDash;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFLineProperties;
+import org.apache.poi.xddf.usermodel.XDDFNoFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFPresetLineDash;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
+import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.STPresetLineDashVal;
 
 /**
  * Represents a shape in a SpreadsheetML drawing.
@@ -79,38 +78,47 @@ public abstract class XSSFShape implements Shape {
      */
     protected abstract CTShapeProperties getShapeProperties();
 
+    /**
+     * @return the shape properties as XDDF holder, or null if none are defined
+     * @since 6.1.0
+     */
+    protected XDDFShapeProperties getDrawingShapeProperties() {
+        CTShapeProperties props = getShapeProperties();
+        return props == null ? null : new XDDFShapeProperties(props);
+    }
+
     @Override
     public boolean isNoFill() {
-        return getShapeProperties().isSetNoFill();
+        XDDFShapeProperties props = getDrawingShapeProperties();
+        return props != null && props.getFillProperties() instanceof XDDFNoFillProperties;
     }
 
     @Override
     public void setNoFill(boolean noFill) {
-        CTShapeProperties props = getShapeProperties();
-        //unset solid and pattern fills if they are set
-        if (props.isSetPattFill()) props.unsetPattFill();
-        if (props.isSetSolidFill()) props.unsetSolidFill();
-
-        props.setNoFill(CTNoFillProperties.Factory.newInstance());
+        XDDFShapeProperties props = getDrawingShapeProperties();
+        if (props != null) {
+            //unset solid and pattern fills if they are set
+            props.setFillProperties(new XDDFNoFillProperties());
+        }
     }
 
     @Override
     public void setFillColor(int red, int green, int blue) {
-        CTShapeProperties props = getShapeProperties();
-        CTSolidColorFillProperties fill = props.isSetSolidFill() ? props.getSolidFill() : props.addNewSolidFill();
-        CTSRgbColor rgb = CTSRgbColor.Factory.newInstance();
-        rgb.setVal(new byte[]{(byte)red, (byte)green, (byte)blue});
-        fill.setSrgbClr(rgb);
+        XDDFShapeProperties props = getDrawingShapeProperties();
+        if (props != null) {
+            props.setFillProperties(new XDDFSolidFillProperties(
+                XDDFColor.from(new byte[]{(byte) red, (byte) green, (byte) blue})));
+        }
     }
 
     @Override
     public void setLineStyleColor( int red, int green, int blue ) {
-        CTShapeProperties props = getShapeProperties();
-        CTLineProperties ln = props.isSetLn() ? props.getLn() : props.addNewLn();
-        CTSolidColorFillProperties fill = ln.isSetSolidFill() ? ln.getSolidFill() : ln.addNewSolidFill();
-        CTSRgbColor rgb = CTSRgbColor.Factory.newInstance();
-        rgb.setVal(new byte[]{(byte)red, (byte)green, (byte)blue});
-        fill.setSrgbClr(rgb);
+        XDDFShapeProperties props = getDrawingShapeProperties();
+        if (props != null) {
+            XDDFLineProperties ln = props.getOrCreateLineProperties();
+            ln.setFillProperties(new XDDFSolidFillProperties(
+                XDDFColor.from(new byte[]{(byte) red, (byte) green, (byte) blue})));
+        }
     }
 
     /**
@@ -119,20 +127,25 @@ public abstract class XSSFShape implements Shape {
      * @param lineWidth width in points
      */
     public void setLineWidth( double lineWidth ) {
-        CTShapeProperties props = getShapeProperties();
-        CTLineProperties ln = props.isSetLn() ? props.getLn() : props.addNewLn();
-        ln.setW(MathUtil.safeDoubleToInt(lineWidth*Units.EMU_PER_POINT));
+        XDDFShapeProperties props = getDrawingShapeProperties();
+        if (props != null) {
+            XDDFLineProperties ln = props.getOrCreateLineProperties();
+            ln.setWidth(lineWidth);
+        }
     }
 
     /**
      * Sets the line style.
      */
     public void setLineStyle( int lineStyle ) {
-        CTShapeProperties props = getShapeProperties();
-        CTLineProperties ln = props.isSetLn() ? props.getLn() : props.addNewLn();
-        CTPresetLineDashProperties dashStyle = CTPresetLineDashProperties.Factory.newInstance();
-        dashStyle.setVal(STPresetLineDashVal.Enum.forInt(lineStyle+1));
-        ln.setPrstDash(dashStyle);
+        XDDFShapeProperties props = getDrawingShapeProperties();
+        if (props != null) {
+            PresetLineDash dash = PresetLineDash.fromOoxmlId(lineStyle + 1);
+            if (dash != null) {
+                XDDFLineProperties ln = props.getOrCreateLineProperties();
+                ln.setPresetDash(new XDDFPresetLineDash(dash));
+            }
+        }
     }
 
 }

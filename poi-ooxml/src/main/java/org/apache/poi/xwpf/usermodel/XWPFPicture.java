@@ -19,7 +19,6 @@ package org.apache.poi.xwpf.usermodel;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.util.Units;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.picture.CTPicture;
 
 
@@ -61,7 +60,7 @@ public class XWPFPicture {
      * Note - not all kinds of picture have data
      */
     public XWPFPictureData getPictureData() {
-        CTBlipFillProperties blipProps = ctPic.getBlipFill();
+        var blipProps = ctPic.getBlipFill();
 
         if (blipProps == null || !blipProps.isSetBlip()) {
             // return null if Blip data is missing

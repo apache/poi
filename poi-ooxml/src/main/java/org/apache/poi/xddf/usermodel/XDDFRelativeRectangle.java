@@ -34,6 +34,14 @@ public class XDDFRelativeRectangle {
         this.rect = rectangle;
     }
 
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public static XDDFRelativeRectangle of(CTRelativeRect rectangle) {
+        return rectangle == null ? null : new XDDFRelativeRectangle(rectangle);
+    }
+
     @Internal
     protected CTRelativeRect getXmlObject() {
         return rect;

@@ -18,7 +18,6 @@ package org.apache.poi.xslf;
 
 import java.awt.Color;
 import java.awt.geom.Rectangle2D;
-import java.io.FileOutputStream;
 import java.io.IOException;
 
 import org.apache.poi.POIDataSamples;

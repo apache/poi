@@ -19,37 +19,30 @@ package org.apache.poi.xslf.draw.geom;
 
 import org.apache.poi.sl.draw.geom.GuideIf;
 import org.apache.poi.util.Beta;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFGeometryGuide;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGeomGuide;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFGeometryGuide} instead
  */
 @Beta
-public class XSLFGuide implements GuideIf {
-    final CTGeomGuide guide;
-
+@Deprecated
+@Removal(version = "8.0.0")
+public class XSLFGuide extends XDDFGeometryGuide implements GuideIf {
     public XSLFGuide(CTGeomGuide guide) {
-        this.guide = guide;
-    }
-
-    @Override
-    public String getName() {
-        return guide.getName();
-    }
-
-    @Override
-    public void setName(String name) {
-        guide.setName(name);
+        super(guide);
     }
 
     @Override
     public String getFmla() {
-        return guide.getFmla();
+        return getFormula();
     }
 
     @Override
     public void setFmla(String fmla) {
-        guide.setFmla(fmla);
+        setFormula(fmla);
     }
-
 }

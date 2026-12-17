@@ -17,6 +17,7 @@
 
 package org.apache.poi.xddf.usermodel.text;
 
+import java.awt.Color;
 import java.util.LinkedList;
 import java.util.Locale;
 import java.util.Optional;
@@ -33,15 +34,18 @@ import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
+import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
 import org.apache.poi.xddf.usermodel.XDDFColor;
 import org.apache.poi.xddf.usermodel.XDDFFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFLineProperties;
+import org.apache.poi.xddf.usermodel.XDDFPositiveFixedPercentage;
 import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
-import org.apache.poi.xssf.usermodel.XSSFFont;
+import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextCapsType;
 import org.openxmlformats.schemas.drawingml.x2006.main.STTextStrikeType;
@@ -49,28 +53,137 @@ import org.openxmlformats.schemas.drawingml.x2006.main.STTextUnderlineType;
 
 @Beta
 public class XDDFTextRun {
-    private final XDDFTextParagraph _parent;
+    protected final XDDFTextParagraph _parent;
     private XDDFRunProperties _properties;
-    private CTTextLineBreak _tlb;
-    private CTTextField _tf;
-    private CTRegularTextRun _rtr;
+    private final CTTextLineBreak _tlb;
+    private final CTTextField _tf;
+    private final CTRegularTextRun _rtr;
 
     @Internal
     protected XDDFTextRun(CTTextLineBreak run, XDDFTextParagraph parent) {
         this._tlb = run;
+        this._tf = null;
+        this._rtr = null;
         this._parent = parent;
     }
 
     @Internal
     protected XDDFTextRun(CTTextField run, XDDFTextParagraph parent) {
+        this._tlb = null;
         this._tf = run;
+        this._rtr = null;
         this._parent = parent;
     }
 
     @Internal
     protected XDDFTextRun(CTRegularTextRun run, XDDFTextParagraph parent) {
+        this._tlb = null;
+        this._tf = null;
         this._rtr = run;
         this._parent = parent;
+    }
+
+    /**
+     * Return the text run xmlbeans object.
+     * Depending on the type of text run, this can be {@link CTTextField},
+     * {@link CTTextLineBreak} or usually a {@link CTRegularTextRun}
+     *
+     * @return the xmlbeans object
+     * @since 6.1.0
+     */
+    @Internal
+    public XmlObject getXmlObject(){
+        if (isLineBreak()) {
+            return _tlb;
+        } else if (isField()) {
+            return _tf;
+        } else {
+            return _rtr;
+        }
+    }
+
+    /**
+     * @return the raw text of this run
+     * @deprecated use {@link #getText()} instead
+     * @since 6.1.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public String getRawText() {
+        return getText();
+    }
+
+    /**
+     * @return the containing paragraph
+     * @deprecated use {@link #getParentParagraph()} instead
+     * @since 6.1.0
+     */
+    @Deprecated
+    public XDDFTextParagraph getParagraph() {
+        return getParentParagraph();
+    }
+
+    /**
+     * Returns the font family for the font group which matches the first character of the run.
+     *
+     * @return the font family or {@code null} if not set
+     * @since 6.1.0
+     */
+    public String getFontFamily() {
+        return getFontFamily(null);
+    }
+
+    /**
+     * Returns the font family for the given font group.
+     *
+     * @param fontGroup the font group, if {@code null} the group matching the first character is used
+     * @return the font family or {@code null} if not set
+     * @since 6.1.0
+     */
+    public String getFontFamily(FontGroup fontGroup) {
+        return findFont(resolveFontGroup(fontGroup))
+            .map(CTTextFont::getTypeface)
+            .orElse(null);
+    }
+
+    /**
+     * Returns the combined pitch and family byte for the font group which matches the first
+     * character of the run, or {@code 0} if not set.
+     *
+     * @return the combined pitch and family
+     * @since 6.1.0
+     */
+    public byte getPitchAndFamily() {
+        return findFont(resolveFontGroup(null))
+            .map(CTTextFont::getPitchFamily)
+            .orElse((byte) 0);
+    }
+
+    private FontGroup resolveFontGroup(FontGroup fontGroup) {
+        return (fontGroup != null) ? fontGroup : FontGroup.getFontGroupFirst(getText());
+    }
+
+    private Optional<CTTextFont> findFont(FontGroup fontGroup) {
+        return switch (fontGroup) {
+            case COMPLEX_SCRIPT -> findDefinedProperty(
+                CTTextCharacterProperties::isSetCs, CTTextCharacterProperties::getCs);
+            case EAST_ASIAN -> findDefinedProperty(
+                CTTextCharacterProperties::isSetEa, CTTextCharacterProperties::getEa);
+            case LATIN -> findDefinedProperty(
+                CTTextCharacterProperties::isSetLatin, CTTextCharacterProperties::getLatin);
+            case SYMBOL -> findDefinedProperty(
+                CTTextCharacterProperties::isSetSym, CTTextCharacterProperties::getSym);
+        };
+    }
+
+    /**
+     * @return whether the text is underlined
+     * @deprecated use {@link #isUnderlined()} instead
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public boolean isUnderline() {
+        return isUnderlined();
     }
 
     public XDDFTextParagraph getParentParagraph() {
@@ -104,6 +217,8 @@ public class XDDFTextRun {
             _tf.setT(text);
         } else if (isRegularRun()) {
             _rtr.setT(text);
+        } else {
+            throw new IllegalStateException("You cannot change text of a line break, it is always '\\n'");
         }
     }
 
@@ -203,15 +318,17 @@ public class XDDFTextRun {
     /**
      * @param strike
      *            which strike style this run of text is formatted with.
+     * @since 6.1.0
      */
-    public void setStrikeThrough(StrikeType strike) {
-        getOrCreateProperties().setStrikeThrough(strike);
+    public void setStrikethrough(StrikeType strike) {
+        getOrCreateProperties().setStrikethrough(strike);
     }
 
     /**
      * @return whether this run of text is formatted as striked text.
+     * @since 6.1.0
      */
-    public boolean isStrikeThrough() {
+    public boolean isStrikethrough() {
         return findDefinedProperty(
                 CTTextCharacterProperties::isSetStrike,
                 CTTextCharacterProperties::getStrike)
@@ -221,13 +338,14 @@ public class XDDFTextRun {
 
     /**
      * @return which strike style this run of text is formatted with.
+     * @since 6.1.0
      */
-    public StrikeType getStrikeThrough() {
+    public StrikeType getStrikethrough() {
         return findDefinedProperty(
                 CTTextCharacterProperties::isSetStrike,
                 CTTextCharacterProperties::getStrike)
             .map(StrikeType::valueOf)
-            .orElse(null);
+            .orElse(StrikeType.NO_STRIKE);
     }
 
     /**
@@ -240,8 +358,9 @@ public class XDDFTextRun {
 
     /**
      * @return whether this run of text is formatted as underlined text.
+     * @since 6.1.0
      */
-    public boolean isUnderline() {
+    public boolean isUnderlined() {
         return findDefinedProperty(
                 CTTextCharacterProperties::isSetU,
                 CTTextCharacterProperties::getU)
@@ -257,14 +376,15 @@ public class XDDFTextRun {
                 CTTextCharacterProperties::isSetU,
                 CTTextCharacterProperties::getU)
             .map(UnderlineType::valueOf)
-            .orElse(null);
+            .orElse(UnderlineType.NONE);
     }
 
     /**
      * @param caps
      *            which caps style this run of text is formatted with.
+     * @since 6.1.0
      */
-    public void setCapitals(CapsType caps) {
+    public void setCapitals(CapitalsType caps) {
         getOrCreateProperties().setCapitals(caps);
     }
 
@@ -282,12 +402,12 @@ public class XDDFTextRun {
     /**
      * @return which caps style this run of text is formatted with.
      */
-    public CapsType getCapitals() {
+    public CapitalsType getCapitals() {
         return findDefinedProperty(
                 CTTextCharacterProperties::isSetCap,
                 CTTextCharacterProperties::getCap)
-            .map(CapsType::valueOf)
-            .orElse(null);
+            .map(CapitalsType::valueOf)
+            .orElse(CapitalsType.NONE);
     }
 
     /**
@@ -321,9 +441,15 @@ public class XDDFTextRun {
      *  <p>
      *     The size is specified using a percentage.
      *     Positive values indicate superscript, negative values indicate subscript.
+     *  </p>
+     *  <p>
+     *      The values {@code null} or {@code 0.0} unset the baseline offset for this run.
+     *  </p>
+     *
+     * @param offset
      */
     public void setBaseline(Double offset) {
-        if (offset == null) {
+        if (offset == null || offset == 0.0) {
             getOrCreateProperties().setBaseline(null);
         } else {
             getOrCreateProperties().setBaseline(MathUtil.safeDoubleToInt(offset * 1000));
@@ -334,6 +460,9 @@ public class XDDFTextRun {
      * Set whether the text in this run is formatted as superscript.
      * <p>
      * The size is specified using a percentage.
+     * </p>
+     *
+     * @param offset
      */
     public void setSuperscript(Double offset) {
         setBaseline(offset == null ? null : Math.abs(offset));
@@ -343,6 +472,9 @@ public class XDDFTextRun {
      * Set whether the text in this run is formatted as subscript.
      * <p>
      * The size is specified using a percentage.
+     * </p>
+     *
+     * @param offset
      */
     public void setSubscript(Double offset) {
         setBaseline(offset == null ? null : -Math.abs(offset));
@@ -352,13 +484,19 @@ public class XDDFTextRun {
         getOrCreateProperties().setFillProperties(properties);
     }
 
-    public void setFontColor(XDDFColor color) {
+    /**
+     * @since 6.1.0
+     */
+    public void setSolidFontColor(XDDFColor color) {
         XDDFSolidFillProperties props = new XDDFSolidFillProperties();
         props.setColor(color);
         setFillProperties(props);
     }
 
-    public XDDFColor getFontColor() {
+    /**
+     * @since 6.1.0
+     */
+    public XDDFColor getSolidFontColor() {
         XDDFSolidFillProperties solid = findDefinedProperty(
                 CTTextCharacterProperties::isSetSolidFill,
                 CTTextCharacterProperties::getSolidFill)
@@ -368,16 +506,13 @@ public class XDDFTextRun {
     }
 
     /**
-     * <em>Note</em>: In order to get fonts to unset the property for a given font family use
-     * {@link XDDFFont#unsetFontForGroup(FontGroup)}
+     * Returns the fonts which are effective for this run, in the order complex script,
+     * east asian, latin and symbol. The returned fonts may be inherited from the paragraph
+     * or text body defaults, therefore the setters of {@link XDDFFont} should only be used
+     * on fonts obtained from {@link #getOrCreateFont(FontGroup)}.
      *
-     * @param fonts
-     *            to set or unset on the run.
+     * @return the effective fonts
      */
-    public void setFonts(XDDFFont[] fonts) {
-        getOrCreateProperties().setFonts(fonts);
-    }
-
     public XDDFFont[] getFonts() {
         LinkedList<XDDFFont> list = new LinkedList<>();
 
@@ -399,7 +534,7 @@ public class XDDFTextRun {
 
     /**
      * @param size
-     *            font size in points. The value {@code null} unsets the
+     *            font size in points. The values {@code null} or {@code -1} unset the
      *            size for this run.
      *            <dl>
      *            <dt>Minimum inclusive =</dt>
@@ -409,15 +544,22 @@ public class XDDFTextRun {
      *            </dl>
      */
     public void setFontSize(Double size) {
-        getOrCreateProperties().setFontSize(size);
+        getOrCreateProperties().setFontSize((size != null && size == -1.0) ? null : size);
     }
 
+
+    /**
+     * @return font size in points or {@code XDDFFont.DEFAULT_FONT_SIZE} if font size is not set.
+     */
     public Double getFontSize() {
         Integer size = findDefinedProperty(
                 CTTextCharacterProperties::isSetSz,
                 CTTextCharacterProperties::getSz)
-            .orElse(100 * XSSFFont.DEFAULT_FONT_SIZE); // default font size
-        double scale = _parent.getParentBody().getBodyProperties().getAutoFit().getFontScale() / 10_000_000.0;
+            .orElse(100 * XDDFFont.DEFAULT_FONT_SIZE); // default font size
+        double scale = 1.0 / 100;
+        if (_parent.getParentBody().getBodyProperties() != null) {
+            scale = _parent.getParentBody().getBodyProperties().getAutoFit().getFontScale() / 10_000_000.0;
+        }
         return size * scale;
     }
 
@@ -460,7 +602,7 @@ public class XDDFTextRun {
      * negative values to condense.
      * </p>
      * <p>
-     * The value {@code null} unsets the spacing for this run.
+     * The values {@code null} or {@code 0.0} unset the spacing for this run.
      * </p>
      *
      * @param spacing
@@ -479,7 +621,7 @@ public class XDDFTextRun {
     /**
      *
      * @return the spacing between characters within a text run,
-     * If this attribute is omitted then returns {@code null}.
+     * {@code null} if this attribute is omitted, i.e. no adjustment is assumed.
      */
     public Double getCharacterSpacing() {
         return findDefinedProperty(
@@ -521,7 +663,10 @@ public class XDDFTextRun {
         return link;
     }
 
-    public XDDFHyperlink getHyperlink() {
+    /**
+     * @since 6.1.0
+     */
+    public XDDFHyperlink getLink() {
         return findDefinedProperty(
                 CTTextCharacterProperties::isSetHlinkClick,
                 CTTextCharacterProperties::getHlinkClick)
@@ -591,37 +736,221 @@ public class XDDFTextRun {
             .orElse(null);
     }
 
+    /**
+     * Sets the latin font of this run.
+     *
+     * @param typeface the font to apply to this run, {@code null} unsets the font of all font groups
+     * @since 6.1.0
+     */
+    public void setFont(String typeface) {
+        if (typeface == null) {
+            for (FontGroup group : FontGroup.values()) {
+                unsetFont(group);
+            }
+        } else {
+            setFontFamily(typeface, FontGroup.LATIN);
+        }
+    }
+
+    /**
+     * Sets the font family for the font group which matches the first character of the run.
+     * The charset, pitch and panose info of an already existing font are preserved.
+     *
+     * @param typeface the font to apply to this run, {@code null} unsets the font for the group
+     * @since 6.1.0
+     */
+    public void setFontFamily(String typeface) {
+        setFontFamily(typeface, null);
+    }
+
+    /**
+     * Sets the font family for the given font group.
+     * The charset, pitch and panose info of an already existing font are preserved.
+     *
+     * @param typeface the font to apply to this run, {@code null} unsets the font for the group
+     * @param fontGroup the font group, if {@code null} the group matching the first character is used
+     * @since 6.1.0
+     */
+    public void setFontFamily(String typeface, FontGroup fontGroup) {
+        FontGroup group = resolveFontGroup(fontGroup);
+        if (typeface == null) {
+            unsetFont(group);
+        } else {
+            getOrCreateFont(group).setTypeface(typeface);
+        }
+    }
+
+    /**
+     * Unsets the font for the given font group. Only the properties of this run are modified,
+     * inherited defaults are kept.
+     *
+     * @param fontGroup the font group, if {@code null} the group matching the first character is used
+     * @since 6.1.0
+     */
+    public void unsetFont(FontGroup fontGroup) {
+        FontGroup group = resolveFontGroup(fontGroup);
+        CTTextCharacterProperties props = getOwnProperties();
+        if (props != null) {
+            new XDDFRunProperties(props).unsetFont(group);
+        }
+    }
+
+    /**
+     * Returns the font for the given font group from the properties of this run,
+     * creating it if necessary. In contrast to {@link #getFonts()}, the returned font
+     * can be modified without changing inherited defaults.
+     *
+     * @param fontGroup the font group, if {@code null} the group matching the first character is used
+     * @return the font
+     * @since 6.1.0
+     */
+    public XDDFFont getOrCreateFont(FontGroup fontGroup) {
+        FontGroup group = resolveFontGroup(fontGroup);
+        return new XDDFFont(group, getOrCreateProperties().getOrCreateFont(group));
+    }
+
+    /**
+     * Return the character properties of this run
+     *
+     * @param create if true, create an empty character properties object if it doesn't exist
+     * @return the run's own character properties or null if create was false and the
+     *     properties haven't been set
+     * @since 6.1.0
+     */
+    @Internal
+    public CTTextCharacterProperties getRPr(boolean create) {
+        return create ? getOrCreateProps() : getOwnProperties();
+    }
+
     private <R> Optional<R> findDefinedProperty(Predicate<CTTextCharacterProperties> isSet, Function<CTTextCharacterProperties, R> getter) {
         CTTextCharacterProperties props = getProperties();
         if (props != null && isSet.test(props)) {
             return Optional.ofNullable(getter.apply(props));
-        } else {
+        } else if (_parent != null) {
             return _parent.findDefinedRunProperty(isSet, getter);
+        } else {
+            return Optional.empty();
         }
     }
 
     @Internal
     protected CTTextCharacterProperties getProperties() {
-        if (isLineBreak() && _tlb.isSetRPr()) {
-            return _tlb.getRPr();
-        } else if (isField() && _tf.isSetRPr()) {
-            return _tf.getRPr();
-        } else if (isRegularRun() && _rtr.isSetRPr()) {
-            return _rtr.getRPr();
+        CTTextCharacterProperties props = getOwnProperties();
+        if (props != null) {
+            return props;
         }
         XDDFRunProperties defaultProperties = _parent.getDefaultRunProperties();
         return (defaultProperties == null) ? null : defaultProperties.getXmlObject();
     }
 
+    /**
+     * Returns the character properties of this run without inheriting from the
+     * paragraph or text body defaults.
+     *
+     * @return the run's own character properties or {@code null} if not set
+     * @since 6.1.0
+     */
+    @Internal
+    protected CTTextCharacterProperties getOwnProperties() {
+        if (isLineBreak()) {
+            return _tlb.isSetRPr() ? _tlb.getRPr() : null;
+        } else if (isField()) {
+            return _tf.isSetRPr() ? _tf.getRPr() : null;
+        } else if (isRegularRun()) {
+            return _rtr.isSetRPr() ? _rtr.getRPr() : null;
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    protected CTTextCharacterProperties getOrCreateProps() {
+        if (isLineBreak()) {
+            return _tlb.isSetRPr() ? _tlb.getRPr() : _tlb.addNewRPr();
+        } else if (isField()) {
+            return _tf.isSetRPr() ? _tf.getRPr() : _tf.addNewRPr();
+        } else if (isRegularRun()) {
+            return _rtr.isSetRPr() ? _rtr.getRPr() : _rtr.addNewRPr();
+        } else {
+            return null;
+        }
+    }
+
+
+    /**
+     * @return the solid font color as an XDDFColor, or null if not set or not a solid fill
+     * @since 6.1.0
+     */
+    public XDDFColor getFontColoring() {
+        CTTextCharacterProperties rPr = getProperties();
+        if (rPr == null || !rPr.isSetSolidFill()) {
+            return null;
+        }
+        XDDFSolidFillProperties solid = new XDDFSolidFillProperties(rPr.getSolidFill());
+        return solid.getColor();
+    }
+
+    /**
+     * Sets the font color from an XDDFColor (solid fill).
+     *
+     * @param color the color
+     * @since 6.1.0
+     */
+    public void setFontColoring(XDDFColor color) {
+        if (color == null) {
+            return;
+        }
+        XDDFSolidFillProperties props = new XDDFSolidFillProperties();
+        props.setColor(color);
+        setFillProperties(props);
+    }
+
+    /**
+     * Sets the font color from an AWT Color (solid fill).
+     * The opacity of the color is preserved as an alpha transform.
+     *
+     * @param color the color
+     * @since 6.1.0
+     */
+    public void setFontColoring(Color color) {
+        if (color == null) {
+            return;
+        }
+        XDDFSolidFillProperties props = new XDDFSolidFillProperties(
+            XDDFColor.from(new byte[]{(byte) color.getRed(), (byte) color.getGreen(), (byte) color.getBlue()}));
+        if (color.getAlpha() < 255) {
+            // keep the opacity, DrawingML stores the alpha as a fraction between 0 and 1
+            XDDFPositiveFixedPercentage.of(props.getXmlObject().getSrgbClr().addNewAlpha())
+                .setValue(color.getAlpha() / 255.0d);
+        }
+        setFillProperties(props);
+    }
+
+    /**
+     * @deprecated use {@link setFontColoring(XDDFColor)} instead
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setFontColor(XDDFColor color) {
+        setFontColoring(color);
+    }
+
+    /**
+     * @deprecated use {@link setFontColoring(Color)} instead
+     * @since 6.1.0
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setFontColor(Color color) {
+        setFontColoring(color);
+    }
+    
     private XDDFRunProperties getOrCreateProperties() {
         if (_properties == null) {
-            if (isLineBreak()) {
-                _properties = new XDDFRunProperties(_tlb.isSetRPr() ? _tlb.getRPr() : _tlb.addNewRPr());
-            } else if (isField()) {
-                _properties = new XDDFRunProperties(_tf.isSetRPr() ? _tf.getRPr() : _tf.addNewRPr());
-            } else if (isRegularRun()) {
-                _properties = new XDDFRunProperties(_rtr.isSetRPr() ? _rtr.getRPr() : _rtr.addNewRPr());
-            }
+            _properties = new XDDFRunProperties(getOrCreateProps());
         }
         return _properties;
     }

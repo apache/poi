@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -37,6 +38,8 @@ import org.apache.poi.POIDataSamples;
 import org.apache.poi.sl.draw.DrawPaint;
 import org.apache.poi.sl.draw.DrawTextParagraph;
 import org.apache.poi.sl.usermodel.PaintStyle;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGradientFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
@@ -214,6 +217,37 @@ class TestXSLFTextRun {
             XSLFTextShape themeColorBox = (XSLFTextShape) shapes.get(1);
             XSLFTextRun themeColorRun = themeColorBox.getTextParagraphs().get(0).getTextRuns().get(0);
             assertEquals(new Color(0x0F, 0x9E, 0xD5), getColor(themeColorRun.getHighlightColor()));
+        }
+    }
+
+    @Test
+    void testCharacterSpacingRange() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFTextRun r = ppt.createSlide().createAutoShape().addNewTextParagraph().addNewTextRun();
+
+            r.setCharacterSpacing(4000.0);
+            assertEquals(4000.0, r.getCharacterSpacing(), 0);
+            r.setCharacterSpacing(-4000.0);
+            assertEquals(-4000.0, r.getCharacterSpacing(), 0);
+
+            assertThrows(IllegalArgumentException.class, () -> r.setCharacterSpacing(4000.1));
+            assertThrows(IllegalArgumentException.class, () -> r.setCharacterSpacing(-4000.1));
+
+            r.setCharacterSpacing(0.0);
+            assertEquals(0.0, r.getCharacterSpacing(), 0);
+            assertFalse(r.getRPr(true).isSetSpc());
+        }
+    }
+
+    @Test
+    void testLegacyArgbFontColor() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFTextShape sh = ppt.createSlide().createAutoShape();
+            XSLFTextRun r = sh.addNewTextParagraph().addNewTextRun();
+            // legacy 4-byte ARGB font color, as written by older POI versions
+            r.setFontColoring(XDDFColor.from(new byte[]{(byte) 153, (byte) 255, (byte) 255, 0}));
+
+            assertEquals(new Color(255, 255, 0, 153), getColor(r.getFontColor()));
         }
     }
 }

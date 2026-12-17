@@ -23,10 +23,8 @@ import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.sl.usermodel.ConnectorShape;
 import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.util.Beta;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
+import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTConnector;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTConnectorNonVisual;
 
@@ -47,15 +45,14 @@ public class XSLFConnectorShape extends XSLFSimpleShape
     static CTConnector prototype(int shapeId) {
         CTConnector ct = CTConnector.Factory.newInstance();
         CTConnectorNonVisual nvSpPr = ct.addNewNvCxnSpPr();
-        CTNonVisualDrawingProps cnv = nvSpPr.addNewCNvPr();
+        var cnv = nvSpPr.addNewCNvPr();
         cnv.setName("Connector " + shapeId);
         cnv.setId(shapeId);
         nvSpPr.addNewCNvCxnSpPr();
         nvSpPr.addNewNvPr();
-        CTShapeProperties spPr = ct.addNewSpPr();
-        CTPresetGeometry2D prst = spPr.addNewPrstGeom();
-        prst.setPrst(STShapeType.LINE);
-        prst.addNewAvLst();
+        var spPr = ct.addNewSpPr();
+        new XDDFShapeProperties(spPr).getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.LINE);
+        spPr.getPrstGeom().addNewAvLst();
         /* CTLineProperties ln = */ spPr.addNewLn();
         return ct;
     }

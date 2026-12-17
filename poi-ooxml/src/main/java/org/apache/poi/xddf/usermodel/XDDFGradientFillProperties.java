@@ -37,6 +37,14 @@ public class XDDFGradientFillProperties implements XDDFFillProperties {
         this.props = properties;
     }
 
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public static XDDFGradientFillProperties of(CTGradientFillProperties properties) {
+        return properties == null ? null : new XDDFGradientFillProperties(properties);
+    }
+
     @Internal
     public CTGradientFillProperties getXmlObject() {
         return props;

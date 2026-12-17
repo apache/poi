@@ -19,57 +19,61 @@ package org.apache.poi.xslf.draw.geom;
 
 import org.apache.poi.sl.draw.geom.ArcToCommandIf;
 import org.apache.poi.util.Beta;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFPathCommand;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DArcTo;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFPathCommand} instead
  */
 @Beta
-public class XSLFArcTo implements ArcToCommandIf {
-    private final CTPath2DArcTo arc;
+@Deprecated
+@Removal(version = "8.0.0")
+public class XSLFArcTo extends XDDFPathCommand implements ArcToCommandIf {
 
     public XSLFArcTo(CTPath2DArcTo arc) {
-        this.arc = arc;
+        super(Type.ARC_TO, arc);
     }
 
     @Override
     public String getHR() {
-        return arc.xgetHR().getStringValue();
+        return getHorizontalRadius();
     }
 
     @Override
     public void setHR(String hr) {
-        arc.setHR(hr);
+        setHorizontalRadius(hr);
     }
 
     @Override
     public String getWR() {
-        return arc.xgetHR().getStringValue();
+        return getVerticalRadius();
     }
 
     @Override
     public void setWR(String wr) {
-        arc.setWR(wr);
+        setVerticalRadius(wr);
     }
 
     @Override
     public String getStAng() {
-        return arc.xgetStAng().getStringValue();
+        return getStartAngle();
     }
 
     @Override
     public void setStAng(String stAng) {
-        arc.setStAng(stAng);
+        setStartAngle(stAng);
     }
 
     @Override
     public String getSwAng() {
-        return arc.xgetSwAng().getStringValue();
+        return getSwingAngle();
     }
 
     @Override
     public void setSwAng(String swAng) {
-        arc.setSwAng(swAng);
+        setSwingAngle(swAng);
     }
-
 }

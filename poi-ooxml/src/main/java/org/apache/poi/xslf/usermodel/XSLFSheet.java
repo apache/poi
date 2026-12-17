@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 import javax.xml.namespace.QName;
 
@@ -59,17 +60,19 @@ import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.ColorSchemeIndex;
+import org.apache.poi.xddf.usermodel.XDDFColorMapping;
+import org.apache.poi.xddf.usermodel.XDDFColorMappingOverride;
+import org.apache.poi.xddf.usermodel.XDDFExtensionList;
 import org.apache.poi.xddf.usermodel.chart.XDDFChart;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.XmlOptions;
 import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMapping;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTColorMappingOverride;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTHyperlink;
-import org.openxmlformats.schemas.drawingml.x2006.main.STColorSchemeIndex;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTConnector;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
@@ -373,20 +376,9 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
     }
 
     /**
-     * Removes the specified shape from this sheet, if it is present
-     * (optional operation).  If this sheet does not contain the element,
-     * it is unchanged.
-     *
-     * @param xShape shape to be removed from this sheet, if present
-     * @return {@code true} if this sheet contained the specified element
-     * @throws IllegalArgumentException if the type of the specified shape
-     *         is incompatible with this sheet (optional)
-     */
-    /**
      * Removes {@code obj} via {@code remover}, looking up its index in {@code elements}.
      * This avoids {@code List.remove(Object)} on an xmlbeans list, which looks up each element by index.
-     */
-    /**
+     *
      * @return true, if {@code obj} was one of the elements and has been removed
      */
     static boolean removeElement(XmlObject[] elements, XmlObject obj, IntConsumer remover) {
@@ -399,6 +391,16 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         return false;
     }
 
+    /**
+     * Removes the specified shape from this sheet, if it is present
+     * (optional operation).  If this sheet does not contain the element,
+     * it is unchanged.
+     *
+     * @param xShape shape to be removed from this sheet, if present
+     * @return {@code true} if this sheet contained the specified element
+     * @throws IllegalArgumentException if the type of the specified shape
+     *         is incompatible with this sheet (optional)
+     */
     @Override
     public boolean removeShape(XSLFShape xShape) {
         XmlObject obj = xShape.getXmlObject();
@@ -812,12 +814,12 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
      * @param blipId the id of the main image of the picture, whose relation is handled by the caller
      */
     private void removeBlipExtensionRelations(XSLFPictureShape pictureShape, String blipId) {
-        CTBlip blip = pictureShape.getBlip();
+        XDDFExtensionList extLst = pictureShape.getBlip() == null ? null : pictureShape.getBlip().getExtensionList();
         // the relationship ids of a picture of another sheet are not the ones of this sheet
-        if (pictureShape.getSheet() != this || blip == null || !blip.isSetExtLst()) {
+        if (pictureShape.getSheet() != this || extLst == null) {
             return;
         }
-        Map<String, Integer> extRefs = countRelationIds(blip.getExtLst());
+        Map<String, Integer> extRefs = countRelationIds(extLst.getXmlObject());
         if (extRefs.isEmpty()) {
             return;
         }
@@ -960,7 +962,14 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
     }
 
     protected String mapSchemeColor(CTColorMappingOverride cmapOver, String schemeColor) {
-        String slideColor = mapSchemeColor((cmapOver == null) ? null : cmapOver.getOverrideClrMapping(), schemeColor);
+        return mapSchemeColor(XDDFColorMappingOverride.of(cmapOver), schemeColor);
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    protected String mapSchemeColor(XDDFColorMappingOverride cmapOver, String schemeColor) {
+        String slideColor = mapSchemeColor((cmapOver == null) ? null : cmapOver.getOverrideColorMapping(), schemeColor);
         if (slideColor != null) {
             return slideColor;
         }
@@ -970,7 +979,14 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
     }
 
     protected String mapSchemeColor(CTColorMapping cmap, String schemeColor) {
-        STColorSchemeIndex.Enum schemeMap = null;
+        return mapSchemeColor(cmap == null ? null : new XDDFColorMapping(cmap), schemeColor);
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    protected String mapSchemeColor(XDDFColorMapping cmap, String schemeColor) {
+        ColorSchemeIndex schemeMap = null;
         if (cmap != null && schemeColor != null) {
             schemeMap = switch (schemeColor) {
                 case "accent1" -> cmap.getAccent1();
@@ -979,15 +995,55 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
                 case "accent4" -> cmap.getAccent4();
                 case "accent5" -> cmap.getAccent5();
                 case "accent6" -> cmap.getAccent6();
-                case "bg1" -> cmap.getBg1();
-                case "bg2" -> cmap.getBg2();
-                case "folHlink" -> cmap.getFolHlink();
-                case "hlink" -> cmap.getHlink();
-                case "tx1" -> cmap.getTx1();
-                case "tx2" -> cmap.getTx2();
+                case "bg1" -> cmap.getBackground1();
+                case "bg2" -> cmap.getBackground2();
+                case "folHlink" -> cmap.getFollowedHyperlink();
+                case "hlink" -> cmap.getHyperlink();
+                case "tx1" -> cmap.getText1();
+                case "tx2" -> cmap.getText2();
                 default -> null;
             };
         }
-        return (schemeMap == null) ? null : schemeMap.toString();
+        return (schemeMap == null) ? null : schemeMap.getOoxmlName();
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    protected XDDFColorMapping getColorMapping(CTColorMapping cmap) {
+        return cmap == null ? null : new XDDFColorMapping(cmap);
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    protected XDDFColorMapping getColorMappingOverride(CTColorMappingOverride cmapOver) {
+        return getColorMappingOverride(XDDFColorMappingOverride.of(cmapOver));
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    protected XDDFColorMapping getColorMappingOverride(XDDFColorMappingOverride cmapOver) {
+        return cmapOver == null ? null : cmapOver.getOverrideColorMapping();
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    protected XDDFColorMapping getOrCreateColorMappingOverride(
+            CTColorMappingOverride cmapOver, Supplier<CTColorMappingOverride> creator) {
+        return getOrCreateColorMappingOverride(
+            XDDFColorMappingOverride.of(cmapOver), () -> XDDFColorMappingOverride.of(creator.get()));
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    protected XDDFColorMapping getOrCreateColorMappingOverride(
+            XDDFColorMappingOverride cmapOver, Supplier<XDDFColorMappingOverride> creator) {
+        XDDFColorMappingOverride override = cmapOver == null ? creator.get() : cmapOver;
+        override.unsetMasterColorMapping();
+        return override.getOrCreateOverrideColorMapping();
     }
 }

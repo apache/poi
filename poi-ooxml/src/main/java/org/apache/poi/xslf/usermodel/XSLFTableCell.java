@@ -34,12 +34,50 @@ import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
 import org.apache.poi.sl.usermodel.TableCell;
 import org.apache.poi.sl.usermodel.VerticalAlignment;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.CompoundLine;
+import org.apache.poi.xddf.usermodel.LineEndLength;
+import org.apache.poi.xddf.usermodel.LineEndType;
+import org.apache.poi.xddf.usermodel.LineEndWidth;
+import org.apache.poi.xddf.usermodel.OnOffStyleType;
+import org.apache.poi.xddf.usermodel.PenAlignment;
+import org.apache.poi.xddf.usermodel.PresetLineDash;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFColorSchemeBased;
+import org.apache.poi.xddf.usermodel.XDDFFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFFontReference;
+import org.apache.poi.xddf.usermodel.XDDFGradientFillProperties;
 import org.apache.poi.xddf.usermodel.XDDFLineProperties;
+import org.apache.poi.xddf.usermodel.XDDFNoFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFPatternFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFPresetLineDash;
+import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFTableCell;
+import org.apache.poi.xddf.usermodel.XDDFTableCellProperties;
+import org.apache.poi.xddf.usermodel.XDDFTablePartStyle;
+import org.apache.poi.xddf.usermodel.XDDFTableProperties;
+import org.apache.poi.xddf.usermodel.XDDFTableStyleCellStyle;
+import org.apache.poi.xddf.usermodel.XDDFTableStyleTextStyle;
+import org.apache.poi.xddf.usermodel.XDDFTransform2D;
+import org.apache.poi.xddf.usermodel.text.AnchorType;
+import org.apache.poi.xddf.usermodel.text.TextVerticalType;
 import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
 import org.apache.poi.xslf.usermodel.XSLFPropertiesDelegate.XSLFFillProperties;
 import org.apache.poi.xslf.usermodel.XSLFTableStyle.TablePartStyle;
 import org.apache.xmlbeans.XmlObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.*;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTLineEndProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTableCellProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBody;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
 
 /**
  * Represents a cell of a table in a .pptx presentation
@@ -52,7 +90,8 @@ import org.openxmlformats.schemas.drawingml.x2006.main.*;
  * Merging cells does not update existing borders, so merge the cells before setting their borders.
  */
 public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape, XSLFTextParagraph> {
-    private CTTableCellProperties _tcPr;
+    private final XDDFTableCell cell;
+    private XDDFTableCellProperties _tcPr;
     private final XSLFTable table;
     private int row, col;
 
@@ -61,40 +100,50 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
      */
     private Rectangle2D anchor;
 
-    /* package */ XSLFTableCell(CTTableCell cell, XSLFTable table) {
-        super(cell, table.getSheet());
+    /* package */ XSLFTableCell(XDDFTableCell cell, XSLFTable table) {
+        super(cell.getXmlObject(), table.getSheet());
+        this.cell = cell;
         this.table = table;
     }
 
     @Override
     protected CTTextBody getTextBody(boolean create) {
-        CTTableCell cell = getCell();
-        CTTextBody txBody = cell.getTxBody();
+        XDDFTableCell cell = getCell();
+        CTTextBody txBody = cell.getTextBody();
         if (txBody == null && create) {
             XDDFTextBody body = new XDDFTextBody(this);
-            cell.setTxBody(body.getXmlObject());
-            txBody = cell.getTxBody();
+            cell.setTextBody(body.getXmlObject());
+            txBody = cell.getTextBody();
         }
         return txBody;
     }
 
-    static CTTableCell prototype() {
-        CTTableCell cell = CTTableCell.Factory.newInstance();
-        CTTableCellProperties pr = cell.addNewTcPr();
-        pr.addNewLnL().addNewNoFill();
-        pr.addNewLnR().addNewNoFill();
-        pr.addNewLnT().addNewNoFill();
-        pr.addNewLnB().addNewNoFill();
+    static XDDFTableCell prototype() {
+        XDDFTableCell cell = XDDFTableCell.newInstance();
+        XDDFTableCellProperties pr = cell.getOrCreateProperties();
+        pr.getOrCreateLeftLineProperties().setFillProperties(new XDDFNoFillProperties());
+        pr.getOrCreateRightLineProperties().setFillProperties(new XDDFNoFillProperties());
+        pr.getOrCreateTopLineProperties().setFillProperties(new XDDFNoFillProperties());
+        pr.getOrCreateBottomLineProperties().setFillProperties(new XDDFNoFillProperties());
         return cell;
     }
 
     @SuppressWarnings("WeakerAccess")
     protected CTTableCellProperties getCellProperties(boolean create) {
+        XDDFTableCellProperties props = getDrawingCellProperties(create);
+        return props == null ? null : props.getXmlObject();
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    @SuppressWarnings("WeakerAccess")
+    protected XDDFTableCellProperties getDrawingCellProperties(boolean create) {
         if (_tcPr == null) {
-            CTTableCell cell = getCell();
-            _tcPr = cell.getTcPr();
+            XDDFTableCell cell = getCell();
+            _tcPr = cell.getProperties();
             if (_tcPr == null && create) {
-                _tcPr = cell.addNewTcPr();
+                _tcPr = cell.getOrCreateProperties();
             }
         }
         return _tcPr;
@@ -102,26 +151,22 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
     @Override
     public void setLeftInset(double margin) {
-        CTTableCellProperties pr = getCellProperties(true);
-        pr.setMarL(Units.toEMU(margin));
+        getDrawingCellProperties(true).setLeftMargin(Units.toEMU(margin));
     }
 
     @Override
     public void setRightInset(double margin) {
-        CTTableCellProperties pr = getCellProperties(true);
-        pr.setMarR(Units.toEMU(margin));
+        getDrawingCellProperties(true).setRightMargin(Units.toEMU(margin));
     }
 
     @Override
     public void setTopInset(double margin) {
-        CTTableCellProperties pr = getCellProperties(true);
-        pr.setMarT(Units.toEMU(margin));
+        getDrawingCellProperties(true).setTopMargin(Units.toEMU(margin));
     }
 
     @Override
     public void setBottomInset(double margin) {
-        CTTableCellProperties pr = getCellProperties(true);
-        pr.setMarB(Units.toEMU(margin));
+        getDrawingCellProperties(true).setBottomMargin(Units.toEMU(margin));
     }
 
     private CTLineProperties getCTLine(BorderEdge edge, boolean create) {
@@ -238,13 +283,11 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
     }
 
     private boolean isHMerged() {
-        CTTableCell c = getCell();
-        return c.isSetHMerge() && c.getHMerge();
+        return getCell().isHMerge();
     }
 
     private boolean isVMerged() {
-        CTTableCell c = getCell();
-        return c.isSetVMerge() && c.getVMerge();
+        return getCell().isVMerge();
     }
 
     @Override
@@ -366,17 +409,18 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
             ln.unsetNoFill();
         }
 
+        XDDFLineProperties xln = new XDDFLineProperties(ln);
         if (!ln.isSetPrstDash()) {
-            ln.addNewPrstDash().setVal(STPresetLineDashVal.SOLID);
+            xln.setPresetDash(new XDDFPresetLineDash(PresetLineDash.SOLID));
         }
         if (!ln.isSetCmpd()) {
-            ln.setCmpd(STCompoundLine.SNG);
+            xln.setCompoundLine(CompoundLine.SINGLE);
         }
         if (!ln.isSetAlgn()) {
-            ln.setAlgn(STPenAlignment.CTR);
+            xln.setPenAlignment(PenAlignment.CENTER);
         }
         if (!ln.isSetCap()) {
-            ln.setCap(STLineCap.FLAT);
+            xln.setLineCap(org.apache.poi.xddf.usermodel.LineCap.FLAT);
         }
         if (!ln.isSetRound()) {
             ln.addNewRound();
@@ -384,16 +428,16 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
         if (!ln.isSetHeadEnd()) {
             CTLineEndProperties hd = ln.addNewHeadEnd();
-            hd.setType(STLineEndType.NONE);
-            hd.setW(STLineEndWidth.MED);
-            hd.setLen(STLineEndLength.MED);
+            hd.setType(LineEndType.NONE.toOoxml());
+            hd.setW(LineEndWidth.MEDIUM.toOoxml());
+            hd.setLen(LineEndLength.MEDIUM.toOoxml());
         }
 
         if (!ln.isSetTailEnd()) {
             CTLineEndProperties tl = ln.addNewTailEnd();
-            tl.setType(STLineEndType.NONE);
-            tl.setW(STLineEndWidth.MED);
-            tl.setLen(STLineEndLength.MED);
+            tl.setType(LineEndType.NONE.toOoxml());
+            tl.setW(LineEndWidth.MEDIUM.toOoxml());
+            tl.setLen(LineEndLength.MEDIUM.toOoxml());
         }
 
         return ln;
@@ -444,7 +488,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
         }
 
         CTLineProperties ln = setBorderDefaults(edge);
-        ln.setCmpd(STCompoundLine.Enum.forInt(compound.ooxmlId));
+        new XDDFLineProperties(ln).setCompoundLine(CompoundLine.valueOf(compound.name()));
         syncBorder(edge);
     }
 
@@ -465,10 +509,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
         }
 
         CTLineProperties ln = setBorderDefaults(edge);
-        if (!ln.isSetPrstDash()) {
-            ln.addNewPrstDash();
-        }
-        ln.getPrstDash().setVal(STPresetLineDashVal.Enum.forInt(dash.ooxmlId));
+        new XDDFLineProperties(ln).setPresetDash(new XDDFPresetLineDash(PresetLineDash.fromOoxmlId(dash.ooxmlId)));
         syncBorder(edge);
     }
 
@@ -489,7 +530,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
         }
 
         CTLineProperties ln = setBorderDefaults(edge);
-        ln.setCap(STLineCap.Enum.forInt(cap.ooxmlId));
+        new XDDFLineProperties(ln).setLineCap(org.apache.poi.xddf.usermodel.LineCap.valueOf(cap.name()));
         syncBorder(edge);
     }
 
@@ -503,16 +544,27 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
      */
     @Override
     public void setFillColor(Color color) {
-        CTTableCellProperties spPr = getCellProperties(true);
+        XDDFTableCellProperties spPr = getDrawingCellProperties(true);
         if (color == null) {
-            if (spPr.isSetSolidFill()) {
-                spPr.unsetSolidFill();
+            if (spPr.getFillProperties() instanceof XDDFSolidFillProperties) {
+                spPr.setFillProperties(null);
             }
-        } else {
-            CTSolidColorFillProperties fill = spPr.isSetSolidFill() ? spPr.getSolidFill() : spPr.addNewSolidFill();
-            XSLFColor c = new XSLFColor(fill, getSheet().getTheme(), fill.getSchemeClr(), getSheet());
-            c.setColor(color);
+            return;
         }
+
+        XDDFSolidFillProperties fill;
+        if (spPr.getFillProperties() instanceof XDDFSolidFillProperties solid) {
+            fill = solid;
+        } else {
+            spPr.setFillProperties(new XDDFSolidFillProperties());
+            // XmlBeans copies the fill into the document, so operate on the attached
+            // copy instead of the detached original
+            fill = (XDDFSolidFillProperties) spPr.getFillProperties();
+        }
+        XDDFColor fillColor = fill.getColor();
+        CTSchemeColor phClr = fillColor instanceof XDDFColorSchemeBased scheme ? scheme.getSchemeColor() : null;
+        XSLFColor c = new XSLFColor(fill.getXmlObject(), getSheet().getTheme(), phClr, getSheet());
+        c.setColor(color);
     }
 
     /**
@@ -545,21 +597,22 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
             }
         }
 
-        CTTablePartStyle tps = getTablePartStyle(null);
-        if (tps == null || !tps.isSetTcStyle() ||
-                (!tps.getTcStyle().isSetFill() && !tps.getTcStyle().isSetFillRef())) {
+        XDDFTablePartStyle tps = getTablePartStyle(null);
+        XDDFTableStyleCellStyle tcStyle = tps == null ? null : tps.getCellStyle();
+        if (tcStyle == null || (!tcStyle.isSetFill() && !tcStyle.isSetFillReference())) {
             tps = getTablePartStyle(TablePartStyle.wholeTbl);
-            if (tps == null || !tps.isSetTcStyle()) {
+            tcStyle = tps == null ? null : tps.getCellStyle();
+            if (tcStyle == null) {
                 return null;
             }
         }
 
         XMLSlideShow slideShow = sheet.getSlideShow();
-        CTTableStyleCellStyle tcStyle = tps.getTcStyle();
+        // the properties delegate works on raw xml beans, so unwrap at this boundary
         if (tcStyle.isSetFill()) {
-            props = tcStyle.getFill();
-        } else if (tcStyle.isSetFillRef()) {
-            props = tcStyle.getFillRef();
+            props = tcStyle.getXmlObject().getFill();
+        } else if (tcStyle.isSetFillReference()) {
+            props = tcStyle.getXmlObject().getFillRef();
         } else {
             return null;
         }
@@ -583,19 +636,18 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
      *            when used as a helper method
      * @return the table part style
      */
-    private CTTablePartStyle getTablePartStyle(TablePartStyle tablePartStyle) {
-        CTTable ct = table.getCTTable();
-        if (!ct.isSetTblPr()) {
+    private XDDFTablePartStyle getTablePartStyle(TablePartStyle tablePartStyle) {
+        XDDFTableProperties pr = table.getDrawingTable().getProperties();
+        if (pr == null) {
             return null;
         }
 
-        CTTableProperties pr = ct.getTblPr();
-        boolean bandRow = (pr.isSetBandRow() && pr.getBandRow());
-        boolean firstRow = (pr.isSetFirstRow() && pr.getFirstRow());
-        boolean lastRow = (pr.isSetLastRow() && pr.getLastRow());
-        boolean bandCol = (pr.isSetBandCol() && pr.getBandCol());
-        boolean firstCol = (pr.isSetFirstCol() && pr.getFirstCol());
-        boolean lastCol = (pr.isSetLastCol() && pr.getLastCol());
+        boolean bandRow = Boolean.TRUE.equals(pr.getBandRow());
+        boolean firstRow = Boolean.TRUE.equals(pr.getFirstRow());
+        boolean lastRow = Boolean.TRUE.equals(pr.getLastRow());
+        boolean bandCol = Boolean.TRUE.equals(pr.getBandCol());
+        boolean firstCol = Boolean.TRUE.equals(pr.getFirstCol());
+        boolean lastCol = Boolean.TRUE.equals(pr.getLastCol());
 
         TablePartStyle tps;
         if (tablePartStyle != null) {
@@ -633,8 +685,8 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
             return null;
         }
 
-        CTTablePartStyle part = tabStyle.getTablePartStyle(tps);
-        return (part == null) ? tabStyle.getTablePartStyle(TablePartStyle.wholeTbl) : part;
+        XDDFTablePartStyle part = tabStyle.getDrawingTablePartStyle(tps);
+        return (part == null) ? tabStyle.getDrawingTablePartStyle(TablePartStyle.wholeTbl) : part;
     }
 
     void setGridSpan(int gridSpan_) {
@@ -643,8 +695,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
     @Override
     public int getGridSpan() {
-        CTTableCell c = getCell();
-        return (c.isSetGridSpan()) ? c.getGridSpan() : 1;
+        return getCell().getGridSpan();
     }
 
     void setRowSpan(int rowSpan_) {
@@ -653,8 +704,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
     @Override
     public int getRowSpan() {
-        CTTableCell c = getCell();
-        return (c.isSetRowSpan()) ? c.getRowSpan() : 1;
+        return getCell().getRowSpan();
     }
 
     void setHMerge() {
@@ -667,24 +717,33 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
     @Override
     public void setVerticalAlignment(VerticalAlignment anchor) {
-        CTTableCellProperties cellProps = getCellProperties(true);
+        XDDFTableCellProperties cellProps = getDrawingCellProperties(true);
         if (anchor == null) {
-            if (cellProps.isSetAnchor()) {
-                cellProps.unsetAnchor();
-            }
+            cellProps.setAnchor(null);
         } else {
-            cellProps.setAnchor(STTextAnchoringType.Enum.forInt(anchor.ordinal() + 1));
+            cellProps.setAnchor(switch (anchor) {
+                case TOP -> AnchorType.TOP;
+                case MIDDLE -> AnchorType.CENTER;
+                case BOTTOM -> AnchorType.BOTTOM;
+                case JUSTIFIED -> AnchorType.JUSTIFIED;
+                case DISTRIBUTED -> AnchorType.DISTRIBUTED;
+            });
         }
     }
 
     @Override
     public VerticalAlignment getVerticalAlignment() {
-        CTTableCellProperties cellProps = getCellProperties(false);
+        XDDFTableCellProperties cellProps = getDrawingCellProperties(false);
 
         VerticalAlignment align = VerticalAlignment.TOP;
-        if (cellProps != null && cellProps.isSetAnchor()) {
-            int ival = cellProps.getAnchor().intValue();
-            align = VerticalAlignment.values()[ival - 1];
+        if (cellProps != null && cellProps.getAnchor() != null) {
+            align = switch (cellProps.getAnchor()) {
+                case TOP -> VerticalAlignment.TOP;
+                case CENTER -> VerticalAlignment.MIDDLE;
+                case BOTTOM -> VerticalAlignment.BOTTOM;
+                case JUSTIFIED -> VerticalAlignment.JUSTIFIED;
+                case DISTRIBUTED -> VerticalAlignment.DISTRIBUTED;
+            };
         }
         return align;
     }
@@ -694,20 +753,16 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
      */
     @Override
     public void setTextDirection(TextDirection orientation) {
-        CTTableCellProperties cellProps = getCellProperties(true);
+        XDDFTableCellProperties cellProps = getDrawingCellProperties(true);
         if (orientation == null) {
-            if (cellProps.isSetVert()) {
-                cellProps.unsetVert();
-            }
+            cellProps.setTextDirection(null);
         } else {
-            STTextVerticalType.Enum vt = switch (orientation) {
-                case VERTICAL -> STTextVerticalType.VERT;
-                case VERTICAL_270 -> STTextVerticalType.VERT_270;
-                case STACKED -> STTextVerticalType.WORD_ART_VERT;
-                default -> STTextVerticalType.HORZ;
-            };
-
-            cellProps.setVert(vt);
+            cellProps.setTextDirection(switch (orientation) {
+                case VERTICAL -> TextVerticalType.VERTICAL;
+                case VERTICAL_270 -> TextVerticalType.VERTICAL_270;
+                case STACKED -> TextVerticalType.WORD_ART_VERTICAL;
+                default -> TextVerticalType.HORIZONTAL;
+            });
         }
     }
 
@@ -716,27 +771,27 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
      */
     @Override
     public TextDirection getTextDirection() {
-        CTTableCellProperties cellProps = getCellProperties(false);
+        XDDFTableCellProperties cellProps = getDrawingCellProperties(false);
 
-        STTextVerticalType.Enum orientation;
-        if (cellProps != null && cellProps.isSetVert()) {
-            orientation = cellProps.getVert();
+        TextVerticalType orientation;
+        if (cellProps != null && cellProps.getTextDirection() != null) {
+            orientation = cellProps.getTextDirection();
         } else {
-            orientation = STTextVerticalType.HORZ;
+            orientation = TextVerticalType.HORIZONTAL;
         }
 
-        return switch (orientation.intValue()) {
-            case STTextVerticalType.INT_VERT, STTextVerticalType.INT_EA_VERT, STTextVerticalType.INT_MONGOLIAN_VERT ->
+        return switch (orientation) {
+            case VERTICAL, EAST_ASIAN_VERTICAL, MONGOLIAN_VERTICAL ->
                     TextDirection.VERTICAL;
-            case STTextVerticalType.INT_VERT_270 -> TextDirection.VERTICAL_270;
-            case STTextVerticalType.INT_WORD_ART_VERT, STTextVerticalType.INT_WORD_ART_VERT_RTL ->
+            case VERTICAL_270 -> TextDirection.VERTICAL_270;
+            case WORD_ART_VERTICAL, WORD_ART_VERTICAL_RTL ->
                     TextDirection.STACKED;
             default -> TextDirection.HORIZONTAL;
         };
     }
 
-    private CTTableCell getCell() {
-        return (CTTableCell) getXmlObject();
+    private XDDFTableCell getCell() {
+        return cell != null ? cell : XDDFTableCell.of(getXmlObject());
     }
 
     /* package */ void setRowColIndex(int row, int col) {
@@ -750,12 +805,9 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
     protected CTTransform2D getXfrm() {
         Rectangle2D anc = getAnchor();
         CTTransform2D xfrm = CTTransform2D.Factory.newInstance();
-        CTPoint2D off = xfrm.addNewOff();
-        off.setX(Units.toEMU(anc.getX()));
-        off.setY(Units.toEMU(anc.getY()));
-        CTPositiveSize2D size = xfrm.addNewExt();
-        size.setCx(Units.toEMU(anc.getWidth()));
-        size.setCy(Units.toEMU(anc.getHeight()));
+        XDDFTransform2D xfrm2d = XDDFTransform2D.of(xfrm);
+        xfrm2d.setOffset(new XDDFPoint2D(Units.toEMU(anc.getX()), Units.toEMU(anc.getY())));
+        xfrm2d.setExtension(new XDDFPositiveSize2D(Units.toEMU(anc.getWidth()), Units.toEMU(anc.getHeight())));
         return xfrm;
     }
 
@@ -818,7 +870,17 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
         }
 
         @Override
-        protected XSLFCellTextRun newTextRun(XmlObject r) {
+        protected XSLFCellTextRun newTextRun(CTRegularTextRun r) {
+            return new XSLFCellTextRun(r, this);
+        }
+        
+        @Override
+        protected XSLFCellTextRun newTextRun(CTTextField r) {
+            return new XSLFCellTextRun(r, this);
+        }
+        
+        @Override
+        protected XSLFCellTextRun newTextRun(CTTextLineBreak r) {
             return new XSLFCellTextRun(r, this);
         }
     }
@@ -827,14 +889,22 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
      * @since 3.15-beta2
      */
     private final class XSLFCellTextRun extends XSLFTextRun {
-        private XSLFCellTextRun(XmlObject r, XSLFTextParagraph p) {
+        private XSLFCellTextRun(CTRegularTextRun r, XSLFTextParagraph p) {
+            super(r, p);
+        }
+        
+        private XSLFCellTextRun(CTTextField r, XSLFTextParagraph p) {
+            super(r, p);
+        }
+        
+        private XSLFCellTextRun(CTTextLineBreak r, XSLFTextParagraph p) {
             super(r, p);
         }
 
         @Override
         public PaintStyle getFontColor() {
-            CTTableStyleTextStyle txStyle = getTextStyle();
-            if (!containsColor(txStyle)) {
+            XDDFTableStyleTextStyle txStyle = getTextStyle();
+            if (txStyle == null || txStyle.getColor() == null) {
                 txStyle = getFallbackTextStyle();
             }
             if (txStyle == null) {
@@ -843,20 +913,26 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
             } else {
                 final CTTextCharacterProperties props = this.getRPr(false);
                 final XSLFFillProperties fp = XSLFPropertiesDelegate.getFillDelegate(props);
-                if (fp != null && (fp.isSetSolidFill() || fp.isSetGradFill() || fp.isSetPattFill())) {
+                final XDDFFillProperties fill = fp == null ? null : fp.getFill();
+                if (fill instanceof XDDFSolidFillProperties
+                        || fill instanceof XDDFGradientFillProperties
+                        || fill instanceof XDDFPatternFillProperties) {
                     // If this run has style set locally, then it overrides table cell style.
                     return super.getFontColor();
                 } else {
                     // Otherwise just use the properties from the table cell style.
                     CTSchemeColor phClr = null;
-                    CTFontReference fontRef = txStyle.getFontRef();
+                    XDDFFontReference fontRef = txStyle.getFontReference();
                     if (fontRef != null) {
-                        phClr = fontRef.getSchemeClr();
+                        XDDFColor fontColor = fontRef.getColor();
+                        if (fontColor instanceof XDDFColorSchemeBased scheme) {
+                            phClr = scheme.getSchemeColor();
+                        }
                     }
 
                     XSLFTheme theme = getSheet().getTheme();
                     try {
-                        final XSLFColor c = new XSLFColor(txStyle, theme, phClr, getSheet());
+                        final XSLFColor c = new XSLFColor(txStyle.getXmlObject(), theme, phClr, getSheet());
                         return DrawPaint.createSolidPaint(c.getColorStyle());
                     } catch (IllegalArgumentException e) {
                         return super.getFontColor();
@@ -867,7 +943,7 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
         @Override
         public boolean isBold() {
-            CTTableStyleTextStyle txStyle = getTextStyle();
+            XDDFTableStyleTextStyle txStyle = getTextStyle();
             if (txStyle == null) {
                 // No table styling, so just use the text run output
                 return super.isBold();
@@ -878,14 +954,14 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
                     return rPr.getB();
                 } else {
                     // Otherwise just use the properties from the table cell style.
-                    return txStyle.isSetB() && txStyle.getB().intValue() == STOnOffStyleType.INT_ON;
+                    return txStyle.getBold() == OnOffStyleType.ON;
                 }
             }
         }
 
         @Override
         public boolean isItalic() {
-            CTTableStyleTextStyle txStyle = getTextStyle();
+            XDDFTableStyleTextStyle txStyle = getTextStyle();
             if (txStyle == null) {
                 // No table styling, so just use the text run output
                 return super.isItalic();
@@ -896,33 +972,22 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
                     return rPr.getI();
                 } else {
                     // Otherwise just use the properties from the table cell style.
-                    return txStyle.isSetI() && txStyle.getI().intValue() == STOnOffStyleType.INT_ON;
+                    return txStyle.getItalic() == OnOffStyleType.ON;
                 }
             }
         }
 
-        private boolean containsColor(CTTableStyleTextStyle tcTxStyle) {
-            if (tcTxStyle == null) {
-                return false;
-            }
-            if (!tcTxStyle.isSetHslClr() && !tcTxStyle.isSetPrstClr() && !tcTxStyle.isSetSchemeClr()
-                    && !tcTxStyle.isSetScrgbClr() && !tcTxStyle.isSetSrgbClr() && !tcTxStyle.isSetSysClr()) {
-                return false;
-            }
-            return true;
-        }
-
-        private CTTableStyleTextStyle getTextStyle() {
-            CTTablePartStyle tps = getTablePartStyle(null);
-            if (tps == null || !tps.isSetTcTxStyle()) {
+        private XDDFTableStyleTextStyle getTextStyle() {
+            XDDFTablePartStyle tps = getTablePartStyle(null);
+            if (tps == null || tps.getTextStyle() == null) {
                 return getFallbackTextStyle();
             }
-            return tps.getTcTxStyle();
+            return tps.getTextStyle();
         }
 
-        private CTTableStyleTextStyle getFallbackTextStyle() {
-            CTTablePartStyle tps = getTablePartStyle(TablePartStyle.wholeTbl);
-            return (tps == null) ? null : tps.getTcTxStyle();
+        private XDDFTableStyleTextStyle getFallbackTextStyle() {
+            XDDFTablePartStyle tps = getTablePartStyle(TablePartStyle.wholeTbl);
+            return (tps == null) ? null : tps.getTextStyle();
         }
     }
 }

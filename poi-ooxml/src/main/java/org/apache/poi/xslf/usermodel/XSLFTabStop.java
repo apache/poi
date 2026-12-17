@@ -20,15 +20,18 @@ package org.apache.poi.xslf.usermodel;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.sl.usermodel.TabStop;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.text.TabAlignment;
+import org.apache.poi.xddf.usermodel.text.XDDFTabStop;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextTabStop;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextTabAlignType;
 
 public class XSLFTabStop implements TabStop {
 
     final CTTextTabStop tabStop;
+    private final XDDFTabStop xddfTabStop;
 
     XSLFTabStop(CTTextTabStop tabStop) {
         this.tabStop = tabStop;
+        this.xddfTabStop = XDDFTabStop.of(tabStop);
     }
 
     /** position in EMUs */
@@ -43,7 +46,8 @@ public class XSLFTabStop implements TabStop {
 
     @Override
     public double getPositionInPoints() {
-        return Units.toPoints(getPosition());
+        Double points = xddfTabStop.getPosition();
+        return points == null ? 0 : points;
     }
 
     @Override
@@ -52,10 +56,24 @@ public class XSLFTabStop implements TabStop {
     }
 
     public TabStopType getType() {
-        return TabStopType.fromOoxmlId(tabStop.getAlgn().intValue());
+        TabAlignment align = xddfTabStop.getAlignment();
+        if (align == null) {
+            return TabStopType.LEFT;
+        }
+        return switch (align) {
+            case CENTER -> TabStopType.CENTER;
+            case DECIMAL -> TabStopType.DECIMAL;
+            case RIGHT -> TabStopType.RIGHT;
+            default -> TabStopType.LEFT;
+        };
     }
 
     public void setType(final TabStopType tabStopType) {
-        tabStop.setAlgn(STTextTabAlignType.Enum.forInt(tabStopType.ooxmlId) );
+        xddfTabStop.setAlignment(switch (tabStopType) {
+            case CENTER -> TabAlignment.CENTER;
+            case RIGHT -> TabAlignment.RIGHT;
+            case DECIMAL -> TabAlignment.DECIMAL;
+            default -> TabAlignment.LEFT;
+        });
     }
 }

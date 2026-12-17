@@ -124,6 +124,7 @@ class TestXSLFAutoShape {
         assertEquals(1, shape.getTextParagraphs().size());
 
         assertNull(p.getIndent());
+        // the margin is inherited from the slide master's default paragraph style
         assertEquals(0, p.getLeftMargin(), 0);
         assertNull(p.getLineSpacing());
         assertNull(p.getSpaceAfter());

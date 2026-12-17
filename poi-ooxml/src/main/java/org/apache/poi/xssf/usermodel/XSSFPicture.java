@@ -30,15 +30,11 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.ImageUtils;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.MathUtil;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlipFillProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualPictureProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
+import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTPicture;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTPictureNonVisual;
 
@@ -87,31 +83,25 @@ public final class XSSFPicture extends XSSFShape implements Picture {
         if(prototype == null) {
             CTPicture pic = CTPicture.Factory.newInstance();
             CTPictureNonVisual nvpr = pic.addNewNvPicPr();
-            CTNonVisualDrawingProps nvProps = nvpr.addNewCNvPr();
+            var nvProps = nvpr.addNewCNvPr();
             nvProps.setId(1);
             nvProps.setName("Picture 1");
             nvProps.setDescr("Picture");
-            CTNonVisualPictureProperties nvPicProps = nvpr.addNewCNvPicPr();
+            var nvPicProps = nvpr.addNewCNvPicPr();
             nvPicProps.addNewPicLocks().setNoChangeAspect(true);
 
-            CTBlipFillProperties blip = pic.addNewBlipFill();
+            var blip = pic.addNewBlipFill();
             blip.addNewBlip().setEmbed("");
             blip.addNewStretch().addNewFillRect();
 
-            CTShapeProperties sppr = pic.addNewSpPr();
-            CTTransform2D t2d = sppr.addNewXfrm();
-            CTPositiveSize2D ext = t2d.addNewExt();
+            var spPr = pic.addNewSpPr();
+            var props = new XDDFShapeProperties(spPr);
+            var t2d = props.getOrCreateTransform2D();
             //should be original picture width and height expressed in EMUs
-            ext.setCx(0);
-            ext.setCy(0);
-
-            CTPoint2D off = t2d.addNewOff();
-            off.setX(0);
-            off.setY(0);
-
-            CTPresetGeometry2D prstGeom = sppr.addNewPrstGeom();
-            prstGeom.setPrst(STShapeType.RECT);
-            prstGeom.addNewAvLst();
+            t2d.setExtension(new XDDFPositiveSize2D(0, 0));
+            t2d.setOffset(new XDDFPoint2D(0, 0));
+            props.getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.RECTANGLE);
+            spPr.getPrstGeom().addNewAvLst();
 
             prototype = pic;
         }
@@ -225,7 +215,7 @@ public final class XSSFPicture extends XSSFShape implements Picture {
     @Override
     public XSSFClientAnchor getPreferredSize(double scaleX, double scaleY){
         Dimension dim = ImageUtils.setPreferredSize(this, scaleX, scaleY);
-        CTPositiveSize2D size2d =  ctPicture.getSpPr().getXfrm().getExt();
+        var size2d =  ctPicture.getSpPr().getXfrm().getExt();
         size2d.setCx(MathUtil.safeDoubleToInt(dim.getWidth()));
         size2d.setCy(MathUtil.safeDoubleToInt(dim.getHeight()));
         return getClientAnchor();

@@ -29,8 +29,92 @@ public class XDDFShape3D {
         this.shape = shape;
     }
 
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public static XDDFShape3D of(CTShape3D shape) {
+        return shape == null ? null : new XDDFShape3D(shape);
+    }
+
     @Internal
     public CTShape3D getXmlObject() {
         return shape;
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public PresetMaterialType getPresetMaterial() {
+        if (shape.isSetPrstMaterial()) {
+            return PresetMaterialType.valueOf(shape.getPrstMaterial());
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setPresetMaterial(PresetMaterialType material) {
+        if (material == null) {
+            if (shape.isSetPrstMaterial()) {
+                shape.unsetPrstMaterial();
+            }
+        } else {
+            shape.setPrstMaterial(material.underlying);
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public BevelPresetType getBottomBevelPreset() {
+        if (shape.isSetBevelB() && shape.getBevelB().isSetPrst()) {
+            return BevelPresetType.valueOf(shape.getBevelB().getPrst());
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setBottomBevelPreset(BevelPresetType bevel) {
+        if (bevel == null) {
+            if (shape.isSetBevelB()) {
+                shape.unsetBevelB();
+            }
+        } else if (shape.isSetBevelB()) {
+            shape.getBevelB().setPrst(bevel.underlying);
+        } else {
+            shape.addNewBevelB().setPrst(bevel.underlying);
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public BevelPresetType getTopBevelPreset() {
+        if (shape.isSetBevelT() && shape.getBevelT().isSetPrst()) {
+            return BevelPresetType.valueOf(shape.getBevelT().getPrst());
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    public void setTopBevelPreset(BevelPresetType bevel) {
+        if (bevel == null) {
+            if (shape.isSetBevelT()) {
+                shape.unsetBevelT();
+            }
+        } else if (shape.isSetBevelT()) {
+            shape.getBevelT().setPrst(bevel.underlying);
+        } else {
+            shape.addNewBevelT().setPrst(bevel.underlying);
+        }
     }
 }

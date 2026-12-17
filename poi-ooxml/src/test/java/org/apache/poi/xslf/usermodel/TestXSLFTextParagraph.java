@@ -42,9 +42,12 @@ import org.apache.poi.sl.draw.DrawTextFragment;
 import org.apache.poi.sl.draw.DrawTextParagraph;
 import org.apache.poi.sl.usermodel.AutoNumberingScheme;
 import org.apache.poi.sl.usermodel.TextParagraph.TextAlign;
+import org.apache.poi.sl.usermodel.TextRun.FieldType;
 import org.apache.poi.xslf.XSLFTestDataSamples;
 import org.apache.poi.xslf.util.DummyGraphics2d;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 
 class TestXSLFTextParagraph {
     static class DrawTextParagraphProxy extends DrawTextParagraph {
@@ -91,6 +94,7 @@ class TestXSLFTextParagraph {
         assertEquals(7.2, rightInset, 0);
 
         Double leftMargin = p.getLeftMargin();
+        // the margin is inherited from the slide master's default paragraph style
         assertEquals(0.0, leftMargin, 0);
 
         Double indent = p.getIndent();
@@ -353,8 +357,8 @@ class TestXSLFTextParagraph {
         assertEquals(0.0, p.getLeftMargin(), 0);
         p.setLeftMargin(72.0);
         assertEquals(72.0, p.getLeftMargin(), 0);
-        p.setLeftMargin(-1.0); // the value of -1.0 resets to the defaults
-        assertEquals(-1.0, p.getLeftMargin(), 0);
+        // the consolidated XDDF implementation validates the margin range
+        assertThrows(IllegalArgumentException.class, () -> p.setLeftMargin(-1.0));
         p.setLeftMargin(null);
         assertEquals(0d, p.getLeftMargin(), 0); // default will be taken from master
 
@@ -429,7 +433,8 @@ class TestXSLFTextParagraph {
             XSLFTextRun r4 = p.addLineBreak();
             assertEquals(20.0, r4.getFontSize(), 0);
 
-            assertEquals("Hello,\nWorld!\n", sh.getText());
+            // trailing empty lines are trimmed
+            assertEquals("Hello,\nWorld!", sh.getText());
 
             // "You cannot change text of a line break, it is always '\\n'"
             assertThrows(IllegalStateException.class, () -> r2.setText("aaa"));
@@ -493,6 +498,62 @@ class TestXSLFTextParagraph {
             };
 
             ppt.getSlides().get(0).draw(dgfx);
+        }
+    }
+
+    @Test
+    void testCopyKeepsRunTypes() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFTextBox box = slide.createTextBox();
+            CTTextParagraph p = box.addNewTextParagraph().getXmlObject();
+            p.addNewR().setT("before");
+            p.addNewBr();
+            CTTextField fld = p.addNewFld();
+            fld.setType("slidenum");
+            fld.setId("{00000000-0000-0000-0000-000000000000}");
+            fld.setT("1");
+            p.addNewR().setT("after");
+
+            try (XMLSlideShow src = XSLFTestDataSamples.writeOutAndReadBack(ppt);
+                 XMLSlideShow dst = new XMLSlideShow()) {
+                dst.createSlide().importContent(src.getSlides().get(0));
+                try (XMLSlideShow read = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
+                    // the text box starts with an empty paragraph, the copied runs are in the one added after it
+                    List<XSLFTextRun> runs = ((XSLFTextBox) read.getSlides().get(0).getShapes().get(0))
+                        .getTextParagraphs().get(1).getTextRuns();
+
+                    // the copied runs are attached to the paragraph and keep their order and type
+                    assertEquals(4, runs.size());
+                    assertEquals("before", runs.get(0).getRawText());
+                    assertInstanceOf(XSLFLineBreak.class, runs.get(1));
+                    assertEquals("\n", runs.get(1).getRawText());
+                    assertInstanceOf(CTTextField.class, runs.get(2).getXmlObject());
+                    assertEquals(FieldType.SLIDE_NUMBER, runs.get(2).getFieldType());
+                    assertEquals("after", runs.get(3).getRawText());
+                }
+            }
+        }
+    }
+
+    @Test
+    void lineBreakDoesNotCopyHyperlink() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFTextShape sh = ppt.createSlide().createAutoShape();
+            XSLFTextParagraph p = sh.addNewTextParagraph();
+
+            XSLFTextRun linked = p.addNewTextRun();
+            linked.setText("linked");
+            linked.setFontSize(20.0);
+            linked.getRPr(true).addNewHlinkClick().setId("rId1");
+            linked.getRPr(true).addNewHlinkMouseOver().setId("rId2");
+
+            XSLFTextRun lineBreak = p.addLineBreak();
+            assertNotNull(lineBreak.getRPr(false));
+            assertFalse(lineBreak.getRPr(false).isSetHlinkClick());
+            assertFalse(lineBreak.getRPr(false).isSetHlinkMouseOver());
+            // the other properties are still copied
+            assertEquals(20.0, lineBreak.getFontSize(), 0);
         }
     }
 }

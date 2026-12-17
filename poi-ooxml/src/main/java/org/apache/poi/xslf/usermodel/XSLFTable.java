@@ -29,22 +29,22 @@ import javax.xml.namespace.QName;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
-import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.sl.draw.DrawFactory;
 import org.apache.poi.sl.draw.DrawTableShape;
 import org.apache.poi.sl.draw.DrawTextShape;
 import org.apache.poi.sl.usermodel.TableShape;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.Units;
-import org.apache.poi.xddf.usermodel.text.XDDFTextBody;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObject;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObjectData;
+import org.apache.poi.xddf.usermodel.XDDFTable;
+import org.apache.poi.xddf.usermodel.XDDFTableGrid;
+import org.apache.poi.xddf.usermodel.XDDFTableProperties;
+import org.apache.poi.xddf.usermodel.XDDFTableRow;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.impl.values.XmlAnyTypeImpl;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTable;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTableCol;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTableRow;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrameNonVisual;
 
@@ -56,16 +56,16 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
     /* package */ static final String TABLE_URI = "http://schemas.openxmlformats.org/drawingml/2006/table";
     private static final Logger LOG = PoiLogManager.getLogger(XSLFTable.class);
 
-    private final CTTable _table;
+    private final XDDFTable _table;
     private final List<XSLFTableRow> _rows;
 
     /*package*/ XSLFTable(CTGraphicalObjectFrame shape, XSLFSheet sheet){
         super(shape, sheet);
 
-        CTGraphicalObjectData god = shape.getGraphic().getGraphicData();
-        try (XmlCursor xc = god.newCursor()) {
+        XDDFGraphicalObjectData god = XDDFGraphicalObject.of(shape.getGraphic()).getGraphicData();
+        try (XmlCursor xc = god.getXmlObject().newCursor()) {
             if (!xc.toChild(XSLFRelation.NS_DRAWINGML, "tbl")) {
-                throw new IllegalStateException("a:tbl element was not found in\n " + god);
+                throw new IllegalStateException("a:tbl element was not found in\n " + god.getXmlObject());
             }
 
             XmlObject xo = xc.getObject();
@@ -79,11 +79,11 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
                 ;
                 throw new IllegalStateException(errStr);
             }
-            _table = (CTTable)xo;
+            _table = new XDDFTable((CTTable)xo);
         }
 
-        _rows = new ArrayList<>(_table.sizeOfTrArray());
-        for(CTTableRow row : _table.getTrArray()) {
+        _rows = new ArrayList<>(_table.getRowCount());
+        for(XDDFTableRow row : _table.getRows()) {
             _rows.add(new XSLFTableRow(row, this));
         }
         updateRowColIndexes();
@@ -109,38 +109,48 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
 
     @Internal
     public CTTable getCTTable(){
+        return _table.getXmlObject();
+    }
+
+    @Internal
+    /* package */ XDDFTable getDrawingTable() {
         return _table;
+    }
+
+    @Internal
+    /* package */ XDDFTableGrid getTableGrid() {
+        return _table.getGrid();
     }
 
     @Override
     public int getNumberOfColumns() {
-        return _table.getTblGrid() == null ? 0 : _table.getTblGrid().sizeOfGridColArray();
+        XDDFTableGrid grid = _table.getGrid();
+        return grid == null ? 0 : grid.getColumnCount();
     }
 
     @Override
     public int getNumberOfRows() {
-        return _table.sizeOfTrArray();
+        return _table.getRowCount();
     }
 
     @Override
     public double getColumnWidth(int idx){
-        return Units.toPoints(POIXMLUnits.parseLength(
-                _table.getTblGrid().getGridColArray(idx).xgetW()));
+        return Units.toPoints(_table.getGrid().getColumnWidth(idx));
     }
 
     @Override
     public void setColumnWidth(int idx, double width) {
-        _table.getTblGrid().getGridColArray(idx).setW(Units.toEMU(width));
+        _table.getGrid().setColumnWidth(idx, Units.toEMU(width));
     }
 
     @Override
     public double getRowHeight(int row) {
-        return Units.toPoints(POIXMLUnits.parseLength(_table.getTrArray(row).xgetH()));
+        return Units.toPoints(_table.getRow(row).getHeight());
     }
 
     @Override
     public void setRowHeight(int row, double height) {
-        _table.getTrArray(row).setH(Units.toEMU(height));
+        _table.getRow(row).setHeight(Units.toEMU(height));
     }
 
     @Override
@@ -153,14 +163,14 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
     }
 
     public XSLFTableRow addRow(){
-        CTTableRow tr = _table.addNewTr();
+        XDDFTableRow tr = _table.addRow();
         XSLFTableRow row = initializeRow(tr);
         _rows.add(row);
         updateRowColIndexes();
         return row;
     }
 
-    private XSLFTableRow initializeRow(CTTableRow tr) {
+    private XSLFTableRow initializeRow(XDDFTableRow tr) {
         XSLFTableRow row = new XSLFTableRow(tr, this);
         // default height is 20 points
         row.setHeight(20.0);
@@ -176,7 +186,7 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
         if (getNumberOfRows() < rowIdx) {
             throw new IndexOutOfBoundsException("Cannot insert row at " + rowIdx + "; table has only " + getNumberOfRows() + "rows.");
         }
-        CTTableRow tr = _table.insertNewTr(rowIdx);
+        XDDFTableRow tr = _table.insertRow(rowIdx);
         XSLFTableRow row = initializeRow(tr);
         for (int i = 0;  i < getNumberOfColumns(); i++) {
             row.addCell();
@@ -194,7 +204,7 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
         if (getNumberOfRows() < rowIdx) {
             throw new IndexOutOfBoundsException("Cannot remove row at " + rowIdx + "; table has only " + getNumberOfRows() + "rows.");
         }
-        _table.removeTr(rowIdx);
+        _table.removeRow(rowIdx);
         _rows.remove(rowIdx);
         updateRowColIndexes();
     }
@@ -204,12 +214,12 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
      * @since 4.1.2
      */
     public void addColumn() {
-        long width = POIXMLUnits.parseLength(_table.getTblGrid().getGridColArray(getNumberOfColumns() - 1).xgetW());
-        CTTableCol col = _table.getTblGrid().addNewGridCol();
-        col.setW(width);
+        XDDFTableGrid grid = _table.getGrid();
+        long width = grid.getColumnWidth(getNumberOfColumns() - 1);
+        grid.addColumn(width);
         for (XSLFTableRow row : _rows) {
             XSLFTableCell cell = row.addCell();
-            new XDDFTextBody(cell, cell.getTextBody(true)).initialize();
+            cell.addNewTextParagraph();
         }
     }
 
@@ -222,12 +232,12 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
         if (getNumberOfColumns() < colIdx) {
             throw new IndexOutOfBoundsException("Cannot insert column at " + colIdx + "; table has only " + getNumberOfColumns() + "columns.");
         }
-        long width = POIXMLUnits.parseLength(_table.getTblGrid().getGridColArray(colIdx).xgetW());
-        CTTableCol col = _table.getTblGrid().insertNewGridCol(colIdx);
-        col.setW(width);
+        XDDFTableGrid grid = _table.getGrid();
+        long width = grid.getColumnWidth(colIdx);
+        grid.insertColumn(colIdx, width);
         for (XSLFTableRow row : _rows) {
             XSLFTableCell cell = row.insertCell(colIdx);
-            new XDDFTextBody(cell, cell.getTextBody(true)).initialize();
+            cell.addNewTextParagraph();
         }
     }
 
@@ -240,7 +250,7 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
         if (getNumberOfColumns() < colIdx) {
             throw new IndexOutOfBoundsException("Cannot remove column at " + colIdx + "; table has only " + getNumberOfColumns() + "columns.");
         }
-        _table.getTblGrid().removeGridCol(colIdx);
+        _table.getGrid().removeColumn(colIdx);
         for (XSLFTableRow row : _rows) {
             row.removeCell(colIdx);
         }
@@ -250,22 +260,22 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
         CTGraphicalObjectFrame frame = CTGraphicalObjectFrame.Factory.newInstance();
         CTGraphicalObjectFrameNonVisual nvGr = frame.addNewNvGraphicFramePr();
 
-        CTNonVisualDrawingProps cnv = nvGr.addNewCNvPr();
+        var cnv = nvGr.addNewCNvPr();
         cnv.setName("Table " + shapeId);
         cnv.setId(shapeId);
         nvGr.addNewCNvGraphicFramePr().addNewGraphicFrameLocks().setNoGrp(true);
         nvGr.addNewNvPr();
 
         frame.addNewXfrm();
-        CTGraphicalObjectData gr = frame.addNewGraphic().addNewGraphicData();
-        try (XmlCursor grCur = gr.newCursor()) {
+        XDDFGraphicalObjectData gr = XDDFGraphicalObject.of(frame.addNewGraphic()).getOrCreateGraphicData();
+        try (XmlCursor grCur = gr.getXmlObject().newCursor()) {
             grCur.toNextToken();
             grCur.beginElement(new QName(XSLFRelation.NS_DRAWINGML, "tbl"));
 
-            CTTable tbl = CTTable.Factory.newInstance();
-            tbl.addNewTblPr();
-            tbl.addNewTblGrid();
-            try (XmlCursor tblCur = tbl.newCursor()) {
+            XDDFTable tbl = XDDFTable.newInstance();
+            tbl.getOrCreateProperties();
+            tbl.getOrCreateGrid();
+            try (XmlCursor tblCur = tbl.getXmlObject().newCursor()) {
                 tblCur.moveXmlContents(grCur);
             }
         }
@@ -333,13 +343,13 @@ public class XSLFTable extends XSLFGraphicFrame implements Iterable<XSLFTableRow
      * @since 3.15-beta2
      */
     protected XSLFTableStyle getTableStyle() {
-        CTTable tab = getCTTable();
+        XDDFTableProperties props = _table.getProperties();
         // TODO: support inline table style
-        if (!tab.isSetTblPr() || !tab.getTblPr().isSetTableStyleId()) {
+        String styleId = props == null ? null : props.getTableStyleId();
+        if (styleId == null) {
             return null;
         }
 
-        String styleId = tab.getTblPr().getTableStyleId();
         XSLFTableStyles styles = getSheet().getSlideShow().getTableStyles();
         if (styles == null) {
             return null;

@@ -30,6 +30,7 @@ public class XDDFColorSchemeBased extends XDDFColor {
     public XDDFColorSchemeBased(SchemeColor color) {
         this(CTSchemeColor.Factory.newInstance(), CTColor.Factory.newInstance());
         setValue(color);
+        container.setSchemeClr(this.color);
     }
 
     @Internal
@@ -46,6 +47,14 @@ public class XDDFColorSchemeBased extends XDDFColor {
     @Override
     @Internal
     protected XmlObject getXmlObject() {
+        return color;
+    }
+
+    /**
+     * @since 6.1.0
+     */
+    @Internal
+    public CTSchemeColor getSchemeColor() {
         return color;
     }
 

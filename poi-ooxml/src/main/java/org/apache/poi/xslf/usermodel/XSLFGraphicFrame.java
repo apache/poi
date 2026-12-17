@@ -30,7 +30,6 @@ import javax.xml.namespace.QName;
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.POIXMLException;
-import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
@@ -39,16 +38,17 @@ import org.apache.poi.sl.usermodel.ShapeType;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObject;
+import org.apache.poi.xddf.usermodel.XDDFGraphicalObjectData;
+import org.apache.poi.xddf.usermodel.XDDFPicture;
+import org.apache.poi.xddf.usermodel.XDDFPictureFillProperties;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFTransform2D;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.chart.CTChartSpace;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObject;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTGraphicalObjectData;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTBlip;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGraphicalObjectFrame;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
 
@@ -73,42 +73,34 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
 
     @Override
     public Rectangle2D getAnchor(){
-        CTTransform2D xfrm = ((CTGraphicalObjectFrame)getXmlObject()).getXfrm();
+        var xfrm = XDDFTransform2D.of(((CTGraphicalObjectFrame)getXmlObject()).getXfrm());
         if (xfrm == null) {
             throw new IllegalArgumentException("Could not retrieve an Xfrm from the XML object");
         }
 
-        CTPoint2D off = xfrm.getOff();
-        if (off == null || off.getX() == null || off.getY() == null) {
+        var off = xfrm.getOffset();
+        if (off == null) {
             throw new IllegalArgumentException("Could not retrieve Off from the XML object");
         }
-        double x = Units.toPoints(POIXMLUnits.parseLength(off.xgetX()));
-        double y = Units.toPoints(POIXMLUnits.parseLength(off.xgetY()));
+        double x = Units.toPoints(off.getX());
+        double y = Units.toPoints(off.getY());
 
-        CTPositiveSize2D ext = xfrm.getExt();
+        var ext = xfrm.getExtension();
         if (ext == null) {
             throw new IllegalArgumentException("Could not retrieve Ext from the XML object");
         }
-        double cx = Units.toPoints(ext.getCx());
-        double cy = Units.toPoints(ext.getCy());
+        double cx = Units.toPoints(ext.getX());
+        double cy = Units.toPoints(ext.getY());
 
         return new Rectangle2D.Double(x, y, cx, cy);
     }
 
     @Override
     public void setAnchor(Rectangle2D anchor){
-        CTTransform2D xfrm = ((CTGraphicalObjectFrame)getXmlObject()).getXfrm();
-        CTPoint2D off = xfrm.isSetOff() ? xfrm.getOff() : xfrm.addNewOff();
-        long x = Units.toEMU(anchor.getX());
-        long y = Units.toEMU(anchor.getY());
-        off.setX(x);
-        off.setY(y);
-        CTPositiveSize2D ext = xfrm.isSetExt() ? xfrm.getExt() : xfrm
-                .addNewExt();
-        long cx = Units.toEMU(anchor.getWidth());
-        long cy = Units.toEMU(anchor.getHeight());
-        ext.setCx(cx);
-        ext.setCy(cy);
+        var xfrm = XDDFTransform2D.of(((CTGraphicalObjectFrame)getXmlObject()).getXfrm());
+        xfrm.setOffset(new XDDFPoint2D(Units.toEMU(anchor.getX()), Units.toEMU(anchor.getY())));
+        xfrm.setExtension(new XDDFPositiveSize2D(
+                Units.toEMU(anchor.getWidth()), Units.toEMU(anchor.getHeight())));
     }
 
 
@@ -123,11 +115,11 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
     }
 
     private static String getUri(CTGraphicalObjectFrame shape) {
-        final CTGraphicalObject g = shape.getGraphic();
+        final XDDFGraphicalObject g = XDDFGraphicalObject.of(shape.getGraphic());
         if (g == null) {
             return null;
         }
-        CTGraphicalObjectData gd = g.getGraphicData();
+        XDDFGraphicalObjectData gd = g.getGraphicData();
         return (gd == null) ? null : gd.getUri();
     }
 
@@ -197,8 +189,8 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
         return uri.equals(XSLFDiagram.DRAWINGML_DIAGRAM_URI);
     }
 
-    private CTGraphicalObjectData getGraphicalData() {
-        return ((CTGraphicalObjectFrame)getXmlObject()).getGraphic().getGraphicData();
+    private XDDFGraphicalObjectData getGraphicalData() {
+        return XDDFGraphicalObject.of(((CTGraphicalObjectFrame)getXmlObject()).getGraphic()).getGraphicData();
     }
 
     public XSLFChart getChart() {
@@ -226,7 +218,7 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
     void copy(XSLFShape sh){
         super.copy(sh);
 
-        CTGraphicalObjectData data = getGraphicalData();
+        XDDFGraphicalObjectData data = getGraphicalData();
         String uri = data.getUri();
         if(uri.equals(XSLFDiagram.DRAWINGML_DIAGRAM_URI)){
             copyDiagram(data, (XSLFGraphicFrame)sh);
@@ -238,7 +230,7 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
         }
     }
 
-    private void copyChart(CTGraphicalObjectData objData, XSLFGraphicFrame srcShape) {
+    private void copyChart(XDDFGraphicalObjectData objData, XSLFGraphicFrame srcShape) {
         XSLFSlide slide = (XSLFSlide) getSheet();
         XSLFSheet src = srcShape.getSheet();
         String xpath = "declare namespace c='" + DRAWINGML_CHART_URI + "' c:chart";
@@ -258,11 +250,11 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
                 CTChartSpace chartSpaceCopy = chartCopy.getCTChartSpace();
                 if (chartSpaceCopy != null) {
                     XSLFPropertiesDelegate.XSLFFillProperties fp = XSLFPropertiesDelegate.getFillDelegate(chartSpaceCopy.getSpPr());
-                    if (fp != null && fp.isSetBlipFill()) {
-                        CTBlip blip = fp.getBlipFill().getBlip();
-                        String blipId = blip.getEmbed();
+                    if (fp != null && fp.getFill() instanceof XDDFPictureFillProperties pictureFill) {
+                        XDDFPicture picture = pictureFill.getPicture();
+                        String blipId = picture.getEmbedId();
                         String relId = slide.getSlideShow().importBlip(blipId, srcChart, chartCopy);
-                        blip.setEmbed(relId);
+                        picture.setEmbedId(relId);
                     }
                 }
             } catch (InvalidFormatException | IOException e) {
@@ -272,7 +264,7 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
     }
 
     // TODO should be moved to a sub-class
-    private void copyDiagram(CTGraphicalObjectData objData, XSLFGraphicFrame srcShape){
+    private void copyDiagram(XDDFGraphicalObjectData objData, XSLFGraphicFrame srcShape){
         String xpath = "declare namespace dgm='" + XSLFDiagram.DRAWINGML_DIAGRAM_URI + "' $this//dgm:relIds";
         XmlObject[] obj = objData.selectPath(xpath);
         if(obj != null && obj.length == 1) {

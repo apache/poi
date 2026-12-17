@@ -25,7 +25,10 @@ import org.apache.poi.sl.draw.geom.PathCommand;
 import org.apache.poi.sl.draw.geom.PathIf;
 import org.apache.poi.sl.usermodel.PaintStyle;
 import org.apache.poi.util.Beta;
-import org.apache.xmlbeans.XmlCursor;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.PathFillMode;
+import org.apache.poi.xddf.usermodel.XDDFPath;
+import org.apache.poi.xddf.usermodel.XDDFPathCommand;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DArcTo;
@@ -34,18 +37,21 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DCubicBezierTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DLineTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DMoveTo;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPath2DQuadBezierTo;
-import org.openxmlformats.schemas.drawingml.x2006.main.STPathFillMode;
 
 /**
  * Wrapper / delegate for XmlBeans custom geometry
+ *
+ * @deprecated use {@link XDDFPath} instead
  */
 @Beta
+@Deprecated
+@Removal(version = "8.0.0")
 public class XSLFPath implements PathIf {
 
-    private final CTPath2D pathXml;
+    private final XDDFPath path;
 
     public XSLFPath(CTPath2D pathXml) {
-        this.pathXml = pathXml;
+        this.path = XDDFPath.of(pathXml);
     }
 
     @Override
@@ -56,99 +62,105 @@ public class XSLFPath implements PathIf {
     @Override
     public Path2D.Double getPath(Context ctx) {
         Path2D.Double path2D = new Path2D.Double();
-        try (XmlCursor cur = pathXml.newCursor()) {
-            for (boolean hasNext = cur.toFirstChild(); hasNext; hasNext = cur.toNextSibling()) {
-                XmlObject xo = cur.getObject();
-                PathCommand pc;
-                if (xo instanceof CTPath2DArcTo arcTo) {
-                    pc = new XSLFArcTo(arcTo);
-                } else if (xo instanceof CTPath2DCubicBezierTo cubicBezierTo) {
-                    pc = new XSLFCurveTo(cubicBezierTo);
-                } else if (xo instanceof CTPath2DMoveTo moveTo) {
-                    pc = new XSLFMoveTo(moveTo);
-                } else if (xo instanceof CTPath2DLineTo lineTo) {
-                    pc = new XSLFLineTo(lineTo);
-                } else if (xo instanceof CTPath2DQuadBezierTo quadBezierTo) {
-                    pc = new XSLFQuadTo(quadBezierTo);
-                } else if (xo instanceof CTPath2DClose) {
-                    pc = new ClosePathCommand();
-                } else {
-                    continue;
-                }
+        for (XDDFPathCommand command : path.getCommands()) {
+            PathCommand pc = toPathCommand(command.getXmlObject());
+            if (pc != null) {
                 pc.execute(path2D, ctx);
             }
         }
         return path2D;
     }
 
+    private static PathCommand toPathCommand(XmlObject xo) {
+        if (xo instanceof CTPath2DArcTo arcTo) {
+            return new XSLFArcTo(arcTo);
+        } else if (xo instanceof CTPath2DCubicBezierTo cubicBezierTo) {
+            return new XSLFCurveTo(cubicBezierTo);
+        } else if (xo instanceof CTPath2DMoveTo moveTo) {
+            return new XSLFMoveTo(moveTo);
+        } else if (xo instanceof CTPath2DLineTo lineTo) {
+            return new XSLFLineTo(lineTo);
+        } else if (xo instanceof CTPath2DQuadBezierTo quadBezierTo) {
+            return new XSLFQuadTo(quadBezierTo);
+        } else if (xo instanceof CTPath2DClose) {
+            return new ClosePathCommand();
+        } else {
+            return null;
+        }
+    }
+
     @Override
     public boolean isStroked() {
-        return pathXml.getStroke();
+        return path.getXmlObject().getStroke();
     }
 
     @Override
     public void setStroke(boolean stroke) {
-        pathXml.setStroke(stroke);
+        path.getXmlObject().setStroke(stroke);
     }
 
     @Override
     public boolean isFilled() {
-        return pathXml.getFill() != STPathFillMode.NONE;
+        PathFillMode fill = path.getFill();
+        return fill == null || fill != PathFillMode.NONE;
     }
 
     @Override
     public PaintStyle.PaintModifier getFill() {
-        return switch (pathXml.getFill().intValue()) {
-            case STPathFillMode.INT_NORM -> PaintStyle.PaintModifier.NORM;
-            case STPathFillMode.INT_LIGHTEN -> PaintStyle.PaintModifier.LIGHTEN;
-            case STPathFillMode.INT_LIGHTEN_LESS -> PaintStyle.PaintModifier.LIGHTEN_LESS;
-            case STPathFillMode.INT_DARKEN -> PaintStyle.PaintModifier.DARKEN;
-            case STPathFillMode.INT_DARKEN_LESS -> PaintStyle.PaintModifier.DARKEN_LESS;
-            default -> PaintStyle.PaintModifier.NONE;
+        PathFillMode fill = path.getFill();
+        if (fill == null) {
+            return PaintStyle.PaintModifier.NORM;
+        }
+        return switch (fill) {
+            case NONE -> PaintStyle.PaintModifier.NONE;
+            case NORMAL -> PaintStyle.PaintModifier.NORM;
+            case LIGHTEN -> PaintStyle.PaintModifier.LIGHTEN;
+            case LIGHTEN_LESS -> PaintStyle.PaintModifier.LIGHTEN_LESS;
+            case DARKEN -> PaintStyle.PaintModifier.DARKEN;
+            case DARKEN_LESS -> PaintStyle.PaintModifier.DARKEN_LESS;
         };
     }
 
     @Override
     public void setFill(PaintStyle.PaintModifier fill) {
-        STPathFillMode.Enum f = switch (fill) {
-            case NORM -> STPathFillMode.NORM;
-            case LIGHTEN -> STPathFillMode.LIGHTEN;
-            case LIGHTEN_LESS -> STPathFillMode.LIGHTEN_LESS;
-            case DARKEN -> STPathFillMode.DARKEN;
-            case DARKEN_LESS -> STPathFillMode.DARKEN_LESS;
-            default -> STPathFillMode.NONE;
+        PathFillMode mode = switch (fill) {
+            case NONE -> PathFillMode.NONE;
+            case NORM -> PathFillMode.NORMAL;
+            case LIGHTEN -> PathFillMode.LIGHTEN;
+            case LIGHTEN_LESS -> PathFillMode.LIGHTEN_LESS;
+            case DARKEN -> PathFillMode.DARKEN;
+            case DARKEN_LESS -> PathFillMode.DARKEN_LESS;
         };
-        pathXml.setFill(f);
+        path.setFill(mode);
     }
 
     @Override
     public long getW() {
-        return pathXml.getW();
+        return path.getWidth();
     }
 
     @Override
     public void setW(long w) {
-        pathXml.setW(w);
+        path.setWidth(w);
     }
 
     @Override
     public long getH() {
-        return pathXml.getH();
+        return path.getHeight();
     }
 
     @Override
     public void setH(long h) {
-        pathXml.setH(h);
+        path.setHeight(h);
     }
 
     @Override
     public boolean isExtrusionOk() {
-        return pathXml.getExtrusionOk();
+        return path.getXmlObject().getExtrusionOk();
     }
 
     @Override
     public void setExtrusionOk(boolean extrusionOk) {
-        pathXml.setExtrusionOk(extrusionOk);
+        path.getXmlObject().setExtrusionOk(extrusionOk);
     }
-
 }

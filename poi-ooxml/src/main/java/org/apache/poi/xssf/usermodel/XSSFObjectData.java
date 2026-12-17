@@ -33,16 +33,13 @@ import org.apache.poi.poifs.filesystem.FileMagic;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.ss.usermodel.ObjectData;
 import org.apache.poi.util.IOUtils;
+import org.apache.poi.xddf.usermodel.PresetGeometry;
+import org.apache.poi.xddf.usermodel.XDDFExtensionList;
+import org.apache.poi.xddf.usermodel.XDDFOfficeArtExtension;
+import org.apache.poi.xddf.usermodel.XDDFPoint2D;
+import org.apache.poi.xddf.usermodel.XDDFPositiveSize2D;
+import org.apache.poi.xddf.usermodel.XDDFShapeProperties;
 import org.apache.xmlbeans.XmlCursor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeArtExtension;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeArtExtensionList;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTransform2D;
-import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShape;
 import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShapeNonVisual;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTOleObject;
@@ -74,15 +71,15 @@ public class XSSFObjectData extends XSSFSimpleShape implements ObjectData {
             CTShape shape = CTShape.Factory.newInstance();
 
             CTShapeNonVisual nv = shape.addNewNvSpPr();
-            CTNonVisualDrawingProps nvp = nv.addNewCNvPr();
+            var nvp = nv.addNewCNvPr();
             nvp.setId(1);
             nvp.setName("Shape 1");
 //            nvp.setHidden(true);
-            CTOfficeArtExtensionList extLst = nvp.addNewExtLst();
+            XDDFExtensionList extLst = new XDDFExtensionList(nvp.addNewExtLst());
             // https://msdn.microsoft.com/en-us/library/dd911027(v=office.12).aspx
-            CTOfficeArtExtension ext = extLst.addNewExt();
+            XDDFOfficeArtExtension ext = extLst.addExtension();
             ext.setUri("{63B3BB69-23CF-44E3-9099-C40C66FF867C}");
-            try (XmlCursor cur = ext.newCursor()) {
+            try (XmlCursor cur = ext.getXmlObject().newCursor()) {
                 cur.toEndToken();
                 cur.beginElement(new QName(drawNS, "compatExt", "a14"));
                 cur.insertNamespace("a14", drawNS);
@@ -91,18 +88,13 @@ public class XSSFObjectData extends XSSFSimpleShape implements ObjectData {
 
             nv.addNewCNvSpPr();
 
-            CTShapeProperties sp = shape.addNewSpPr();
-            CTTransform2D t2d = sp.addNewXfrm();
-            CTPositiveSize2D p1 = t2d.addNewExt();
-            p1.setCx(0);
-            p1.setCy(0);
-            CTPoint2D p2 = t2d.addNewOff();
-            p2.setX(0);
-            p2.setY(0);
-
-            CTPresetGeometry2D geom = sp.addNewPrstGeom();
-            geom.setPrst(STShapeType.RECT);
-            geom.addNewAvLst();
+            var spPr = shape.addNewSpPr();
+            var props = new XDDFShapeProperties(spPr);
+            var t2d = props.getOrCreateTransform2D();
+            t2d.setExtension(new XDDFPositiveSize2D(0, 0));
+            t2d.setOffset(new XDDFPoint2D(0, 0));
+            props.getOrCreatePresetGeometry2D().setGeometry(PresetGeometry.RECTANGLE);
+            spPr.getPrstGeom().addNewAvLst();
 
             prototype = shape;
         }

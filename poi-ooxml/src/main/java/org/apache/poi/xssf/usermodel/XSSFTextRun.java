@@ -16,163 +16,70 @@
 ==================================================================== */
 package org.apache.poi.xssf.usermodel;
 
-import org.apache.poi.ooxml.util.NumberHelper;
-import org.apache.poi.ooxml.util.POIXMLUnits;
-import org.apache.poi.util.MathUtil;
-import org.apache.poi.util.Units;
+import java.awt.Color;
+
+import org.apache.poi.common.usermodel.fonts.FontGroup;
+import org.apache.poi.util.Removal;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFColorRgbBinary;
+import org.apache.poi.xddf.usermodel.text.StrikeType;
+import org.apache.poi.xddf.usermodel.text.UnderlineType;
+import org.apache.poi.xddf.usermodel.text.XDDFFont;
+import org.apache.poi.xddf.usermodel.text.XDDFTextRun;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTRegularTextRun;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSRgbColor;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTSolidColorFillProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextCharacterProperties;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
-import org.openxmlformats.schemas.drawingml.x2006.main.CTTextNormalAutofit;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextStrikeType;
-import org.openxmlformats.schemas.drawingml.x2006.main.STTextUnderlineType;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextField;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextLineBreak;
 
 /**
  * Represents a run of text within the containing text body. The run element is the
  * lowest level text separation mechanism within a text body.
  */
-public class XSSFTextRun {
-    private final CTRegularTextRun _r;
-    private final XSSFTextParagraph _p;
+public class XSSFTextRun extends XDDFTextRun {
+
+    XSSFTextRun(CTTextLineBreak r, XSSFTextParagraph p){
+        super(r, p);
+    }
+
+    XSSFTextRun(CTTextField r, XSSFTextParagraph p){
+        super(r, p);
+    }
 
     XSSFTextRun(CTRegularTextRun r, XSSFTextParagraph p){
-        _r = r;
-        _p = p;
+        super(r, p);
     }
 
-    XSSFTextParagraph getParentParagraph(){
-        return _p;
-    }
-
-    public String getText(){
-        return _r.getT();
-    }
-
-    public void setText(String text){
-        _r.setT(text);
-    }
-
-    public CTRegularTextRun getXmlObject(){
-        return _r;
-    }
-
-    public void setFontColor(java.awt.Color color) {
-        setFontColor(new byte[]{(byte)color.getRed(), (byte)color.getGreen(), (byte)color.getBlue()});
+    public Color getFontColor() {
+        XDDFColor color = getFontColoring();
+        if (color instanceof XDDFColorRgbBinary rgb) {
+            return rgb.toAWTColor();
+        }
+        return new Color(0, 0, 0);
     }
 
     /**
      * @param rgb The RGB color value to set for the font
+     *
+     * @deprecated use {@link #setFontColoring(XDDFColor)} instead
      * @since 5.5.0
      */
+    @Deprecated
+    @Removal(version = "8.0.0")
     public void setFontColor(byte[] rgb) {
-        CTTextCharacterProperties rPr = getRPr();
-        CTSolidColorFillProperties fill = rPr.isSetSolidFill() ? rPr.getSolidFill() : rPr.addNewSolidFill();
-        CTSRgbColor clr = fill.isSetSrgbClr() ? fill.getSrgbClr() : fill.addNewSrgbClr();
-        clr.setVal(rgb);
-
-        if(fill.isSetHslClr()) fill.unsetHslClr();
-        if(fill.isSetPrstClr()) fill.unsetPrstClr();
-        if(fill.isSetSchemeClr()) fill.unsetSchemeClr();
-        if(fill.isSetScrgbClr()) fill.unsetScrgbClr();
-        if(fill.isSetSysClr()) fill.unsetSysClr();
-    }
-
-    public java.awt.Color getFontColor() {
-        final byte[] rgb = getFontColorAsBytes();
-        if (rgb.length == 3) {
-            return new java.awt.Color(0xFF & rgb[0], 0xFF & rgb[1], 0xFF & rgb[2]);
-        } else {
-            return new java.awt.Color(0xFF & rgb[1], 0xFF & rgb[2], 0xFF & rgb[3], 0xFF & rgb[0]);
-        }
+        setFontColoring(XDDFColor.from(rgb));
     }
 
     /**
      * @return the font color as a byte array.
+     *
+     * @deprecated use {@link #getFontColoring()} instead
      * @since 5.5.0
      */
+    @Deprecated
+    @Removal(version = "8.0.0")
     public byte[] getFontColorAsBytes() {
-
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null && rPr.isSetSolidFill()) {
-            CTSolidColorFillProperties fill = rPr.getSolidFill();
-
-            if(fill.isSetSrgbClr()){
-                CTSRgbColor clr = fill.getSrgbClr();
-                return clr.getVal();
-            }
-        }
-
-        return new byte[]{0, 0, 0};
-    }
-
-    /**
-     *
-     * @param fontSize  font size in points.
-     * The value of {@code -1} unsets the Sz attribute from the underlying xml bean
-     */
-    public void setFontSize(double fontSize) {
-        CTTextCharacterProperties rPr = getRPr();
-        if(fontSize == -1.0) {
-            if(rPr.isSetSz()) rPr.unsetSz();
-        } else {
-            if(fontSize < 1.0) {
-                throw new IllegalArgumentException("Minimum font size is 1pt but was " + fontSize);
-            }
-
-            rPr.setSz(MathUtil.safeDoubleToInt(100*fontSize));
-        }
-    }
-
-    /**
-     * @return font size in points or -1 if font size is not set.
-     */
-    public double getFontSize() {
-        double scale = 1;
-        double size = XSSFFont.DEFAULT_FONT_SIZE;   // default font size
-        CTTextNormalAutofit afit = getParentParagraph().getParentShape().getTxBody().getBodyPr().getNormAutofit();
-        if (afit != null && afit.isSetFontScale()) {
-            scale = NumberHelper.toDouble(afit.getFontScale()) / 100000;
-        }
-
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if(rPr != null && rPr.isSetSz()){
-            size = rPr.getSz()*0.01;
-        }
-
-        return size * scale;
-    }
-
-    /**
-     *
-     * @return the spacing between characters within a text run,
-     * If this attribute is omitted then a value of 0 or no adjustment is assumed.
-     */
-    public double getCharacterSpacing(){
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if(rPr != null && rPr.isSetSpc()){
-            return Units.toPoints(POIXMLUnits.parseLength(rPr.xgetSpc()));
-        }
-        return 0;
-    }
-
-    /**
-     * Set the spacing between characters within a text run.
-     * <p>
-     * The spacing is specified in points. Positive values will cause the text to expand,
-     * negative values to condense.
-     * </p>
-     *
-     * @param spc  character spacing in points.
-     */
-    public void setCharacterSpacing(double spc){
-        CTTextCharacterProperties rPr = getRPr();
-        if(spc == 0.0) {
-            if(rPr.isSetSpc()) rPr.unsetSpc();
-        } else {
-            rPr.setSpc(MathUtil.safeDoubleToInt(100*spc));
-        }
+        XDDFColor color = getFontColoring();
+        return (color instanceof XDDFColorRgbBinary rgb) ? rgb.getValue() : new byte[]{0, 0, 0};
     }
 
     /**
@@ -180,85 +87,93 @@ public class XSSFTextRun {
      *
      * @param typeface  the font to apply to this text run.
      * The value of {@code null} unsets the Typeface attribute from the underlying xml.
-     */
-    public void setFont(String typeface){
-        setFontFamily(typeface, (byte)-1, (byte)-1, false);
-    }
-
-    public void setFontFamily(String typeface, byte charset, byte pictAndFamily, boolean isSymbol){
-        CTTextCharacterProperties rPr = getRPr();
-
-        if(typeface == null){
-            if(rPr.isSetLatin()) rPr.unsetLatin();
-            if(rPr.isSetCs()) rPr.unsetCs();
-            if(rPr.isSetSym()) rPr.unsetSym();
-        } else {
-            if(isSymbol){
-                CTTextFont font = rPr.isSetSym() ? rPr.getSym() : rPr.addNewSym();
-                font.setTypeface(typeface);
-            } else {
-                CTTextFont latin = rPr.isSetLatin() ? rPr.getLatin() : rPr.addNewLatin();
-                latin.setTypeface(typeface);
-                if(charset != -1) latin.setCharset(charset);
-                if(pictAndFamily != -1) latin.setPitchFamily(pictAndFamily);
-            }
-        }
-    }
-
-    /**
-     * @return  font family or null if not set
-     */
-    public String getFontFamily(){
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null) {
-            CTTextFont font = rPr.getLatin();
-            if(font != null) {
-                return font.getTypeface();
-            }
-        }
-        return XSSFFont.DEFAULT_FONT_NAME;
-    }
-
-    public byte getPitchAndFamily() {
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null) {
-            CTTextFont font = rPr.getLatin();
-            if(font != null) {
-                return font.getPitchFamily();
-            }
-        }
-        return 0;
-    }
-
-    /**
-     * Specifies whether a run of text will be formatted as strikethrough text.
      *
-     * @param strike whether a run of text will be formatted as strikethrough text.
+     * @deprecated use {@link #setFontFamily(String, FontGroup)} instead
      */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setFontFamily(String typeface, byte charset, byte pitchAndFamily, boolean isSymbol){
+        if(typeface == null){
+            for (FontGroup group : FontGroup.values()) {
+                unsetFont(group);
+            }
+        } else {
+            XDDFFont font = getOrCreateFont(isSymbol ? FontGroup.SYMBOL : FontGroup.LATIN);
+            font.setTypeface(typeface);
+            if(charset != -1) font.setCharset(charset);
+            if(pitchAndFamily != -1) font.setPitchFamily(pitchAndFamily);
+        }
+    }
+
+    /**
+     * @return  font family, falling back to the default font name
+     */
+    @Override
+    public String getFontFamily(){
+        String typeface = super.getFontFamily();
+        return (typeface != null) ? typeface : XSSFFont.DEFAULT_FONT_NAME;
+    }
+
+    /**
+     * @param fontSize font size in points
+     * @deprecated use {@link #setFontSize(Double)} instead
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setFontSize(double fontSize) {
+        setFontSize(Double.valueOf(fontSize));
+    }
+
+    /**
+     * @param spacing character spacing in points
+     * @deprecated use {@link #setCharacterSpacing(Double)} instead
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setCharacterSpacing(double spacing) {
+        setCharacterSpacing(Double.valueOf(spacing));
+    }
+
+    /**
+     * @return the character spacing in points, {@code 0} if it is not set
+     */
+    @Override
+    public Double getCharacterSpacing() {
+        Double spacing = super.getCharacterSpacing();
+        return spacing == null ? 0.0 : spacing;
+    }
+
+    /**
+     * @param bold whether the text is bold
+     * @deprecated use {@link #setBold(Boolean)} instead
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setBold(boolean bold) {
+        setBold(Boolean.valueOf(bold));
+    }
+
+    /**
+     * @param italic whether the text is italic
+     * @deprecated use {@link #setItalic(Boolean)} instead
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public void setItalic(boolean italic) {
+        setItalic(Boolean.valueOf(italic));
+    }
+
+    /**
+     * Specifies whether a run of text will be formatted as single strikethrough text.
+     *
+     * @param strike whether a run of text will be formatted as single strikethrough text.
+     *
+     * @deprecated prefer {@link #setStrikethrough(StrikeType)}
+     */
+    @Deprecated
+    @Removal(version = "8.0.0")
     public void setStrikethrough(boolean strike) {
-        getRPr().setStrike(strike ? STTextStrikeType.SNG_STRIKE : STTextStrikeType.NO_STRIKE);
-    }
-
-    /**
-     * @return whether a run of text will be formatted as strikethrough text. Default is false.
-     */
-    public boolean isStrikethrough() {
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null && rPr.isSetStrike()){
-            return rPr.getStrike() != STTextStrikeType.NO_STRIKE;
-        }
-        return false;
-    }
-
-    /**
-     * @return whether a run of text will be formatted as a superscript text. Default is false.
-     */
-    public boolean isSuperscript() {
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null && rPr.isSetBaseline()){
-            return POIXMLUnits.parsePercent(rPr.xgetBaseline()) > 0;
-        }
-        return false;
+        setStrikethrough(strike ? StrikeType.SINGLE_STRIKE : StrikeType.NO_STRIKE);
     }
 
     /**
@@ -266,119 +181,87 @@ public class XSSFTextRun {
      *  <p>
      *     The size is specified using a percentage.
      *     Positive values indicate superscript, negative values indicate subscript.
+     *  </p>
+     *
+     * @param baselineOffset
+     *
+     * @deprecated prefer {@link #setBaseline(Double)}
      */
+    @Deprecated
+    @Removal(version = "8.0.0")
     public void setBaselineOffset(double baselineOffset){
-        getRPr().setBaseline(MathUtil.safeDoubleToInt(baselineOffset * 1000));
+        // ¿¿¿ check for correctly applying MathUtil.safeDoubleToInt(baselineOffset * 1000 ???
+        setBaseline(baselineOffset);
     }
 
     /**
      * Set whether the text in this run is formatted as superscript.
-     * Default base-line offset is 30%
+     * Default base line offset is 30%
      *
-     * @see #setBaselineOffset(double)
+     * @deprecated prefer {@link #setSuperscript(Double)}
      */
+    @Deprecated
+    @Removal(version = "8.0.0")
     public void setSuperscript(boolean flag){
-        setBaselineOffset(flag ? 30. : 0.);
+        setSuperscript(flag ? 30.0 : null);
     }
 
     /**
      * Set whether the text in this run is formatted as subscript.
-     * Default base-line offset is -25%.
+     * Default base line offset is -25%.
      *
-     * @see #setBaselineOffset(double)
+     * @deprecated prefer {@link #setSubscript(Double)}
      */
+    @Deprecated
+    @Removal(version = "8.0.0")
     public void setSubscript(boolean flag){
-        setBaselineOffset(flag ? -25.0 : 0.);
+        setSubscript(flag ? -25.0 : null);
     }
 
     /**
-     * @return whether a run of text will be formatted as a superscript text. Default is false.
-     */
-    public boolean isSubscript() {
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null && rPr.isSetBaseline()){
-            return POIXMLUnits.parsePercent(rPr.xgetBaseline()) < 0;
-        }
-        return false;
-    }
-
-    /**
-     * @return whether a run of text will be formatted as a superscript text. Default is false.
-     */
-    public TextCap getTextCap() {
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null && rPr.isSetCap()) {
-            return TextCap.values()[rPr.getCap().intValue() - 1];
-        }
-        return TextCap.NONE;
-    }
-
-    /**
-     * Specifies whether this run of text will be formatted as bold text
+     * @return whether a run of text will be formatted as a small caps, all caps or normal text.
      *
-     * @param bold whether this run of text will be formatted as bold text
+     * @deprecated prefer {@link #getCapitals()}
      */
-    public void setBold(boolean bold){
-        getRPr().setB(bold);
-    }
-
-    /**
-     * @return whether this run of text is formatted as bold text
-     */
-    public boolean isBold(){
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null && rPr.isSetB()){
-            return rPr.getB();
-        }
-        return false;
-    }
-
-    /**
-     * @param italic whether this run of text is formatted as italic text
-     */
-    public void setItalic(boolean italic){
-        getRPr().setI(italic);
-    }
-
-    /**
-     * @return whether this run of text is formatted as italic text
-     */
-    public boolean isItalic(){
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null && rPr.isSetI()){
-            return rPr.getI();
-        }
-        return false;
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public TextCap getTextCap() {
+        return switch (getCapitals()) {
+            case ALL -> TextCap.ALL;
+            case SMALL -> TextCap.SMALL;
+            default -> TextCap.NONE;
+        };
     }
 
     /**
      * @param underline whether this run of text is formatted as underlined text
+     *
+     * @deprecated use {@link #setUnderline(UnderlineType)} instead
      */
+    @Deprecated
+    @Removal(version = "8.0.0")
     public void setUnderline(boolean underline) {
-        getRPr().setU(underline ? STTextUnderlineType.SNG : STTextUnderlineType.NONE);
+        super.setUnderline(underline ? UnderlineType.SINGLE : UnderlineType.NONE);
+    }
+
+    protected CTTextCharacterProperties getRPr(){
+        return getOrCreateProps();
     }
 
     /**
-     * @return whether this run of text is formatted as underlined text
+     * @return the containing paragraph
+     * @deprecated use {@link #getParentParagraph()} instead
      */
-    public boolean isUnderline(){
-        CTTextCharacterProperties rPr = getRPrOrNull();
-        if (rPr != null && rPr.isSetU()){
-            return rPr.getU() != STTextUnderlineType.NONE;
-        }
-        return false;
-    }
-
-    protected CTTextCharacterProperties getRPr() {
-        return _r.isSetRPr() ? _r.getRPr() : _r.addNewRPr();
-    }
-
-    private CTTextCharacterProperties getRPrOrNull() {
-        return _r.isSetRPr() ? _r.getRPr() : null;
+    @Override
+    @Deprecated
+    @Removal(version = "8.0.0")
+    public XSSFTextParagraph getParagraph() {
+        return (XSSFTextParagraph) getParentParagraph();
     }
 
     @Override
     public String toString(){
-        return "[" + getClass() + "]" + getText();
+        // the raw run text, without bullet characters or auto-numbering
+        return "[" + getClass() + "]" + getRawText();
     }
 }

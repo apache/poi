@@ -142,8 +142,8 @@ class TestXSLFShape {
             for (XSLFShape shape : slide0.getShapes()) {
                 if (shape instanceof XSLFTextShape) {
                     XSLFTextShape textShape = (XSLFTextShape) shape;
-                    List<XDDFTextParagraph> textBoxParagraphs = textShape.getTextBody().getParagraphs();
-                    List<XDDFTextRun> textBoxParagraphTextRuns = textBoxParagraphs.stream()
+                    List<? extends XDDFTextParagraph> textBoxParagraphs = textShape.getTextBody().getParagraphs();
+                    List<? extends XDDFTextRun> textBoxParagraphTextRuns = textBoxParagraphs.stream()
                             .map(XDDFTextParagraph::getTextRuns)
                             .flatMap(List::stream)
                             .toList();
@@ -189,8 +189,8 @@ class TestXSLFShape {
             for (XSLFShape shape : newSlide.getShapes()) {
                 if (shape instanceof XSLFTextShape) {
                     XSLFTextShape textShape = (XSLFTextShape) shape;
-                    List<XDDFTextParagraph> textBoxParagraphs = textShape.getTextBody().getParagraphs();
-                    List<XDDFTextRun> textBoxParagraphTextRuns = textBoxParagraphs.stream()
+                    List<? extends XDDFTextParagraph> textBoxParagraphs = textShape.getTextBody().getParagraphs();
+                    List<? extends XDDFTextRun> textBoxParagraphTextRuns = textBoxParagraphs.stream()
                             .map(XDDFTextParagraph::getTextRuns)
                             .flatMap(List::stream)
                             .toList();
@@ -254,8 +254,8 @@ class TestXSLFShape {
             for (XSLFShape shape : newSlide.getShapes()) {
                 if (shape instanceof XSLFTextShape) {
                     XSLFTextShape textShape = (XSLFTextShape) shape;
-                    List<XDDFTextParagraph> textBoxParagraphs = textShape.getTextBody().getParagraphs();
-                    List<XDDFTextRun> textBoxParagraphTextRuns = textBoxParagraphs.stream()
+                    List<? extends XDDFTextParagraph> textBoxParagraphs = textShape.getTextBody().getParagraphs();
+                    List<? extends XDDFTextRun> textBoxParagraphTextRuns = textBoxParagraphs.stream()
                             .map(XDDFTextParagraph::getTextRuns)
                             .flatMap(List::stream)
                             .toList();
@@ -274,8 +274,8 @@ class TestXSLFShape {
                 for (XSLFShape shape : updatedSlide.getShapes()) {
                     if (shape instanceof XSLFTextShape) {
                         XSLFTextShape textShape = (XSLFTextShape) shape;
-                        List<XDDFTextParagraph> textBoxParagraphs = textShape.getTextBody().getParagraphs();
-                        List<XDDFTextRun> textBoxParagraphTextRuns = textBoxParagraphs.stream()
+                        List<? extends XDDFTextParagraph> textBoxParagraphs = textShape.getTextBody().getParagraphs();
+                        List<? extends XDDFTextRun> textBoxParagraphTextRuns = textBoxParagraphs.stream()
                                 .map(XDDFTextParagraph::getTextRuns)
                                 .flatMap(List::stream)
                                 .toList();
