@@ -70,6 +70,27 @@ final class TestAddress {
         confirmResult(fe, cell, formulaText, "'[Book1]Sheet1'!$C2");
     }
 
+    @Test
+    void testR1C1Style() {
+        HSSFWorkbook wb = new HSSFWorkbook();
+        HSSFCell cell = wb.createSheet().createRow(0).createCell(0);
+        HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+
+        // examples from the Excel documentation of ADDRESS
+        confirmResult(fe, cell, "ADDRESS(2,3,1,FALSE)", "R2C3");
+        confirmResult(fe, cell, "ADDRESS(2,3,2,FALSE)", "R2C[3]");
+        confirmResult(fe, cell, "ADDRESS(2,3,3,FALSE)", "R[2]C3");
+        confirmResult(fe, cell, "ADDRESS(2,3,4,FALSE)", "R[2]C[3]");
+        confirmResult(fe, cell, "ADDRESS(2,3,1,FALSE,\"[Book1]Sheet1\")", "'[Book1]Sheet1'!R2C3");
+        confirmResult(fe, cell, "ADDRESS(2,3,1,FALSE,\"EXCEL SHEET\")", "'EXCEL SHEET'!R2C3");
+
+        confirmResult(fe, cell, "ADDRESS(22,44,,FALSE)", "R22C44");
+        confirmResult(fe, cell, "ADDRESS(22,44,1,0)", "R22C44");
+        confirmResult(fe, cell, "ADDRESS(22,44,1,1)", "$AR$22");
+        confirmResult(fe, cell, "ADDRESS(22,44,1,TRUE)", "$AR$22");
+        confirmResult(fe, cell, "ADDRESS(22,44,1,)", "$AR$22");
+    }
+
     private static void confirmResult(HSSFFormulaEvaluator fe, HSSFCell cell, String formulaText,
                                       String expectedResult) {
         cell.setCellFormula(formulaText);

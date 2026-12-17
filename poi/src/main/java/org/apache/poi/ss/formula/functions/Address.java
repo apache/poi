@@ -70,14 +70,15 @@ public class Address implements Function {
                     throw new EvaluationException(ErrorEval.VALUE_INVALID);
             }
 
-//            boolean a1;
-//            if(args.length > 3){
-//                ValueEval ve = OperandResolver.getSingleValue(args[3], srcRowIndex, srcColumnIndex);
-//                // TODO R1C1 style is not yet supported
-//                a1 = ve == MissingArgEval.instance ? true : OperandResolver.coerceValueToBoolean(ve, false);
-//            } else {
-//                a1 = true;
-//            }
+            boolean a1 = true;
+            if (args.length > 3) {
+                ValueEval ve = OperandResolver.getSingleValue(args[3], srcRowIndex, srcColumnIndex);
+                if (ve != MissingArgEval.instance) {
+                    // a1 is FALSE for R1C1 style references; a blank argument counts as FALSE
+                    Boolean b = OperandResolver.coerceValueToBoolean(ve, false);
+                    a1 = b != null && b;
+                }
+            }
 
             String sheetName;
             if(args.length == 5){
@@ -87,18 +88,33 @@ public class Address implements Function {
                 sheetName = null;
             }
 
-            CellReference ref = new CellReference(row - 1, col - 1, pAbsRow, pAbsCol);
             StringBuilder sb = new StringBuilder(32);
             if(sheetName != null) {
                 SheetNameFormatter.appendFormat(sb, sheetName);
                 sb.append('!');
             }
-            sb.append(ref.formatAsString());
+            if (a1) {
+                sb.append(new CellReference(row - 1, col - 1, pAbsRow, pAbsCol).formatAsString());
+            } else {
+                // R1C1 style: Excel puts the row and column numbers themselves in brackets for
+                // the relative parts, e.g. ADDRESS(2,3,4,FALSE) is R[2]C[3]
+                appendR1C1Part(sb, 'R', row, pAbsRow);
+                appendR1C1Part(sb, 'C', col, pAbsCol);
+            }
 
             return new StringEval(sb.toString());
 
         } catch (EvaluationException e){
             return e.getErrorEval();
+        }
+    }
+
+    private static void appendR1C1Part(StringBuilder sb, char prefix, int value, boolean absolute) {
+        sb.append(prefix);
+        if (absolute) {
+            sb.append(value);
+        } else {
+            sb.append('[').append(value).append(']');
         }
     }
 }
