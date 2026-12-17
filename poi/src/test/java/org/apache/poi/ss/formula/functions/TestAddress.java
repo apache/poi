@@ -23,6 +23,7 @@ import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.CellValue;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
 final class TestAddress {
@@ -89,6 +90,13 @@ final class TestAddress {
         confirmResult(fe, cell, "ADDRESS(22,44,1,1)", "$AR$22");
         confirmResult(fe, cell, "ADDRESS(22,44,1,TRUE)", "$AR$22");
         confirmResult(fe, cell, "ADDRESS(22,44,1,)", "$AR$22");
+        confirmResult(fe, cell, "ADDRESS(22,44,4,,\"Sheet1\")", "Sheet1!AR22");
+        // a reference to a blank cell counts as FALSE, unlike an empty argument
+        confirmResult(fe, cell, "ADDRESS(22,44,1,Z50)", "R22C44");
+
+        cell.setCellFormula("ADDRESS(22,44,1,\"abc\")");
+        fe.notifyUpdateCell(cell);
+        assertEquals(FormulaError.VALUE.getCode(), fe.evaluate(cell).getErrorValue());
     }
 
     private static void confirmResult(HSSFFormulaEvaluator fe, HSSFCell cell, String formulaText,
