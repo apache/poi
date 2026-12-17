@@ -18,14 +18,28 @@
 package org.apache.poi.ss.usermodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 import org.apache.poi.ss.ITestDataProvider;
+import org.apache.poi.ss.formula.DataValidationEvaluator;
+import org.apache.poi.ss.formula.WorkbookEvaluatorProvider;
+import org.apache.poi.ss.formula.eval.RefEval;
+import org.apache.poi.ss.formula.eval.StringEval;
+import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DataValidation.ErrorStyle;
 import org.apache.poi.ss.usermodel.DataValidationConstraint.OperatorType;
 import org.apache.poi.ss.usermodel.DataValidationConstraint.ValidationType;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.CellRangeAddressList;
+import org.apache.poi.ss.util.CellReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Class for testing Excel's data validation mechanism
@@ -479,6 +493,50 @@ public abstract class BaseTestDataValidation {
                 assertEquals(16, sh.getDataValidations().size());
             }
 
+        }
+    }
+
+    /**
+     * Bug 70002 - only the first column of the source range was used for list validations
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "$C$1:$C$2, 'c1,c2'",
+        "$C$1:$E$1, 'c1,d1,e1'",
+        "$C$1:$E$2, 'c1,d1,e1,c2,d2,e2'"
+    })
+    void testListValidationFromRange(String range, String expected) throws Exception {
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = wb.createSheet("Sheet1");
+            for (int r = 0; r < 2; r++) {
+                Row row = sheet.createRow(r);
+                for (int c = 2; c < 5; c++) {
+                    row.createCell(c).setCellValue((char) ('c' + c - 2) + "" + (r + 1));
+                }
+            }
+            DataValidationHelper helper = sheet.getDataValidationHelper();
+            sheet.addValidationData(helper.createValidation(
+                helper.createFormulaListConstraint(range), new CellRangeAddressList(0, 0, 0, 0)));
+
+            DataValidationEvaluator dve = new DataValidationEvaluator(wb,
+                (WorkbookEvaluatorProvider) wb.getCreationHelper().createFormulaEvaluator());
+            Cell cell = sheet.getRow(0).createCell(0);
+            CellReference ref = new CellReference("Sheet1", 0, 0, false, false);
+
+            List<String> expectedValues = Arrays.asList(expected.split(","));
+            List<String> actualValues = new ArrayList<>();
+            for (ValueEval value : dve.getValidationValuesForCell(ref)) {
+                ValueEval inner = value instanceof RefEval re ? re.getInnerValueEval(re.getFirstSheetIndex()) : value;
+                actualValues.add(((StringEval) inner).getStringValue());
+            }
+            assertEquals(expectedValues, actualValues);
+
+            for (String value : expectedValues) {
+                cell.setCellValue(value);
+                assertTrue(dve.isValidCell(ref), value);
+            }
+            cell.setCellValue("other");
+            assertFalse(dve.isValidCell(ref));
         }
     }
 
