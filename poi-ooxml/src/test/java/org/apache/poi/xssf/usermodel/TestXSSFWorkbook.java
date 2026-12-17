@@ -1358,6 +1358,34 @@ public final class TestXSSFWorkbook extends BaseTestXWorkbook {
     }
 
     @Test
+    void testRemoveSheetWithManyPictures() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFDrawing removed = wb.createSheet("Removed").createDrawingPatriarch();
+            XSSFDrawing kept = wb.createSheet("Kept").createDrawingPatriarch();
+            int count = 200;
+            for (int i = 0; i < count; i++) {
+                int idx = wb.addPicture(new byte[]{1, 2, (byte) i}, Workbook.PICTURE_TYPE_PNG);
+                removed.createPicture(new XSSFClientAnchor(), idx);
+                // every fourth picture is also used by the remaining sheet
+                if (i % 4 == 0) {
+                    kept.createPicture(new XSSFClientAnchor(), idx);
+                }
+            }
+
+            wb.removeSheetAt(0);
+            assertEquals(count / 4, wb.getAllPictures().size());
+            try (XSSFWorkbook wb2 = writeOutAndReadBack(wb)) {
+                assertEquals(count / 4, wb2.getPackage().getPartsByName(Pattern.compile("/xl/media/.*")).size());
+                List<XSSFShape> shapes = wb2.getSheetAt(0).getDrawingPatriarch().getShapes();
+                assertEquals(count / 4, shapes.size());
+                for (int i = 0; i < shapes.size(); i++) {
+                    assertArrayEquals(new byte[]{1, 2, (byte) (4 * i)}, ((XSSFPicture) shapes.get(i)).getPictureData().getData());
+                }
+            }
+        }
+    }
+
+    @Test
     void testRemoveSheetUpdatesPictureList() throws IOException {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             byte[] removed = {1, 2, 3};
