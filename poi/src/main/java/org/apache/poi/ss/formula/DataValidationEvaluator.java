@@ -206,8 +206,9 @@ public class DataValidationEvaluator {
             // there is no way from the model to tell if the list is fixed values or formula based.
             if (eval instanceof TwoDEval twod) {
                 for (int i=0; i < twod.getHeight(); i++) {
-                    final ValueEval cellValue = twod.getValue(i,  0);
-                    values.add(cellValue);
+                    for (int j=0; j < twod.getWidth(); j++) {
+                        values.add(twod.getValue(i, j));
+                    }
                 }
             }
         }
