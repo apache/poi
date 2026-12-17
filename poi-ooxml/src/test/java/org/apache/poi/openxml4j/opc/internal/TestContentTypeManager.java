@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import java.util.Arrays;
 import java.util.List;
 
+import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.poi.openxml4j.OpenXML4JTestDataSamples;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackageAccess;
@@ -45,7 +46,6 @@ import org.apache.poi.xssf.usermodel.XSSFPictureData;
 import org.apache.poi.xssf.usermodel.XSSFShape;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 public final class TestContentTypeManager {
@@ -123,9 +123,34 @@ public final class TestContentTypeManager {
     /**
      * Test the addition then removal of content types in a package.
      */
-    @Disabled
-    void testContentTypeRemovalPackage() {
-        // TODO
+    @Test
+    void testContentTypeRemovalPackage() throws Exception {
+        PackagePartName png1 = PackagingURIHelper.createPartName("/media/image1.png");
+        PackagePartName png2 = PackagingURIHelper.createPartName("/media/image2.PNG");
+        PackagePartName xml = PackagingURIHelper.createPartName("/doc.xml");
+        PackagePartName otherPng = PackagingURIHelper.createPartName("/other.png");
+
+        try (OPCPackage pkg = OPCPackage.create(UnsynchronizedByteArrayOutputStream.builder().get())) {
+            ContentTypeManager ctm = new ZipContentTypeManager(null, pkg);
+            for (PackagePartName name : Arrays.asList(png1, png2, xml)) {
+                String contentType = name.equals(xml) ? "application/xml" : "image/png";
+                pkg.createPart(name, contentType);
+                ctm.addContentType(name, contentType);
+            }
+
+            // the other picture still needs the default content type
+            pkg.removePart(png1);
+            ctm.removeContentType(png1);
+            assertEquals("image/png", ctm.getContentType(png2));
+            assertEquals("image/png", ctm.getContentType(otherPng));
+
+            // the last picture doesn't, whatever the case of its extension
+            pkg.removePart(png2);
+            ctm.removeContentType(png2);
+            assertNull(ctm.getContentType(otherPng));
+            assertEquals("application/xml", ctm.getContentType(xml));
+            pkg.revert();
+        }
     }
 
     @Test
