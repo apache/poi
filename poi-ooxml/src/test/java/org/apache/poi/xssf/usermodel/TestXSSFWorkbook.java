@@ -1385,6 +1385,36 @@ public final class TestXSSFWorkbook extends BaseTestXWorkbook {
         }
     }
 
+    /**
+     * A relationship that was already removed from the package part must not be counted as removed
+     * again, or the picture is taken for unused while the other sheet still needs it
+     */
+    @Test
+    void testRemoveSheetAfterPictureRelationshipWasRemoved() throws IOException {
+        byte[] data = {1, 2, 3};
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            int idx = wb.addPicture(data, Workbook.PICTURE_TYPE_PNG);
+            wb.createSheet("Kept").createDrawingPatriarch().createPicture(new XSSFClientAnchor(), idx);
+
+            try (XSSFWorkbook wb2 = writeOutAndReadBack(wb)) {
+                XSSFDrawing removed = wb2.createSheet("Removed").createDrawingPatriarch();
+                // the relationships are counted when the first picture is checked
+                int other = wb2.addPicture(new byte[]{4, 5, 6}, Workbook.PICTURE_TYPE_PNG);
+                removed.createPicture(new XSSFClientAnchor(), other);
+                removed.createPicture(new XSSFClientAnchor(), 0);
+                String relId = removed.getRelationParts().get(1).getRelationship().getId();
+                removed.getPackagePart().removeRelationship(relId);
+
+                wb2.removeSheetAt(1);
+                try (XSSFWorkbook wb3 = writeOutAndReadBack(wb2)) {
+                    List<XSSFShape> shapes = wb3.getSheetAt(0).getDrawingPatriarch().getShapes();
+                    assertEquals(1, shapes.size());
+                    assertArrayEquals(data, ((XSSFPicture) shapes.get(0)).getPictureData().getData());
+                }
+            }
+        }
+    }
+
     @Test
     void testRemoveSheetUpdatesPictureList() throws IOException {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
