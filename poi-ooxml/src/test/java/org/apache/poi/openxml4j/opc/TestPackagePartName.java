@@ -22,12 +22,14 @@ import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.lessThan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 
+import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.junit.jupiter.api.Test;
 
 public final class TestPackagePartName {
@@ -95,6 +97,40 @@ public final class TestPackagePartName {
         // more digits than fit in a long
         assertThat(PackagePartName.compare("/f" + "9".repeat(30), "/f1" + "0".repeat(30)), lessThan(0));
         assertThat(PackagePartName.compare("/f" + "2".repeat(30), "/f" + "1".repeat(30)), greaterThan(0));
+    }
+
+    /**
+     * The rest of the longer name was ignored when the names have the same length
+     */
+    @Test
+    void testCompareNamesWithCommonStart() throws Exception {
+        assertThat(PackagePartName.compare("/a01", "/a1b"), lessThan(0));
+        assertThat(PackagePartName.compare("/a1b", "/a01"), greaterThan(0));
+        assertNotEquals(PackagingURIHelper.createPartName("/a01"), PackagingURIHelper.createPartName("/a1b"));
+
+        try (OPCPackage pkg = OPCPackage.create(UnsynchronizedByteArrayOutputStream.builder().get())) {
+            pkg.createPart(PackagingURIHelper.createPartName("/a01"), "application/octet-stream");
+            pkg.createPart(PackagingURIHelper.createPartName("/a1b"), "application/octet-stream");
+            assertTrue(pkg.containPart(PackagingURIHelper.createPartName("/a01")));
+            assertTrue(pkg.containPart(PackagingURIHelper.createPartName("/a1b")));
+            pkg.revert();
+        }
+    }
+
+    @Test
+    void testEqualNamesHaveEqualHashCodes() throws Exception {
+        String[][] equalNames = {
+            {"/a01b1.xml", "/a1b01.xml"},
+            {"/a00b0.xml", "/a0b00.xml"},
+            {"/A01b1.XML", "/a1B01.xml"},
+            {"/word/document.xml", "/Word/Document.xml"}
+        };
+        for (String[] names : equalNames) {
+            PackagePartName name1 = PackagingURIHelper.createPartName(names[0]);
+            PackagePartName name2 = PackagingURIHelper.createPartName(names[1]);
+            assertEquals(name1, name2);
+            assertEquals(name1.hashCode(), name2.hashCode(), names[0] + " " + names[1]);
+        }
     }
 
     /**

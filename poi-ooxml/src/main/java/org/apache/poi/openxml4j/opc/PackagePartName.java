@@ -477,7 +477,26 @@ public final class PackagePartName implements Comparable<PackagePartName> {
 
     @Override
     public int hashCode() {
-        return getName().toLowerCase(Locale.ROOT).hashCode();
+        // has to be consistent with equals, which compares runs of digits by their value,
+        // so the leading zeros are left out
+        final String name = getName().toLowerCase(Locale.ROOT);
+        int hash = 0;
+        boolean leadingZero = true;
+        for (int i = 0; i < name.length(); i++) {
+            final char c = name.charAt(i);
+            if (Character.isDigit(c)) {
+                final int digit = Character.digit(c, 10);
+                if (digit == 0 && leadingZero) {
+                    continue;
+                }
+                leadingZero = false;
+                hash = 31 * hash + '0' + digit;
+            } else {
+                leadingZero = true;
+                hash = 31 * hash + c;
+            }
+        }
+        return hash;
     }
 
     @Override
@@ -559,7 +578,9 @@ public final class PackagePartName implements Comparable<PackagePartName> {
 
         final int len1 = name1.length();
         final int len2 = name2.length();
-        for (int idx1 = 0, idx2 = 0; idx1 < len1 && idx2 < len2; /*nil*/) {
+        int idx1 = 0;
+        int idx2 = 0;
+        while (idx1 < len1 && idx2 < len2) {
             final char c1 = name1.charAt(idx1++);
             final char c2 = name2.charAt(idx2++);
 
@@ -584,6 +605,13 @@ public final class PackagePartName implements Comparable<PackagePartName> {
             }
         }
 
+        if (idx1 < len1) {
+            return 1;
+        }
+        if (idx2 < len2) {
+            return -1;
+        }
+        // the names only differ in leading zeros, if at all
         return (len1 - len2);
     }
 

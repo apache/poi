@@ -509,8 +509,14 @@ public class POIXMLDocumentPart {
         }
         for (RelationPart rp : getRelationParts()) {
             POIXMLDocumentPart child = rp.getDocumentPart();
-            removeRelation(rp.getRelationship().getId(), false);
-            incoming.relationshipRemoved(rp.getRelationship());
+            String relId = rp.getRelationship().getId();
+            // null if it was already removed from the package part, so it isn't counted any more
+            PackageRelationship rel = getPackagePart().hasRelationships()
+                    ? getPackagePart().getRelationship(relId) : null;
+            removeRelation(relId, false);
+            if (rel != null) {
+                incoming.relationshipRemoved(rel);
+            }
             // the relation counter alone is not enough, as a package part can be
             // represented by more than one document part, e.g. a picture on two sheets
             if (child.getRelationCounter() == 0 && !incoming.isTarget(child.getPackagePart().getPartName())) {
