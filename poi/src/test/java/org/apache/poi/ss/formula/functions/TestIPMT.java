@@ -80,6 +80,20 @@ final class TestIPMT {
     }
 
     @Test
+    void testPeriodOutOfRange() {
+        // Excel returns #NUM! for any period outside 1..nper, also for the first period with type 1
+        confirmNumError(0.08, 1, 0, 10000, 0, 1);
+        confirmNumError(0.1, 0, 3, 1000);
+        confirmNumError(0.1, 4, 3, 1000);
+        confirmNumError(0.1, 4, 3, 1000, 0, 1);
+        confirmNumError(0.1, -1, 3, 1000);
+        // the first and last periods are still valid
+        confirmValue(0, 0.1, 1, 3, 1000, 0, 1);
+        confirmValue(-100, 0.1, 1, 3, 1000);
+        confirmValue(-36.55589123867069, 0.1, 3, 3, 1000);
+    }
+
+    @Test
     void testMissingOptionalArguments() {
         ValueEval[] args = { new NumberEval(0.05 / 12), new NumberEval(10), new NumberEval(360),
                 new NumberEval(100000), MissingArgEval.instance, new NumberEval(1) };
@@ -109,6 +123,15 @@ final class TestIPMT {
         ValueEval[] seven = { new NumberEval(0.08), new NumberEval(10), new NumberEval(24),
                 new NumberEval(10000), new NumberEval(0), new NumberEval(0), new NumberEval(0) };
         assertEquals(ErrorEval.VALUE_INVALID, new IPMT().evaluate(seven, 0, 0));
+    }
+
+    private static void confirmNumError(double... args) {
+        ValueEval[] evals = new ValueEval[args.length];
+        for (int i = 0; i < args.length; i++) {
+            evals[i] = new NumberEval(args[i]);
+        }
+        ErrorEval result = assertInstanceOf(ErrorEval.class, new IPMT().evaluate(evals, 0, 0));
+        assertEquals(ErrorEval.NUM_ERROR, result);
     }
 
     private static void confirmValue(double expected, double... args) {

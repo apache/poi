@@ -80,13 +80,18 @@ public class Finance {
      *            - future value of loan or annuity.
      * @param type
      *            - when payment is made: beginning of period is 1; end, 0.
-     * @return <code>double</code> representing interest portion of payment.
+     * @return <code>double</code> representing interest portion of payment,
+     *         or {@code NaN} if {@code per} is not between 1 and {@code nper}.
      * 
      * @see #pmt(double, int, double, double, int)
      * @see #fv(double, int, double, double, int)
      */
     // http://doc.optadata.com/en/dokumentation/application/expression/functions/financial.html
     static public double ipmt(double r, int per, int nper, double pv, double fv, int type) {
+        if (per < 1 || per > nper) {
+            // Excel returns #NUM! for a period outside 1..nper
+            return Double.NaN;
+        }
         if (per == 1 && type == 1) {
             // the first payment is made at the start of the first period, before any interest accrues
             return 0;
