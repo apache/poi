@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -410,7 +411,7 @@ public class POIXMLDocumentPart {
         if (removeUnusedParts) {
             /* if last relation to target part was removed, delete according target part */
             if (part.getRelationCounter() == 0) {
-                part.removeFromPackage();
+                part.removeFromPackage(new IncomingRelationships(getPackagePart().getPackage()));
             }
         }
         return true;
@@ -440,8 +441,9 @@ public class POIXMLDocumentPart {
         }
         POIXMLDocumentPart part = rp.getDocumentPart();
         removeRelation(partId, false);
-        if (part.getRelationCounter() == 0 && !part.isRelationshipTarget()) {
-            part.removeFromPackage();
+        IncomingRelationships incoming = new IncomingRelationships(getPackagePart().getPackage());
+        if (part.getRelationCounter() == 0 && !incoming.isTarget(part.getPackagePart().getPartName())) {
+            part.removeFromPackage(incoming);
         }
         return true;
     }
@@ -461,7 +463,7 @@ public class POIXMLDocumentPart {
         referenceRelationships.remove(relId);
         source.removeRelationship(relId);
         if (target != null) {
-            removeUnusedPackagePart(source.getPackage(), target);
+            removeUnusedPackagePart(source.getPackage(), target, new IncomingRelationships(source.getPackage()));
         }
         return true;
     }
@@ -470,8 +472,8 @@ public class POIXMLDocumentPart {
      * Remove a part without a document part from the package, together with the parts
      * only it relates to, unless a relationship still targets it
      */
-    private static void removeUnusedPackagePart(OPCPackage pkg, PackagePartName name) {
-        if (!pkg.containPart(name) || isRelationshipTarget(pkg, name)) {
+    private static void removeUnusedPackagePart(OPCPackage pkg, PackagePartName name, IncomingRelationships incoming) {
+        if (!pkg.containPart(name) || incoming.isTarget(name)) {
             return;
         }
         PackagePart part = pkg.getPart(name);
@@ -488,9 +490,10 @@ public class POIXMLDocumentPart {
         } catch (InvalidFormatException | InvalidOperationException e) {
             // the parts it relates to are not known, so they stay
         }
+        incoming.partRemoved(part);
         pkg.removePart(part);
         for (PackagePartName child : children) {
-            removeUnusedPackagePart(pkg, child);
+            removeUnusedPackagePart(pkg, child, incoming);
         }
     }
 
@@ -498,7 +501,7 @@ public class POIXMLDocumentPart {
      * Remove this part from the package, together with the parts it relates to
      * which are not used by any other part
      */
-    private void removeFromPackage() {
+    private void removeFromPackage(IncomingRelationships incoming) {
         try {
             onDocumentRemove();
         } catch (IOException e) {
@@ -507,46 +510,98 @@ public class POIXMLDocumentPart {
         for (RelationPart rp : getRelationParts()) {
             POIXMLDocumentPart child = rp.getDocumentPart();
             removeRelation(rp.getRelationship().getId(), false);
+            incoming.relationshipRemoved(rp.getRelationship());
             // the relation counter alone is not enough, as a package part can be
             // represented by more than one document part, e.g. a picture on two sheets
-            if (child.getRelationCounter() == 0 && !child.isRelationshipTarget()) {
-                child.removeFromPackage();
+            if (child.getRelationCounter() == 0 && !incoming.isTarget(child.getPackagePart().getPartName())) {
+                child.removeFromPackage(incoming);
             }
         }
+        incoming.partRemoved(getPackagePart());
         getPackagePart().getPackage().removePart(getPackagePart());
     }
 
     /**
-     * @return true, if a relationship of the package or one of its parts targets this part
+     * Counts the relationships that target each part of a package, so that a removal doesn't scan the
+     * relationships of every part in the package again for each part it might remove. The relationships
+     * are counted when the first part is checked; after that the counts follow the relationships and
+     * parts that the removal takes away.
      */
-    private boolean isRelationshipTarget() {
-        return isRelationshipTarget(getPackagePart().getPackage(), getPackagePart().getPartName());
-    }
+    private static final class IncomingRelationships {
+        private final OPCPackage pkg;
+        // target part -> number of relationships of the package and its parts that target it,
+        // null until the first check
+        private Map<PackagePartName, Integer> counts;
+        // the relationships couldn't be read, so every part counts as a target and is kept
+        private boolean unknown;
 
-    private static boolean isRelationshipTarget(OPCPackage pkg, PackagePartName name) {
-        try {
-            if (hasTarget(pkg.getRelationships(), name)) {
-                return true;
+        IncomingRelationships(OPCPackage pkg) {
+            this.pkg = pkg;
+        }
+
+        /**
+         * @return true, if a relationship of the package or one of its parts targets the part
+         */
+        boolean isTarget(PackagePartName name) {
+            if (counts == null) {
+                count();
             }
-            for (PackagePart pp : pkg.getParts()) {
-                if (!pp.isRelationshipPart() && hasTarget(pp.getRelationships(), name)) {
-                    return true;
+            return unknown || counts.containsKey(name);
+        }
+
+        private void count() {
+            counts = new HashMap<>();
+            try {
+                add(pkg.getRelationships());
+                for (PackagePart pp : pkg.getParts()) {
+                    if (!pp.isRelationshipPart()) {
+                        add(pp.getRelationships());
+                    }
+                }
+            } catch (InvalidFormatException | InvalidOperationException e) {
+                // keep the parts, if the package relationships can't be checked
+                unknown = true;
+            }
+        }
+
+        private void add(PackageRelationshipCollection rels) {
+            for (PackageRelationship rel : rels) {
+                PackagePartName target = getTargetPartName(rel);
+                if (target != null) {
+                    counts.merge(target, 1, Integer::sum);
                 }
             }
-            return false;
-        } catch (InvalidFormatException | InvalidOperationException e) {
-            // keep the part, if the package relationships can't be checked
-            return true;
         }
-    }
 
-    private static boolean hasTarget(PackageRelationshipCollection rels, PackagePartName name) {
-        for (PackageRelationship rel : rels) {
-            if (name.equals(getTargetPartName(rel))) {
-                return true;
+        /**
+         * The relationship was removed from its source part
+         */
+        void relationshipRemoved(PackageRelationship rel) {
+            if (counts == null || unknown) {
+                // not counted yet, the count will start without it
+                return;
+            }
+            PackagePartName target = getTargetPartName(rel);
+            if (target != null) {
+                counts.computeIfPresent(target, (name, n) -> n > 1 ? n - 1 : null);
             }
         }
-        return false;
+
+        /**
+         * The part is about to be removed from the package, together with the relationships it still has
+         */
+        void partRemoved(PackagePart part) {
+            if (counts == null || unknown || part.isRelationshipPart()) {
+                return;
+            }
+            try {
+                for (PackageRelationship rel : part.getRelationships()) {
+                    relationshipRemoved(rel);
+                }
+            } catch (InvalidFormatException | InvalidOperationException e) {
+                unknown = true;
+            }
+        }
     }
 
     /**
