@@ -227,7 +227,7 @@ public abstract class ContentTypeManager {
         }
 
         /* Default content type */
-        String extensionToDelete = partName.getExtension();
+        String extensionToDelete = partName.getExtension().toLowerCase(Locale.ROOT);
         boolean deleteDefaultContentTypeFlag = true;
         if (this.container != null) {
             try {
@@ -243,10 +243,14 @@ public abstract class ContentTypeManager {
             }
         }
 
-        // Remove the default content type, no other part use this content type.
-        if (deleteDefaultContentTypeFlag) {
-            this.defaultContentType.remove(extensionToDelete);
+        if (!deleteDefaultContentTypeFlag) {
+            // The content types are unchanged, so there is no need to check those of all
+            // the other parts. That would make removing many parts quadratic.
+            return;
         }
+
+        // Remove the default content type, no other part use this content type.
+        this.defaultContentType.remove(extensionToDelete);
 
         /*
          * Check rule 2.4: The package implementer shall require that the
