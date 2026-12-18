@@ -89,9 +89,31 @@ public class XWPFTableRow {
     }
 
     public void removeCell(int pos) {
+        removeCell(pos, false);
+    }
+
+    /**
+     * Removes the cell at position pos from this row.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures, hyperlink targets, footnotes, endnotes and
+     * comments that only the removed cell referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}.
+     *
+     * @param pos the position of the cell in {@link #getTableCells()}
+     * @param removeUnusedParts whether to remove the relations, parts and notes only the cell used
+     * @since 6.1.0
+     */
+    public void removeCell(int pos, boolean removeUnusedParts) {
         if (pos >= 0 && pos < ctRow.sizeOfTcArray()) {
+            XWPFRemovedContent removed = XWPFRemovedContent.of(table.getBody(), removeUnusedParts);
+            if (removed != null) {
+                removed.collect(ctRow.getTcArray(pos));
+            }
             tableCells.remove(pos);
             ctRow.removeTc(pos);
+            if (removed != null) {
+                removed.release();
+            }
         }
     }
 

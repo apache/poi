@@ -363,15 +363,38 @@ public abstract class XWPFHeaderFooter extends POIXMLDocumentPart implements IBo
      * Removes a specific paragraph from this header / footer
      *
      * @param paragraph - {@link XWPFParagraph} object to remove
+     * @see #removeParagraph(XWPFParagraph, boolean)
      */
     public void removeParagraph(XWPFParagraph paragraph) {
+        removeParagraph(paragraph, false);
+    }
+
+    /**
+     * Removes a specific paragraph from this header / footer.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures, hyperlink targets and comments that only the
+     * removed paragraph referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}.
+     *
+     * @param paragraph - {@link XWPFParagraph} object to remove
+     * @param removeUnusedParts whether to remove the relations, parts and notes only the paragraph used
+     * @since 6.1.0
+     */
+    public void removeParagraph(XWPFParagraph paragraph, boolean removeUnusedParts) {
         if (paragraphs.contains(paragraph)) {
             CTP ctP = paragraph.getCTP();
+            XWPFRemovedContent removed = XWPFRemovedContent.of(this, removeUnusedParts);
+            if (removed != null) {
+                removed.collect(ctP);
+            }
             try (XmlCursor c = ctP.newCursor()) {
                 c.removeXml();
             }
             paragraphs.remove(paragraph);
             bodyElements.remove(paragraph);
+            if (removed != null) {
+                removed.release();
+            }
         }
     }
 
@@ -379,28 +402,86 @@ public abstract class XWPFHeaderFooter extends POIXMLDocumentPart implements IBo
      * Removes a specific table from this header / footer
      *
      * @param table - {@link XWPFTable} object to remove
+     * @see #removeTable(XWPFTable, boolean)
      */
     public void removeTable(XWPFTable table) {
+        removeTable(table, false);
+    }
+
+    /**
+     * Removes a specific table from this header / footer.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures, hyperlink targets and comments that only the
+     * removed table referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}.
+     *
+     * @param table - {@link XWPFTable} object to remove
+     * @param removeUnusedParts whether to remove the relations, parts and notes only the table used
+     * @since 6.1.0
+     */
+    public void removeTable(XWPFTable table, boolean removeUnusedParts) {
         if (tables.contains(table)) {
             CTTbl ctTbl = table.getCTTbl();
+            XWPFRemovedContent removed = XWPFRemovedContent.of(this, removeUnusedParts);
+            if (removed != null) {
+                removed.collect(ctTbl);
+            }
             try (XmlCursor c = ctTbl.newCursor()) {
                 c.removeXml();
             }
             tables.remove(table);
             bodyElements.remove(table);
+            if (removed != null) {
+                removed.release();
+            }
         }
     }
 
     /**
      * Clears all paragraphs and tables from this header / footer
+     *
+     * @see #clearHeaderFooter(boolean)
      */
     public void clearHeaderFooter() {
+        clearHeaderFooter(false);
+    }
+
+    /**
+     * Clears all paragraphs and tables from this header / footer.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures, hyperlink targets and comments that only the
+     * removed content referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}.
+     *
+     * @param removeUnusedParts whether to remove the relations, parts and notes only the content used
+     * @since 6.1.0
+     */
+    public void clearHeaderFooter(boolean removeUnusedParts) {
+       XWPFRemovedContent removed = XWPFRemovedContent.of(this, removeUnusedParts);
+       if (removed != null) {
+           removed.collect(headerFooter);
+       }
        try (XmlCursor c = headerFooter.newCursor()) {
            c.removeXmlContents();
        }
        paragraphs.clear();
        tables.clear();
        bodyElements.clear();
+       if (removed != null) {
+           removed.release();
+       }
+    }
+
+    /**
+     * Removes the relations removed content used and nothing left in this header / footer does,
+     * with their parts, and keeps the list of pictures in step
+     *
+     * @see XWPFRemovedContent#release()
+     */
+    void removeUnusedRelations(XWPFRemovedContent removed) {
+        for (POIXMLDocumentPart part : removed.removeUnusedRelations(headerFooter, this::removeRelationAndUnusedPart)) {
+            pictures.removeIf(p -> p == part);
+        }
     }
 
     /**
