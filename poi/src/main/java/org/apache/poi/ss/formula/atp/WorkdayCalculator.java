@@ -173,15 +173,18 @@ public class WorkdayCalculator {
      */
     static int networkdays(double start, double end, boolean[] weekend, double[] holidays) {
         Set<Double> holidayDays = wholeDays(holidays);
-        double last = Math.floor(Math.max(start, end));
+        double startDay = Math.floor(start);
+        double endDay = Math.floor(end);
+        double last = Math.max(startDay, endDay);
         int workdays = 0;
-        for (double day = Math.floor(Math.min(start, end)); day <= last; day++) {
+        for (double day = Math.min(startDay, endDay); day <= last; day++) {
             if (!weekend[ExcelDates.dayOfWeek(day)] && !holidayDays.contains(day)) {
                 workdays++;
             }
         }
-        // Excel returns the negative number of workdays when start_date is after end_date
-        return start > end ? -workdays : workdays;
+        // Excel returns the negative number of workdays when start_date is on a later day than end_date;
+        // the time of day is ignored, so two times on the same day count as that one day
+        return startDay > endDay ? -workdays : workdays;
     }
 
     private static Set<Double> wholeDays(double[] dates) {

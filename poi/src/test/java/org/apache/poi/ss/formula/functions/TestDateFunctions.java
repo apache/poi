@@ -140,6 +140,15 @@ final class TestDateFunctions {
         number("WORKDAY(45000,1,A1)", 45002);
         // the times of day do not count
         number("NETWORKDAYS(45000.9,45001.1)", 2);
+        // two times on the same workday count that day once, in either order (2024-01-02 is a Tuesday)
+        number("NETWORKDAYS(DATE(2024,1,2)+0.75,DATE(2024,1,2)+0.25)", 1);
+        number("NETWORKDAYS(DATE(2024,1,2)+0.25,DATE(2024,1,2)+0.75)", 1);
+        number("NETWORKDAYS.INTL(DATE(2024,1,2)+0.75,DATE(2024,1,2)+0.25)", 1);
+        number("NETWORKDAYS.INTL(DATE(2024,1,2)+0.75,DATE(2024,1,2)+0.25,\"0000000\")", 1);
+        // the sign still follows the days when start_date is on a later day
+        number("NETWORKDAYS(DATE(2024,1,31),DATE(2024,1,1)+0.5)", -23);
+        number("NETWORKDAYS(DATE(2024,1,31)+0.5,DATE(2024,1,1))", -23);
+        number("NETWORKDAYS.INTL(DATE(2024,1,31)+0.5,DATE(2024,1,1))", -23);
         number("WORKDAY(45000.9,1)", 45001);
         number("WORKDAY(45000,1,{45001.9})", 45002);
         // this used to take minutes, or to return -1

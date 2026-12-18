@@ -79,6 +79,30 @@ final class TestPPMT {
     }
 
     @Test
+    void testPeriodOutOfRange() {
+        // Excel returns #NUM! for a period less than 1 or not less than nper + 1
+        confirmNumError(0.1, 4, 3, 1000);
+        confirmNumError(0.1, 0, 3, 1000);
+        confirmNumError(0.1, 4, 3, 1000, 0, 1);
+        confirmNumError(0.08, 1, 0, 10000, 0, 1);
+        confirmNumError(0.1, 4.9, 3.9, 1000);
+        confirmNumError(0.1, 0.999, 3, 1000);
+    }
+
+    @Test
+    void testFractionalPeriods() {
+        // Excel uses fractional periods as they are; a period up to, but not including, nper + 1 is valid.
+        // The expected values are from Excel, which shows them to 2 decimal places.
+        confirmApproximately(-336.14, 0.1, 4, 3.5, 1000);
+        confirmApproximately(-2048.81, 0.1, 1, 0.5, 1000);
+        confirmApproximately(-365.56, 0.1, 1, 3, 1000, 0, 1);
+
+        // the Finance API for whole periods is unchanged
+        assertEquals(Double.NaN, Finance.ppmt(0.1, 4, 3, 1000));
+        assertEquals(-336.14, Finance.ppmt(0.1, 4.0, 3.5, 1000, 0, 0), 0.005);
+    }
+
+    @Test
     void testMissingOptionalArguments() {
         ValueEval[] args = { new NumberEval(0.08), new NumberEval(10), new NumberEval(24),
                 new NumberEval(10000), MissingArgEval.instance, new NumberEval(1) };
@@ -108,6 +132,24 @@ final class TestPPMT {
         ValueEval[] seven = { new NumberEval(0.08), new NumberEval(10), new NumberEval(24),
                 new NumberEval(10000), new NumberEval(0), new NumberEval(0), new NumberEval(0) };
         assertEquals(ErrorEval.VALUE_INVALID, new PPMT().evaluate(seven, 0, 0));
+    }
+
+    private static void confirmNumError(double... args) {
+        ValueEval[] evals = new ValueEval[args.length];
+        for (int i = 0; i < args.length; i++) {
+            evals[i] = new NumberEval(args[i]);
+        }
+        ErrorEval result = assertInstanceOf(ErrorEval.class, new PPMT().evaluate(evals, 0, 0));
+        assertEquals(ErrorEval.NUM_ERROR, result);
+    }
+
+    private static void confirmApproximately(double expected, double... args) {
+        ValueEval[] evals = new ValueEval[args.length];
+        for (int i = 0; i < args.length; i++) {
+            evals[i] = new NumberEval(args[i]);
+        }
+        NumberEval result = assertInstanceOf(NumberEval.class, new PPMT().evaluate(evals, 0, 0));
+        assertEquals(expected, result.getNumberValue(), 0.005);
     }
 
     private static void confirmValue(double expected, double... args) {

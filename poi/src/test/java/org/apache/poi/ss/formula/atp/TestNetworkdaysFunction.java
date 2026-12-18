@@ -117,6 +117,26 @@ class TestNetworkdaysFunction {
         assertEquals(105, ((NumberEval) result).getNumberValue(), 0);
     }
 
+    @Test
+    void testTimesOnTheSameDay() {
+        // 2024-01-02 is a Tuesday, 45293 as a serial; the time of day doesn't set the sign
+        ValueEval result = NetworkdaysFunction.instance.evaluate(new ValueEval[]{
+                new NumberEval(45293.75), new NumberEval(45293.25) }, EC);
+        assertEquals(1, assertInstanceOf(NumberEval.class, result).getNumberValue(), 0);
+
+        result = NetworkdaysFunction.INTL.evaluate(new ValueEval[]{
+                new NumberEval(45293.75), new NumberEval(45293.25) }, EC);
+        assertEquals(1, assertInstanceOf(NumberEval.class, result).getNumberValue(), 0);
+
+        // 2024-01-31 to 2024-01-01 is still negative with a time on either date
+        result = NetworkdaysFunction.instance.evaluate(new ValueEval[]{
+                new NumberEval(45322), new NumberEval(45292.5) }, EC);
+        assertEquals(-23, assertInstanceOf(NumberEval.class, result).getNumberValue(), 0);
+        result = NetworkdaysFunction.instance.evaluate(new ValueEval[]{
+                new NumberEval(45322.5), new NumberEval(45292) }, EC);
+        assertEquals(-23, assertInstanceOf(NumberEval.class, result).getNumberValue(), 0);
+    }
+
     private static class MockAreaEval extends AreaEvalBase {
 
         private List<ValueEval> holidays;
