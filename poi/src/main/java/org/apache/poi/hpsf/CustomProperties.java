@@ -321,7 +321,7 @@ public class CustomProperties implements Map<String,Object> {
         }
 
         for(CustomProperty cp : props.values()) {
-            if(cp.getValue() == value) {
+            if(java.util.Objects.equals(cp.getValue(), value)) {
                 return true;
             }
         }
@@ -401,3 +401,4 @@ public class CustomProperties implements Map<String,Object> {
         setCodepage(CodePageUtil.CP_UNICODE);
     }
 }
+
