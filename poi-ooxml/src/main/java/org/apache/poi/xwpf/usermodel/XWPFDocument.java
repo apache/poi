@@ -1402,12 +1402,11 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
      * copies content of a paragraph to an existing paragraph in the list paragraphs at position pos
      */
     public void setParagraph(XWPFParagraph paragraph, int pos) {
-        paragraphs.set(pos, paragraph);
+        int bodyPos = bodyElements.indexOf(paragraphs.get(pos));
         ctDocument.getBody().setPArray(pos, paragraph.getCTP());
-        /* TODO update body element, update xwpf element, verify that
-         * incoming paragraph belongs to this document or if not, XML was
-         * copied properly (namespace-abbreviations, etc.)
-         */
+        XWPFParagraph replacement = new XWPFParagraph(ctDocument.getBody().getPArray(pos), this);
+        paragraphs.set(pos, replacement);
+        bodyElements.set(bodyPos, replacement);
     }
 
     /**
