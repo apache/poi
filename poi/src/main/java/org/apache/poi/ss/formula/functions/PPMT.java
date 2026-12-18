@@ -20,7 +20,6 @@
 package org.apache.poi.ss.formula.functions;
 
 import static org.apache.poi.ss.formula.functions.IPMT.argToDouble;
-import static org.apache.poi.ss.formula.functions.IPMT.argToInt;
 import static org.apache.poi.ss.formula.functions.IPMT.optionalArgToDouble;
 import static org.apache.poi.ss.formula.functions.IPMT.optionalArgToType;
 
@@ -40,8 +39,9 @@ public class PPMT extends NumericFunction {
         }
 
         double interestRate = argToDouble(args[0], srcCellRow, srcCellCol);
-        int period = argToInt(args[1], srcCellRow, srcCellCol);
-        int numberPayments = argToInt(args[2], srcCellRow, srcCellCol);
+        // Excel uses fractional periods as they are, without truncating them
+        double period = argToDouble(args[1], srcCellRow, srcCellCol);
+        double numberPayments = argToDouble(args[2], srcCellRow, srcCellCol);
         double PV = argToDouble(args[3], srcCellRow, srcCellCol);
         double FV = args.length > 4 ? optionalArgToDouble(args[4], srcCellRow, srcCellCol) : 0;
         int type = args.length > 5 ? optionalArgToType(args[5], srcCellRow, srcCellCol) : 0;

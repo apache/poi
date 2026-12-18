@@ -40,6 +40,16 @@ public class Finance {
      */
     // http://arachnoid.com/lutusp/finance.html
     static public double pmt(double r, int nper, double pv, double fv, int type) {
+        return pmt(r, (double) nper, pv, fv, type);
+    }
+
+    /**
+     * As {@link #pmt(double, int, double, double, int)}, but for any number of periods,
+     * including a fractional one, as Excel allows.
+     *
+     * @since POI 6.1.0
+     */
+    static public double pmt(double r, double nper, double pv, double fv, int type) {
         return -r * (pv * Math.pow(1 + r, nper) + fv) / ((1 + r*type) * (Math.pow(1 + r, nper) - 1));
     }
 
@@ -81,15 +91,27 @@ public class Finance {
      * @param type
      *            - when payment is made: beginning of period is 1; end, 0.
      * @return <code>double</code> representing interest portion of payment,
-     *         or {@code NaN} if {@code per} is not between 1 and {@code nper}.
+     *         or {@code NaN} if {@code per} is less than 1 or greater than {@code nper}.
      * 
      * @see #pmt(double, int, double, double, int)
      * @see #fv(double, int, double, double, int)
      */
     // http://doc.optadata.com/en/dokumentation/application/expression/functions/financial.html
     static public double ipmt(double r, int per, int nper, double pv, double fv, int type) {
-        if (per < 1 || per > nper) {
-            // Excel returns #NUM! for a period outside 1..nper
+        return ipmt(r, (double) per, (double) nper, pv, fv, type);
+    }
+
+    /**
+     * As {@link #ipmt(double, int, int, double, double, int)}, but for any period and number of periods,
+     * including fractional ones, as Excel allows.
+     *
+     * @return <code>double</code> representing interest portion of payment,
+     *         or {@code NaN} if {@code per} is less than 1 or not less than {@code nper + 1},
+     *         where Excel returns #NUM!
+     * @since POI 6.1.0
+     */
+    static public double ipmt(double r, double per, double nper, double pv, double fv, int type) {
+        if (!isValidPeriod(per, nper)) {
             return Double.NaN;
         }
         if (per == 1 && type == 1) {
@@ -99,6 +121,14 @@ public class Finance {
         double ipmt = fv(r, per - 1, pmt(r, nper, pv, fv, type), pv, type) * r;
         if (type==1) ipmt /= (1 + r);
         return ipmt;
+    }
+
+    /**
+     * Excel returns #NUM! from IPMT and PPMT when the period is less than 1 or is nper + 1 or more,
+     * so a fractional period past nper, such as 3.5 of 3 periods, is still valid.
+     */
+    private static boolean isValidPeriod(double per, double nper) {
+        return per >= 1 && per < nper + 1;
     }
     
     static public double ipmt(double r, int per, int nper, double pv, double fv) {
@@ -132,6 +162,19 @@ public class Finance {
      * @see #ipmt(double, int, int, double, double, int)
      */
     static public double ppmt(double r, int per, int nper, double pv, double fv, int type) {
+        return ppmt(r, (double) per, (double) nper, pv, fv, type);
+    }
+
+    /**
+     * As {@link #ppmt(double, int, int, double, double, int)}, but for any period and number of periods,
+     * including fractional ones, as Excel allows.
+     *
+     * @return <code>double</code> representing principal portion of payment,
+     *         or {@code NaN} if {@code per} is less than 1 or not less than {@code nper + 1},
+     *         where Excel returns #NUM!
+     * @since POI 6.1.0
+     */
+    static public double ppmt(double r, double per, double nper, double pv, double fv, int type) {
         return pmt(r, nper, pv, fv, type) - ipmt(r, per, nper, pv, fv, type);
     }
     
@@ -161,6 +204,16 @@ public class Finance {
      */
     //http://en.wikipedia.org/wiki/Future_value
     static public double fv(double r, int nper, double pmt, double pv, int type) {
+        return fv(r, (double) nper, pmt, pv, type);
+    }
+
+    /**
+     * As {@link #fv(double, int, double, double, int)}, but for any number of periods,
+     * including a fractional one, as Excel allows.
+     *
+     * @since POI 6.1.0
+     */
+    static public double fv(double r, double nper, double pmt, double pv, int type) {
         return -(pv * Math.pow(1 + r, nper) + pmt * (1+r*type) * (Math.pow(1 + r, nper) - 1) / r);
     }
     

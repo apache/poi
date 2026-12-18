@@ -81,7 +81,7 @@ final class TestIPMT {
 
     @Test
     void testPeriodOutOfRange() {
-        // Excel returns #NUM! for any period outside 1..nper, also for the first period with type 1
+        // Excel returns #NUM! for a period less than 1 or not less than nper + 1, also for the first period with type 1
         confirmNumError(0.08, 1, 0, 10000, 0, 1);
         confirmNumError(0.1, 0, 3, 1000);
         confirmNumError(0.1, 4, 3, 1000);
@@ -91,6 +91,36 @@ final class TestIPMT {
         confirmValue(0, 0.1, 1, 3, 1000, 0, 1);
         confirmValue(-100, 0.1, 1, 3, 1000);
         confirmValue(-36.55589123867069, 0.1, 3, 3, 1000);
+    }
+
+    @Test
+    void testFractionalPeriods() {
+        // Excel uses fractional periods as they are; a period up to, but not including, nper + 1 is valid.
+        // The expected values are from Excel, which shows them to 2 decimal places.
+        confirmApproximately(-18.71, 0.1, 3.5, 3, 1000);
+        confirmApproximately(-85.25, 0.1, 1.5, 3, 1000);
+        confirmApproximately(-46.96, 0.1, 3, 3.5, 1000);
+        confirmApproximately(-3.81, 0.1, 3.9, 3, 1000);
+        confirmApproximately(-0.38, 0.1, 3.99, 3, 1000);
+        confirmApproximately(-25.88, 0.1, 3.7, 3.5, 1000);
+        confirmApproximately(-16.41, 0.1, 4, 3.5, 1000);
+        confirmApproximately(-12.05, 0.1, 4.5, 3.9, 1000);
+        confirmApproximately(-0.31, 0.1, 4.89, 3.9, 1000);
+        confirmApproximately(-100, 0.1, 1, 0.5, 1000);
+        confirmApproximately(-100, 0.1, 1, 0.0001, 1000);
+        confirmApproximately(-77.50, 0.1, 1.5, 3, 1000, 0, 1);
+        confirmApproximately(-31.76, 0.1, 2, 1.5, 1000, 0, 1);
+        confirmValue(0, 0.1, 1, 0.5, 1000, 0, 1);
+
+        confirmNumError(0.1, 4.9, 3.9, 1000);
+        confirmNumError(0.1, 0.999, 3, 1000);
+        confirmNumError(0.1, 1, 0, 1000);
+
+        // the Finance API for whole periods is unchanged
+        assertEquals(-36.55589123867069, Finance.ipmt(0.1, 3, 3, 1000), 1e-9);
+        assertEquals(-18.71, Finance.ipmt(0.1, 3.5, 3, 1000, 0, 0), 0.005);
+        assertEquals(Double.NaN, Finance.ipmt(0.1, 4, 3, 1000));
+        assertEquals(Double.NaN, Finance.ipmt(0.1, 4.9, 3.9, 1000, 0, 0));
     }
 
     @Test
@@ -132,6 +162,15 @@ final class TestIPMT {
         }
         ErrorEval result = assertInstanceOf(ErrorEval.class, new IPMT().evaluate(evals, 0, 0));
         assertEquals(ErrorEval.NUM_ERROR, result);
+    }
+
+    private static void confirmApproximately(double expected, double... args) {
+        ValueEval[] evals = new ValueEval[args.length];
+        for (int i = 0; i < args.length; i++) {
+            evals[i] = new NumberEval(args[i]);
+        }
+        NumberEval result = assertInstanceOf(NumberEval.class, new IPMT().evaluate(evals, 0, 0));
+        assertEquals(expected, result.getNumberValue(), 0.005);
     }
 
     private static void confirmValue(double expected, double... args) {
