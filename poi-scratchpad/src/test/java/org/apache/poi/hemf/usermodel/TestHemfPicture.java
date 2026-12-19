@@ -50,9 +50,11 @@ import org.apache.poi.hemf.record.emf.HemfHeader;
 import org.apache.poi.hemf.record.emf.HemfRecord;
 import org.apache.poi.hemf.record.emf.HemfRecordType;
 import org.apache.poi.hemf.record.emf.HemfText;
+import org.apache.poi.hemf.record.emfplus.HemfPlusBrush.EmfPlusBrushType;
 import org.apache.poi.hemf.record.emfplus.HemfPlusDraw.EmfPlusUnitType;
 import org.apache.poi.hemf.record.emfplus.HemfPlusImage.EmfPlusImageDataType;
 import org.apache.poi.hemf.record.emfplus.HemfPlusImage.EmfPlusMetafileDataType;
+import org.apache.poi.hemf.record.emfplus.HemfPlusImage.EmfPlusWrapMode;
 import org.apache.poi.hemf.record.emfplus.HemfPlusRecordType;
 import org.apache.poi.hwmf.record.HwmfRecord;
 import org.apache.poi.hwmf.record.HwmfText;
@@ -65,6 +67,8 @@ import org.apache.poi.util.LittleEndianInputStream;
 import org.apache.poi.util.LittleEndianOutputStream;
 import org.apache.poi.util.RecordFormatException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 public class TestHemfPicture {
 
@@ -421,15 +425,33 @@ public class TestHemfPicture {
         return bos.toByteArray();
     }
 
-    @Test
-    void nestedMetafileImages() {
-        // an EMF+ image object whose embedded metafile contains the same construct again -
-        // every level doubles the number of image draws, so the 24 levels below expand to
-        // 2^24 of them when the nesting isn't bounded
-        byte[] emf = emfFile(null, 0);
-        for (int i = 0; i < 24; i++) {
-            emf = emfFile(emf, 2);
+    @ParameterizedTest
+    @CsvSource({ "2, 24", "3, 12", "4, 12" })
+    void nestedMetafileImages(int drawsPerLevel, int levels) {
+        // an EMF+ image object whose embedded metafile contains the same construct again - each
+        // level multiplies the number of image draws below it, so the files built here expand to
+        // drawsPerLevel^levels draws when the nesting isn't bounded
+        byte[] emf = emfFile(new byte[0]);
+        for (int i = 0; i < levels; i++) {
+            emf = emfFile(emfPlusImageRecords(emf, drawsPerLevel));
         }
+        assertNestedRenderReturns(emf);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "2, 20", "3, 12", "4, 10" })
+    void nestedMetafileTextureBrushes(int fillsPerLevel, int levels) {
+        // the same nesting through texture brushes - the brush image is rendered into a buffered
+        // image with a graphics context of its own, so the embedded metafile doesn't inherit the
+        // graphics context it is drawn into
+        byte[] emf = emfFile(new byte[0]);
+        for (int i = 0; i < levels; i++) {
+            emf = emfFile(emfPlusTextureBrushRecords(emf, fillsPerLevel));
+        }
+        assertNestedRenderReturns(emf);
+    }
+
+    private static void assertNestedRenderReturns(byte[] emf) {
         assertTrue(emf.length < 10_000, "unexpected size of the nested emf: " + emf.length);
 
         BufferedImage bi = new BufferedImage(100, 100, BufferedImage.TYPE_INT_ARGB);
@@ -443,9 +465,8 @@ public class TestHemfPicture {
         }
     }
 
-    /** an EMF file which defines and draws {@code image} as an EMF+ metafile image */
-    private static byte[] emfFile(byte[] image, int drawCount) {
-        byte[] emfPlus = (image == null) ? new byte[0] : emfPlusImageRecords(image, drawCount);
+    /** an EMF file which carries {@code emfPlus} in an EMF+ comment record */
+    private static byte[] emfFile(byte[] emfPlus) {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         LittleEndianOutputStream leos = new LittleEndianOutputStream(bos);
 
@@ -517,6 +538,43 @@ public class TestHemfPicture {
                 leos.writeInt(Float.floatToIntBits(100));
                 leos.writeInt(Float.floatToIntBits(100));
             }
+        }
+
+        return bos.toByteArray();
+    }
+
+    private static byte[] emfPlusTextureBrushRecords(byte[] image, int fillCount) {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        LittleEndianOutputStream leos = new LittleEndianOutputStream(bos);
+
+        // EmfPlusObject - object 1 is a texture brush whose image holds an embedded EMF
+        leos.writeShort((int) HemfPlusRecordType.object.id);
+        leos.writeShort(0x0100 | 1);
+        leos.writeUInt(44 + image.length);
+        leos.writeUInt(32 + image.length);
+        leos.writeInt(0xDBC01001);
+        leos.writeInt(EmfPlusBrushType.TEXTURE_FILL.id);
+        // brush data flags - no transform follows - and the wrap mode
+        leos.writeInt(0);
+        leos.writeInt(EmfPlusWrapMode.WRAP_MODE_TILE.id);
+        leos.writeInt(0xDBC01001);
+        leos.writeInt(EmfPlusImageDataType.METAFILE.id);
+        leos.writeInt(EmfPlusMetafileDataType.Emf.id);
+        leos.writeInt(image.length);
+        leos.write(image);
+
+        // EmfPlusFillRects - fill with brush 1
+        for (int f = 0; f < fillCount; f++) {
+            leos.writeShort((int) HemfPlusRecordType.fillRects.id);
+            leos.writeShort(0);
+            leos.writeUInt(36);
+            leos.writeUInt(24);
+            leos.writeInt(1);
+            leos.writeInt(1);
+            leos.writeInt(Float.floatToIntBits(0));
+            leos.writeInt(Float.floatToIntBits(0));
+            leos.writeInt(Float.floatToIntBits(100));
+            leos.writeInt(Float.floatToIntBits(100));
         }
 
         return bos.toByteArray();

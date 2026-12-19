@@ -27,7 +27,6 @@ import java.awt.GraphicsConfiguration;
 import java.awt.Insets;
 import java.awt.Paint;
 import java.awt.Rectangle;
-import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.TexturePaint;
 import java.awt.font.FontRenderContext;
@@ -77,8 +76,10 @@ import org.apache.poi.sl.draw.DrawFactory;
 import org.apache.poi.sl.draw.DrawFontManager;
 import org.apache.poi.sl.draw.DrawPictureShape;
 import org.apache.poi.sl.draw.ImageRenderer;
+import org.apache.poi.sl.usermodel.PictureData.PictureType;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.LocaleUtil;
+import org.apache.poi.util.ThreadLocalUtil;
 
 public class HwmfGraphics implements HwmfCharsetAware {
 
@@ -106,17 +107,22 @@ public class HwmfGraphics implements HwmfCharsetAware {
     /** Maximum nesting level of metafile images which are embedded in other metafiles */
     private static final int MAX_IMAGE_NESTING = 10;
 
-    private static final RenderingHints.Key IMAGE_NESTING_LEVEL = new RenderingHints.Key(1) {
-        @Override
-        public boolean isCompatibleValue(Object val) {
-            return val instanceof Integer;
-        }
+    /** Maximum number of embedded metafile images rendered below one embedded image */
+    private static final int MAX_NESTED_IMAGES = 1000;
 
-        @Override
-        public String toString() {
-            return "IMAGE_NESTING_LEVEL";
-        }
-    };
+    private static final ThreadLocal<ImageNesting> IMAGE_NESTING = new ThreadLocal<>();
+
+    static {
+        // allow to clear all thread-locals via ThreadLocalUtil
+        ThreadLocalUtil.registerCleaner(IMAGE_NESTING::remove);
+    }
+
+    private static final class ImageNesting {
+        /** nesting level of the image which is currently rendered */
+        int level;
+        /** number of embedded images rendered so far */
+        int rendered;
+    }
 
     private static final Float[] WEIGHT_MAP = {
         900f, TextAttribute.WEIGHT_ULTRABOLD,
@@ -305,7 +311,23 @@ public class HwmfGraphics implements HwmfCharsetAware {
         Rectangle2D rect = new Rectangle2D.Double(0, 0, dim.getWidth(), dim.getHeight());
         rect = prop.getBrushTransform().createTransformedShape(rect).getBounds2D();
 
-        return new TexturePaint(bb.getImage(), rect);
+        // a brush bitmap which is a metafile is rendered into a buffered image of its own and can
+        // embed metafile brushes again, so it counts against the embedded image limits
+        final boolean nested = isMetafile(bb);
+        if (nested && !enterNestedImage()) {
+            return null;
+        }
+        try {
+            return new TexturePaint(bb.getImage(), rect);
+        } finally {
+            if (nested) {
+                exitNestedImage();
+            }
+        }
+    }
+
+    private static boolean isMetafile(ImageRenderer img) {
+        return img.canRender(PictureType.WMF.contentType) || img.canRender(PictureType.EMF.contentType);
     }
 
     /**
@@ -835,21 +857,50 @@ public class HwmfGraphics implements HwmfCharsetAware {
 
     /**
      * An embedded image can be a metafile itself, which renders its own embedded images - as a metafile
-     * is able to embed the metafile it is contained in, the nesting level is tracked on the graphics
-     * context and the recursion stops after {@link #MAX_IMAGE_NESTING} levels.
+     * is able to embed the metafile it is contained in, the recursion is bounded by
+     * {@link #enterNestedImage()}.
      */
     private void drawNestedImage(ImageRenderer img, Rectangle2D bounds, Insets clip) {
-        final Integer level = (Integer)graphicsCtx.getRenderingHint(IMAGE_NESTING_LEVEL);
-        final int nesting = (level == null) ? 0 : level;
-        if (nesting >= MAX_IMAGE_NESTING) {
+        if (!enterNestedImage()) {
             return;
         }
-
-        graphicsCtx.setRenderingHint(IMAGE_NESTING_LEVEL, nesting + 1);
         try {
             img.drawImage(graphicsCtx, bounds, clip);
         } finally {
-            graphicsCtx.setRenderingHint(IMAGE_NESTING_LEVEL, nesting);
+            exitNestedImage();
+        }
+    }
+
+    /**
+     * Enters the rendering of an embedded image, which stops after {@link #MAX_IMAGE_NESTING} nesting
+     * levels or {@link #MAX_NESTED_IMAGES} images - the depth alone doesn't bound the work, because
+     * every level multiplies the number of images rendered below it.
+     * <p>
+     * The state is kept per thread and not on the graphics context, because an embedded metafile which
+     * is used as a texture brush is rendered into a buffered image of its own and therefore doesn't
+     * share the graphics context it is embedded in.
+     *
+     * @return {@code true} if the image is to be rendered - the caller then needs to call
+     *         {@link #exitNestedImage()} when it is done
+     */
+    private static boolean enterNestedImage() {
+        ImageNesting nesting = IMAGE_NESTING.get();
+        if (nesting == null) {
+            nesting = new ImageNesting();
+            IMAGE_NESTING.set(nesting);
+        } else if (nesting.level >= MAX_IMAGE_NESTING || nesting.rendered >= MAX_NESTED_IMAGES) {
+            return false;
+        }
+
+        nesting.level++;
+        nesting.rendered++;
+        return true;
+    }
+
+    private static void exitNestedImage() {
+        final ImageNesting nesting = IMAGE_NESTING.get();
+        if (--nesting.level == 0) {
+            IMAGE_NESTING.remove();
         }
     }
 
