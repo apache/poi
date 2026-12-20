@@ -40,6 +40,7 @@ import org.apache.poi.common.usermodel.GenericRecord;
 import org.apache.poi.hwmf.draw.HwmfDrawProperties;
 import org.apache.poi.hwmf.draw.HwmfGraphics;
 import org.apache.poi.hwmf.draw.HwmfGraphicsState;
+import org.apache.poi.hwmf.draw.HwmfRenderNesting;
 import org.apache.poi.hwmf.record.HwmfHeader;
 import org.apache.poi.hwmf.record.HwmfPlaceableHeader;
 import org.apache.poi.hwmf.record.HwmfRecord;
@@ -165,6 +166,10 @@ public class HwmfPicture implements Iterable<HwmfRecord>, GenericRecord {
     public void draw(Graphics2D ctx, Rectangle2D graphicsBounds) {
         HwmfGraphicsState state = new HwmfGraphicsState();
         state.backup(ctx);
+        // a metafile which is embedded in another metafile isn't rendered beyond the nesting limits
+        if (!HwmfRenderNesting.enter()) {
+            return;
+        }
         try {
             Rectangle2D wmfBounds = getBounds();
             Rectangle2D innerBounds = getInnnerBounds();
@@ -195,6 +200,7 @@ public class HwmfPicture implements Iterable<HwmfRecord>, GenericRecord {
                 idx++;
             }
         } finally {
+            HwmfRenderNesting.exit();
             state.restore(ctx);
         }
     }

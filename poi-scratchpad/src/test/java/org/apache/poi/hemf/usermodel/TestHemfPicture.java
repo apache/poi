@@ -31,6 +31,7 @@ import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -38,6 +39,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+
+import javax.imageio.ImageIO;
 
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.poi.POIDataSamples;
@@ -52,10 +55,12 @@ import org.apache.poi.hemf.record.emf.HemfRecordType;
 import org.apache.poi.hemf.record.emf.HemfText;
 import org.apache.poi.hemf.record.emfplus.HemfPlusBrush.EmfPlusBrushType;
 import org.apache.poi.hemf.record.emfplus.HemfPlusDraw.EmfPlusUnitType;
+import org.apache.poi.hemf.record.emfplus.HemfPlusImage.EmfPlusBitmapDataType;
 import org.apache.poi.hemf.record.emfplus.HemfPlusImage.EmfPlusImageDataType;
 import org.apache.poi.hemf.record.emfplus.HemfPlusImage.EmfPlusMetafileDataType;
 import org.apache.poi.hemf.record.emfplus.HemfPlusImage.EmfPlusWrapMode;
 import org.apache.poi.hemf.record.emfplus.HemfPlusRecordType;
+import org.apache.poi.hwmf.draw.HwmfRenderNesting;
 import org.apache.poi.hwmf.record.HwmfRecord;
 import org.apache.poi.hwmf.record.HwmfText;
 import org.apache.poi.hwmf.usermodel.HwmfEmbedded;
@@ -451,8 +456,138 @@ public class TestHemfPicture {
         assertNestedRenderReturns(emf);
     }
 
+    @ParameterizedTest
+    @CsvSource({ "false, 200", "true, 200" })
+    void nestedMetafilesDrawnManyTimes(boolean brush, int topLevelRecords) {
+        // the limit on the embedded metafiles applies to the whole render of the outermost metafile
+        // and doesn't start anew for each of its records - otherwise each of the records can use
+        // up the whole limit and the work grows with the number of records
+        byte[] inner = emfFile(new byte[0]);
+        for (int i = 0; i < 10; i++) {
+            inner = emfFile(brush ? emfPlusTextureBrushRecords(inner, 4) : emfPlusImageRecords(inner, 4));
+        }
+        byte[] emf = emfFile(brush
+            ? emfPlusTextureBrushRecords(inner, topLevelRecords)
+            : emfPlusImageRecords(inner, topLevelRecords));
+        assertNestedRenderReturns(emf);
+    }
+
+    @Test
+    void bitmapsInNestedMetafile() throws Exception {
+        // only metafiles count against the limit on embedded images - a metafile with more bitmaps
+        // than that limit is rendered completely, also if it is embedded in another metafile
+        int bitmaps = HwmfRenderNesting.DEFAULT_MAX_NESTED_RENDERS + 500;
+        int direct = countPaintedPixels(emfFile(bitmapRecords(bitmaps)));
+        assertEquals(bitmaps * 4, direct);
+        assertEquals(direct, countPaintedPixels(nestedBitmaps(bitmaps)));
+    }
+
+    @Test
+    void nestedMetafileLimits() throws Exception {
+        final int bitmapPixels = 5 * 4;
+        // the bitmaps are 3 levels below the outermost metafile
+        byte[] emf = emfFile(emfPlusImageRecords(emfFile(emfPlusImageRecords(nestedBitmaps(5), 1)), 1));
+        assertEquals(bitmapPixels, countPaintedPixels(emf));
+
+        final int maxDepth = HwmfRenderNesting.getMaxNestingDepth();
+        final int maxRenders = HwmfRenderNesting.getMaxNestedRenders();
+        assertEquals(HwmfRenderNesting.DEFAULT_MAX_NESTING_DEPTH, maxDepth);
+        assertEquals(HwmfRenderNesting.DEFAULT_MAX_NESTED_RENDERS, maxRenders);
+        try {
+            HwmfRenderNesting.setMaxNestingDepth(2);
+            assertEquals(0, countPaintedPixels(emf));
+            HwmfRenderNesting.setMaxNestingDepth(3);
+            assertEquals(bitmapPixels, countPaintedPixels(emf));
+
+            HwmfRenderNesting.setMaxNestedRenders(2);
+            assertEquals(0, countPaintedPixels(emf));
+            HwmfRenderNesting.setMaxNestedRenders(3);
+            assertEquals(bitmapPixels, countPaintedPixels(emf));
+            // and the same again, as the count starts anew with each outermost metafile
+            assertEquals(bitmapPixels, countPaintedPixels(emf));
+        } finally {
+            HwmfRenderNesting.setMaxNestingDepth(maxDepth);
+            HwmfRenderNesting.setMaxNestedRenders(maxRenders);
+        }
+    }
+
+    /** an EMF file with an embedded EMF, which draws the given number of bitmaps */
+    private static byte[] nestedBitmaps(int bitmaps) throws IOException {
+        return emfFile(emfPlusImageRecords(emfFile(bitmapRecords(bitmaps)), 1));
+    }
+
+    private static int countPaintedPixels(byte[] emf) throws IOException {
+        BufferedImage bi = new BufferedImage(100, 100, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = bi.createGraphics();
+        try {
+            new HemfPicture(new ByteArrayInputStream(emf)).draw(g, new Rectangle2D.Double(0, 0, 100, 100));
+        } finally {
+            g.dispose();
+        }
+        int painted = 0;
+        for (int y = 0; y < bi.getHeight(); y++) {
+            for (int x = 0; x < bi.getWidth(); x++) {
+                if ((bi.getRGB(x, y) >>> 24) != 0) {
+                    painted++;
+                }
+            }
+        }
+        return painted;
+    }
+
+    /** EMF+ records which draw a 2x2 pixel bitmap {@code drawCount} times, each time to a place of its own */
+    private static byte[] bitmapRecords(int drawCount) throws IOException {
+        BufferedImage img = new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < 4; i++) {
+            img.setRGB(i % 2, i / 2, 0xFFFF0000);
+        }
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", png);
+
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        LittleEndianOutputStream leos = new LittleEndianOutputStream(bos);
+
+        // EmfPlusObject - object 1 is an image holding a compressed bitmap
+        leos.writeShort((int) HemfPlusRecordType.object.id);
+        leos.writeShort(0x0500 | 1);
+        leos.writeUInt(40 + png.size());
+        leos.writeUInt(28 + png.size());
+        leos.writeInt(0xDBC01001);
+        leos.writeInt(EmfPlusImageDataType.BITMAP.id);
+        // width, height, stride and pixel format
+        leos.writeInt(2);
+        leos.writeInt(2);
+        leos.writeInt(8);
+        leos.writeInt(0);
+        leos.writeInt(EmfPlusBitmapDataType.COMPRESSED.id);
+        leos.write(png.toByteArray());
+
+        // EmfPlusDrawImage - draw object 1
+        for (int d = 0; d < drawCount; d++) {
+            leos.writeShort((int) HemfPlusRecordType.drawImage.id);
+            leos.writeShort(1);
+            leos.writeUInt(52);
+            leos.writeUInt(40);
+            // the image attributes point to a stock object
+            leos.writeInt(0x80000000);
+            leos.writeInt(EmfPlusUnitType.Pixel.id);
+            // source rectangle
+            leos.writeInt(Float.floatToIntBits(0));
+            leos.writeInt(Float.floatToIntBits(0));
+            leos.writeInt(Float.floatToIntBits(2));
+            leos.writeInt(Float.floatToIntBits(2));
+            // destination rectangle
+            leos.writeInt(Float.floatToIntBits((d % 50) * 2));
+            leos.writeInt(Float.floatToIntBits((d / 50) * 2));
+            leos.writeInt(Float.floatToIntBits(2));
+            leos.writeInt(Float.floatToIntBits(2));
+        }
+
+        return bos.toByteArray();
+    }
+
     private static void assertNestedRenderReturns(byte[] emf) {
-        assertTrue(emf.length < 10_000, "unexpected size of the nested emf: " + emf.length);
+        assertTrue(emf.length < 20_000, "unexpected size of the nested emf: " + emf.length);
 
         BufferedImage bi = new BufferedImage(100, 100, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = bi.createGraphics();
