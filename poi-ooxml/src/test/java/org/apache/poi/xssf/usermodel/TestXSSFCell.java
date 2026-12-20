@@ -43,7 +43,9 @@ import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.CreationHelper;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.Hyperlink;
 import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.RichTextString;
@@ -58,6 +60,7 @@ import org.apache.poi.xssf.SXSSFITestDataProvider;
 import org.apache.poi.xssf.XSSFITestDataProvider;
 import org.apache.poi.xssf.XSSFTestDataSamples;
 import org.apache.poi.xssf.model.SharedStringsTable;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -962,6 +965,58 @@ public final class TestXSSFCell extends BaseTestXCell {
 
             try (XSSFWorkbook wb2 = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
                 assertEquals("_x0041_", wb2.getSheetAt(0).getRow(0).getCell(0).getStringCellValue());
+            }
+        }
+    }
+
+    /**
+     * A cell that is read from a file without an <code>s</code> attribute uses style 0, as Excel does,
+     * and not the default style of its column or row. See GitHub issue 1637.
+     */
+    @Test
+    void testCellReadWithoutStyleIgnoresColumnAndRowStyle() throws IOException {
+        // SXSSF leaves out the s attribute of a cell that uses style 0
+        try (SXSSFWorkbook wb1 = new SXSSFWorkbook()) {
+            Sheet sheet1 = wb1.createSheet();
+            sheet1.createRow(0).createCell(0).setCellValue("col");
+            sheet1.createRow(1).createCell(1).setCellValue("row");
+            try (XSSFWorkbook wb2 = SXSSFITestDataProvider.instance.writeOutAndReadBack(wb1)) {
+                XSSFSheet sheet2 = wb2.getSheetAt(0);
+                assertFalse(sheet2.getRow(0).getCell(0).getCTCell().isSetS());
+                XSSFCellStyle colStyle = wb2.createCellStyle();
+                colStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+                XSSFCellStyle rowStyle = wb2.createCellStyle();
+                rowStyle.setAlignment(HorizontalAlignment.CENTER);
+                sheet2.setDefaultColumnStyle(0, colStyle);
+                sheet2.getRow(1).setRowStyle(rowStyle);
+
+                // writing must not copy the column or row style to the cells
+                try (XSSFWorkbook wb3 = XSSFTestDataSamples.writeOutAndReadBack(wb2)) {
+                    XSSFSheet sheet3 = wb3.getSheetAt(0);
+                    assertEquals(colStyle.getIndex(), sheet3.getColumnStyle(0).getIndex());
+                    assertEquals(rowStyle.getIndex(), sheet3.getRow(1).getRowStyle().getIndex());
+
+                    XSSFCell colCell = sheet3.getRow(0).getCell(0);
+                    XSSFCell rowCell = sheet3.getRow(1).getCell(1);
+                    for (XSSFCell cell : new XSSFCell[]{colCell, rowCell}) {
+                        assertFalse(cell.getCTCell().isSetS());
+                        assertEquals(0, cell.getCellStyle().getIndex());
+                        assertEquals(FillPatternType.NO_FILL, cell.getCellStyle().getFillPattern());
+                        assertEquals(HorizontalAlignment.GENERAL, cell.getCellStyle().getAlignment());
+                    }
+
+                    // a cell that is created still uses the column or row style
+                    assertEquals(colStyle.getIndex(), sheet3.createRow(2).createCell(0).getCellStyle().getIndex());
+                    assertEquals(rowStyle.getIndex(), sheet3.getRow(1).createCell(2).getCellStyle().getIndex());
+
+                    // setting the style works as usual and null goes back to the column or row style
+                    colCell.setCellStyle(sheet3.getRow(1).getRowStyle());
+                    assertEquals(rowStyle.getIndex(), colCell.getCellStyle().getIndex());
+                    colCell.setCellStyle(null);
+                    assertEquals(colStyle.getIndex(), colCell.getCellStyle().getIndex());
+                    rowCell.setCellStyle(null);
+                    assertEquals(rowStyle.getIndex(), rowCell.getCellStyle().getIndex());
+                }
             }
         }
     }
