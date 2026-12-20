@@ -25,6 +25,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 import javax.xml.namespace.QName;
@@ -39,6 +40,7 @@ import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTP;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STFtnEdn;
 
 /**
  * What content that is about to be removed refers to: the relations of its part (pictures, charts, embedded
@@ -207,7 +209,9 @@ final class XWPFRemovedContent {
      * endnotes and comments of the document, with what only they referred to.
      * <p>
      * Each part of the document is gone through at most once, and only as long as there is still
-     * something to look for.
+     * something to look for. The notes and comments that are removed are released in the same way,
+     * all those of a part together, so the parts are gone through again once for the removed footnotes,
+     * once for the endnotes and once for the comments, however many of them there are.
      */
     void release() {
         if (isEmpty()) {
@@ -286,7 +290,8 @@ final class XWPFRemovedContent {
 
     /**
      * Removes the footnotes, endnotes and comments the removed content referred to and nothing left in the
-     * document does, together with what only they referred to
+     * document does, together with what only they referred to. The separators and continuation notices
+     * of the footnotes and endnotes stay, whatever refers to them.
      */
     private void removeUnusedNotes() {
         if (document == null || (footnoteIds.isEmpty() && endnoteIds.isEmpty() && commentIds.isEmpty())) {
@@ -321,41 +326,82 @@ final class XWPFRemovedContent {
             walk(comments.getCtComments(), false);
         }
 
-        if (footnotes != null) {
-            for (BigInteger id : footnoteIds) {
-                int pos = indexOf(footnotes.listFootnote, id);
-                if (pos >= 0) {
-                    footnotes.removeFootnote(pos, true);
-                }
-            }
+        // the notes and comments of a part are removed together and released once, so that
+        // the parts are gone through once for all of them and not once for each
+        if (footnotes != null && !footnoteIds.isEmpty()) {
+            removeNotes(footnotes.listFootnote, footnoteIds, footnotes::removeFootnote);
         }
-        if (endnotes != null) {
-            for (BigInteger id : endnoteIds) {
-                int pos = indexOf(endnotes.listFootnote, id);
-                if (pos >= 0) {
-                    endnotes.removeEndnote(pos, true);
-                }
-            }
+        if (endnotes != null && !endnoteIds.isEmpty()) {
+            removeNotes(endnotes.listFootnote, endnoteIds, endnotes::removeEndnote);
         }
-        if (comments != null) {
-            for (BigInteger id : commentIds) {
-                List<XWPFComment> list = comments.getComments();
-                for (int pos = 0; pos < list.size(); pos++) {
-                    if (id.toString().equals(list.get(pos).getId())) {
-                        comments.removeComment(pos, true);
-                        break;
-                    }
-                }
-            }
+        if (comments != null && !commentIds.isEmpty()) {
+            removeComments(comments, commentIds);
         }
     }
 
-    private static int indexOf(List<XWPFAbstractFootnoteEndnote> notes, BigInteger id) {
-        for (int pos = 0; pos < notes.size(); pos++) {
-            if (id.equals(notes.get(pos).getId())) {
-                return pos;
+    /**
+     * Removes the notes with the ids, and then releases what only they referred to
+     *
+     * @param notes  the notes of the part
+     * @param ids    the ids of the notes nothing refers to any more
+     * @param remove removes the note at a position from the part, without releasing anything
+     */
+    private static void removeNotes(List<XWPFAbstractFootnoteEndnote> notes, Set<BigInteger> ids, IntPredicate remove) {
+        XWPFRemovedContent removed = null;
+        // from the end, so that the positions of the notes still to look at don't change
+        for (int pos = notes.size() - 1; pos >= 0; pos--) {
+            XWPFAbstractFootnoteEndnote note = notes.get(pos);
+            if (!isNormalNote(note) || !ids.contains(note.getId())) {
+                continue;
             }
+            if (removed == null) {
+                removed = of(note, true);
+            }
+            if (removed != null) {
+                removed.collect(note.getCTFtnEdn());
+            }
+            remove.test(pos);
         }
-        return -1;
+        if (removed != null) {
+            removed.release();
+        }
+    }
+
+    /**
+     * @return whether the note is one a reference in the text can stand for. The separators and continuation
+     * notices are notes too, but they belong to the document, so they are never removed with content.
+     */
+    private static boolean isNormalNote(XWPFAbstractFootnoteEndnote note) {
+        STFtnEdn.Enum type = note.getCTFtnEdn().getType();
+        return type == null || type == STFtnEdn.NORMAL;
+    }
+
+    /**
+     * Removes the comments with the ids, and then releases what only they referred to
+     */
+    private static void removeComments(XWPFComments comments, Set<BigInteger> ids) {
+        Set<String> commentIds = new HashSet<>();
+        for (BigInteger id : ids) {
+            commentIds.add(id.toString());
+        }
+        XWPFRemovedContent removed = null;
+        List<XWPFComment> list = comments.getComments();
+        // from the end, so that the positions of the comments still to look at don't change
+        for (int pos = list.size() - 1; pos >= 0; pos--) {
+            XWPFComment comment = list.get(pos);
+            if (!commentIds.contains(comment.getId())) {
+                continue;
+            }
+            if (removed == null) {
+                removed = of(comment, true);
+            }
+            if (removed != null) {
+                removed.collect(comment.getCtComment());
+            }
+            comments.removeComment(pos);
+        }
+        if (removed != null) {
+            removed.release();
+        }
     }
 }

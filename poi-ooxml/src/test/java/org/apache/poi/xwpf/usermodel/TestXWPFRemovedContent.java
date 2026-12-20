@@ -22,16 +22,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.math.BigInteger;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.poi.common.usermodel.PictureType;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.openxml4j.opc.PackagePart;
+import org.apache.poi.openxml4j.opc.PackageRelationshipTypes;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.xwpf.XWPFTestDataSamples;
 import org.junit.jupiter.api.Test;
@@ -376,6 +381,110 @@ class TestXWPFRemovedContent {
 
             assertEquals(0, header.getAllPictures().size());
             assertEquals(0, doc.getAllPackagePictures().size());
+        }
+    }
+
+    @Test
+    void separatorIsKeptWhenAReferenceToItIsRemoved() throws IOException {
+        try (XWPFDocument doc = XWPFTestDataSamples.openSampleDocument("footnotes.docx")) {
+            assertNotNull(doc.getFootnoteByID(0));
+            assertNotNull(doc.getFootnoteByID(-1));
+            // Word doesn't refer to the separators from the text, but a file can
+            XWPFParagraph p = doc.createParagraph();
+            p.getCTP().addNewR().addNewFootnoteReference().setId(BigInteger.ZERO);
+            p.getCTP().addNewR().addNewFootnoteReference().setId(BigInteger.valueOf(-1));
+
+            assertTrue(doc.removeBodyElement(doc.getPosOfParagraph(p), true));
+
+            assertNotNull(doc.getFootnoteByID(0));
+            assertNotNull(doc.getFootnoteByID(-1));
+            assertEquals(3, doc.getFootnotes().size());
+        }
+    }
+
+    @Test
+    void removedFootnotesAreReleasedTogether() throws Exception {
+        byte[] image = XWPFTestDataSamples.getImage("abstract1.jpg");
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFComments comments = doc.createComments();
+            // a comment only the first footnote refers to, with a picture, and one the kept footnote refers to too
+            XWPFComment own = comments.createComment(BigInteger.valueOf(3));
+            own.createParagraph().createRun().addPicture(new ByteArrayInputStream(image), PictureType.JPEG, "abstract1.jpg", 100, 100);
+            XWPFComment shared = comments.createComment(BigInteger.valueOf(4));
+            shared.createParagraph().createRun().setText("shared");
+
+            doc.createFootnotes();
+            List<IBodyElement> toRemove = new ArrayList<>();
+            List<Integer> removedIds = new ArrayList<>();
+            for (int i = 0; i < 3; i++) {
+                XWPFFootnote footnote = doc.createFootnote();
+                XWPFParagraph fp = footnote.createParagraph();
+                // the links of the footnotes are relations of the footnotes part
+                fp.createHyperlinkRun("https://example.com/" + i).setText("link");
+                if (i == 0) {
+                    fp.getCTP().addNewR().addNewCommentReference().setId(BigInteger.valueOf(3));
+                    fp.getCTP().addNewR().addNewCommentReference().setId(BigInteger.valueOf(4));
+                }
+                XWPFParagraph p = doc.createParagraph();
+                p.addFootnoteReference(footnote);
+                toRemove.add(p);
+                removedIds.add(footnote.getId().intValue());
+            }
+            XWPFFootnote kept = doc.createFootnote();
+            XWPFParagraph keptParagraph = kept.createParagraph();
+            XWPFHyperlinkRun keptLink = keptParagraph.createHyperlinkRun("https://example.com/kept");
+            keptLink.setText("link");
+            keptParagraph.getCTP().addNewR().addNewCommentReference().setId(BigInteger.valueOf(4));
+            int keptId = kept.getId().intValue();
+            doc.createParagraph().addFootnoteReference(kept);
+            PackagePart footnotesPart = kept.getPart().getPackagePart();
+            assertEquals(4, footnotesPart.getRelationshipsByType(PackageRelationshipTypes.HYPERLINK_PART).size());
+
+            assertEquals(3, doc.removeBodyElements(toRemove, true));
+
+            for (int id : removedIds) {
+                assertNull(doc.getFootnoteByID(id));
+            }
+            assertNotNull(doc.getFootnoteByID(keptId));
+            assertEquals(1, footnotesPart.getRelationshipsByType(PackageRelationshipTypes.HYPERLINK_PART).size());
+            assertNotNull(footnotesPart.getRelationship(keptLink.getHyperlinkId()));
+            assertEquals(1, doc.getComments().length);
+            assertEquals("4", doc.getComments()[0].getId());
+            assertEquals(0, comments.getAllPictures().size());
+            assertEquals(0, doc.getAllPackagePictures().size());
+            try (XWPFDocument back = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertEquals(1, countNormalNotes(back.getFootnotes()));
+                assertEquals(1, back.getComments().length);
+                assertFalse(hasPart(back.getPackage(), "/word/media/image1.jpeg"));
+            }
+        }
+    }
+
+    @Test
+    void manyFootnotesWithLinksAreReleasedInOnePass() throws Exception {
+        // each footnote has a relation of its own. Released one by one, every one of them went through
+        // the footnotes part again: 2000 took 46 seconds, and four times as long for twice as many.
+        int count = 2000;
+        try (XWPFDocument doc = new XWPFDocument()) {
+            doc.createFootnotes();
+            List<IBodyElement> toRemove = new ArrayList<>();
+            PackagePart footnotesPart = null;
+            for (int i = 0; i < count; i++) {
+                XWPFFootnote footnote = doc.createFootnote();
+                footnote.createParagraph().createHyperlinkRun("https://example.com/" + i).setText("link");
+                XWPFParagraph p = doc.createParagraph();
+                p.addFootnoteReference(footnote);
+                toRemove.add(p);
+                footnotesPart = footnote.getPart().getPackagePart();
+            }
+            doc.createParagraph().createRun().setText("kept");
+            assertNotNull(footnotesPart);
+
+            assertTimeoutPreemptively(Duration.ofSeconds(20), () -> assertEquals(count, doc.removeBodyElements(toRemove, true)));
+
+            assertEquals(0, countNormalNotes(doc.getFootnotes()));
+            assertEquals(0, footnotesPart.getRelationshipsByType(PackageRelationshipTypes.HYPERLINK_PART).size());
+            assertEquals(1, doc.getParagraphs().size());
         }
     }
 
