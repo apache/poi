@@ -49,6 +49,7 @@ import org.apache.poi.hemf.record.emf.HemfHeader;
 import org.apache.poi.hemf.record.emf.HemfRecord;
 import org.apache.poi.hemf.record.emf.HemfRecord.RenderBounds;
 import org.apache.poi.hemf.record.emf.HemfRecordIterator;
+import org.apache.poi.hwmf.draw.HwmfRenderNesting;
 import org.apache.poi.hwmf.usermodel.HwmfCharsetAware;
 import org.apache.poi.hwmf.usermodel.HwmfEmbedded;
 import org.apache.poi.sl.draw.Drawable;
@@ -244,6 +245,10 @@ public class HemfPicture implements Iterable<HemfRecord>, GenericRecord {
     public void draw(Graphics2D ctx, Rectangle2D graphicsBounds) {
         final Shape clip = ctx.getClip();
         final AffineTransform at = ctx.getTransform();
+        // a metafile which is embedded in another metafile isn't rendered beyond the nesting limits
+        if (!HwmfRenderNesting.enter()) {
+            return;
+        }
         try {
             Rectangle2D emfBounds = getHeader().getBoundsRectangle();
             Rectangle2D winBounds = new ReluctantRectangle2D();
@@ -295,6 +300,7 @@ public class HemfPicture implements Iterable<HemfRecord>, GenericRecord {
                 idx++;
             }
         } finally {
+            HwmfRenderNesting.exit();
             ctx.setTransform(at);
             ctx.setClip(clip);
         }
