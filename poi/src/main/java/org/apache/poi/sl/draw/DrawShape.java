@@ -28,6 +28,7 @@ import org.apache.poi.sl.usermodel.Shape;
 import org.apache.poi.sl.usermodel.StrokeStyle;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineCap;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
+import org.apache.poi.sl.usermodel.StrokeStyle.LineJoin;
 
 
 public class DrawShape implements Drawable {
@@ -206,6 +207,8 @@ public class DrawShape implements Drawable {
         return shape;
     }
 
+    private static final float DEFAULT_MITER_LIMIT = 10;
+
     protected static BasicStroke getStroke(StrokeStyle strokeStyle) {
         float lineWidth = (float) strokeStyle.getLineWidth();
         if (lineWidth == 0.0f) {
@@ -238,8 +241,21 @@ public class DrawShape implements Drawable {
             default -> BasicStroke.CAP_BUTT;
         };
 
-        int lineJoin = BasicStroke.JOIN_ROUND;
+        LineJoin lineJoinE = strokeStyle.getLineJoin();
+        if (lineJoinE == null) {
+            lineJoinE = LineJoin.ROUND;
+        }
+        int lineJoin = switch (lineJoinE) {
+            case BEVEL -> BasicStroke.JOIN_BEVEL;
+            case MITER -> BasicStroke.JOIN_MITER;
+            default -> BasicStroke.JOIN_ROUND;
+        };
 
-        return new BasicStroke(lineWidth, lineCap, lineJoin, 10, dashPatF, dash_phase);
+        // the limit can't be less than 1, where every miter join is cut off
+        Double miterLimitD = strokeStyle.getMiterLimit();
+        float miterLimit = (miterLimitD == null || miterLimitD.isNaN())
+            ? DEFAULT_MITER_LIMIT : (float)Math.max(1, miterLimitD);
+
+        return new BasicStroke(lineWidth, lineCap, lineJoin, miterLimit, dashPatF, dash_phase);
     }
 }

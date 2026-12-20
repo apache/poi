@@ -42,6 +42,7 @@ import org.apache.poi.sl.usermodel.StrokeStyle;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineCap;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineCompound;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
+import org.apache.poi.sl.usermodel.StrokeStyle.LineJoin;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.Units;
@@ -587,6 +588,100 @@ public abstract class XSLFSimpleShape extends XSLFShape
         return cap;
     }
 
+    /**
+     * Sets the shape of the corners of the outline.
+     *
+     * @param join the line join style, or {@code null} to remove it from this shape
+     *
+     * @since POI 6.1.0
+     */
+    public void setLineJoin(LineJoin join) {
+        CTLineProperties ln = getLn(this, true);
+        if (ln == null) {
+            return;
+        }
+
+        if (ln.isSetRound()) {
+            ln.unsetRound();
+        }
+        if (ln.isSetBevel()) {
+            ln.unsetBevel();
+        }
+        if (ln.isSetMiter()) {
+            ln.unsetMiter();
+        }
+        if (join != null) {
+            switch (join) {
+                case BEVEL -> ln.addNewBevel();
+                case MITER -> ln.addNewMiter();
+                default -> ln.addNewRound();
+            }
+        }
+    }
+
+    /**
+     * @return the shape of the corners of the outline, or {@code null} if it is neither specified
+     *  for this shape, nor for its placeholder, nor for the line style of the theme
+     *
+     * @since POI 6.1.0
+     */
+    public LineJoin getLineJoin() {
+        CTLineProperties ln = getLineJoinProperties();
+        if (ln == null) {
+            return null;
+        }
+        if (ln.isSetBevel()) {
+            return LineJoin.BEVEL;
+        }
+        return ln.isSetMiter() ? LineJoin.MITER : LineJoin.ROUND;
+    }
+
+    /**
+     * @return the miter limit of a {@link LineJoin#MITER} join as ratio of the miter length to the line width,
+     *  or {@code null} if it isn't specified
+     *
+     * @since POI 6.1.0
+     */
+    public Double getLineMiterLimit() {
+        CTLineProperties ln = getLineJoinProperties();
+        if (ln == null || !ln.isSetMiter() || !ln.getMiter().isSetLim()) {
+            return null;
+        }
+        // the limit is a percentage in 1000th of a percent
+        return POIXMLUnits.parsePercent(ln.getMiter().xgetLim()) / 100_000d;
+    }
+
+    /**
+     * @return the line properties, which specify the line join, or {@code null} if there are none
+     */
+    private CTLineProperties getLineJoinProperties() {
+        PropertyFetcher<CTLineProperties> fetcher = new PropertyFetcher<CTLineProperties>() {
+            @Override
+            public boolean fetch(XSLFShape shape) {
+                CTLineProperties ln = getLn(shape, false);
+                if (hasLineJoin(ln)) {
+                    setValue(ln);
+                    return true;
+                }
+                return false;
+            }
+        };
+        fetchShapeProperty(fetcher);
+
+        CTLineProperties ln = fetcher.getValue();
+        if (ln == null) {
+            CTLineProperties defaultLn = getDefaultLineProperties();
+            if (hasLineJoin(defaultLn)) {
+                ln = defaultLn;
+            }
+        }
+        return ln;
+    }
+
+    private static boolean hasLineJoin(CTLineProperties ln) {
+        return ln != null && (ln.isSetRound() || ln.isSetBevel() || ln.isSetMiter());
+    }
+
     @Override
     public void setFillColor(Color color) {
         XSLFFillProperties fp = XSLFPropertiesDelegate.getFillDelegate(getShapeProperties());
@@ -1043,6 +1138,16 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 return XSLFSimpleShape.this.getLineCompound();
             }
 
+            @Override
+            public LineJoin getLineJoin() {
+                return XSLFSimpleShape.this.getLineJoin();
+            }
+
+            @Override
+            public Double getMiterLimit() {
+                return XSLFSimpleShape.this.getLineMiterLimit();
+            }
+
         };
     }
 
@@ -1064,6 +1169,8 @@ public abstract class XSLFSimpleShape extends XSLFShape
                 setLineDash(dash);
             } else if (st instanceof LineCompound compound) {
                 setLineCompound(compound);
+            } else if (st instanceof LineJoin join) {
+                setLineJoin(join);
             } else if (st instanceof Color color) {
                 setLineColor(color);
             }
