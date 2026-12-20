@@ -71,6 +71,23 @@ final class TestReplacingInputStream {
         }
     }
 
+    /**
+     * A run of back-to-back matches must not grow the stack. XSSFVMLDrawing strips a namespace
+     * declaration out of the VML parts of a workbook with an empty replacement, so a crafted part
+     * can put one match right after another for the whole length of the stream.
+     */
+    @Test
+    void manyConsecutiveMatches() throws IOException {
+        String pattern = " xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"";
+        StringBuilder input = new StringBuilder();
+        for (int i = 0; i < 10_000; i++) {
+            input.append(pattern);
+        }
+        input.append("<xml/>");
+
+        assertEquals("<xml/>", replace(input.toString(), pattern, ""));
+    }
+
     @Test
     void markNotSupported() throws IOException {
         try (InputStream is = new ReplacingInputStream(new ByteArrayInputStream(new byte[1]), "a", "b")) {
