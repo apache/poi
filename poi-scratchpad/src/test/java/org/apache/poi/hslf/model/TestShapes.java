@@ -56,6 +56,8 @@ import org.apache.poi.hslf.usermodel.HSLFTextShape;
 import org.apache.poi.sl.usermodel.PictureData.PictureType;
 import org.apache.poi.sl.usermodel.ShapeType;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
+import org.apache.poi.sl.usermodel.StrokeStyle.LineJoin;
+import org.apache.poi.util.Units;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -144,6 +146,46 @@ public final class TestShapes {
                         assertEquals(18, rt.getFontSize(), 0);
                         break;
                 }
+            }
+        }
+    }
+
+    @Test
+    void testLineJoin() throws IOException {
+        try (HSLFSlideShow ppt1 = new HSLFSlideShow()) {
+            HSLFSlide slide = ppt1.createSlide();
+            HSLFAutoShape shape = new HSLFAutoShape(ShapeType.RECT);
+            shape.setAnchor(new Rectangle2D.Double(50, 50, 100, 100));
+            slide.addShape(shape);
+
+            // the defaults of the file format
+            assertEquals(LineJoin.ROUND, shape.getLineJoin());
+            assertEquals(8d, shape.getLineMiterLimit(), 0);
+            assertEquals(LineJoin.ROUND, shape.getStrokeStyle().getLineJoin());
+            assertEquals(8d, shape.getStrokeStyle().getMiterLimit(), 0);
+
+            shape.setLineJoin(LineJoin.MITER);
+            assertEquals(1, shape.getEscherProperty(EscherPropertyTypes.LINESTYLE__LINEJOINSTYLE));
+            shape.setEscherProperty(EscherPropertyTypes.LINESTYLE__LINEMITERLIMIT, Units.doubleToFixedPoint(2.5));
+
+            try (HSLFSlideShow ppt2 = writeOutAndReadBack(ppt1)) {
+                shape = (HSLFAutoShape) ppt2.getSlides().get(0).getShapes().get(0);
+                assertEquals(LineJoin.MITER, shape.getLineJoin());
+                assertEquals(LineJoin.MITER, shape.getStrokeStyle().getLineJoin());
+                assertEquals(2.5, shape.getLineMiterLimit(), 0);
+                assertEquals(2.5, shape.getStrokeStyle().getMiterLimit(), 0);
+
+                shape.setStrokeStyle(LineJoin.BEVEL);
+                assertEquals(LineJoin.BEVEL, shape.getLineJoin());
+                assertEquals(0, shape.getEscherProperty(EscherPropertyTypes.LINESTYLE__LINEJOINSTYLE));
+
+                // an unknown value falls back to the default
+                shape.setEscherProperty(EscherPropertyTypes.LINESTYLE__LINEJOINSTYLE, 99);
+                assertEquals(LineJoin.ROUND, shape.getLineJoin());
+
+                shape.setLineJoin(null);
+                assertEquals(-1, shape.getEscherProperty(EscherPropertyTypes.LINESTYLE__LINEJOINSTYLE, -1));
+                assertEquals(LineJoin.ROUND, shape.getLineJoin());
             }
         }
     }

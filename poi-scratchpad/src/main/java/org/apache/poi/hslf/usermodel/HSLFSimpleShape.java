@@ -53,6 +53,7 @@ import org.apache.poi.sl.usermodel.StrokeStyle;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineCap;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineCompound;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
+import org.apache.poi.sl.usermodel.StrokeStyle.LineJoin;
 import org.apache.poi.util.LittleEndian;
 import org.apache.poi.util.Removal;
 import org.apache.poi.util.Units;
@@ -70,6 +71,7 @@ public abstract class HSLFSimpleShape extends HSLFShape implements SimpleShape<H
     private static final Logger LOG = PoiLogManager.getLogger(HSLFSimpleShape.class);
 
     public static final double DEFAULT_LINE_WIDTH = 0.75;
+    private static final double DEFAULT_MITER_LIMIT = 8;
 
     private static final EscherPropertyTypes[] ADJUST_VALUE_PROPERTIES = {
             EscherPropertyTypes.GEOMETRY__ADJUSTVALUE,
@@ -303,6 +305,42 @@ public abstract class HSLFSimpleShape extends HSLFShape implements SimpleShape<H
     }
 
     /**
+     * @return the shape of the corners of the outline, which is {@link LineJoin#ROUND} by default
+     *
+     * @since POI 6.1.0
+     */
+    public LineJoin getLineJoin() {
+        AbstractEscherOptRecord opt = getEscherOptRecord();
+        EscherSimpleProperty prop = getEscherProperty(opt, EscherPropertyTypes.LINESTYLE__LINEJOINSTYLE);
+        LineJoin join = (prop == null) ? null : LineJoin.fromNativeId(prop.getPropertyValue());
+        return (join == null) ? LineJoin.ROUND : join;
+    }
+
+    /**
+     * Sets the shape of the corners of the outline
+     *
+     * @param join the new line join style, {@code null} resets it to the default
+     *
+     * @since POI 6.1.0
+     */
+    public void setLineJoin(LineJoin join) {
+        AbstractEscherOptRecord opt = getEscherOptRecord();
+        setEscherProperty(opt, EscherPropertyTypes.LINESTYLE__LINEJOINSTYLE, (join == null) ? -1 : join.nativeId);
+    }
+
+    /**
+     * @return the miter limit of a {@link LineJoin#MITER} join as ratio of the miter length to the line width,
+     *  which is 8 by default
+     *
+     * @since POI 6.1.0
+     */
+    public double getLineMiterLimit() {
+        AbstractEscherOptRecord opt = getEscherOptRecord();
+        EscherSimpleProperty prop = getEscherProperty(opt, EscherPropertyTypes.LINESTYLE__LINEMITERLIMIT);
+        return (prop == null) ? DEFAULT_MITER_LIMIT : Units.fixedPointToDouble(prop.getPropertyValue());
+    }
+
+    /**
      * Returns line style. One of the constants defined in this class.
      *
      * @return style of the line.
@@ -333,6 +371,16 @@ public abstract class HSLFSimpleShape extends HSLFShape implements SimpleShape<H
             @Override
             public double getLineWidth() {
                 return HSLFSimpleShape.this.getLineWidth();
+            }
+
+            @Override
+            public LineJoin getLineJoin() {
+                return HSLFSimpleShape.this.getLineJoin();
+            }
+
+            @Override
+            public Double getMiterLimit() {
+                return HSLFSimpleShape.this.getLineMiterLimit();
             }
         };
     }
@@ -669,6 +717,8 @@ public abstract class HSLFSimpleShape extends HSLFShape implements SimpleShape<H
                 setLineDash(dash);
             } else if (st instanceof LineCompound compound) {
                 setLineCompound(compound);
+            } else if (st instanceof LineJoin join) {
+                setLineJoin(join);
             } else if (st instanceof Color color) {
                 setLineColor(color);
             }

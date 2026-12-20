@@ -24,6 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
@@ -32,6 +36,7 @@ import org.apache.poi.POIDataSamples;
 import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineCap;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
+import org.apache.poi.sl.usermodel.StrokeStyle.LineJoin;
 import org.apache.poi.util.Units;
 import org.apache.poi.xslf.XSLFTestDataSamples;
 import org.apache.poi.xslf.util.PPTX2PNG;
@@ -39,6 +44,7 @@ import org.apache.xmlbeans.XmlObject;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectStyleItem;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTEffectStyleList;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTLineProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTOuterShadowEffect;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSchemeColor;
@@ -47,6 +53,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTStyleMatrix;
 import org.openxmlformats.schemas.drawingml.x2006.main.STLineCap;
 import org.openxmlformats.schemas.drawingml.x2006.main.STPresetLineDashVal;
 import org.openxmlformats.schemas.drawingml.x2006.main.STShapeType;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 
 class TestXSLFSimpleShape {
 
@@ -325,6 +332,128 @@ class TestXSLFSimpleShape {
                 file.getAbsolutePath()
         };
         PPTX2PNG.main(args);
+    }
+
+    @Test
+    void testLineJoin() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFSimpleShape shape = slide.createAutoShape();
+
+            // not set by default
+            assertNull(shape.getLineJoin());
+            assertNull(shape.getLineMiterLimit());
+            assertNull(shape.getStrokeStyle().getLineJoin());
+            assertNull(shape.getStrokeStyle().getMiterLimit());
+
+            shape.setLineJoin(LineJoin.BEVEL);
+            CTLineProperties ln = getSpPr(shape).getLn();
+            assertTrue(ln.isSetBevel());
+            assertEquals(LineJoin.BEVEL, shape.getLineJoin());
+            assertEquals(LineJoin.BEVEL, shape.getStrokeStyle().getLineJoin());
+            assertNull(shape.getLineMiterLimit());
+
+            // the join is a choice, hence the previous one is removed
+            shape.setLineJoin(LineJoin.MITER);
+            assertFalse(ln.isSetBevel());
+            assertTrue(ln.isSetMiter());
+            assertEquals(LineJoin.MITER, shape.getLineJoin());
+            assertNull(shape.getLineMiterLimit());
+            ln.getMiter().setLim(800000);
+            assertEquals(8d, shape.getLineMiterLimit(), 0);
+            assertEquals(8d, shape.getStrokeStyle().getMiterLimit(), 0);
+
+            shape.setStrokeStyle(LineJoin.ROUND);
+            assertFalse(ln.isSetMiter());
+            assertTrue(ln.isSetRound());
+            assertEquals(LineJoin.ROUND, shape.getLineJoin());
+            assertNull(shape.getLineMiterLimit());
+
+            shape.setLineJoin(null);
+            assertFalse(ln.isSetRound() || ln.isSetBevel() || ln.isSetMiter());
+            assertNull(shape.getLineJoin());
+        }
+    }
+
+    @Test
+    void testLineJoinFromTheme() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFAutoShape shape = slide.createAutoShape();
+            ((CTShape) shape.getXmlObject())
+                .addNewStyle().addNewLnRef().setIdx(2);
+            assertNull(shape.getLineJoin());
+
+            CTLineProperties themeLn = slide.getTheme().getXmlObject().getThemeElements()
+                .getFmtScheme().getLnStyleLst().getLnArray(1);
+            themeLn.addNewMiter().setLim(300000);
+            assertEquals(LineJoin.MITER, shape.getLineJoin());
+            assertEquals(3d, shape.getLineMiterLimit(), 0);
+
+            // the join of the shape itself has precedence, the miter limit of the theme doesn't apply to it
+            shape.setLineJoin(LineJoin.BEVEL);
+            assertEquals(LineJoin.BEVEL, shape.getLineJoin());
+            assertNull(shape.getLineMiterLimit());
+            shape.setLineJoin(LineJoin.MITER);
+            assertEquals(LineJoin.MITER, shape.getLineJoin());
+            assertNull(shape.getLineMiterLimit());
+        }
+    }
+
+    /**
+     * The outline of a rectangle at (50,50) is 20 points wide, hence its outer corner is at (40,40).
+     * A miter join fills that corner, a round join is a circle of radius 10 around (50,50) and
+     * a bevel join is cut off along the line from (40,50) to (50,40).
+     */
+    @Test
+    void testDrawLineJoin() throws IOException {
+        // unspecified joins are rounded
+        assertCorner(null, null, false, true);
+        assertCorner(LineJoin.ROUND, null, false, true);
+        assertCorner(LineJoin.BEVEL, null, false, false);
+        assertCorner(LineJoin.MITER, null, true, true);
+        assertCorner(LineJoin.MITER, 800000, true, true);
+        // the miter of a right angle is 141% of the line width - if the limit is lower, the corner is cut off
+        assertCorner(LineJoin.MITER, 100000, false, false);
+        assertCorner(LineJoin.MITER, 140000, false, false);
+        assertCorner(LineJoin.MITER, 150000, true, true);
+        // a limit below 100% is invalid, but mustn't break the rendering
+        assertCorner(LineJoin.MITER, 0, false, false);
+    }
+
+    private static void assertCorner(LineJoin join, Integer miterLimit, boolean miterPixel, boolean roundPixel)
+    throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFAutoShape shape = slide.createAutoShape();
+            shape.setAnchor(new Rectangle2D.Double(50, 50, 100, 100));
+            shape.setLineColor(Color.red);
+            shape.setLineWidth(20);
+            shape.setLineJoin(join);
+            if (miterLimit != null) {
+                getSpPr(shape).getLn().getMiter().setLim(miterLimit);
+            }
+
+            BufferedImage img = new BufferedImage(200, 200, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = img.createGraphics();
+            try {
+                graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+                graphics.setColor(Color.white);
+                graphics.fillRect(0, 0, 200, 200);
+                slide.draw(graphics);
+            } finally {
+                graphics.dispose();
+            }
+
+            String msg = join + " / " + miterLimit;
+            // on the edges, away from the corner
+            assertEquals(Color.red.getRGB(), img.getRGB(100, 45), msg);
+            assertEquals(Color.red.getRGB(), img.getRGB(45, 100), msg);
+            // only a miter join reaches into the corner
+            assertEquals(miterPixel, Color.red.getRGB() == img.getRGB(41, 41), msg);
+            // inside the circle of a round join, but outside of a bevel join
+            assertEquals(roundPixel, Color.red.getRGB() == img.getRGB(44, 44), msg);
+        }
     }
 
     static CTShapeProperties getSpPr(XSLFShape shape) {

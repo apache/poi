@@ -142,9 +142,60 @@ public interface StrokeStyle {
     }
 
 
+    /**
+     * The shape of the corners, where two segments of an outline meet
+     *
+     * @since POI 6.1.0
+     */
+    enum LineJoin {
+        /** The corner is cut off - native 0 / ooxml "bevel" */
+        BEVEL(0),
+        /** The edges are extended until they meet, up to the miter limit - native 1 / ooxml "miter" */
+        MITER(1),
+        /** The corner is rounded - native 2 / ooxml "round" */
+        ROUND(2);
+
+        public final int nativeId;
+
+        LineJoin(int nativeId) {
+            this.nativeId = nativeId;
+        }
+
+        public static LineJoin fromNativeId(int nativeId) {
+            for (LineJoin lj : values()) {
+                if (lj.nativeId == nativeId) return lj;
+            }
+            return null;
+        }
+    }
+
+
     PaintStyle getPaint();
     LineCap getLineCap();
     LineDash getLineDash();
     LineCompound getLineCompound();
     double getLineWidth();
+
+    /**
+     * @return the shape of the corners of the outline, or {@code null} if it isn't specified,
+     *  in which case the corners are rounded
+     *
+     * @since POI 6.1.0
+     */
+    default LineJoin getLineJoin() {
+        return null;
+    }
+
+    /**
+     * The miter limit applies to {@link LineJoin#MITER} joins. A corner, whose miter length would be
+     * longer than the line width multiplied by the limit, is drawn as {@link LineJoin#BEVEL} join instead.
+     *
+     * @return the miter limit as ratio of the miter length to the line width,
+     *  or {@code null} if it isn't specified
+     *
+     * @since POI 6.1.0
+     */
+    default Double getMiterLimit() {
+        return null;
+    }
 }
