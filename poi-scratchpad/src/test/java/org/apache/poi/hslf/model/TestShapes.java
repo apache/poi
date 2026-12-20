@@ -53,6 +53,8 @@ import org.apache.poi.hslf.usermodel.HSLFTextBox;
 import org.apache.poi.hslf.usermodel.HSLFTextParagraph;
 import org.apache.poi.hslf.usermodel.HSLFTextRun;
 import org.apache.poi.hslf.usermodel.HSLFTextShape;
+import org.apache.poi.sl.draw.DrawTextShape;
+import org.apache.poi.sl.usermodel.Insets2D;
 import org.apache.poi.sl.usermodel.PictureData.PictureType;
 import org.apache.poi.sl.usermodel.ShapeType;
 import org.apache.poi.sl.usermodel.StrokeStyle.LineDash;
@@ -145,6 +147,42 @@ public final class TestShapes {
                         break;
                 }
             }
+        }
+    }
+
+    /**
+     * half of a visible border is inside the shape, where no text is to be drawn
+     */
+    @Test
+    void testTextInsetsWithBorder() throws IOException {
+        try (HSLFSlideShow ppt = new HSLFSlideShow()) {
+            HSLFSlide slide = ppt.createSlide();
+            HSLFTextBox shape = new HSLFTextBox();
+            shape.setText("Text in a shape with a border");
+            shape.setAnchor(new Rectangle2D.Double(100, 100, 300, 50));
+            slide.addShape(shape);
+
+            // a hidden border doesn't take any space, whatever its width
+            shape.setLineColor(null);
+            shape.setLineWidth(10);
+            assertNull(shape.getStrokeStyle().getPaint());
+            assertEquals(10, shape.getStrokeStyle().getLineWidth(), 0);
+            Insets2D insets = shape.getInsets();
+            Insets2D textInsets = DrawTextShape.getTextInsets(shape);
+            assertEquals(insets.top, textInsets.top, 0);
+            assertEquals(insets.left, textInsets.left, 0);
+            assertEquals(insets.bottom, textInsets.bottom, 0);
+            assertEquals(insets.right, textInsets.right, 0);
+            double height = shape.resizeToFitText().getHeight();
+
+            shape.setLineColor(Color.black);
+            shape.setLineWidth(10);
+            textInsets = DrawTextShape.getTextInsets(shape);
+            assertEquals(insets.top + 5, textInsets.top, 1E-5);
+            assertEquals(insets.left + 5, textInsets.left, 1E-5);
+            assertEquals(insets.bottom + 5, textInsets.bottom, 1E-5);
+            assertEquals(insets.right + 5, textInsets.right, 1E-5);
+            assertEquals(height + 10, shape.resizeToFitText().getHeight(), 1E-5);
         }
     }
 

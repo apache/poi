@@ -40,8 +40,13 @@ import java.util.Map;
 import org.apache.commons.io.output.NullPrintStream;
 import org.apache.poi.sl.draw.DrawTextFragment;
 import org.apache.poi.sl.draw.DrawTextParagraph;
+import org.apache.poi.sl.draw.DrawTextShape;
 import org.apache.poi.sl.usermodel.AutoNumberingScheme;
+import org.apache.poi.sl.usermodel.Insets2D;
+import org.apache.poi.sl.usermodel.TableCell.BorderEdge;
 import org.apache.poi.sl.usermodel.TextParagraph.TextAlign;
+import org.apache.poi.sl.usermodel.TextShape.TextDirection;
+import org.apache.poi.sl.usermodel.VerticalAlignment;
 import org.apache.poi.xslf.XSLFTestDataSamples;
 import org.apache.poi.xslf.util.DummyGraphics2d;
 import org.junit.jupiter.api.Test;
@@ -154,6 +159,152 @@ class TestXSLFTextParagraph {
         assertEquals(expectedWidth, dtp.getWrappingWidth(false, null), 0);
 
         ppt.close();
+    }
+
+    @Test
+    void testWrappingWidthWithBorder() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFTextShape sh = slide.createAutoShape();
+            XSLFTextParagraph p = sh.addNewTextParagraph();
+            p.addNewTextRun().setText("Text in a shape with a border");
+            sh.setAnchor(new Rectangle2D.Double(50, 50, 300, 200));
+            DrawTextParagraphProxy dtp = new DrawTextParagraphProxy(p);
+
+            // no border
+            assertNull(sh.getLineColor());
+            assertEquals(285.6, dtp.getWrappingWidth(true, null), 1E-5); // 300 - 7.2 - 7.2
+
+            // half of the border is inside the shape, on both sides
+            sh.setLineColor(Color.black);
+            sh.setLineWidth(10);
+            assertEquals(275.6, dtp.getWrappingWidth(true, null), 1E-5); // 300 - 7.2 - 7.2 - 5 - 5
+            assertEquals(275.6, dtp.getWrappingWidth(false, null), 1E-5);
+            Insets2D insets = DrawTextShape.getTextInsets(sh);
+            assertEquals(sh.getTopInset() + 5, insets.top, 1E-5);
+            assertEquals(12.2, insets.left, 1E-5);
+            assertEquals(sh.getBottomInset() + 5, insets.bottom, 1E-5);
+            assertEquals(12.2, insets.right, 1E-5);
+            // the insets of the shape itself are unchanged
+            assertEquals(7.2, sh.getInsets().left, 1E-5);
+
+            // vertical text is wrapped along the height of the shape
+            sh.setTextDirection(TextDirection.VERTICAL);
+            assertEquals(175.6, dtp.getWrappingWidth(true, null), 1E-5); // 200 - 7.2 - 7.2 - 5 - 5
+            sh.setTextDirection(TextDirection.HORIZONTAL);
+
+            // a hidden border doesn't take any space
+            sh.setLineColor(null);
+            assertEquals(285.6, dtp.getWrappingWidth(true, null), 1E-5);
+            assertEquals(7.2, DrawTextShape.getTextInsets(sh).left, 1E-5);
+        }
+    }
+
+    @Test
+    void testWrappingWidthTableCell() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFTable tbl = slide.createTable(1, 1);
+            tbl.setAnchor(new Rectangle2D.Double(50, 50, 300, 100));
+            tbl.setColumnWidth(0, 300);
+            XSLFTableCell cell = tbl.getCell(0, 0);
+            cell.setText("Text in a table cell");
+            XSLFTextParagraph p = cell.getTextParagraphs().get(0);
+            DrawTextParagraphProxy dtp = new DrawTextParagraphProxy(p);
+            double width = dtp.getWrappingWidth(true, null);
+
+            // the borders of a cell are not a shape outline
+            for (BorderEdge edge : BorderEdge.values()) {
+                cell.setBorderColor(edge, Color.black);
+                cell.setBorderWidth(edge, 10);
+            }
+            assertEquals(width, dtp.getWrappingWidth(true, null), 0);
+            Insets2D insets = cell.getInsets();
+            Insets2D textInsets = DrawTextShape.getTextInsets(cell);
+            assertEquals(insets.left, textInsets.left, 0);
+            assertEquals(insets.right, textInsets.right, 0);
+        }
+    }
+
+    @Test
+    void testResizeToFitTextWithBorder() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFTextBox sh = slide.createTextBox();
+            sh.setText("Text");
+            sh.setAnchor(new Rectangle2D.Double(50, 50, 300, 200));
+            double height = sh.resizeToFitText().getHeight();
+
+            sh.setLineColor(Color.black);
+            sh.setLineWidth(10);
+            assertEquals(height + 10, sh.resizeToFitText().getHeight(), 1E-5);
+        }
+    }
+
+    /**
+     * the text of a shape isn't to be drawn over its border, whatever the alignment of the text is
+     */
+    @Test
+    void testTextPositionWithBorder() throws IOException {
+        for (TextAlign align : new TextAlign[]{TextAlign.LEFT, TextAlign.CENTER, TextAlign.RIGHT}) {
+            Rectangle2D plain = drawnTextBounds(align, 0);
+            Rectangle2D bordered = drawnTextBounds(align, 20);
+            assertEquals(plain.getWidth(), bordered.getWidth(), 1, align.name());
+            assertEquals(plain.getHeight(), bordered.getHeight(), 1, align.name());
+            // top aligned, hence the text is moved down by half of the border
+            assertEquals(plain.getMinY() + 10, bordered.getMinY(), 1, align.name());
+            double shift = switch (align) {
+                case LEFT -> 10;
+                case RIGHT -> -10;
+                default -> 0;
+            };
+            assertEquals(plain.getMinX() + shift, bordered.getMinX(), 1, align.name());
+        }
+    }
+
+    /**
+     * @return the bounds of the black pixels, when a shape with black text and a red border is drawn
+     */
+    private static Rectangle2D drawnTextBounds(TextAlign align, double lineWidth) throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFTextBox sh = slide.createTextBox();
+            sh.setAnchor(new Rectangle2D.Double(50, 50, 300, 100));
+            sh.setVerticalAlignment(VerticalAlignment.TOP);
+            XSLFTextParagraph p = sh.getTextParagraphs().get(0);
+            p.setTextAlign(align);
+            XSLFTextRun r = p.addNewTextRun();
+            r.setText("HHHH");
+            r.setFontSize(24d);
+            r.setFontColor(Color.black);
+            if (lineWidth > 0) {
+                sh.setLineColor(Color.red);
+                sh.setLineWidth(lineWidth);
+            }
+
+            BufferedImage img = new BufferedImage(400, 200, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = img.createGraphics();
+            try {
+                graphics.setColor(Color.white);
+                graphics.fillRect(0, 0, 400, 200);
+                slide.draw(graphics);
+            } finally {
+                graphics.dispose();
+            }
+
+            Rectangle2D bounds = null;
+            for (int y = 0; y < img.getHeight(); y++) {
+                for (int x = 0; x < img.getWidth(); x++) {
+                    Color c = new Color(img.getRGB(x, y));
+                    if (c.getRed() < 80 && c.getGreen() < 80 && c.getBlue() < 80) {
+                        Rectangle2D pixel = new Rectangle2D.Double(x, y, 1, 1);
+                        bounds = (bounds == null) ? pixel : bounds.createUnion(pixel);
+                    }
+                }
+            }
+            assertNotNull(bounds, "no text was drawn");
+            return bounds;
+        }
     }
 
     @Test

@@ -333,7 +333,7 @@ implements TextShape<HSLFShape,HSLFTextParagraph> {
         double height = getTextHeight(graphics);
         height += 1; // add a pixel to compensate rounding errors
 
-        Insets2D insets = getInsets();
+        Insets2D insets = DrawTextShape.getTextInsets(this);
         anchor.setRect(anchor.getX(), anchor.getY(), anchor.getWidth(), height+insets.top+insets.bottom);
         setAnchor(anchor);
 

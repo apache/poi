@@ -26,6 +26,8 @@ import java.util.Iterator;
 import org.apache.poi.sl.usermodel.Insets2D;
 import org.apache.poi.sl.usermodel.PlaceableShape;
 import org.apache.poi.sl.usermodel.ShapeContainer;
+import org.apache.poi.sl.usermodel.StrokeStyle;
+import org.apache.poi.sl.usermodel.TableCell;
 import org.apache.poi.sl.usermodel.TextParagraph;
 import org.apache.poi.sl.usermodel.TextParagraph.BulletStyle;
 import org.apache.poi.sl.usermodel.TextRun;
@@ -47,7 +49,7 @@ public class DrawTextShape extends DrawSimpleShape {
             return;
         }
 
-        Insets2D insets = s.getInsets();
+        Insets2D insets = getTextInsets(s);
         double x = anchor.getX() + insets.left;
         double y = anchor.getY();
 
@@ -127,6 +129,36 @@ public class DrawTextShape extends DrawSimpleShape {
 
         // restore the transform
         graphics.setTransform(tx);
+    }
+
+    /**
+     * Returns the distance between the anchor of the shape and its text. This is the
+     * {@link TextShape#getInsets() inset} of the text body plus half the width of the outline of the shape,
+     * if the outline is visible. The outline is centered on the edge of the shape, hence half of it
+     * is drawn inside the shape and PowerPoint keeps the text clear of it.
+     * <p>
+     * The borders of table cells are not taken into account.
+     *
+     * @param shape the text shape
+     * @return the insets of the text in points
+     *
+     * @since POI 6.1.0
+     */
+    public static Insets2D getTextInsets(TextShape<?,?> shape) {
+        Insets2D insets = shape.getInsets();
+        if (shape instanceof TableCell) {
+            return insets;
+        }
+        StrokeStyle strokeStyle = shape.getStrokeStyle();
+        if (strokeStyle == null || strokeStyle.getPaint() == null) {
+            return insets;
+        }
+        double halfLineWidth = strokeStyle.getLineWidth() / 2;
+        if (!(halfLineWidth > 0)) {
+            return insets;
+        }
+        return new Insets2D(insets.top + halfLineWidth, insets.left + halfLineWidth,
+            insets.bottom + halfLineWidth, insets.right + halfLineWidth);
     }
 
     /**

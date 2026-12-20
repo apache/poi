@@ -204,7 +204,7 @@ public class DrawTextParagraph implements Drawable {
             Rectangle2D anchor = DrawShape.getAnchor(graphics, paragraph.getParentShape());
             // Insets are already applied on DrawTextShape.drawContent
             // but (outer) anchor need to be adjusted
-            Insets2D insets = paragraph.getParentShape().getInsets();
+            Insets2D insets = DrawTextShape.getTextInsets(paragraph.getParentShape());
             double leftInset = insets.left;
             double rightInset = insets.right;
 
@@ -498,8 +498,8 @@ public class DrawTextParagraph implements Drawable {
         final long TAB_SIZE = 347663L;
         TextShape<?,?> ts = paragraph.getParentShape();
 
-        // internal margins for the text box
-        Insets2D insets = ts.getInsets();
+        // internal margins for the text box, including the part of a visible outline inside the shape
+        Insets2D insets = DrawTextShape.getTextInsets(ts);
         double leftInset = insets.left;
         double rightInset = insets.right;
 
