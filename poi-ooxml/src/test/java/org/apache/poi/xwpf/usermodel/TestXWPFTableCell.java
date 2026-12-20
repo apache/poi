@@ -22,7 +22,9 @@ package org.apache.poi.xwpf.usermodel;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.io.IOException;
 import java.util.List;
@@ -180,6 +182,64 @@ class TestXWPFTableCell {
         assertEquals(cell.getParagraphArray(1), cell.getBodyElements().get(1));
 
         doc.close();
+    }
+
+    /**
+     * the paragraph and the body element lists of the cell refer to the paragraph, which was set
+     */
+    @Test
+    void testSetParagraph() throws Exception {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFParagraph source = doc.createParagraph();
+            source.createRun().setText("source");
+            XWPFTableCell cell = doc.createTable(1, 1).getRow(0).getCell(0);
+            cell.setText("cell");
+            cell.addParagraph().createRun().setText("second");
+            assertEquals(2, cell.getParagraphs().size());
+
+            cell.setParagraph(source);
+
+            assertEquals(2, cell.getParagraphs().size());
+            assertEquals(2, cell.getBodyElements().size());
+            XWPFParagraph replaced = cell.getParagraphs().get(0);
+            assertNotSame(source, replaced, "the content of the paragraph is copied");
+            assertEquals("source", replaced.getText());
+            assertEquals(1, replaced.getRuns().size());
+            assertSame(replaced, cell.getBodyElements().get(0));
+            assertSame(replaced.getCTP(), cell.getCTTc().getPArray(0));
+            assertSame(cell, replaced.getBody());
+            assertEquals("second", cell.getParagraphs().get(1).getText());
+            assertEquals("sourcesecond", cell.getText());
+
+            cell.removeParagraph(0);
+            assertEquals(1, cell.getParagraphs().size());
+            assertEquals(1, cell.getBodyElements().size());
+            assertEquals("second", cell.getText());
+        }
+    }
+
+    /**
+     * a cell without any paragraph gets one
+     */
+    @Test
+    void testSetParagraphInEmptyCell() throws Exception {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFParagraph source = doc.createParagraph();
+            source.createRun().setText("source");
+            XWPFTableCell cell = doc.createTable(1, 1).getRow(0).getCell(0);
+            while (!cell.getParagraphs().isEmpty()) {
+                cell.removeParagraph(0);
+            }
+            assertEquals(0, cell.getCTTc().sizeOfPArray());
+
+            cell.setParagraph(source);
+
+            assertEquals(1, cell.getCTTc().sizeOfPArray());
+            assertEquals(1, cell.getParagraphs().size());
+            assertEquals(1, cell.getBodyElements().size());
+            assertSame(cell.getParagraphs().get(0), cell.getBodyElements().get(0));
+            assertEquals("source", cell.getText());
+        }
     }
 
     @Test

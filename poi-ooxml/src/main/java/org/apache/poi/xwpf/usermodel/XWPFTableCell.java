@@ -134,11 +134,37 @@ public class XWPFTableCell implements IBody, ICell {
         return Collections.unmodifiableList(bodyElements);
     }
 
+    /**
+     * Copies the content of a paragraph to the first paragraph of this cell.
+     * If the cell has no paragraph, one is added.
+     * <p>
+     * As the content is copied, the paragraph in this cell is not the instance passed to this method.
+     * Use {@link #getParagraphArray(int)} to get the paragraph of the cell.
+     *
+     * @param p the paragraph to copy the content from
+     */
     public void setParagraph(XWPFParagraph p) {
+        XWPFParagraph oldParagraph = paragraphs.isEmpty() ? null : paragraphs.get(0);
         if (ctTc.sizeOfPArray() == 0) {
             ctTc.addNewP();
         }
-        ctTc.setPArray(0, p.getCTP());
+        if (p.getCTP() != ctTc.getPArray(0)) {
+            ctTc.setPArray(0, p.getCTP());
+        }
+        // the XML is copied, hence the paragraph of this cell isn't the one, which was passed in,
+        // and the runs of the old paragraph are gone
+        XWPFParagraph newParagraph = new XWPFParagraph(ctTc.getPArray(0), this);
+        int bodyPos = (oldParagraph == null) ? -1 : bodyElements.indexOf(oldParagraph);
+        if (oldParagraph == null) {
+            paragraphs.add(0, newParagraph);
+        } else {
+            paragraphs.set(0, newParagraph);
+        }
+        if (bodyPos == -1) {
+            bodyElements.add(newParagraph);
+        } else {
+            bodyElements.set(bodyPos, newParagraph);
+        }
     }
 
     /**
