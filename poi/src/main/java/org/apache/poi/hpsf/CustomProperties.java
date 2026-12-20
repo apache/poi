@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.apache.commons.collections4.bidimap.TreeBidiMap;
@@ -312,7 +313,9 @@ public class CustomProperties implements Map<String,Object> {
     }
 
     /**
-     * Checks against both the property, and its values.
+     * Checks against both the property, and its values. The values are compared by
+     * their contents, so an equal value doesn't need to be the same instance as the
+     * one which is held by the property.
      */
     @Override
     public boolean containsValue(Object value) {
@@ -321,7 +324,8 @@ public class CustomProperties implements Map<String,Object> {
         }
 
         for(CustomProperty cp : props.values()) {
-            if(cp.getValue() == value) {
+            // deepEquals, as the value of a property can be a byte array
+            if(Objects.deepEquals(cp.getValue(), value)) {
                 return true;
             }
         }
