@@ -1399,15 +1399,38 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
     }
 
     /**
-     * copies content of a paragraph to an existing paragraph in the list paragraphs at position pos
+     * Copies the content of a paragraph to the existing paragraph at position pos in the list of paragraphs.
+     * <p>
+     * As the content is copied, the paragraph in this document is not the instance passed to this method.
+     * Use {@link #getParagraphArray(int)} to get the paragraph, which replaced the existing one.
+     *
+     * @param paragraph the paragraph to copy the content from
+     * @param pos the position in the list of paragraphs, 0-based
+     * @throws IndexOutOfBoundsException if there's no paragraph at that position
      */
     public void setParagraph(XWPFParagraph paragraph, int pos) {
-        paragraphs.set(pos, paragraph);
-        ctDocument.getBody().setPArray(pos, paragraph.getCTP());
-        /* TODO update body element, update xwpf element, verify that
-         * incoming paragraph belongs to this document or if not, XML was
+        XWPFParagraph oldParagraph = paragraphs.get(pos);
+        CTBody body = ctDocument.getBody();
+        if (paragraph.getCTP() != body.getPArray(pos)) {
+            body.setPArray(pos, paragraph.getCTP());
+        }
+        // the XML is copied, hence the paragraph of this document isn't the one, which was passed in,
+        // and the runs of the old paragraph are gone
+        XWPFParagraph newParagraph = new XWPFParagraph(body.getPArray(pos), this);
+        paragraphs.set(pos, newParagraph);
+        replaceBodyElement(oldParagraph, newParagraph);
+        /* TODO verify that incoming paragraph belongs to this document or if not, XML was
          * copied properly (namespace-abbreviations, etc.)
          */
+    }
+
+    private void replaceBodyElement(IBodyElement oldElement, IBodyElement newElement) {
+        for (int i = 0; i < bodyElements.size(); i++) {
+            if (bodyElements.get(i) == oldElement) {
+                bodyElements.set(i, newElement);
+                return;
+            }
+        }
     }
 
     /**
@@ -1460,11 +1483,24 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
     }
 
     /**
-     * Replace content of table in array tables at position pos with a
+     * Copies the content of a table to the existing table at position pos in the list of tables.
+     * <p>
+     * As the content is copied, the table in this document is not the instance passed to this method.
+     * Use {@link #getTableArray(int)} to get the table, which replaced the existing one.
+     *
+     * @param pos the position in the list of tables, 0-based
+     * @param table the table to copy the content from
+     * @throws IndexOutOfBoundsException if there's no table at that position
      */
     public void setTable(int pos, XWPFTable table) {
-        tables.set(pos, table);
-        ctDocument.getBody().setTblArray(pos, table.getCTTbl());
+        XWPFTable oldTable = tables.get(pos);
+        CTBody body = ctDocument.getBody();
+        if (table.getCTTbl() != body.getTblArray(pos)) {
+            body.setTblArray(pos, table.getCTTbl());
+        }
+        XWPFTable newTable = new XWPFTable(body.getTblArray(pos), this, false);
+        tables.set(pos, newTable);
+        replaceBodyElement(oldTable, newTable);
     }
 
     /**

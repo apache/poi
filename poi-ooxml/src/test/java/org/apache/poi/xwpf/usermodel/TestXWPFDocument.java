@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -1070,6 +1071,126 @@ public final class TestXWPFDocument {
                 XWPFPicture picture = doc2.getParagraphArray(1).getRuns().get(0).getEmbeddedPictures().get(0);
                 assertArrayEquals(png, picture.getPictureData().getData());
             }
+        }
+    }
+
+    /**
+     * the paragraph and the body element lists refer to the same paragraphs after setParagraph
+     */
+    @Test
+    void testSetParagraphKeepsBodyElementsConsistent() throws Exception {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            doc.createParagraph().createRun().setText("first");
+            doc.createTable(1, 1).getRow(0).getCell(0).setText("cell");
+            doc.createParagraph().createRun().setText("second");
+            doc.createParagraph().createRun().setText("third");
+
+            // copy the second paragraph over the third - the positions in the body elements are one off
+            XWPFParagraph second = doc.getParagraphs().get(1);
+            doc.setParagraph(second, 2);
+
+            assertEquals(3, doc.getParagraphs().size());
+            assertEquals(4, doc.getBodyElements().size());
+            assertSame(second, doc.getParagraphs().get(1));
+            XWPFParagraph replaced = doc.getParagraphs().get(2);
+            assertNotSame(second, replaced, "the content of the paragraph is copied");
+            assertEquals("second", replaced.getText());
+            assertSame(replaced, doc.getBodyElements().get(3));
+            assertSame(replaced.getCTP(), doc.getDocument().getBody().getPArray(2));
+            assertSame(second, doc.getBodyElements().get(2));
+            assertEquals(2, doc.getParagraphPos(3));
+            assertEquals(1, doc.getParagraphPos(2));
+            assertSame(doc, replaced.getBody());
+
+            // the copy is independent of its source
+            replaced.getRuns().get(0).setText("changed", 0);
+            assertEquals("second", second.getText());
+            assertEquals("changed", doc.getParagraphs().get(2).getText());
+
+            try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertEquals("second", doc2.getParagraphs().get(1).getText());
+                assertEquals("changed", doc2.getParagraphs().get(2).getText());
+            }
+
+            assertTrue(doc.removeBodyElement(3));
+            assertEquals(2, doc.getParagraphs().size());
+            assertEquals(3, doc.getBodyElements().size());
+            assertEquals(2, doc.getDocument().getBody().sizeOfPArray());
+            assertSame(second, doc.getBodyElements().get(2));
+            assertTrue(doc.removeBodyElement(2));
+            assertEquals(1, doc.getParagraphs().size());
+            assertEquals("first", doc.getParagraphs().get(0).getText());
+        }
+    }
+
+    @Test
+    void testSetParagraphFromOtherDocument() throws Exception {
+        try (XWPFDocument doc = new XWPFDocument(); XWPFDocument other = new XWPFDocument()) {
+            doc.createParagraph().createRun().setText("first");
+            doc.createParagraph().createRun().setText("second");
+            XWPFParagraph source = other.createParagraph();
+            source.createRun().setText("other");
+
+            doc.setParagraph(source, 0);
+
+            XWPFParagraph replaced = doc.getParagraphs().get(0);
+            assertNotSame(source, replaced);
+            assertEquals("other", replaced.getText());
+            assertSame(replaced, doc.getBodyElements().get(0));
+            assertSame(doc, replaced.getBody());
+            assertSame(doc, replaced.getDocument());
+            assertEquals(1, other.getParagraphs().size());
+            assertEquals("other", other.getParagraphs().get(0).getText());
+
+            // a paragraph can be set to itself
+            doc.setParagraph(replaced, 0);
+            assertEquals("other", doc.getParagraphs().get(0).getText());
+            assertSame(doc.getParagraphs().get(0), doc.getBodyElements().get(0));
+            assertEquals(2, doc.getParagraphs().size());
+
+            assertThrows(IndexOutOfBoundsException.class, () -> doc.setParagraph(source, 2));
+
+            assertTrue(doc.removeBodyElement(0));
+            assertEquals(1, doc.getParagraphs().size());
+            assertEquals("second", doc.getParagraphs().get(0).getText());
+        }
+    }
+
+    @Test
+    void testSetTableKeepsBodyElementsConsistent() throws Exception {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            doc.createParagraph().createRun().setText("first");
+            doc.createTable(1, 1).getRow(0).getCell(0).setText("table 1");
+            doc.createTable(2, 2).getRow(1).getCell(1).setText("table 2");
+
+            XWPFTable first = doc.getTables().get(0);
+            doc.setTable(1, first);
+
+            assertEquals(2, doc.getTables().size());
+            assertEquals(3, doc.getBodyElements().size());
+            assertSame(first, doc.getTables().get(0));
+            XWPFTable replaced = doc.getTables().get(1);
+            assertNotSame(first, replaced, "the content of the table is copied");
+            assertEquals(1, replaced.getNumberOfRows());
+            assertEquals("table 1", replaced.getRow(0).getCell(0).getText());
+            assertSame(replaced, doc.getBodyElements().get(2));
+            assertSame(replaced.getCTTbl(), doc.getDocument().getBody().getTblArray(1));
+            assertEquals(1, doc.getTablePos(2));
+            assertSame(doc, replaced.getBody());
+
+            // the copy is independent of its source
+            replaced.getRow(0).getCell(0).setText("changed");
+            assertEquals("table 1", first.getRow(0).getCell(0).getText());
+
+            try (XWPFDocument doc2 = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertEquals("table 1", doc2.getTables().get(0).getRow(0).getCell(0).getText());
+                assertEquals("changed", doc2.getTables().get(1).getRow(0).getCell(0).getText());
+            }
+
+            assertTrue(doc.removeBodyElement(2));
+            assertEquals(1, doc.getTables().size());
+            assertSame(first, doc.getTables().get(0));
+            assertEquals(1, doc.getDocument().getBody().sizeOfTblArray());
         }
     }
 
