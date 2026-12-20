@@ -88,6 +88,29 @@ final class TestReplacingInputStream {
         assertEquals("<xml/>", replace(input.toString(), pattern, ""));
     }
 
+    /**
+     * A pattern of a single byte goes straight from finding the byte to replacing it,
+     * which must also work if there is nothing to replace it with
+     */
+    @Test
+    void singleBytePattern() throws IOException {
+        assertEquals("xbcx", replace("abca", "a", "x"));
+        assertEquals("xyzbcxyz", replace("abca", "a", "xyz"));
+        assertEquals("bc", replace("abca", "a", null));
+        assertEquals("bc", replace("abca", "a", ""));
+        assertEquals("", replace("aaa", "a", null));
+        assertEquals("", replace("aaa", "a", ""));
+
+        // a long run of matches must not grow the stack
+        StringBuilder input = new StringBuilder();
+        for (int i = 0; i < 100_000; i++) {
+            input.append('a');
+        }
+        input.append('b');
+        assertEquals("b", replace(input.toString(), "a", ""));
+        assertEquals("b", replace(input.toString(), "a", null));
+    }
+
     @Test
     void markNotSupported() throws IOException {
         try (InputStream is = new ReplacingInputStream(new ByteArrayInputStream(new byte[1]), "a", "b")) {

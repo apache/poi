@@ -140,14 +140,17 @@ public class ReplacingInputStream extends FilterInputStream {
                 matchedIndex=0;
 
                 buf[matchedIndex++]=next;
-                if (pattern.length == 1) {
+                if (pattern.length > 1) {
+                    state=State.MATCHING;
+                } else if (replacement==null || replacement.length==0) {
+                    // edge-case when the pattern length is 1 and the replacement is empty,
+                    // the byte is simply dropped and we stay in NOT_MATCHED
+                    matchedIndex=0;
+                } else {
                     // edge-case when the pattern length is 1 we go straight to replacing
                     state=State.REPLACING;
                     // reset replace counter
                     replacedIndex=0;
-                } else {
-                    // pattern of length 1
-                    state=State.MATCHING;
                 }
                 // continue matching
                 break;
