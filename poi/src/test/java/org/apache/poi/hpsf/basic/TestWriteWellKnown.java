@@ -23,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -542,6 +544,62 @@ class TestWriteWellKnown {
     }
 
 
+
+    /**
+     * {@link CustomProperties#containsValue(Object)} compares the values by their contents
+     * and not by their identity
+     */
+    @Test
+    void testCustomPropertiesContainsValue() throws Exception {
+        final Date date = new Date(1_700_000_000_000L);
+        final byte[] bytes = { 1, 2, 3, 4 };
+
+        CustomProperties cps = new CustomProperties();
+        cps.put("string", "Wert 1");
+        cps.put("integer", Integer.valueOf(100_000));
+        cps.put("long", Long.valueOf(10_000_000_000L));
+        cps.put("double", Double.valueOf(1.5));
+        cps.put("boolean", Boolean.TRUE);
+        cps.put("date", date);
+        assertContainsValues(cps);
+
+        // a byte array is compared by its contents too
+        assertFalse(cps.containsValue(new byte[]{ 1, 2, 3, 4 }));
+        cps.put("bytes", new CustomProperty(new Property(-1, Variant.VT_BLOB, bytes), "bytes"));
+        assertTrue(cps.containsValue(new byte[]{ 1, 2, 3, 4 }));
+        assertFalse(cps.containsValue(new byte[]{ 1, 2, 3, 5 }));
+        assertContainsValues(cps);
+        cps.remove("bytes");
+
+        // and the same after the properties were written and read again, where none of
+        // the values is the instance which was put in
+        DocumentSummaryInformation dsi = PropertySetFactory.newDocumentSummaryInformation();
+        dsi.setCustomProperties(cps);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        dsi.write(bos);
+        PropertySet ps = PropertySetFactory.create(new ByteArrayInputStream(bos.toByteArray()));
+        CustomProperties readCps = ((DocumentSummaryInformation) ps).getCustomProperties();
+        assertEquals(cps.size(), readCps.size());
+        assertContainsValues(readCps);
+    }
+
+    private static void assertContainsValues(CustomProperties cps) {
+        // none of these is the instance which is held by the custom properties
+        assertTrue(cps.containsValue(new StringBuilder("Wert ").append(1).toString()));
+        assertTrue(cps.containsValue(Integer.valueOf(Integer.parseInt("100000"))));
+        assertTrue(cps.containsValue(Long.valueOf(Long.parseLong("10000000000"))));
+        assertTrue(cps.containsValue(Double.valueOf(Double.parseDouble("1.5"))));
+        assertTrue(cps.containsValue(Boolean.TRUE));
+        assertTrue(cps.containsValue(new Date(1_700_000_000_000L)));
+
+        assertFalse(cps.containsValue("Wert 2"));
+        assertFalse(cps.containsValue(Integer.valueOf(100_001)));
+        // an equal number of another type is a different value
+        assertFalse(cps.containsValue(Long.valueOf(100_000)));
+        assertFalse(cps.containsValue(Boolean.FALSE));
+        assertFalse(cps.containsValue(new Date(1_700_000_001_000L)));
+        assertFalse(cps.containsValue(null));
+    }
 
     /**
      * Tests reading custom properties from a section including reading
