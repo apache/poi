@@ -306,24 +306,68 @@ public class XWPFComment implements IBody {
     }
 
     public void removeParagraph(XWPFParagraph paragraph) {
+        removeParagraph(paragraph, false);
+    }
+
+    /**
+     * Removes a paragraph from this comment.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures and hyperlink targets that only the removed
+     * paragraph referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}.
+     *
+     * @param paragraph the paragraph to remove
+     * @param removeUnusedParts whether to remove the relations and parts only the paragraph used
+     * @since 6.1.0
+     */
+    public void removeParagraph(XWPFParagraph paragraph, boolean removeUnusedParts) {
         if (paragraphs.contains(paragraph)) {
             CTP ctP = paragraph.getCTP();
+            XWPFRemovedContent removed = XWPFRemovedContent.of(this, removeUnusedParts);
+            if (removed != null) {
+                removed.collect(ctP);
+            }
             try (XmlCursor c = ctP.newCursor()) {
                 c.removeXml();
             }
             paragraphs.remove(paragraph);
             bodyElements.remove(paragraph);
+            if (removed != null) {
+                removed.release();
+            }
         }
     }
 
     public void removeTable(XWPFTable table) {
+        removeTable(table, false);
+    }
+
+    /**
+     * Removes a table from this comment.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures and hyperlink targets that only the removed
+     * table referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}.
+     *
+     * @param table the table to remove
+     * @param removeUnusedParts whether to remove the relations and parts only the table used
+     * @since 6.1.0
+     */
+    public void removeTable(XWPFTable table, boolean removeUnusedParts) {
         if (tables.contains(table)) {
             CTTbl ctTbl = table.getCTTbl();
+            XWPFRemovedContent removed = XWPFRemovedContent.of(this, removeUnusedParts);
+            if (removed != null) {
+                removed.collect(ctTbl);
+            }
             try (XmlCursor c = ctTbl.newCursor()) {
                 c.removeXml();
             }
             tables.remove(table);
             bodyElements.remove(table);
+            if (removed != null) {
+                removed.release();
+            }
         }
     }
 

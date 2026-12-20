@@ -1805,35 +1805,50 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
      * removes a Run at the position pos in the paragraph
      *
      * @return true if the run was removed
+     * @see #removeRun(int, boolean)
      */
     public boolean removeRun(int pos) {
+        return removeRun(pos, false);
+    }
+
+    /**
+     * Removes the run at the position pos in the paragraph.
+     * <p>
+     * With {@code removeUnusedParts}, the pictures, hyperlink targets, footnotes, endnotes and
+     * comments that only the removed run referred to are removed as well, in the same way as with
+     * {@link XWPFDocument#removeBodyElement(int, boolean)}.
+     *
+     * @param pos the position of the run in {@link #getRuns()}
+     * @param removeUnusedParts whether to remove the relations, parts and notes only the run used
+     * @return true if the run was removed
+     * @since 6.1.0
+     */
+    public boolean removeRun(int pos, boolean removeUnusedParts) {
         if (pos >= 0 && pos < runs.size()) {
             XWPFRun run = runs.get(pos);
+            XmlObject xml = run.getCTR();
             // CTP -> CTHyperlink -> R array
             if (run instanceof XWPFHyperlinkRun hyperlinkRun
                     && isTheOnlyCTHyperlinkInRuns(hyperlinkRun)) {
-                try (XmlCursor c = hyperlinkRun.getCTHyperlink().newCursor()) {
-                    c.removeXml();
-                }
-                runs.remove(pos);
-                iruns.remove(run);
-                return true;
+                xml = hyperlinkRun.getCTHyperlink();
             }
             // CTP -> CTField -> R array
             if (run instanceof XWPFFieldRun fieldRun
                     && isTheOnlyCTFieldInRuns(fieldRun)) {
-                try (XmlCursor c = fieldRun.getCTField().newCursor()) {
-                    c.removeXml();
-                }
-                runs.remove(pos);
-                iruns.remove(run);
-                return true;
+                xml = fieldRun.getCTField();
             }
-            try (XmlCursor c = run.getCTR().newCursor()) {
+            XWPFRemovedContent removed = XWPFRemovedContent.of(part, removeUnusedParts);
+            if (removed != null) {
+                removed.collect(xml);
+            }
+            try (XmlCursor c = xml.newCursor()) {
                 c.removeXml();
             }
             runs.remove(pos);
             iruns.remove(run);
+            if (removed != null) {
+                removed.release();
+            }
             return true;
         }
         return false;
