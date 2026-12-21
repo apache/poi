@@ -472,7 +472,8 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
             throw new ArrayIndexOutOfBoundsException("Value too large for the parameter position in XWPFRun.setText(String value,int pos)");
         }
         CTText t = (pos < run.sizeOfTArray() && pos >= 0) ? run.getTArray(pos) : run.addNewT();
-        t.setStringValue(value);
+        // w:t isn't nillable, and XMLBeans would write a null value as xsi:nil
+        t.setStringValue(value == null ? "" : value);
         preserveSpaces(t);
     }
 
