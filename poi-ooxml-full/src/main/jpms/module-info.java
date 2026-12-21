@@ -33,6 +33,9 @@ open module org.apache.poi.ooxml.schemas {
     exports com.microsoft.schemas.office.visio.x2012.main;
     exports com.microsoft.schemas.office.word;
     exports com.microsoft.schemas.office.word.x2012.wordml;
+    exports com.microsoft.schemas.office.word.x2016.wordml.cid;
+    exports com.microsoft.schemas.office.word.x2018.wordml;
+    exports com.microsoft.schemas.office.word.x2018.wordml.cex;
     exports com.microsoft.schemas.office.x2006.digsig;
     exports com.microsoft.schemas.vml;
     exports org.apache.poi.schemas.ooxml.system.ooxml;

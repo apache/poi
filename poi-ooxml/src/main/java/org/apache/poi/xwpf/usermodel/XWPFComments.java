@@ -39,7 +39,10 @@ import java.io.OutputStream;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
 
@@ -52,6 +55,11 @@ public class XWPFComments extends POIXMLDocumentPart {
     private final List<XWPFComment> comments = new ArrayList<>();
     private final List<XWPFPictureData> pictures = new ArrayList<>();
     private CTComments ctComments;
+    /**
+     * The comments by the upper case paragraph id of their last paragraph, or {@code null} if
+     * they have to be collected again
+     */
+    private Map<String, XWPFComment> commentsByParaId;
 
     /**
      * Construct XWPFComments from a package part
@@ -89,6 +97,7 @@ public class XWPFComments extends POIXMLDocumentPart {
             for (CTComment ctComment : ctComments.getCommentArray()) {
                 comments.add(new XWPFComment(ctComment, this));
             }
+            paraIdsChanged();
         } catch (XmlException e) {
             throw new POIXMLException("Unable to read comments", e);
         }
@@ -267,6 +276,53 @@ public class XWPFComments extends POIXMLDocumentPart {
     }
 
     /**
+     * Gets the comment whose last paragraph has the given paragraph id ({@code w14:paraId}).
+     * This is how the other comment parts of a document refer to a comment. The first such
+     * comment is returned if there are several.
+     *
+     * @param paraId the paragraph id, in hexadecimal; the case of the letters does not matter
+     * @return the comment, or {@code null} if there is none
+     * @see XWPFComment#getParaId()
+     * @since 6.1.0
+     */
+    public XWPFComment getCommentByParaId(String paraId) {
+        if (paraId == null) {
+            return null;
+        }
+        String key = paraId.toUpperCase(Locale.ROOT);
+        boolean collected = commentsByParaId == null;
+        if (collected) {
+            collectParaIds();
+        }
+        XWPFComment comment = commentsByParaId.get(key);
+        if (comment != null && !collected && !key.equalsIgnoreCase(comment.getParaId())) {
+            // the paragraphs of the comment were changed since the ids were collected
+            collectParaIds();
+            comment = commentsByParaId.get(key);
+        }
+        return comment;
+    }
+
+    private void collectParaIds() {
+        Map<String, XWPFComment> map = new HashMap<>();
+        for (XWPFComment comment : comments) {
+            String id = comment.getParaId();
+            if (id != null) {
+                map.putIfAbsent(id.toUpperCase(Locale.ROOT), comment);
+            }
+        }
+        commentsByParaId = map;
+    }
+
+    /**
+     * To be called when a comment or a paragraph of a comment is added or removed, as the
+     * paragraph ids of the comments are collected again after that
+     */
+    void paraIdsChanged() {
+        commentsByParaId = null;
+    }
+
+    /**
      * Get the specified comment by ctComment
      */
     public XWPFComment getComment(CTComment ctComment) {
@@ -288,6 +344,7 @@ public class XWPFComments extends POIXMLDocumentPart {
         ctComment.setId(cid);
         XWPFComment comment = new XWPFComment(ctComment, this);
         comments.add(comment);
+        paraIdsChanged();
         return comment;
     }
 
@@ -322,6 +379,7 @@ public class XWPFComments extends POIXMLDocumentPart {
                 removed.collect(ctComments.getCommentArray(pos));
             }
             comments.remove(pos);
+            paraIdsChanged();
             ctComments.removeComment(pos);
             if (removed != null) {
                 removed.release();

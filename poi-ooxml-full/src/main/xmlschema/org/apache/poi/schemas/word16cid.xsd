@@ -1,0 +1,21 @@
+<!-- The schema of [MS-DOCX] (Word Extensions to the Office Open XML File Format), section 5.4 -->
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:w06="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            elementFormDefault="qualified" attributeFormDefault="qualified" blockDefault="#all"
+            xmlns="http://schemas.microsoft.com/office/word/2016/wordml/cid"
+            targetNamespace="http://schemas.microsoft.com/office/word/2016/wordml/cid">
+    <xsd:attributeGroup name="decimaldurableId">
+        <xsd:attribute name="durableId" type="w06:ST_DecimalNumber" use="optional"/>
+    </xsd:attributeGroup>
+    <xsd:attribute name="durableId" type="w06:ST_LongHexNumber"/>
+    <xsd:complexType name="CT_CommentsIds">
+        <xsd:sequence>
+            <xsd:element name="commentId" type="CT_CommentId" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="CT_CommentId">
+        <xsd:attribute name="paraId" type="w06:ST_LongHexNumber" use="required"/>
+        <xsd:attribute name="durableId" type="w06:ST_LongHexNumber" use="required"/>
+    </xsd:complexType>
+    <xsd:element name="commentsIds" type="CT_CommentsIds"/>
+</xsd:schema>
