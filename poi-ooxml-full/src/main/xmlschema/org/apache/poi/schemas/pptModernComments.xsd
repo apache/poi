@@ -1,0 +1,99 @@
+<!-- The schema of [MS-PPTX] (PowerPoint Extensions to the Office Open XML File Format), section 5.14.
+     The group EG_CommentAnchor takes any element of another namespace where the published schema
+     names the elements of the command namespaces (pc:sldMkLst, ac:deMkLst, ac:txMkLst), as the
+     schemas of those namespaces are not part of Apache POI. -->
+<xsd:schema elementFormDefault="qualified"
+            targetNamespace="http://schemas.microsoft.com/office/powerpoint/2018/8/main"
+            xmlns="http://schemas.microsoft.com/office/powerpoint/2018/8/main"
+            xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+            xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+            xmlns:s="http://schemas.openxmlformats.org/officeDocument/2006/sharedTypes"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <xsd:simpleType name="ST_AuthorId">
+        <xsd:restriction base="s:ST_Guid"/>
+    </xsd:simpleType>
+    <xsd:complexType name="CT_Author">
+        <xsd:sequence>
+            <xsd:element name="extLst" type="p:CT_ExtensionList" minOccurs="0" maxOccurs="1"/>
+        </xsd:sequence>
+        <xsd:attribute name="id" type="ST_AuthorId" use="required"/>
+        <xsd:attribute name="name" type="xsd:string" use="required"/>
+        <xsd:attribute name="initials" type="xsd:string" use="optional"/>
+        <xsd:attribute name="userId" type="xsd:string" use="required"/>
+        <xsd:attribute name="providerId" type="xsd:string" use="required"/>
+    </xsd:complexType>
+    <xsd:complexType name="CT_AuthorList">
+        <xsd:sequence>
+            <xsd:element name="author" type="CT_Author" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:simpleType name="ST_AuthorIdList">
+        <xsd:list itemType="ST_AuthorId"/>
+    </xsd:simpleType>
+    <xsd:element name="authorLst" type="CT_AuthorList"/>
+    <xsd:simpleType name="ST_CommentStatus">
+        <xsd:restriction base="xsd:token">
+            <xsd:enumeration value="active"/>
+            <xsd:enumeration value="resolved"/>
+            <xsd:enumeration value="closed"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="ST_CommentId">
+        <xsd:restriction base="s:ST_Guid"/>
+    </xsd:simpleType>
+    <xsd:group name="EG_CommentProperties">
+        <xsd:sequence>
+            <xsd:element name="txBody" type="a:CT_TextBody" minOccurs="0" maxOccurs="1"/>
+            <xsd:element name="extLst" type="p:CT_ExtensionList" minOccurs="0" maxOccurs="1"/>
+        </xsd:sequence>
+    </xsd:group>
+    <xsd:attributeGroup name="AG_CommentProperties">
+        <xsd:attribute name="id" type="ST_CommentId" use="required"/>
+        <xsd:attribute name="authorId" type="ST_AuthorId" use="required"/>
+        <xsd:attribute name="status" type="ST_CommentStatus" use="optional" default="active"/>
+        <xsd:attribute name="created" type="xsd:dateTime" use="required"/>
+    </xsd:attributeGroup>
+    <xsd:complexType name="CT_CommentReply">
+        <xsd:sequence>
+            <xsd:group ref="EG_CommentProperties" minOccurs="1" maxOccurs="1"/>
+        </xsd:sequence>
+        <xsd:attributeGroup ref="AG_CommentProperties"/>
+    </xsd:complexType>
+    <xsd:complexType name="CT_CommentReplyList">
+        <xsd:sequence>
+            <xsd:element name="reply" type="CT_CommentReply" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="CT_CommentUnknownAnchor"/>
+    <xsd:group name="EG_CommentAnchor">
+        <xsd:choice>
+            <xsd:any namespace="##other" processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
+            <xsd:element name="unknownAnchor" type="CT_CommentUnknownAnchor" minOccurs="1" maxOccurs="1"/>
+        </xsd:choice>
+    </xsd:group>
+    <xsd:complexType name="CT_Comment">
+        <xsd:sequence>
+            <xsd:group ref="EG_CommentAnchor" minOccurs="1" maxOccurs="1"/>
+            <xsd:element name="pos" type="a:CT_Point2D" minOccurs="0" maxOccurs="1"/>
+            <xsd:element name="replyLst" type="CT_CommentReplyList" minOccurs="0" maxOccurs="1"/>
+            <xsd:group ref="EG_CommentProperties" minOccurs="1" maxOccurs="1"/>
+        </xsd:sequence>
+        <xsd:attributeGroup ref="AG_CommentProperties"/>
+        <xsd:attribute name="startDate" type="xsd:dateTime" use="optional"/>
+        <xsd:attribute name="dueDate" type="xsd:dateTime" use="optional"/>
+        <xsd:attribute name="assignedTo" type="ST_AuthorIdList" use="optional" default=""/>
+        <xsd:attribute name="complete" type="s:ST_PositiveFixedPercentage" default="0%" use="optional"/>
+        <xsd:attribute name="title" type="xsd:string" use="optional" default=""/>
+    </xsd:complexType>
+    <xsd:complexType name="CT_CommentList">
+        <xsd:sequence>
+            <xsd:element name="cm" type="CT_Comment" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:element name="cmLst" type="CT_CommentList"/>
+    <xsd:complexType name="CT_CommentRelationship">
+        <xsd:attribute ref="r:id" use="required"/>
+    </xsd:complexType>
+    <xsd:element name="commentRel" type="CT_CommentRelationship"/>
+</xsd:schema>

@@ -28,6 +28,7 @@ open module org.apache.poi.ooxml.schemas {
     exports com.microsoft.schemas.office.excel;
     exports com.microsoft.schemas.office.office;
     exports com.microsoft.schemas.office.powerpoint;
+    exports com.microsoft.schemas.office.powerpoint.x2018.x8.main;
     exports com.microsoft.schemas.office.spreadsheetml.x2018.threadedcomments;
     exports com.microsoft.schemas.office.spreadsheetml.x2020.threadedcomments2;
     exports com.microsoft.schemas.office.visio.x2012.main;
