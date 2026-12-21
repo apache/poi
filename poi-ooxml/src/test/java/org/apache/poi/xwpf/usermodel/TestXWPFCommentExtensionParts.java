@@ -77,7 +77,7 @@ class TestXWPFCommentExtensionParts {
             assertNull(comment.getParentComment());
             assertEquals(Collections.emptyList(), comment.getReplies());
             assertEquals("2450BF26", comment.getDurableId());
-            assertEquals(utc(2021, Calendar.MAY, 20, 2, 57), comment.getDateUtc().getTimeInMillis());
+            assertEquals(utc(2021, Calendar.MAY, 20, 2, 57), comment.getDateUtc().toEpochMilli());
             // the date of the comment itself is the local time of the author
             assertEquals(utc(2021, Calendar.MAY, 20, 10, 57), comment.getDate().getTimeInMillis());
         }
@@ -91,7 +91,7 @@ class TestXWPFCommentExtensionParts {
             assertEquals("7AD47A87", comment.getParaId());
             assertFalse(comment.isResolved());
             assertEquals("2450BF26", comment.getDurableId());
-            assertEquals(utc(2021, Calendar.MAY, 20, 2, 57), comment.getDateUtc().getTimeInMillis());
+            assertEquals(utc(2021, Calendar.MAY, 20, 2, 57), comment.getDateUtc().toEpochMilli());
 
             CTCommentEx commentEx = docIn.getDocCommentsExtended().getCtCommentsEx().getCommentExArray(0);
             assertTrue(commentEx.isSetDone());
@@ -158,7 +158,7 @@ class TestXWPFCommentExtensionParts {
                 assertEquals("1F000000", read[0].getDurableId());
                 assertEquals("1F000002", read[2].getDurableId());
                 assertNull(read[4].getDurableId());
-                assertEquals(date.getTimeInMillis(), read[2].getDateUtc().getTimeInMillis());
+                assertEquals(date.getTimeInMillis(), read[2].getDateUtc().toEpochMilli());
                 assertNull(read[3].getDateUtc());
                 assertNull(read[4].getDateUtc());
 
@@ -359,18 +359,18 @@ class TestXWPFCommentExtensionParts {
             // 11:30 in a time zone two hours ahead of UTC
             Calendar date = LocaleUtil.getLocaleCalendar(TimeZone.getTimeZone("GMT+02:00"));
             date.setTimeInMillis(utc(2026, Calendar.DECEMBER, 21, 9, 30));
-            comment.setDateUtc(date);
+            comment.setDateUtc(date.toInstant());
             assertNotNull(doc.getDocCommentsIds());
             assertNotNull(doc.getDocCommentsExtensible());
             String durableId = comment.getDurableId();
             assertTrue(durableId.matches("[0-9A-F]{8}"), durableId);
-            assertEquals(date.getTimeInMillis(), comment.getDateUtc().getTimeInMillis());
+            assertEquals(date.getTimeInMillis(), comment.getDateUtc().toEpochMilli());
             assertEquals("2026-12-21T09:30:00Z", doc.getDocCommentsExtensible()
                     .getCommentExtensible(durableId).xgetDateUtc().getStringValue());
 
             // the durable id is kept when the date is set again
             date.add(Calendar.HOUR, 1);
-            comment.setDateUtc(date);
+            comment.setDateUtc(date.toInstant());
             assertEquals(durableId, comment.getDurableId());
             assertEquals(1, doc.getDocCommentsIds().getCtCommentsIds().sizeOfCommentIdArray());
             assertEquals(1, doc.getDocCommentsExtensible().getCtCommentsExtensible().sizeOfCommentExtensibleArray());
@@ -378,7 +378,7 @@ class TestXWPFCommentExtensionParts {
             try (XWPFDocument docIn = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
                 XWPFComment read = docIn.getComments()[0];
                 assertEquals(durableId, read.getDurableId());
-                assertEquals(date.getTimeInMillis(), read.getDateUtc().getTimeInMillis());
+                assertEquals(date.getTimeInMillis(), read.getDateUtc().toEpochMilli());
 
                 read.setDateUtc(null);
                 assertNull(read.getDateUtc());
@@ -393,14 +393,14 @@ class TestXWPFCommentExtensionParts {
             XWPFComment comment = doc.getComments()[0];
             Calendar date = LocaleUtil.getLocaleCalendar(TimeZone.getTimeZone("UTC"));
             date.setTimeInMillis(utc(2026, Calendar.DECEMBER, 21, 9, 30));
-            comment.setDateUtc(date);
+            comment.setDateUtc(date.toInstant());
             comment.setResolved(true);
 
             try (XWPFDocument docIn = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
                 XWPFComment read = docIn.getComments()[0];
                 assertEquals("7AD47A87", read.getParaId());
                 assertEquals("2450BF26", read.getDurableId());
-                assertEquals(date.getTimeInMillis(), read.getDateUtc().getTimeInMillis());
+                assertEquals(date.getTimeInMillis(), read.getDateUtc().toEpochMilli());
                 assertTrue(read.isResolved());
                 assertEquals(1, docIn.getDocCommentsExtended().getCtCommentsEx().sizeOfCommentExArray());
                 assertEquals(1, docIn.getDocCommentsIds().getCtCommentsIds().sizeOfCommentIdArray());
@@ -418,7 +418,7 @@ class TestXWPFCommentExtensionParts {
             XWPFComment reply2 = first.createReply(BigInteger.valueOf(2));
             Calendar date = LocaleUtil.getLocaleCalendar(TimeZone.getTimeZone("UTC"));
             for (XWPFComment comment : comments.getComments()) {
-                comment.setDateUtc(date);
+                comment.setDateUtc(date.toInstant());
             }
             String kept = reply2.getDurableId();
 
@@ -464,7 +464,7 @@ class TestXWPFCommentExtensionParts {
             assertThrows(IllegalStateException.class, () -> comment.setResolved(true));
             assertThrows(IllegalStateException.class, () -> comment.createReply(BigInteger.ONE));
             assertThrows(IllegalStateException.class,
-                    () -> comment.setDateUtc(LocaleUtil.getLocaleCalendar(TimeZone.getTimeZone("UTC"))));
+                    () -> comment.setDateUtc(java.time.Instant.EPOCH));
             assertEquals(1, doc.getComments().length);
             // removing a comment leaves them as they are
             assertTrue(doc.getDocComments().removeComment(0));

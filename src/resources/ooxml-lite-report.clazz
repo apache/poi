@@ -2690,3 +2690,11 @@ com/microsoft/schemas/office/powerpoint/x2018/x8/main/AuthorLstDocument
 com/microsoft/schemas/office/powerpoint/x2018/x8/main/impl/AuthorLstDocumentImpl
 com/microsoft/schemas/office/powerpoint/x2018/x8/main/CmLstDocument
 com/microsoft/schemas/office/powerpoint/x2018/x8/main/impl/CmLstDocumentImpl
+com/microsoft/schemas/office/word/x2015/wordml/symex/CTSymEx
+com/microsoft/schemas/office/word/x2018/wordml/impl/CTExtensionListImpl
+com/microsoft/schemas/office/word/x2018/wordml/CTExtensionList
+com/microsoft/schemas/office/word/x2018/wordml/CTExtension
+com/microsoft/schemas/office/word/x2018/wordml/impl/CTExtensionImpl
+com/microsoft/schemas/office/word/x2026/wordml/cei/impl/CTCommentEntityInfoImpl
+com/microsoft/schemas/office/word/x2026/wordml/cei/CTCommentEntityInfo
+com/microsoft/schemas/office/word/x2015/wordml/symex/impl/CTSymExImpl

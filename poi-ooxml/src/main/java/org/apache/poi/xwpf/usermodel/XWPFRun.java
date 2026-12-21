@@ -1585,6 +1585,20 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
     }
 
     /**
+     * Gets the symbols of this run that are written as {@code w16se:symEx}: as {@code w:sym}, a
+     * character of a named font, but with a code that can be beyond U+FFFF. As those of
+     * {@code w:sym}, these characters are not in {@link #text()}.
+     *
+     * @return the symbols in the order they are in the run, an empty list if there are none.
+     *         They are copies: to change one does not change the run.
+     * @see XWPFWordExtensions#getCharacter(com.microsoft.schemas.office.word.x2015.wordml.symex.CTSymEx)
+     * @since 6.1.0
+     */
+    public List<com.microsoft.schemas.office.word.x2015.wordml.symex.CTSymEx> getSymExList() {
+        return XWPFWordExtensions.getSymExList(run);
+    }
+
+    /**
      * Returns the string version of the text, with tabs and
      * carriage returns in place of their xml equivalents.
      */

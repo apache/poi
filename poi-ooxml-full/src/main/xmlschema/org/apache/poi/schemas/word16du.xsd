@@ -1,0 +1,7 @@
+<!-- The schema of [MS-DOCX] (Word Extensions to the Office Open XML File Format), section 5.8 -->
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            elementFormDefault="qualified" attributeFormDefault="qualified" blockDefault="#all"
+            xmlns="http://schemas.microsoft.com/office/word/2023/wordml/word16du"
+            targetNamespace="http://schemas.microsoft.com/office/word/2023/wordml/word16du">
+    <xsd:attribute name="dateUtc" type="xsd:dateTime"/>
+</xsd:schema>

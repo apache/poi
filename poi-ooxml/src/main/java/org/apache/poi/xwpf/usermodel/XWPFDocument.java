@@ -1126,7 +1126,7 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
      * have it.
      *
      * @return the comments ids part
-     * @see XWPFComment#setDateUtc(java.util.Calendar)
+     * @see XWPFComment#setDateUtc(java.time.Instant)
      * @since 6.1.0
      */
     public XWPFCommentsIds createCommentsIds() {
@@ -1142,7 +1142,7 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
      * have it.
      *
      * @return the comments extensible part
-     * @see XWPFComment#setDateUtc(java.util.Calendar)
+     * @see XWPFComment#setDateUtc(java.time.Instant)
      * @since 6.1.0
      */
     public XWPFCommentsExtensible createCommentsExtensible() {

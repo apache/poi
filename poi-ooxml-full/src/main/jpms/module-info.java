@@ -34,9 +34,14 @@ open module org.apache.poi.ooxml.schemas {
     exports com.microsoft.schemas.office.visio.x2012.main;
     exports com.microsoft.schemas.office.word;
     exports com.microsoft.schemas.office.word.x2012.wordml;
+    exports com.microsoft.schemas.office.word.x2015.wordml.symex;
     exports com.microsoft.schemas.office.word.x2016.wordml.cid;
     exports com.microsoft.schemas.office.word.x2018.wordml;
     exports com.microsoft.schemas.office.word.x2018.wordml.cex;
+    exports com.microsoft.schemas.office.word.x2020.wordml.sdtdatahash;
+    exports com.microsoft.schemas.office.word.x2023.wordml.word16du;
+    exports com.microsoft.schemas.office.word.x2024.wordml.sdtformatlock;
+    exports com.microsoft.schemas.office.word.x2026.wordml.cei;
     exports com.microsoft.schemas.office.x2006.digsig;
     exports com.microsoft.schemas.vml;
     exports org.apache.poi.schemas.ooxml.system.ooxml;
