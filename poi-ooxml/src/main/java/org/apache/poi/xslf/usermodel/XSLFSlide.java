@@ -22,6 +22,7 @@ import java.awt.Graphics2D;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.apache.poi.ooxml.POIXMLDocumentPart;
@@ -207,6 +208,40 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
         return null;
     }
 
+
+    /**
+     * Gets the modern comments of the slide: the comments as PowerPoint 365 writes them, with
+     * their replies and whether they are resolved. They are not among the comments that
+     * {@link #getComments()} returns, which are those of the older kind.
+     *
+     * @return the comments that start a thread, in the order of the presentation, not
+     *         modifiable, empty if the slide has none
+     * @see XSLFModernComment#getReplies()
+     * @since 6.1.0
+     */
+    public List<XSLFModernComment> getModernComments() {
+        List<XSLFModernComment> comments = new ArrayList<>();
+        XSLFAuthors authors = getSlideShow().getAuthors();
+        for (XSLFModernComments part : getModernCommentsParts()) {
+            comments.addAll(part.getComments(authors));
+        }
+        return Collections.unmodifiableList(comments);
+    }
+
+    /**
+     * @return the modern comments parts of the slide, which PowerPoint writes one of, not
+     *         modifiable, empty if the slide has none
+     * @since 6.1.0
+     */
+    public List<XSLFModernComments> getModernCommentsParts() {
+        List<XSLFModernComments> parts = new ArrayList<>();
+        for (POIXMLDocumentPart p : getRelations()) {
+            if (p instanceof XSLFModernComments modern) {
+                parts.add(modern);
+            }
+        }
+        return Collections.unmodifiableList(parts);
+    }
 
     @Override
     public List<XSLFComment> getComments() {

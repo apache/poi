@@ -117,6 +117,30 @@ public final class XSLFRelation extends POIXMLRelation {
         XSLFCommentAuthors::new, XSLFCommentAuthors::new
     );
 
+    /**
+     * The modern comments of a slide
+     *
+     * @since 6.1.0
+     */
+    public static final XSLFRelation MODERN_COMMENTS = new XSLFRelation(
+        "application/vnd.ms-powerpoint.comments+xml",
+        "http://schemas.microsoft.com/office/2018/10/relationships/comments",
+        "/ppt/comments/modernComment_#.xml",
+        XSLFModernComments::new, XSLFModernComments::new
+    );
+
+    /**
+     * The authors of the modern comments of a presentation
+     *
+     * @since 6.1.0
+     */
+    public static final XSLFRelation AUTHORS = new XSLFRelation(
+        "application/vnd.ms-powerpoint.authors+xml",
+        "http://schemas.microsoft.com/office/2018/10/relationships/authors",
+        "/ppt/authors.xml",
+        XSLFAuthors::new, XSLFAuthors::new
+    );
+
     public static final XSLFRelation HYPERLINK = new XSLFRelation(
         null,
         PackageRelationshipTypes.HYPERLINK_PART,

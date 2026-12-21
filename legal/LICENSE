@@ -238,7 +238,8 @@ Microsoft Office extension schemas (poi-ooxml-full-*.jar)
     http://schemas.microsoft.com/office/) are a part of the Microsoft
     Open Specifications documentation: [MS-DOCX] (Word Extensions to the
     Office Open XML (.docx) File Format, [1]), [MS-XLSX] (Excel (.xlsx)
-    Extensions to the Office Open XML SpreadsheetML File Format) and
+    Extensions to the Office Open XML SpreadsheetML File Format), [MS-PPTX]
+    (PowerPoint (.pptx) Extensions to the Office Open XML File Format) and
     [MS-ODRAWXML] (Office Drawing Extensions to Office Open XML Structure).
     The Intellectual Property Rights Notice for Open Specifications
     Documentation in these documents says:

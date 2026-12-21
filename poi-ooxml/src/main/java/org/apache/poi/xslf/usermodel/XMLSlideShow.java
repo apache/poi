@@ -92,6 +92,7 @@ public class XMLSlideShow extends POIXMLDocument
     private XSLFTableStyles _tableStyles;
     private XSLFNotesMaster _notesMaster;
     private XSLFCommentAuthors _commentAuthors;
+    private XSLFAuthors _authors;
 
     /**
      * @param length the max record length allowed for XMLSlideShow
@@ -205,6 +206,8 @@ public class XMLSlideShow extends POIXMLDocument
                     _notesMaster = xslfNotesMaster;
                 } else if (p instanceof XSLFCommentAuthors xslfCommentAuthors) {
                     _commentAuthors = xslfCommentAuthors;
+                } else if (p instanceof XSLFAuthors xslfAuthors) {
+                    _authors = xslfAuthors;
                 }
             }
 
@@ -473,6 +476,17 @@ public class XMLSlideShow extends POIXMLDocument
      */
     public XSLFCommentAuthors getCommentAuthors() {
         return _commentAuthors;
+    }
+
+    /**
+     * Gets the authors of the modern comments of the presentation.
+     *
+     * @return the authors part, or {@code null} if the presentation has none
+     * @see XSLFSlide#getModernComments()
+     * @since 6.1.0
+     */
+    public XSLFAuthors getAuthors() {
+        return _authors;
     }
 
     /**

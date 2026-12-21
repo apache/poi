@@ -64,7 +64,7 @@ tasks.register('copy_xsds', Copy) {
     from('src/main/xmlschema/org/apache/poi/schemas') {
         include 'XAdES*.xsd', '*.xsdconfig', 'xmldsig*.xsd', 'ooxmlSchemas.xsdconfig', 'markup-compatibility.xsd',
                 'vmlDrawing.xsd', 'word10.xsd', 'word12.xsd', 'word16*.xsd', 'xlThreaded*.xsd', 'dml-drawing.xsd', 'drawing-chart2012.xsd',
-                'chartEx.xsd'
+                'chartEx.xsd', 'pptModernComments.xsd'
         exclude '*.zip'
     }
     from('src/main/xmlschema/org/apache/poi/poifs/crypt') {
