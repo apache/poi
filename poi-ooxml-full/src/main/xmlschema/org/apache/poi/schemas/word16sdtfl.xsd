@@ -1,0 +1,10 @@
+<!-- The schema of [MS-DOCX] (Word Extensions to the Office Open XML File Format), section 5.9.
+     The simple types that [MS-DOCX] takes from the WordprocessingML namespace are, in the schemas of
+     ISO/IEC 29500 Transitional that POI is built with, in the shared types namespace. -->
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:od06st="http://schemas.openxmlformats.org/officeDocument/2006/sharedTypes"
+            elementFormDefault="qualified" attributeFormDefault="qualified" blockDefault="#all"
+            xmlns="http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock"
+            targetNamespace="http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock">
+    <xsd:attribute name="formattingAllowed" type="od06st:ST_OnOff"/>
+</xsd:schema>

@@ -1,0 +1,15 @@
+<!-- The schema of [MS-DOCX] (Word Extensions to the Office Open XML File Format), section 5.3.
+     The simple types that [MS-DOCX] takes from the WordprocessingML namespace are, in the schemas of
+     ISO/IEC 29500 Transitional that POI is built with, in the shared types namespace. -->
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:w06="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:od06st="http://schemas.openxmlformats.org/officeDocument/2006/sharedTypes"
+            elementFormDefault="qualified" attributeFormDefault="qualified" blockDefault="#all"
+            xmlns="http://schemas.microsoft.com/office/word/2015/wordml/symex"
+            targetNamespace="http://schemas.microsoft.com/office/word/2015/wordml/symex">
+    <xsd:complexType name="CT_SymEx">
+        <xsd:attribute name="font" type="od06st:ST_String"/>
+        <xsd:attribute name="char" type="w06:ST_LongHexNumber"/>
+    </xsd:complexType>
+    <xsd:element name="symEx" type="CT_SymEx"/>
+</xsd:schema>

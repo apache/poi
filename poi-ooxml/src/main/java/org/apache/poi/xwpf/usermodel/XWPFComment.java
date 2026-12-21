@@ -19,6 +19,7 @@ package org.apache.poi.xwpf.usermodel;
 import com.microsoft.schemas.office.word.x2012.wordml.CTCommentEx;
 import com.microsoft.schemas.office.word.x2016.wordml.cid.CTCommentId;
 import com.microsoft.schemas.office.word.x2018.wordml.cex.CTCommentExtensible;
+import com.microsoft.schemas.office.word.x2026.wordml.cei.CTCommentEntityInfo;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.LocaleUtil;
@@ -28,6 +29,7 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.*;
 
 import javax.xml.namespace.QName;
 import java.math.BigInteger;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -581,17 +583,51 @@ public class XWPFComment implements IBody {
 
     /**
      * Gets the time the comment was made in UTC, as the comments extensible part of the document
-     * has it ({@code w16cex:dateUtc}). The value of {@link #getDate()} is the local time of the
+     * has it ({@code w16cex:dateUtc}) or, if that part has none, as the comment itself has it
+     * ({@code w16du:dateUtc}). The value of {@link #getDate()} is the local time of the
      * author, in a time zone the document does not tell.
      *
      * @return the UTC time, or {@code null} if the document has none for this comment
      * @see XWPFDocument#getDocCommentsExtensible()
      * @since 6.1.0
      */
-    public Calendar getDateUtc() {
+    public Instant getDateUtc() {
+        CTCommentExtensible entry = getCommentExtensible();
+        Instant date = entry == null || !entry.isSetDateUtc()
+                ? null : XWPFWordExtensions.parseUtc(entry.xgetDateUtc().getStringValue());
+        return date != null ? date : XWPFWordExtensions.getDateUtc(ctComment);
+    }
+
+    /**
+     * Gets what the comments extensible part of the document has about the entity this comment
+     * is of ({@code cei:commentEntityInfo}), which Word has written since 2026.
+     *
+     * @return the comment entity info, or {@code null} if the document has none for this comment
+     * @see #getEntityType()
+     * @since 6.1.0
+     */
+    public CTCommentEntityInfo getCommentEntityInfo() {
+        CTCommentExtensible entry = getCommentExtensible();
+        return entry == null || !entry.isSetExtLst()
+                ? null : XWPFWordExtensions.getCommentEntityInfo(entry.getExtLst());
+    }
+
+    /**
+     * Gets the type of the comment ({@code cei:entityType}). [MS-DOCX] says no more of it than
+     * that it is a number, 0 if a comment entity info does not give one.
+     *
+     * @return the type, or {@code null} if the document has no comment entity info for this comment
+     * @see #getCommentEntityInfo()
+     * @since 6.1.0
+     */
+    public Long getEntityType() {
+        CTCommentEntityInfo info = getCommentEntityInfo();
+        return info == null ? null : Long.valueOf(info.getEntityType());
+    }
+
+    private CTCommentExtensible getCommentExtensible() {
         XWPFCommentsExtensible extensible = document == null ? null : document.getDocCommentsExtensible();
-        CTCommentExtensible entry = extensible == null ? null : extensible.getCommentExtensible(getDurableId());
-        return entry == null ? null : entry.getDateUtc();
+        return extensible == null ? null : extensible.getCommentExtensible(getDurableId());
     }
 
     /**
@@ -646,13 +682,13 @@ public class XWPFComment implements IBody {
      * That part knows a comment by its durable id, so the comment gets one in the comments ids
      * part if it has none. Both parts are created if needed.
      *
-     * @param date the time the comment was made, in any time zone, or {@code null} for none
+     * @param date the time the comment was made, or {@code null} for none
      * @throws IllegalStateException if one of the two parts could not be parsed
      * @see #getDateUtc()
      * @see #getDurableId()
      * @since 6.1.0
      */
-    public void setDateUtc(Calendar date) {
+    public void setDateUtc(Instant date) {
         if (date == null) {
             XWPFCommentsExtensible present = document.getDocCommentsExtensible();
             CTCommentExtensible entry = present == null ? null : present.getCommentExtensible(getDurableId());
@@ -681,7 +717,7 @@ public class XWPFComment implements IBody {
             entry = extensible.addCommentExtensible(durableId);
         }
         Calendar utc = LocaleUtil.getLocaleCalendar(LocaleUtil.TIMEZONE_UTC);
-        utc.setTimeInMillis(date.getTimeInMillis());
+        utc.setTimeInMillis(date.toEpochMilli());
         if (utc.get(Calendar.MILLISECOND) == 0) {
             // written without a fraction of a second, as Word writes it
             utc.clear(Calendar.MILLISECOND);

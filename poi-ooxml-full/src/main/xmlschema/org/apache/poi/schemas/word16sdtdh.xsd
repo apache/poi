@@ -1,0 +1,10 @@
+<!-- The schema of [MS-DOCX] (Word Extensions to the Office Open XML File Format), section 5.7.
+     The simple types that [MS-DOCX] takes from the WordprocessingML namespace are, in the schemas of
+     ISO/IEC 29500 Transitional that POI is built with, in the shared types namespace. -->
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:od06st="http://schemas.openxmlformats.org/officeDocument/2006/sharedTypes"
+            elementFormDefault="qualified" attributeFormDefault="qualified" blockDefault="#all"
+            xmlns="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash"
+            targetNamespace="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash">
+    <xsd:attribute name="storeItemChecksum" type="od06st:ST_String"/>
+</xsd:schema>

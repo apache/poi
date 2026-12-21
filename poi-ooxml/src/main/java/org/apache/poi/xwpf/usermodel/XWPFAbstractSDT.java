@@ -29,12 +29,17 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTSdtPr;
 public abstract class XWPFAbstractSDT implements ISDTContents {
     private final String title;
     private final String tag;
+    private final String storeItemChecksum;
+    private final Boolean formattingAllowed;
     private final IBody part;
     private final XWPFDocument xwpfDocument;
 
     public XWPFAbstractSDT(CTSdtPr pr, IBody part) {
         title = (pr != null && pr.isSetAlias()) ? pr.getAlias().getVal() : "";
         tag = (pr != null && pr.isSetTag()) ? pr.getTag().getVal() : "";
+        storeItemChecksum = (pr != null && pr.isSetDataBinding())
+                ? XWPFWordExtensions.getStoreItemChecksum(pr.getDataBinding()) : null;
+        formattingAllowed = XWPFWordExtensions.getFormattingAllowed(pr);
         this.part = part;
         this.xwpfDocument = part.getXWPFDocument();
     }
@@ -51,6 +56,29 @@ public abstract class XWPFAbstractSDT implements ISDTContents {
      */
     public String getTag() {
         return tag;
+    }
+
+    /**
+     * Gets the checksum of the custom XML part this content control is bound to, as Word writes
+     * it to the data binding ({@code w16sdtdh:storeItemChecksum}).
+     *
+     * @return the checksum as it is in the document, the Base64 text of a CRC, or {@code null}
+     *         if the content control has no data binding or the binding has no checksum
+     * @since 6.1.0
+     */
+    public String getStoreItemChecksum() {
+        return storeItemChecksum;
+    }
+
+    /**
+     * Tells whether the content of this content control can still be formatted when it is
+     * locked ({@code w16sdtfl:formattingAllowed}).
+     *
+     * @return whether formatting is allowed, or {@code null} if the document does not say
+     * @since 6.1.0
+     */
+    public Boolean getFormattingAllowed() {
+        return formattingAllowed;
     }
 
     /**
