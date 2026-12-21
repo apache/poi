@@ -1,0 +1,24 @@
+<!-- The schema of [MS-DOCX] (Word Extensions to the Office Open XML File Format), section 5.5 -->
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            xmlns:w06="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:od06st="http://schemas.openxmlformats.org/officeDocument/2006/sharedTypes"
+            xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml"
+            elementFormDefault="qualified" attributeFormDefault="qualified" blockDefault="#all"
+            xmlns="http://schemas.microsoft.com/office/word/2018/wordml/cex"
+            targetNamespace="http://schemas.microsoft.com/office/word/2018/wordml/cex">
+    <xsd:complexType name="CT_CommentsExtensible">
+        <xsd:sequence>
+            <xsd:element name="commentExtensible" type="CT_CommentExtensible" minOccurs="0" maxOccurs="unbounded"/>
+            <xsd:element name="extLst" type="w16:CT_ExtensionList" minOccurs="0" maxOccurs="1"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="CT_CommentExtensible">
+        <xsd:sequence>
+            <xsd:element name="extLst" type="w16:CT_ExtensionList" minOccurs="0" maxOccurs="1"/>
+        </xsd:sequence>
+        <xsd:attribute name="durableId" type="w06:ST_LongHexNumber" use="required"/>
+        <xsd:attribute name="dateUtc" type="w06:ST_DateTime" use="optional"/>
+        <xsd:attribute name="intelligentPlaceholder" type="od06st:ST_OnOff" use="optional"/>
+    </xsd:complexType>
+    <xsd:element name="commentsExtensible" type="CT_CommentsExtensible"/>
+</xsd:schema>

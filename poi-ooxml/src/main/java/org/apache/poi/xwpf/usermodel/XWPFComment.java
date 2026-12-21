@@ -16,11 +16,16 @@
 ==================================================================== */
 package org.apache.poi.xwpf.usermodel;
 
+import com.microsoft.schemas.office.word.x2012.wordml.CTCommentEx;
+import com.microsoft.schemas.office.word.x2016.wordml.cid.CTCommentId;
+import com.microsoft.schemas.office.word.x2018.wordml.cex.CTCommentExtensible;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
+import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.*;
 
+import javax.xml.namespace.QName;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -31,6 +36,7 @@ import java.util.List;
  * Sketch of XWPF comment class
  */
 public class XWPFComment implements IBody {
+    private static final QName PARA_ID = new QName("http://schemas.microsoft.com/office/word/2010/wordml", "paraId");
 
     protected CTComment ctComment;
     protected XWPFComments comments;
@@ -164,6 +170,7 @@ public class XWPFComment implements IBody {
             cursor.toParent();
             CTP p = (CTP) cursor.getObject();
             XWPFParagraph newP = new XWPFParagraph(p, this);
+            comments.paraIdsChanged();
             XmlObject o = null;
             while (!(o instanceof CTP) && (cursor.toPrevSibling())) {
                 o = cursor.getObject();
@@ -300,6 +307,7 @@ public class XWPFComment implements IBody {
 
     public XWPFParagraph createParagraph() {
         XWPFParagraph paragraph = new XWPFParagraph(ctComment.addNewP(), this);
+        comments.paraIdsChanged();
         paragraphs.add(paragraph);
         bodyElements.add(paragraph);
         return paragraph;
@@ -331,6 +339,7 @@ public class XWPFComment implements IBody {
                 c.removeXml();
             }
             paragraphs.remove(paragraph);
+            comments.paraIdsChanged();
             bodyElements.remove(paragraph);
             if (removed != null) {
                 removed.release();
@@ -464,6 +473,117 @@ public class XWPFComment implements IBody {
      */
     public void setDate(Calendar date) {
         ctComment.setDate(date);
+    }
+
+    /**
+     * Gets the id of the last paragraph of the comment ({@code w14:paraId}). The other comment
+     * parts of a document refer to a comment by this id, see {@link XWPFCommentsExtended} and
+     * {@link XWPFCommentsIds}.
+     *
+     * @return the paragraph id as it is in the document, a hexadecimal number, or {@code null}
+     *         if the comment has no paragraph or its last paragraph has no id
+     * @since 6.1.0
+     */
+    public String getParaId() {
+        int size = ctComment.sizeOfPArray();
+        if (size == 0) {
+            return null;
+        }
+        try (XmlCursor cursor = ctComment.getPArray(size - 1).newCursor()) {
+            return cursor.getAttributeText(PARA_ID);
+        }
+    }
+
+    /**
+     * Gets the comment this comment is a reply to, as the comments extended part of the
+     * document has it ({@code w15:paraIdParent}).
+     *
+     * @return the comment replied to, or {@code null} if this comment is not a reply, or the
+     *         document does not say so
+     * @see XWPFDocument#getDocCommentsExtended()
+     * @since 6.1.0
+     */
+    public XWPFComment getParentComment() {
+        CTCommentEx commentEx = getCommentEx();
+        if (commentEx == null) {
+            return null;
+        }
+        XWPFComment parent = comments.getCommentByParaId(XWPFCommentsExtended.key(commentEx.xgetParaIdParent()));
+        return parent == this ? null : parent;
+    }
+
+    /**
+     * Gets the comments that are replies to this comment, in the order of the comments part.
+     *
+     * @return the replies, empty if there are none
+     * @see #getParentComment()
+     * @since 6.1.0
+     */
+    public List<XWPFComment> getReplies() {
+        String paraId = getParaId();
+        XWPFCommentsExtended extended = document == null ? null : document.getDocCommentsExtended();
+        if (paraId == null || extended == null || comments.getCommentByParaId(paraId) != this) {
+            return Collections.emptyList();
+        }
+        List<XWPFComment> replies = new ArrayList<>();
+        for (XWPFComment comment : comments.getComments()) {
+            CTCommentEx commentEx = comment == this ? null : extended.getCommentEx(comment.getParaId());
+            if (commentEx != null && paraId.equalsIgnoreCase(XWPFCommentsExtended.key(commentEx.xgetParaIdParent()))) {
+                replies.add(comment);
+            }
+        }
+        return Collections.unmodifiableList(replies);
+    }
+
+    /**
+     * Whether the comment is marked as resolved, as the comments extended part of the document
+     * has it ({@code w15:done}). Word marks the first comment of a thread and its replies alike.
+     *
+     * @return {@code true} if the comment is resolved, {@code false} if it is not, or the
+     *         document does not say so
+     * @see XWPFDocument#getDocCommentsExtended()
+     * @since 6.1.0
+     */
+    public boolean isResolved() {
+        CTCommentEx commentEx = getCommentEx();
+        return commentEx != null && POIXMLUnits.parseOnOff(commentEx.xgetDone());
+    }
+
+    /**
+     * Gets the durable id of the comment, as the comments ids part of the document has it
+     * ({@code w16cid:durableId}). Unlike {@link #getId()}, it stays the same when the document
+     * is edited.
+     *
+     * @return the durable id as it is in the document, a hexadecimal number, or {@code null}
+     *         if the document has none for this comment
+     * @see XWPFDocument#getDocCommentsIds()
+     * @since 6.1.0
+     */
+    public String getDurableId() {
+        XWPFCommentsIds ids = document == null ? null : document.getDocCommentsIds();
+        CTCommentId commentId = ids == null ? null : ids.getCommentId(getParaId());
+        return commentId == null || commentId.xgetDurableId() == null
+                ? null : commentId.xgetDurableId().getStringValue();
+    }
+
+    /**
+     * Gets the time the comment was made in UTC, as the comments extensible part of the document
+     * has it ({@code w16cex:dateUtc}). The value of {@link #getDate()} is the local time of the
+     * author, in a time zone the document does not tell.
+     *
+     * @return the UTC time, or {@code null} if the document has none for this comment
+     * @see XWPFDocument#getDocCommentsExtensible()
+     * @since 6.1.0
+     */
+    public Calendar getDateUtc() {
+        XWPFCommentsExtensible extensible = document == null ? null : document.getDocCommentsExtensible();
+        CTCommentExtensible entry = extensible == null ? null : extensible.getCommentExtensible(getDurableId());
+        return entry == null ? null : entry.getDateUtc();
+    }
+
+    private CTCommentEx getCommentEx() {
+        XWPFCommentsExtended extended = document == null ? null : document.getDocCommentsExtended();
+        return extended == null ? null : extended.getCommentEx(getParaId());
     }
 
 }

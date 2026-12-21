@@ -147,6 +147,39 @@ public final class XWPFRelation extends POIXMLRelation {
         "/word/comments.xml",
         XWPFComments::new, XWPFComments::new
     );
+    /**
+     * Which comment a comment replies to, and whether it is resolved
+     *
+     * @since 6.1.0
+     */
+    public static final XWPFRelation COMMENTS_EXTENDED = new XWPFRelation(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml",
+        "http://schemas.microsoft.com/office/2011/relationships/commentsExtended",
+        "/word/commentsExtended.xml",
+        XWPFCommentsExtended::new, XWPFCommentsExtended::new
+    );
+    /**
+     * The durable ids of the comments
+     *
+     * @since 6.1.0
+     */
+    public static final XWPFRelation COMMENTS_IDS = new XWPFRelation(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.commentsIds+xml",
+        "http://schemas.microsoft.com/office/2016/09/relationships/commentsIds",
+        "/word/commentsIds.xml",
+        XWPFCommentsIds::new, XWPFCommentsIds::new
+    );
+    /**
+     * The UTC dates of the comments
+     *
+     * @since 6.1.0
+     */
+    public static final XWPFRelation COMMENTS_EXTENSIBLE = new XWPFRelation(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtensible+xml",
+        "http://schemas.microsoft.com/office/2018/08/relationships/commentsExtensible",
+        "/word/commentsExtensible.xml",
+        XWPFCommentsExtensible::new, XWPFCommentsExtensible::new
+    );
     public static final XWPFRelation FOOTNOTE = new XWPFRelation(
         "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes",

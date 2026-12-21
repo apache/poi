@@ -118,6 +118,9 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
     private CTDocument1 ctDocument;
     private XWPFSettings settings;
     private XWPFComments comments;
+    private XWPFCommentsExtended commentsExtended;
+    private XWPFCommentsIds commentsIds;
+    private XWPFCommentsExtensible commentsExtensible;
     protected final List<XWPFChart> charts = new ArrayList<>();
     /**
      * Keeps track on all id-values used in this document and included parts, like headers, footers, etc.
@@ -278,6 +281,15 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
                     } else if (relation.equals(XWPFRelation.COMMENT.getRelation())) {
                         this.comments = (XWPFComments) p;
                         this.comments.onDocumentRead();
+                    } else if (relation.equals(XWPFRelation.COMMENTS_EXTENDED.getRelation())) {
+                        this.commentsExtended = (XWPFCommentsExtended) p;
+                        this.commentsExtended.onDocumentRead();
+                    } else if (relation.equals(XWPFRelation.COMMENTS_IDS.getRelation())) {
+                        this.commentsIds = (XWPFCommentsIds) p;
+                        this.commentsIds.onDocumentRead();
+                    } else if (relation.equals(XWPFRelation.COMMENTS_EXTENSIBLE.getRelation())) {
+                        this.commentsExtensible = (XWPFCommentsExtensible) p;
+                        this.commentsExtensible.onDocumentRead();
                     } else if (relation.equals(XWPFRelation.SETTINGS.getRelation())) {
                         settings = (XWPFSettings) p;
                         settings.onDocumentRead();
@@ -550,6 +562,40 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
      */
     public XWPFComments getDocComments() {
         return comments;
+    }
+
+    /**
+     * Gets the part that says which comment a comment replies to and whether it is resolved.
+     *
+     * @return the comments extended part, or {@code null} if the document has none
+     * @see XWPFComment#getParentComment()
+     * @see XWPFComment#isResolved()
+     * @since 6.1.0
+     */
+    public XWPFCommentsExtended getDocCommentsExtended() {
+        return commentsExtended;
+    }
+
+    /**
+     * Gets the part that holds the durable ids of the comments.
+     *
+     * @return the comments ids part, or {@code null} if the document has none
+     * @see XWPFComment#getDurableId()
+     * @since 6.1.0
+     */
+    public XWPFCommentsIds getDocCommentsIds() {
+        return commentsIds;
+    }
+
+    /**
+     * Gets the part that holds the UTC dates of the comments.
+     *
+     * @return the comments extensible part, or {@code null} if the document has none
+     * @see XWPFComment#getDateUtc()
+     * @since 6.1.0
+     */
+    public XWPFCommentsExtensible getDocCommentsExtensible() {
+        return commentsExtensible;
     }
 
     public XWPFComment getCommentByID(String id) {
