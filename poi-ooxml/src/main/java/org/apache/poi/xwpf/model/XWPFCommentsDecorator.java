@@ -24,7 +24,12 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTMarkupRange;
 
 /**
  * Decorator class for XWPFParagraph allowing to add comments
- * found in paragraph to its text
+ * found in paragraph to its text.
+ * <p>
+ * A comment is added as "Comment by" its author, and a comment that replies to another one
+ * as "Reply by" its author. The author of a comment in a resolved thread is followed by
+ * "(resolved)". Both are known only if the document has a comments extended part, see
+ * {@link XWPFComment#getParentComment()} and {@link XWPFComment#isResolved()}.
  */
 public class XWPFCommentsDecorator extends XWPFParagraphDecorator {
     private StringBuilder commentText;
@@ -43,9 +48,13 @@ public class XWPFCommentsDecorator extends XWPFParagraphDecorator {
             BigInteger id = anchor.getId();
             if (id != null &&
                     (comment = paragraph.getDocument().getCommentByID(id.toString())) != null) {
-                commentText.append("\tComment by ")
-                    .append(comment.getAuthor())
-                    .append(": ")
+                XWPFComment parent = comment.getParentComment();
+                commentText.append(parent == null ? "\tComment by " : "\tReply by ")
+                    .append(comment.getAuthor());
+                if (comment.isResolved() || (parent != null && parent.isResolved())) {
+                    commentText.append(" (resolved)");
+                }
+                commentText.append(": ")
                     .append(comment.getText());
             }
         }
