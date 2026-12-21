@@ -21,6 +21,7 @@ import com.microsoft.schemas.office.word.x2016.wordml.cid.CTCommentId;
 import com.microsoft.schemas.office.word.x2018.wordml.cex.CTCommentExtensible;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ooxml.util.POIXMLUnits;
+import org.apache.poi.util.LocaleUtil;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.*;
@@ -164,6 +165,7 @@ public class XWPFComment implements IBody {
     @Override
     public XWPFParagraph insertNewParagraph(XmlCursor cursor) {
         if (isCursorInCmt(cursor)) {
+            String paraId = getParaId();
             String uri = CTP.type.getName().getNamespaceURI();
             String localPart = "p";
             cursor.beginElement(localPart, uri);
@@ -195,6 +197,7 @@ public class XWPFComment implements IBody {
                 cursor.toCursor(p2);
                 cursor.toEndToken();
             }
+            keepParaId(paraId);
             return newP;
         }
         return null;
@@ -306,10 +309,12 @@ public class XWPFComment implements IBody {
     }
 
     public XWPFParagraph createParagraph() {
+        String paraId = getParaId();
         XWPFParagraph paragraph = new XWPFParagraph(ctComment.addNewP(), this);
         comments.paraIdsChanged();
         paragraphs.add(paragraph);
         bodyElements.add(paragraph);
+        keepParaId(paraId);
         return paragraph;
     }
 
@@ -331,6 +336,7 @@ public class XWPFComment implements IBody {
     public void removeParagraph(XWPFParagraph paragraph, boolean removeUnusedParts) {
         if (paragraphs.contains(paragraph)) {
             CTP ctP = paragraph.getCTP();
+            String paraId = getParaId();
             XWPFRemovedContent removed = XWPFRemovedContent.of(this, removeUnusedParts);
             if (removed != null) {
                 removed.collect(ctP);
@@ -341,6 +347,7 @@ public class XWPFComment implements IBody {
             paragraphs.remove(paragraph);
             comments.paraIdsChanged();
             bodyElements.remove(paragraph);
+            keepParaId(paraId);
             if (removed != null) {
                 removed.release();
             }
@@ -480,6 +487,12 @@ public class XWPFComment implements IBody {
      * parts of a document refer to a comment by this id, see {@link XWPFCommentsExtended} and
      * {@link XWPFCommentsIds}.
      *
+     * <p>
+     * The id stays with the comment when {@link #createParagraph()},
+     * {@link #insertNewParagraph(XmlCursor)} or {@link #removeParagraph(XWPFParagraph)} change
+     * which paragraph is the last: it is moved to that paragraph, so that the other parts still
+     * find the comment.
+     *
      * @return the paragraph id as it is in the document, a hexadecimal number, or {@code null}
      *         if the comment has no paragraph or its last paragraph has no id
      * @since 6.1.0
@@ -579,6 +592,179 @@ public class XWPFComment implements IBody {
         XWPFCommentsExtensible extensible = document == null ? null : document.getDocCommentsExtensible();
         CTCommentExtensible entry = extensible == null ? null : extensible.getCommentExtensible(getDurableId());
         return entry == null ? null : entry.getDateUtc();
+    }
+
+    /**
+     * Adds a reply to this comment, as Word does: a comment that the comments extended part of
+     * the document, which is created if needed, says to be a reply to this one. If this comment
+     * is a reply itself, the new comment replies to the same comment, as Word has one level of
+     * replies. The reply is resolved if that comment is.
+     * <p>
+     * The reply has one empty paragraph to write its text to, see {@link #getParagraphArray(int)}.
+     * As for any comment, Word shows the reply only if the document refers to it; Word puts the
+     * range and the reference of a reply where those of the comment replied to are.
+     *
+     * @param cid the comment id of the reply, which no other comment of the document has
+     * @return the reply
+     * @throws IllegalStateException if the comments extended part of the document could not be parsed
+     * @see #getReplies()
+     * @since 6.1.0
+     */
+    public XWPFComment createReply(BigInteger cid) {
+        XWPFComment first = getFirstOfThread();
+        CTCommentEx parentEx = first.getOrAddCommentEx();
+        XWPFComment reply = comments.createComment(cid);
+        CTCommentEx replyEx = reply.getOrAddCommentEx();
+        replyEx.xsetParaIdParent(XWPFCommentsExtended.hex(first.getParaId()));
+        replyEx.setDone(POIXMLUnits.parseOnOff(parentEx.xgetDone()));
+        return reply;
+    }
+
+    /**
+     * Marks the comment as resolved or as open, as Word does: in the comments extended part of
+     * the document, which is created if needed, for the comment that starts the thread and all
+     * the replies to it.
+     * <p>
+     * A comment is known to that part by the id of its last paragraph. A comment that has no
+     * such id gets one, and an empty paragraph first if it has no paragraph.
+     *
+     * @param resolved whether the thread of this comment is resolved
+     * @throws IllegalStateException if the comments extended part of the document could not be parsed
+     * @see #isResolved()
+     * @since 6.1.0
+     */
+    public void setResolved(boolean resolved) {
+        XWPFComment first = getFirstOfThread();
+        first.getOrAddCommentEx().setDone(resolved);
+        for (XWPFComment reply : first.getReplies()) {
+            reply.getOrAddCommentEx().setDone(resolved);
+        }
+    }
+
+    /**
+     * Sets the time the comment was made in UTC, in the comments extensible part of the document.
+     * That part knows a comment by its durable id, so the comment gets one in the comments ids
+     * part if it has none. Both parts are created if needed.
+     *
+     * @param date the time the comment was made, in any time zone, or {@code null} for none
+     * @throws IllegalStateException if one of the two parts could not be parsed
+     * @see #getDateUtc()
+     * @see #getDurableId()
+     * @since 6.1.0
+     */
+    public void setDateUtc(Calendar date) {
+        if (date == null) {
+            XWPFCommentsExtensible present = document.getDocCommentsExtensible();
+            CTCommentExtensible entry = present == null ? null : present.getCommentExtensible(getDurableId());
+            if (entry != null && entry.isSetDateUtc()) {
+                entry.unsetDateUtc();
+            }
+            return;
+        }
+        XWPFCommentsExtensible extensible = document.createCommentsExtensible();
+        XWPFCommentsIds ids = document.createCommentsIds();
+        String paraId = ensureParaId();
+        String durableId = getDurableId();
+        if (durableId == null) {
+            do {
+                durableId = XWPFComments.newId();
+            } while (extensible.getCommentExtensible(durableId) != null);
+            CTCommentId commentId = ids.getCommentId(paraId);
+            if (commentId == null) {
+                ids.addCommentId(paraId, durableId);
+            } else {
+                commentId.xsetDurableId(XWPFCommentsExtended.hex(durableId));
+            }
+        }
+        CTCommentExtensible entry = extensible.getCommentExtensible(durableId);
+        if (entry == null) {
+            entry = extensible.addCommentExtensible(durableId);
+        }
+        Calendar utc = LocaleUtil.getLocaleCalendar(LocaleUtil.TIMEZONE_UTC);
+        utc.setTimeInMillis(date.getTimeInMillis());
+        if (utc.get(Calendar.MILLISECOND) == 0) {
+            // written without a fraction of a second, as Word writes it
+            utc.clear(Calendar.MILLISECOND);
+        }
+        entry.setDateUtc(utc);
+    }
+
+    /**
+     * @return the comment that starts the thread this comment is in
+     */
+    private XWPFComment getFirstOfThread() {
+        XWPFComment first = this;
+        // Word has one level of replies, more are followed as far as it is reasonable
+        for (int i = 0; i < 10; i++) {
+            XWPFComment parent = first.getParentComment();
+            if (parent == null || parent == this) {
+                break;
+            }
+            first = parent;
+        }
+        return first;
+    }
+
+    /**
+     * @return the entry of the comment in the comments extended part, which is added if needed
+     */
+    private CTCommentEx getOrAddCommentEx() {
+        XWPFCommentsExtended extended = document.createCommentsExtended();
+        String paraId = ensureParaId();
+        CTCommentEx commentEx = extended.getCommentEx(paraId);
+        if (commentEx == null) {
+            commentEx = extended.addCommentEx(paraId);
+            commentEx.setDone(false);
+        }
+        return commentEx;
+    }
+
+    /**
+     * Gives the last paragraph of the comment an id if it has none, and the comment an empty
+     * paragraph first if it has no paragraph
+     *
+     * @return the paragraph id
+     */
+    private String ensureParaId() {
+        String paraId = getParaId();
+        if (paraId == null) {
+            if (ctComment.sizeOfPArray() == 0) {
+                createParagraph();
+            }
+            paraId = comments.newParaId();
+            setParaId(ctComment.getPArray(ctComment.sizeOfPArray() - 1), paraId);
+        }
+        return paraId;
+    }
+
+    /**
+     * Keeps the id the other comment parts know the comment by on its last paragraph, after
+     * paragraphs were added or removed
+     *
+     * @param paraId the id of the last paragraph before the change, or {@code null}
+     */
+    private void keepParaId(String paraId) {
+        if (paraId == null || paraId.equals(getParaId())) {
+            return;
+        }
+        CTP[] array = ctComment.getPArray();
+        for (CTP ctp : array) {
+            try (XmlCursor cursor = ctp.newCursor()) {
+                if (paraId.equals(cursor.getAttributeText(PARA_ID))) {
+                    cursor.removeAttribute(PARA_ID);
+                }
+            }
+        }
+        if (array.length > 0) {
+            setParaId(array[array.length - 1], paraId);
+        }
+    }
+
+    private void setParaId(CTP ctp, String paraId) {
+        try (XmlCursor cursor = ctp.newCursor()) {
+            cursor.setAttributeText(PARA_ID, paraId);
+        }
+        comments.paraIdsChanged();
     }
 
     private CTCommentEx getCommentEx() {

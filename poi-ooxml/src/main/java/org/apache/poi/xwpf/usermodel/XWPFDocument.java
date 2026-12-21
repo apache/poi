@@ -1105,6 +1105,55 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
     }
 
     /**
+     * Creates the part that says which comment a comment replies to and whether it is resolved,
+     * if the document does not have it.
+     *
+     * @return the comments extended part
+     * @see XWPFComment#createReply(java.math.BigInteger)
+     * @see XWPFComment#setResolved(boolean)
+     * @since 6.1.0
+     */
+    public XWPFCommentsExtended createCommentsExtended() {
+        if (commentsExtended == null) {
+            commentsExtended = (XWPFCommentsExtended)
+                    createRelationship(XWPFRelation.COMMENTS_EXTENDED, XWPFFactory.getInstance());
+        }
+        return commentsExtended;
+    }
+
+    /**
+     * Creates the part that holds the durable ids of the comments, if the document does not
+     * have it.
+     *
+     * @return the comments ids part
+     * @see XWPFComment#setDateUtc(java.util.Calendar)
+     * @since 6.1.0
+     */
+    public XWPFCommentsIds createCommentsIds() {
+        if (commentsIds == null) {
+            commentsIds = (XWPFCommentsIds)
+                    createRelationship(XWPFRelation.COMMENTS_IDS, XWPFFactory.getInstance());
+        }
+        return commentsIds;
+    }
+
+    /**
+     * Creates the part that holds the UTC dates of the comments, if the document does not
+     * have it.
+     *
+     * @return the comments extensible part
+     * @see XWPFComment#setDateUtc(java.util.Calendar)
+     * @since 6.1.0
+     */
+    public XWPFCommentsExtensible createCommentsExtensible() {
+        if (commentsExtensible == null) {
+            commentsExtensible = (XWPFCommentsExtensible)
+                    createRelationship(XWPFRelation.COMMENTS_EXTENSIBLE, XWPFFactory.getInstance());
+        }
+        return commentsExtensible;
+    }
+
+    /**
      * Creates an empty numbering if one does not already exist and sets the numbering member
      *
      * @return numbering

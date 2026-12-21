@@ -129,4 +129,36 @@ public class XWPFCommentsExtensible extends POIXMLDocumentPart {
         return entries.get(durableId.toUpperCase(Locale.ROOT));
     }
 
+
+    /**
+     * Adds an entry for the comment with the given durable id.
+     */
+    CTCommentExtensible addCommentExtensible(String durableId) {
+        if (ctCommentsExtensible == null) {
+            throw new IllegalStateException(getPackagePart().getPartName() + " could not be parsed, so it cannot be changed");
+        }
+        // the entries come before the extension list
+        CTCommentExtensible entry = ctCommentsExtensible.insertNewCommentExtensible(
+                ctCommentsExtensible.sizeOfCommentExtensibleArray());
+        entry.xsetDurableId(XWPFCommentsExtended.hex(durableId));
+        entries = null;
+        return entry;
+    }
+
+    /**
+     * Removes the entries for the given durable id.
+     */
+    void removeCommentExtensible(String durableId) {
+        if (durableId == null || ctCommentsExtensible == null) {
+            return;
+        }
+        String key = durableId.toUpperCase(Locale.ROOT);
+        CTCommentExtensible[] array = ctCommentsExtensible.getCommentExtensibleArray();
+        for (int i = array.length - 1; i >= 0; i--) {
+            if (key.equals(XWPFCommentsExtended.key(array[i].xgetDurableId()))) {
+                ctCommentsExtensible.removeCommentExtensible(i);
+            }
+        }
+        entries = null;
+    }
 }

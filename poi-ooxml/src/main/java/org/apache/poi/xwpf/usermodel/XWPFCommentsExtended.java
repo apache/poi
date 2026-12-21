@@ -131,6 +131,52 @@ public class XWPFCommentsExtended extends POIXMLDocumentPart {
     }
 
     /**
+     * Adds an entry for the comment whose last paragraph has the given {@code w14:paraId}.
+     */
+    CTCommentEx addCommentEx(String paraId) {
+        CTCommentEx entry = requireBean().addNewCommentEx();
+        entry.xsetParaId(hex(paraId));
+        entries = null;
+        return entry;
+    }
+
+    /**
+     * Removes the entries for the given {@code w14:paraId}. The entries of the replies to
+     * that comment stay, and no longer say what they reply to.
+     */
+    void removeCommentEx(String paraId) {
+        if (paraId == null || ctCommentsEx == null) {
+            return;
+        }
+        String key = paraId.toUpperCase(Locale.ROOT);
+        CTCommentEx[] array = ctCommentsEx.getCommentExArray();
+        for (int i = array.length - 1; i >= 0; i--) {
+            if (key.equals(key(array[i].xgetParaId()))) {
+                ctCommentsEx.removeCommentEx(i);
+            } else if (key.equals(key(array[i].xgetParaIdParent()))) {
+                array[i].unsetParaIdParent();
+            }
+        }
+        entries = null;
+    }
+
+    private CTCommentsEx requireBean() {
+        if (ctCommentsEx == null) {
+            throw new IllegalStateException(getPackagePart().getPartName() + " could not be parsed, so it cannot be changed");
+        }
+        return ctCommentsEx;
+    }
+
+    /**
+     * @return the hexadecimal number as an XML value
+     */
+    static STLongHexNumber hex(String value) {
+        STLongHexNumber number = STLongHexNumber.Factory.newInstance();
+        number.setStringValue(value);
+        return number;
+    }
+
+    /**
      * @return the hexadecimal number as it is compared, or {@code null} if there is none
      */
     static String key(STLongHexNumber number) {
