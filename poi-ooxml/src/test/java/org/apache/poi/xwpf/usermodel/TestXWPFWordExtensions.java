@@ -275,6 +275,44 @@ class TestXWPFWordExtensions {
         }
     }
 
+    /**
+     * A document that POI wrote with all of it, which Word for the web has changed and saved:
+     * Word keeps the attributes and elements, here with other runs and ids than they were written with.
+     */
+    @Test
+    void testDocumentSavedByWord() throws IOException {
+        try (XWPFDocument doc = XWPFTestDataSamples.openSampleDocument("word-extensions-saved-by-word.docx")) {
+            List<XWPFParagraph> paragraphs = doc.getParagraphs();
+            CTP changes = paragraphs.get(0).getCTP();
+            assertUtc(2026, Calendar.DECEMBER, 21, 18, 30, 0, 0, XWPFWordExtensions.getDateUtc(changes.getInsArray(0)));
+            assertUtc(2026, Calendar.DECEMBER, 21, 18, 31, 0, 0, XWPFWordExtensions.getDateUtc(changes.getDelArray(0)));
+
+            // Word has put the second symbol in a run of its own
+            List<XWPFRun> runs = paragraphs.get(1).getRuns();
+            assertEquals(3, runs.size());
+            CTSymEx emoji = runs.get(0).getSymExList().get(0);
+            assertEquals("Segoe UI Emoji", emoji.getFont());
+            assertEquals(new String(Character.toChars(0x1F600)), XWPFWordExtensions.getCharacter(emoji));
+            CTSymEx math = runs.get(1).getSymExList().get(0);
+            assertEquals("Cambria Math", math.getFont());
+            assertEquals(new String(Character.toChars(0x1D7D8)), XWPFWordExtensions.getCharacter(math));
+            assertTrue(runs.get(2).getSymExList().isEmpty());
+            assertEquals("Symbols: [] []", paragraphs.get(1).getText());
+
+            XWPFSDT control = assertInstanceOf(XWPFSDT.class, doc.getBodyElements().get(2));
+            assertEquals("Locked control", control.getTitle());
+            assertEquals("mXbGzA==", control.getStoreItemChecksum());
+            assertEquals(Boolean.TRUE, control.getFormattingAllowed());
+
+            XWPFComment comment = doc.getComments()[0];
+            assertEquals("Carol Commenter", comment.getAuthor());
+            assertUtc(2026, Calendar.DECEMBER, 21, 18, 10, 0, 0, comment.getDateUtc());
+            assertNotNull(comment.getCommentEntityInfo());
+            assertEquals(Long.valueOf(0), comment.getEntityType());
+            assertEquals("Commented text. Edited in Word.", paragraphs.get(2).getText());
+        }
+    }
+
     @Test
     void testDocumentWithoutExtensions() throws IOException {
         try (XWPFDocument doc = XWPFTestDataSamples.openSampleDocument("comment.docx")) {
