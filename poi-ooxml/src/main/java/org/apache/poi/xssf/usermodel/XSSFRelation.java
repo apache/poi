@@ -253,6 +253,30 @@ public final class XSSFRelation extends POIXMLRelation {
         CommentsTable::new, CommentsTable::new
     );
 
+    /**
+     * The threaded comments of a sheet
+     *
+     * @since 6.1.0
+     */
+    public static final XSSFRelation THREADED_COMMENTS = new XSSFRelation(
+        "application/vnd.ms-excel.threadedcomments+xml",
+        "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment",
+        "/xl/threadedComments/threadedComment#.xml",
+        XSSFThreadedComments::new, XSSFThreadedComments::new
+    );
+
+    /**
+     * The people who wrote the threaded comments of a workbook
+     *
+     * @since 6.1.0
+     */
+    public static final XSSFRelation PERSONS = new XSSFRelation(
+        "application/vnd.ms-excel.person+xml",
+        "http://schemas.microsoft.com/office/2017/10/relationships/person",
+        "/xl/persons/person.xml",
+        XSSFPersons::new, XSSFPersons::new
+    );
+
     public static final XSSFRelation SHEET_HYPERLINKS = new XSSFRelation(
         null,
         PackageRelationshipTypes.HYPERLINK_PART,

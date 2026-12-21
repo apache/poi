@@ -171,6 +171,11 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
     private CalculationChain calcChain;
 
     /**
+     * The people who wrote the threaded comments, if the workbook has the part
+     */
+    private XSSFPersons persons;
+
+    /**
      * External Links, for referencing names or cells in other workbooks.
      */
     private List<ExternalLinksTable> externalLinks;
@@ -441,6 +446,8 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
                     this.calcChain = calculationChain;
                 } else if(p instanceof MapInfo info) {
                     this.mapInfo = info;
+                } else if(p instanceof XSSFPersons xssfPersons) {
+                    this.persons = xssfPersons;
                 } else if (p instanceof XSSFSheet xssfSheet) {
                     shIdMap.put(rp.getRelationship().getId(), xssfSheet);
                 } else if (p instanceof ExternalLinksTable externalLinksTable) {
@@ -2231,6 +2238,17 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
             int sheetId = Math.toIntExact(cell.getSheet().sheet.getSheetId());
             calcChain.removeItem(sheetId, cell.getReference());
         }
+    }
+
+    /**
+     * Gets the people who wrote the threaded comments of the workbook.
+     *
+     * @return the persons part, or {@code null} if the workbook has none
+     * @see XSSFSheet#getThreadedComments()
+     * @since 6.1.0
+     */
+    public XSSFPersons getPersons() {
+        return persons;
     }
 
     /**

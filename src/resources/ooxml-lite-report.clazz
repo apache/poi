@@ -2655,3 +2655,15 @@ com/microsoft/schemas/office/word/x2016/wordml/cid/CTCommentId
 com/microsoft/schemas/office/word/x2016/wordml/cid/impl/CTCommentIdImpl
 com/microsoft/schemas/office/word/x2018/wordml/cex/impl/CTCommentExtensibleImpl
 com/microsoft/schemas/office/word/x2018/wordml/cex/CTCommentExtensible
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/PersonListDocument
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/impl/PersonListDocumentImpl
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/impl/CTPersonListImpl
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/CTPersonList
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/ThreadedCommentsDocument
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/impl/ThreadedCommentsDocumentImpl
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/impl/CTThreadedCommentsImpl
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/CTThreadedComments
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/impl/CTThreadedCommentImpl
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/CTThreadedComment
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/CTPerson
+com/microsoft/schemas/office/spreadsheetml/x2018/threadedcomments/impl/CTPersonImpl

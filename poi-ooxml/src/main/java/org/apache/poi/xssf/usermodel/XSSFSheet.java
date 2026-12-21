@@ -95,6 +95,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     private List<XSSFHyperlink> hyperlinks;
     private ColumnHelper columnHelper;
     private Comments sheetComments;
+    private XSSFThreadedComments threadedComments;
     /**
      * cache of master shared formulas in this sheet.
      * Master shared formula is the first formula in a group of shared formulas is saved in the f element.
@@ -168,6 +169,10 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             if(p instanceof Comments comments) {
                 sheetComments = comments;
                 sheetComments.setSheet(this);
+            }
+            if(p instanceof XSSFThreadedComments threaded) {
+                threadedComments = threaded;
+                threadedComments.setSheet(this);
             }
             if(p instanceof XSSFTable table) {
                 tables.put( rp.getRelationship().getId(), table );
@@ -3901,6 +3906,19 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         final int sz = views.sizeOfSheetViewArray();
         assert(sz > 0 || !create);
         return (sz == 0) ? null : views.getSheetViewArray(sz - 1);
+    }
+
+    /**
+     * Gets the threaded comments of the sheet: the comments as Excel 365 shows them, with
+     * their replies, their authors and whether they are resolved. The comment that
+     * {@link #getCellComment(CellAddress)} returns for a cell with a thread is the one that
+     * stands for the thread in applications that do not know threaded comments.
+     *
+     * @return the threaded comments part, or {@code null} if the sheet has none
+     * @since 6.1.0
+     */
+    public XSSFThreadedComments getThreadedComments() {
+        return threadedComments;
     }
 
     /**
