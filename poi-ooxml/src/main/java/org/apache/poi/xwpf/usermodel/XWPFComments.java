@@ -25,6 +25,7 @@ import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.Internal;
+import org.apache.poi.util.RandomSingleton;
 import org.apache.poi.util.Removal;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlOptions;
@@ -366,6 +367,10 @@ public class XWPFComments extends POIXMLDocumentPart {
      * comment referred to are removed as well, in the same way as with
      * {@link XWPFDocument#removeBodyElement(int, boolean)}. The references to the comment in the
      * document are left alone.
+     * <p>
+     * What the other comment parts of the document have for the comment is removed with it:
+     * its resolved state, its durable id and its UTC date. The replies to the comment are not
+     * removed, they become comments that reply to nothing.
      *
      * @param pos Array position of the comment to be removed
      * @param removeUnusedParts whether to remove the relations and parts only the comment used
@@ -374,19 +379,62 @@ public class XWPFComments extends POIXMLDocumentPart {
      */
     public boolean removeComment(int pos, boolean removeUnusedParts) {
         if (pos >= 0 && pos < ctComments.sizeOfCommentArray()) {
-            XWPFRemovedContent removed = XWPFRemovedContent.of(comments.get(pos), removeUnusedParts);
+            XWPFComment comment = comments.get(pos);
+            String paraId = comment.getParaId();
+            XWPFRemovedContent removed = XWPFRemovedContent.of(comment, removeUnusedParts);
             if (removed != null) {
                 removed.collect(ctComments.getCommentArray(pos));
             }
             comments.remove(pos);
             paraIdsChanged();
             ctComments.removeComment(pos);
+            removeEntries(paraId);
             if (removed != null) {
                 removed.release();
             }
             return true;
         }
         return false;
+    }
+
+    /**
+     * Removes what the other comment parts of the document have for a removed comment, unless
+     * a comment that is left has the same paragraph id
+     */
+    private void removeEntries(String paraId) {
+        XWPFDocument doc = getXWPFDocument();
+        if (paraId == null || doc == null || getCommentByParaId(paraId) != null) {
+            return;
+        }
+        if (doc.getDocCommentsExtended() != null) {
+            doc.getDocCommentsExtended().removeCommentEx(paraId);
+        }
+        if (doc.getDocCommentsIds() != null) {
+            for (String durableId : doc.getDocCommentsIds().removeCommentId(paraId)) {
+                if (doc.getDocCommentsExtensible() != null) {
+                    doc.getDocCommentsExtensible().removeCommentExtensible(durableId);
+                }
+            }
+        }
+    }
+
+    /**
+     * @return a paragraph id that no comment has, 8 hexadecimal digits
+     */
+    String newParaId() {
+        String id;
+        do {
+            id = newId();
+        } while (getCommentByParaId(id) != null);
+        return id;
+    }
+
+    /**
+     * @return a random id as the comment parts take it: 8 hexadecimal digits, more than 0
+     *         and less than 0x7FFFFFFF
+     */
+    static String newId() {
+        return String.format(Locale.ROOT, "%08X", 1 + RandomSingleton.getInstance().nextInt(0x7FFFFFFE));
     }
 
     /**

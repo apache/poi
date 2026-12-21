@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -178,15 +179,28 @@ class TestXWPFCommentExtensionParts {
             assertSame(comment, comments.getCommentByParaId("7AD47A87"));
             assertEquals("2450BF26", comment.getDurableId());
 
-            // the last paragraph is the one that counts
+            // the id stays with the comment, on its last paragraph
             XWPFParagraph added = comment.createParagraph();
-            assertNull(comment.getParaId());
-            assertNull(comments.getCommentByParaId("7AD47A87"));
-            assertNull(comment.getDurableId());
-            assertNull(comment.getDateUtc());
+            assertEquals(3, comment.getParagraphs().size());
+            assertEquals("7AD47A87", comment.getParaId());
+            assertEquals("7AD47A87", paraId(added));
+            assertNull(paraId(comment.getParagraphs().get(1)));
+            assertSame(comment, comments.getCommentByParaId("7AD47A87"));
+            assertEquals("2450BF26", comment.getDurableId());
 
             comment.removeParagraph(added);
+            assertEquals("7AD47A87", paraId(comment.getParagraphs().get(1)));
             assertSame(comment, comments.getCommentByParaId("7AD47A87"));
+
+            // a paragraph that is not the last does not change the id
+            comment.removeParagraph(comment.getParagraphs().get(0));
+            assertEquals("7AD47A87", comment.getParaId());
+            try (XmlCursor cursor = comment.getParagraphs().get(0).getCTP().newCursor()) {
+                assertNotNull(comment.insertNewParagraph(cursor));
+            }
+            assertEquals(2, comment.getParagraphs().size());
+            assertNull(paraId(comment.getParagraphs().get(0)));
+            assertEquals("7AD47A87", comment.getParaId());
 
             // a change made in the XML is seen as well
             setParaId(comment.getParagraphs().get(1), "0000000A");
@@ -235,22 +249,7 @@ class TestXWPFCommentExtensionParts {
 
     @Test
     void partsThatCannotBeParsedAreLeftAlone() throws Exception {
-        byte[] broken = "<w15:commentsEx".getBytes(StandardCharsets.UTF_8);
-        String[] names = {"/word/commentsExtended.xml", "/word/commentsIds.xml", "/word/commentsExtensible.xml"};
-
-        UnsynchronizedByteArrayOutputStream bytes = UnsynchronizedByteArrayOutputStream.builder().get();
-        try (InputStream is = POIDataSamples.getDocumentInstance().openResourceAsStream("testComment.docx");
-             OPCPackage pkg = OPCPackage.open(is)) {
-            for (String name : names) {
-                PackagePart part = pkg.getPart(PackagingURIHelper.createPartName(name));
-                try (OutputStream out = part.getOutputStream()) {
-                    out.write(broken);
-                }
-            }
-            pkg.save(bytes);
-        }
-
-        try (XWPFDocument doc = new XWPFDocument(bytes.toInputStream())) {
+        try (XWPFDocument doc = new XWPFDocument(brokenParts().toInputStream())) {
             assertNull(doc.getDocCommentsExtended().getCtCommentsEx());
             assertNull(doc.getDocCommentsIds().getCtCommentsIds());
             assertNull(doc.getDocCommentsExtensible().getCtCommentsExtensible());
@@ -264,13 +263,239 @@ class TestXWPFCommentExtensionParts {
             assertNull(comment.getDateUtc());
 
             try (XWPFDocument docIn = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
-                for (String name : names) {
+                for (String name : BROKEN_NAMES) {
                     PackagePart part = docIn.getPackage().getPart(PackagingURIHelper.createPartName(name));
                     try (InputStream is = part.getInputStream()) {
-                        assertArrayEquals(broken, IOUtils.toByteArray(is), name);
+                        assertArrayEquals(BROKEN, IOUtils.toByteArray(is), name);
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    void createRepliesAndResolve() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFComments comments = doc.createComments();
+            XWPFComment first = comments.createComment(BigInteger.ZERO);
+            first.createParagraph().createRun().setText("a question");
+            XWPFComment other = comments.createComment(BigInteger.valueOf(5));
+            other.createParagraph().createRun().setText("something else");
+            assertNull(doc.getDocCommentsExtended());
+            assertNull(first.getParaId());
+
+            XWPFComment reply1 = first.createReply(BigInteger.ONE);
+            assertNotNull(doc.getDocCommentsExtended());
+            assertEquals(1, reply1.getParagraphs().size());
+            reply1.getParagraphArray(0).createRun().setText("an answer");
+            // a reply to a reply is a reply to the first comment
+            XWPFComment reply2 = reply1.createReply(BigInteger.valueOf(2));
+            reply2.getParagraphArray(0).createRun().setText("thanks");
+            // text in a paragraph that is added does not lose the reply
+            reply2.createParagraph().createRun().setText("really");
+
+            for (XWPFComment comment : Arrays.asList(first, reply1, reply2)) {
+                String paraId = comment.getParaId();
+                assertTrue(paraId.matches("[0-9A-F]{8}"), paraId);
+                long value = Long.parseLong(paraId, 16);
+                assertTrue(value > 0 && value < 0x7FFFFFFFL, paraId);
+                assertSame(comment, comments.getCommentByParaId(paraId));
+            }
+            assertSame(first, reply1.getParentComment());
+            assertSame(first, reply2.getParentComment());
+            assertEquals(Arrays.asList(reply1, reply2), first.getReplies());
+            assertFalse(first.isResolved());
+            assertNull(other.getParaId());
+
+            // resolving is for the thread, from any comment in it
+            reply1.setResolved(true);
+            assertTrue(first.isResolved());
+            assertTrue(reply1.isResolved());
+            assertTrue(reply2.isResolved());
+            assertFalse(other.isResolved());
+            // a reply to a resolved thread is resolved
+            XWPFComment reply3 = first.createReply(BigInteger.valueOf(3));
+            assertTrue(reply3.isResolved());
+
+            other.setResolved(true);
+            other.setResolved(false);
+            assertNotNull(other.getParaId());
+            assertFalse(other.isResolved());
+            assertEquals(5, doc.getDocCommentsExtended().getCtCommentsEx().sizeOfCommentExArray());
+
+            try (XWPFDocument docIn = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                XWPFComment[] read = docIn.getComments();
+                assertEquals(5, read.length);
+                assertEquals("0", read[0].getId());
+                assertEquals(Arrays.asList(read[2], read[3], read[4]), read[0].getReplies());
+                assertEquals("an answer", read[2].getText());
+                assertEquals("thanks\nreally", read[3].getText());
+                assertSame(read[0], read[3].getParentComment());
+                assertTrue(read[0].isResolved());
+                assertTrue(read[2].isResolved());
+                assertTrue(read[3].isResolved());
+                assertTrue(read[4].isResolved());
+                assertFalse(read[1].isResolved());
+                assertNull(read[1].getParentComment());
+
+                // the thread is opened again
+                read[0].setResolved(false);
+                assertFalse(read[3].isResolved());
+                assertFalse(read[0].isResolved());
+                assertFalse(read[4].isResolved());
+            }
+        }
+    }
+
+    @Test
+    void setDateUtc() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFComment comment = doc.createComments().createComment(BigInteger.ZERO);
+            assertNull(comment.getDateUtc());
+            comment.setDateUtc(null);
+            assertNull(comment.getDurableId());
+            assertNull(doc.getDocCommentsExtensible());
+
+            // 11:30 in a time zone two hours ahead of UTC
+            Calendar date = LocaleUtil.getLocaleCalendar(TimeZone.getTimeZone("GMT+02:00"));
+            date.setTimeInMillis(utc(2026, Calendar.DECEMBER, 21, 9, 30));
+            comment.setDateUtc(date);
+            assertNotNull(doc.getDocCommentsIds());
+            assertNotNull(doc.getDocCommentsExtensible());
+            String durableId = comment.getDurableId();
+            assertTrue(durableId.matches("[0-9A-F]{8}"), durableId);
+            assertEquals(date.getTimeInMillis(), comment.getDateUtc().getTimeInMillis());
+            assertEquals("2026-12-21T09:30:00Z", doc.getDocCommentsExtensible()
+                    .getCommentExtensible(durableId).xgetDateUtc().getStringValue());
+
+            // the durable id is kept when the date is set again
+            date.add(Calendar.HOUR, 1);
+            comment.setDateUtc(date);
+            assertEquals(durableId, comment.getDurableId());
+            assertEquals(1, doc.getDocCommentsIds().getCtCommentsIds().sizeOfCommentIdArray());
+            assertEquals(1, doc.getDocCommentsExtensible().getCtCommentsExtensible().sizeOfCommentExtensibleArray());
+
+            try (XWPFDocument docIn = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                XWPFComment read = docIn.getComments()[0];
+                assertEquals(durableId, read.getDurableId());
+                assertEquals(date.getTimeInMillis(), read.getDateUtc().getTimeInMillis());
+
+                read.setDateUtc(null);
+                assertNull(read.getDateUtc());
+                assertEquals(durableId, read.getDurableId());
+            }
+        }
+    }
+
+    @Test
+    void setDateUtcInDocumentWrittenByWord() throws IOException {
+        try (XWPFDocument doc = XWPFTestDataSamples.openSampleDocument("testComment.docx")) {
+            XWPFComment comment = doc.getComments()[0];
+            Calendar date = LocaleUtil.getLocaleCalendar(TimeZone.getTimeZone("UTC"));
+            date.setTimeInMillis(utc(2026, Calendar.DECEMBER, 21, 9, 30));
+            comment.setDateUtc(date);
+            comment.setResolved(true);
+
+            try (XWPFDocument docIn = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                XWPFComment read = docIn.getComments()[0];
+                assertEquals("7AD47A87", read.getParaId());
+                assertEquals("2450BF26", read.getDurableId());
+                assertEquals(date.getTimeInMillis(), read.getDateUtc().getTimeInMillis());
+                assertTrue(read.isResolved());
+                assertEquals(1, docIn.getDocCommentsExtended().getCtCommentsEx().sizeOfCommentExArray());
+                assertEquals(1, docIn.getDocCommentsIds().getCtCommentsIds().sizeOfCommentIdArray());
+                assertEquals(1, docIn.getDocCommentsExtensible().getCtCommentsExtensible().sizeOfCommentExtensibleArray());
+            }
+        }
+    }
+
+    @Test
+    void removedCommentLeavesNoEntries() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFComments comments = doc.createComments();
+            XWPFComment first = comments.createComment(BigInteger.ZERO);
+            XWPFComment reply1 = first.createReply(BigInteger.ONE);
+            XWPFComment reply2 = first.createReply(BigInteger.valueOf(2));
+            Calendar date = LocaleUtil.getLocaleCalendar(TimeZone.getTimeZone("UTC"));
+            for (XWPFComment comment : comments.getComments()) {
+                comment.setDateUtc(date);
+            }
+            String kept = reply2.getDurableId();
+
+            // a reply
+            String removed = reply1.getParaId();
+            assertTrue(comments.removeComment(1));
+            assertEquals(Collections.singletonList(reply2), first.getReplies());
+            assertEquals(2, doc.getDocCommentsExtended().getCtCommentsEx().sizeOfCommentExArray());
+            assertEquals(2, doc.getDocCommentsIds().getCtCommentsIds().sizeOfCommentIdArray());
+            assertEquals(2, doc.getDocCommentsExtensible().getCtCommentsExtensible().sizeOfCommentExtensibleArray());
+            assertNull(doc.getDocCommentsExtended().getCommentEx(removed));
+
+            // the comment replied to: the reply stays and replies to nothing
+            assertTrue(comments.removeComment(0));
+            assertNull(reply2.getParentComment());
+            CTCommentEx commentEx = doc.getDocCommentsExtended().getCtCommentsEx().getCommentExArray(0);
+            assertFalse(commentEx.isSetParaIdParent());
+            assertEquals(1, doc.getDocCommentsExtended().getCtCommentsEx().sizeOfCommentExArray());
+            assertEquals(1, doc.getDocCommentsIds().getCtCommentsIds().sizeOfCommentIdArray());
+            assertEquals(1, doc.getDocCommentsExtensible().getCtCommentsExtensible().sizeOfCommentExtensibleArray());
+            assertEquals(kept, reply2.getDurableId());
+            assertNotNull(reply2.getDateUtc());
+        }
+    }
+
+    @Test
+    void removeCommentOfDocumentWrittenByWord() throws IOException {
+        try (XWPFDocument doc = XWPFTestDataSamples.openSampleDocument("testComment.docx")) {
+            assertTrue(doc.getDocComments().removeComment(0));
+            try (XWPFDocument docIn = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertEquals(0, docIn.getComments().length);
+                assertEquals(0, docIn.getDocCommentsExtended().getCtCommentsEx().sizeOfCommentExArray());
+                assertEquals(0, docIn.getDocCommentsIds().getCtCommentsIds().sizeOfCommentIdArray());
+                assertEquals(0, docIn.getDocCommentsExtensible().getCtCommentsExtensible().sizeOfCommentExtensibleArray());
+            }
+        }
+    }
+
+    @Test
+    void partsThatCannotBeParsedCannotBeChanged() throws Exception {
+        try (XWPFDocument doc = new XWPFDocument(brokenParts().toInputStream())) {
+            XWPFComment comment = doc.getComments()[0];
+            assertThrows(IllegalStateException.class, () -> comment.setResolved(true));
+            assertThrows(IllegalStateException.class, () -> comment.createReply(BigInteger.ONE));
+            assertThrows(IllegalStateException.class,
+                    () -> comment.setDateUtc(LocaleUtil.getLocaleCalendar(TimeZone.getTimeZone("UTC"))));
+            assertEquals(1, doc.getComments().length);
+            // removing a comment leaves them as they are
+            assertTrue(doc.getDocComments().removeComment(0));
+        }
+    }
+
+    private static final byte[] BROKEN = "<w15:commentsEx".getBytes(StandardCharsets.UTF_8);
+    private static final String[] BROKEN_NAMES =
+            {"/word/commentsExtended.xml", "/word/commentsIds.xml", "/word/commentsExtensible.xml"};
+
+    /**
+     * @return testComment.docx with comment parts that are not XML
+     */
+    private static UnsynchronizedByteArrayOutputStream brokenParts() throws Exception {
+        UnsynchronizedByteArrayOutputStream bytes = UnsynchronizedByteArrayOutputStream.builder().get();
+        try (InputStream is = POIDataSamples.getDocumentInstance().openResourceAsStream("testComment.docx");
+             OPCPackage pkg = OPCPackage.open(is)) {
+            for (String name : BROKEN_NAMES) {
+                PackagePart part = pkg.getPart(PackagingURIHelper.createPartName(name));
+                try (OutputStream out = part.getOutputStream()) {
+                    out.write(BROKEN);
+                }
+            }
+            pkg.save(bytes);
+        }
+        return bytes;
+    }
+
+    private static String paraId(XWPFParagraph paragraph) {
+        try (XmlCursor cursor = paragraph.getCTP().newCursor()) {
+            return cursor.getAttributeText(PARA_ID);
         }
     }
 

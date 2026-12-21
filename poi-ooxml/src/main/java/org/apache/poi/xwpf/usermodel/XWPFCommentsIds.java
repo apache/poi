@@ -22,7 +22,9 @@ import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -130,4 +132,44 @@ public class XWPFCommentsIds extends POIXMLDocumentPart {
         return entries.get(paraId.toUpperCase(Locale.ROOT));
     }
 
+
+    /**
+     * Adds an entry that gives the comment whose last paragraph has the given
+     * {@code w14:paraId} the given durable id.
+     */
+    CTCommentId addCommentId(String paraId, String durableId) {
+        if (ctCommentsIds == null) {
+            throw new IllegalStateException(getPackagePart().getPartName() + " could not be parsed, so it cannot be changed");
+        }
+        CTCommentId entry = ctCommentsIds.addNewCommentId();
+        entry.xsetParaId(XWPFCommentsExtended.hex(paraId));
+        entry.xsetDurableId(XWPFCommentsExtended.hex(durableId));
+        entries = null;
+        return entry;
+    }
+
+    /**
+     * Removes the entries for the given {@code w14:paraId}.
+     *
+     * @return the durable ids of the removed entries, in upper case
+     */
+    List<String> removeCommentId(String paraId) {
+        List<String> durableIds = new ArrayList<>();
+        if (paraId == null || ctCommentsIds == null) {
+            return durableIds;
+        }
+        String key = paraId.toUpperCase(Locale.ROOT);
+        CTCommentId[] array = ctCommentsIds.getCommentIdArray();
+        for (int i = array.length - 1; i >= 0; i--) {
+            if (key.equals(XWPFCommentsExtended.key(array[i].xgetParaId()))) {
+                String durableId = XWPFCommentsExtended.key(array[i].xgetDurableId());
+                if (durableId != null) {
+                    durableIds.add(durableId);
+                }
+                ctCommentsIds.removeCommentId(i);
+            }
+        }
+        entries = null;
+        return durableIds;
+    }
 }
