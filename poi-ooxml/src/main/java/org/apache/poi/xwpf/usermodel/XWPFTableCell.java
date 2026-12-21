@@ -506,7 +506,7 @@ public class XWPFTableCell implements IBody, ICell {
      * Set the text of the cell to the passed string, replacing previous content. Up until POI 5.2.3, this method appended the text, which is now done
      * by {@link XWPFTableCell#appendText(String)}.
      *
-     * @param text The text to replace the cell content with
+     * @param text The text to replace the cell content with; {@code null} is written as an empty text
      */
     public void setText(String text) {
         XWPFParagraph par = paragraphs.isEmpty() ? addParagraph() : paragraphs.get(0);

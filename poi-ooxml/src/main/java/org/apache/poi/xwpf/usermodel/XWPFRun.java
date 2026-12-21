@@ -453,19 +453,24 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
     }
 
     /**
-     * Sets the text of this text run
+     * Adds a text to the end of this text run.
      *
-     * @param value the literal text which shall be displayed in the document
+     * @param value the literal text which shall be displayed in the document;
+     *              {@code null} is written as an empty text
      */
     public void setText(String value) {
         setText(value, run.sizeOfTArray());
     }
 
     /**
-     * Sets the text of this text run in the
+     * Sets the text at the given position in the text array of this text run. The text at
+     * that position is replaced; if the position is the size of the array, or negative, a
+     * text is added to the end of the run.
      *
-     * @param value the literal text which shall be displayed in the document
-     * @param pos   - position in the text array (NB: 0 based)
+     * @param value the literal text which shall be displayed in the document;
+     *              {@code null} is written as an empty text
+     * @param pos   position in the text array (NB: 0 based)
+     * @throws ArrayIndexOutOfBoundsException if the position is past the size of the text array
      */
     public void setText(String value, int pos) {
         if (pos > run.sizeOfTArray()) {
