@@ -122,6 +122,26 @@ class TestXWPFRun {
     }
 
     @Test
+    void testSetNullText() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            doc.createParagraph().createRun().setText(null);
+            XWPFRun replaced = doc.createParagraph().createRun();
+            replaced.setText("TEST STRING");
+            replaced.setText(null, 0);
+            doc.createTable(1, 1).getRow(0).getCell(0).setText(null);
+
+            // w:t isn't nillable, so null must be written as an empty text, not as xsi:nil
+            assertThat(doc.getDocument().xmlText(), not(containsString("nil")));
+            try (XWPFDocument back = writeOutAndReadBack(doc)) {
+                List<XWPFParagraph> paragraphs = back.getParagraphs();
+                assertEquals("", paragraphs.get(0).getRuns().get(0).getText(0));
+                assertEquals("", paragraphs.get(1).getRuns().get(0).getText(0));
+                assertEquals("", back.getTables().get(0).getRow(0).getCell(0).getText());
+            }
+        }
+    }
+
+    @Test
     void testGetTextWithNoBreakHyphen() {
         ctRun.addNewT().setStringValue("TEST STRING 1");
         ctRun.addNewInstrText().setStringValue("InstrText");
