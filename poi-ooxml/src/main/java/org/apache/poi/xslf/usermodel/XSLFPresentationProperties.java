@@ -152,6 +152,67 @@ public class XSLFPresentationProperties extends POIXMLDocumentPart {
         return showPr == null || showPr.getUseTimings();
     }
 
+    /**
+     * @param showType how the slide show is shown
+     * @since 6.1.0
+     */
+    public void setShowType(ShowType showType) {
+        CTShowProperties showPr = getOrAddShowPr();
+        if (showPr.isSetPresent()) {
+            showPr.unsetPresent();
+        }
+        if (showPr.isSetBrowse()) {
+            showPr.unsetBrowse();
+        }
+        if (showPr.isSetKiosk()) {
+            showPr.unsetKiosk();
+        }
+        switch (showType) {
+            case BROWSE -> showPr.addNewBrowse();
+            case KIOSK -> showPr.addNewKiosk();
+            default -> showPr.addNewPresent();
+        }
+    }
+
+    /**
+     * @param loop whether the slide show starts again after the last slide
+     * @since 6.1.0
+     */
+    public void setLoop(boolean loop) {
+        getOrAddShowPr().setLoop(loop);
+    }
+
+    /**
+     * @param showNarration whether the slide show plays the recorded narration
+     * @since 6.1.0
+     */
+    public void setShowNarration(boolean showNarration) {
+        getOrAddShowPr().setShowNarration(showNarration);
+    }
+
+    /**
+     * @param showAnimation whether the slide show plays animations
+     * @since 6.1.0
+     */
+    public void setShowAnimation(boolean showAnimation) {
+        getOrAddShowPr().setShowAnimation(showAnimation);
+    }
+
+    /**
+     * @param useTimings whether the slide show advances with the timings of the slides
+     * @since 6.1.0
+     */
+    public void setUseTimings(boolean useTimings) {
+        getOrAddShowPr().setUseTimings(useTimings);
+    }
+
+    private CTShowProperties getOrAddShowPr() {
+        if (bean == null) {
+            throw new IllegalStateException("the presentation properties part could not be parsed");
+        }
+        return bean.isSetShowPr() ? bean.getShowPr() : bean.addNewShowPr();
+    }
+
     private CTShowProperties getShowPr() {
         return bean != null && bean.isSetShowPr() ? bean.getShowPr() : null;
     }

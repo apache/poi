@@ -19,6 +19,10 @@ package org.apache.poi.xslf.usermodel;
 
 import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
 
+import org.apache.poi.util.LocaleUtil;
+import org.apache.xmlbeans.XmlOptions;
+import javax.xml.namespace.QName;
+import java.io.OutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -63,6 +67,37 @@ public class XSLFCommentAuthors extends POIXMLDocumentPart {
        return _authors;
     }
     
+    /**
+     * Gets the author with a name, adding the author if the presentation does not have one of
+     * that name.
+     *
+     * @param name the name of the author
+     * @return the author
+     * @since 6.1.0
+     */
+    public CTCommentAuthor getOrCreateAuthor(String name) {
+        if (name == null) {
+            throw new IllegalArgumentException("author must not be null");
+        }
+        long maxId = -1;
+        for (CTCommentAuthor author : _authors.getCmAuthorArray()) {
+            maxId = Math.max(author.getId(), maxId);
+            if (name.equals(author.getName())) {
+                return author;
+            }
+        }
+        CTCommentAuthor author = _authors.addNewCmAuthor();
+        author.setId(maxId + 1);
+        author.setName(name);
+        // (?<!\s) only lets a match start at the beginning of a whitespace run, which is where the
+        // leftmost match starts anyway - it avoids quadratic backtracking on long runs of whitespace
+        author.setInitials(name.replaceAll("(?<!\\s)\\s*(\\w)\\S*", "$1").toUpperCase(LocaleUtil.getUserLocale()));
+        // the index of the last comment of the author, and which of the colours for authors is theirs
+        author.setLastIdx(0);
+        author.setClrIdx(_authors.sizeOfCmAuthorArray() - 1);
+        return author;
+    }
+
     public CTCommentAuthor getAuthorById(long id) {
        // TODO Have a map
        for (CTCommentAuthor author : _authors.getCmAuthorArray()) {
@@ -71,5 +106,15 @@ public class XSLFCommentAuthors extends POIXMLDocumentPart {
           }
        }
        return null;
+    }
+
+    @Override
+    protected void commit() throws IOException {
+        XmlOptions xmlOptions = new XmlOptions(DEFAULT_XML_OPTIONS);
+        xmlOptions.setSaveSyntheticDocumentElement(new QName(
+                CTCommentAuthorList.type.getName().getNamespaceURI(), "cmAuthorLst"));
+        try (OutputStream out = getPackagePart().getOutputStream()) {
+            _authors.save(out, xmlOptions);
+        }
     }
 }

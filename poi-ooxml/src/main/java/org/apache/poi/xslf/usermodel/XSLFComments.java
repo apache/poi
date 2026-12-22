@@ -19,6 +19,9 @@ package org.apache.poi.xslf.usermodel;
 
 import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
 
+import org.apache.xmlbeans.XmlOptions;
+import javax.xml.namespace.QName;
+import java.io.OutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -39,6 +42,7 @@ public class XSLFComments extends POIXMLDocumentPart {
      */
     XSLFComments() {
         doc = CmLstDocument.Factory.newInstance();
+        doc.addNewCmLst();
     }
 
     /**
@@ -66,5 +70,15 @@ public class XSLFComments extends POIXMLDocumentPart {
 
     public CTComment getCommentAt(int pos) {
         return doc.getCmLst().getCmArray(pos);
+    }
+
+    @Override
+    protected void commit() throws IOException {
+        XmlOptions xmlOptions = new XmlOptions(DEFAULT_XML_OPTIONS);
+        xmlOptions.setSaveSyntheticDocumentElement(new QName(
+                CTCommentList.type.getName().getNamespaceURI(), "cmLst"));
+        try (OutputStream out = getPackagePart().getOutputStream()) {
+            doc.getCmLst().save(out, xmlOptions);
+        }
     }
 }

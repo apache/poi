@@ -99,6 +99,29 @@ public class XSLFViewProperties extends POIXMLDocumentPart {
     }
 
     /**
+     * @param lastView the view the presentation opens in
+     * @since 6.1.0
+     */
+    public void setLastView(STViewType.Enum lastView) {
+        parsed().setLastView(lastView);
+    }
+
+    /**
+     * @param showComments whether comments are shown
+     * @since 6.1.0
+     */
+    public void setShowComments(boolean showComments) {
+        parsed().setShowComments(showComments);
+    }
+
+    private CTViewProperties parsed() {
+        if (bean == null) {
+            throw new IllegalStateException("the view properties part could not be parsed");
+        }
+        return bean;
+    }
+
+    /**
      * @return whether comments are shown ({@code showComments}), {@code true} if the part does
      *         not say
      */

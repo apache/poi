@@ -16,6 +16,7 @@
 ==================================================================== */
 package org.apache.poi.ooxml.util;
 
+import javax.xml.namespace.QName;
 import org.apache.poi.util.Internal;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlObject;
@@ -66,5 +67,58 @@ public final class POIXMLExtensionLists {
             } while (cursor.toNextSibling());
         }
         return null;
+    }
+
+    /**
+     * Adds an extension with an empty element to an extension list.
+     *
+     * @param extLst the extension list, of whichever format
+     * @param uri the URI of the extension, a GUID in braces
+     * @param element the name of the element to add to the new {@code ext}, with the prefix
+     *        to write it with
+     * @param type the XML bean type of the element
+     * @param <T> the XML bean type
+     * @return the new element
+     * @throws IllegalStateException if Apache POI does not have the element as that type
+     */
+    public static <T extends XmlObject> T add(XmlObject extLst, String uri, QName element, Class<T> type) {
+        try (XmlCursor cursor = extLst.newCursor()) {
+            // an ext is in the namespace of its list
+            QName ext = new QName(cursor.getName().getNamespaceURI(), "ext");
+            cursor.toEndToken();
+            cursor.beginElement(ext);
+            cursor.insertAttributeWithValue("uri", uri);
+            cursor.beginElement(element);
+            if (!element.getPrefix().isEmpty()) {
+                // declared on the element itself, as Office does, so that the prefix is kept on save
+                cursor.insertNamespace(element.getPrefix(), element.getNamespaceURI());
+            }
+            cursor.toParent();
+            XmlObject object = cursor.getObject();
+            if (!type.isInstance(object)) {
+                throw new IllegalStateException(element + " is not a " + type.getSimpleName());
+            }
+            return type.cast(object);
+        }
+    }
+
+    /**
+     * Removes the extensions of an extension list that have an element of a type.
+     *
+     * @param extLst the extension list, of whichever format, can be {@code null}
+     * @param type the XML bean type of the element
+     * @return whether an extension was removed
+     */
+    public static boolean remove(XmlObject extLst, Class<? extends XmlObject> type) {
+        boolean removed = false;
+        XmlObject found;
+        while ((found = find(extLst, type)) != null) {
+            try (XmlCursor cursor = found.newCursor()) {
+                cursor.toParent();
+                cursor.removeXml();
+            }
+            removed = true;
+        }
+        return removed;
     }
 }

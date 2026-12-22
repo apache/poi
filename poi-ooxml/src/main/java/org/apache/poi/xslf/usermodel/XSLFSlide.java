@@ -205,7 +205,35 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
             }
         }
 
-        return null;
+        return _commentAuthors;
+    }
+
+    /**
+     * Adds a comment of the older kind to the slide, with the current time as its date. It is
+     * at the top left of the slide, see {@link XSLFComment#setOffset(java.awt.geom.Point2D)}.
+     * PowerPoint 365 writes modern comments instead in new presentations, but still reads and
+     * adds to comments of this kind.
+     *
+     * @param author the name of the author of the comment, who is added to the authors of the
+     *        presentation if not there
+     * @param text the text of the comment
+     * @return the comment
+     * @see XSLFComment#createReply(String, String)
+     * @since 6.1.0
+     */
+    public XSLFComment createComment(String author, String text) {
+        XSLFCommentAuthors authors = getCommentAuthorsPart();
+        if (authors == null) {
+            authors = getSlideShow().createCommentAuthors();
+            _commentAuthors = authors;
+        }
+        XSLFComments part = getCommentsPart();
+        if (part == null) {
+            part = (XSLFComments) createRelationship(XSLFRelation.COMMENTS, XSLFFactory.getInstance(),
+                    getSlideShow().findNextAvailableFileNameIndex(XSLFRelation.COMMENTS));
+            _comments = part;
+        }
+        return XSLFComment.create(part, authors, author, text);
     }
 
 
