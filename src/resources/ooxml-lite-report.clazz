@@ -2755,3 +2755,7 @@ org/openxmlformats/schemas/presentationml/x2006/main/impl/CTShowInfoBrowseImpl
 org/openxmlformats/schemas/presentationml/x2006/main/CTShowInfoBrowse
 org/openxmlformats/schemas/presentationml/x2006/main/impl/CTEmptyImpl
 org/openxmlformats/schemas/presentationml/x2006/main/CTEmpty
+org/openxmlformats/schemas/presentationml/x2006/main/impl/CTCustomShowIdImpl
+org/openxmlformats/schemas/presentationml/x2006/main/CTCustomShowId
+org/openxmlformats/schemas/presentationml/x2006/main/impl/CTIndexRangeImpl
+org/openxmlformats/schemas/presentationml/x2006/main/CTIndexRange

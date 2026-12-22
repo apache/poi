@@ -487,7 +487,8 @@ class TestXSLFPresentationParts {
     @Test
     void createSections() throws IOException {
         try (XMLSlideShow ppt = threeSlides()) {
-            List<XSLFSlide> slides = ppt.getSlides();
+            // not the list of the presentation, whose order changes
+            List<XSLFSlide> slides = new ArrayList<>(ppt.getSlides());
             XSLFSection intro = ppt.createSection("Intro");
             assertEquals(Collections.emptyList(), intro.getSlides());
             assertTrue(intro.getId().matches("\\{[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}}"), intro.getId());
@@ -517,7 +518,8 @@ class TestXSLFPresentationParts {
                 assertEquals(Arrays.asList("Intro", "Main part"), names(sections));
                 assertEquals(intro.getId(), sections.get(0).getId());
                 assertEquals(Collections.singletonList(slidesIn.get(0)), sections.get(0).getSlides());
-                assertEquals(Arrays.asList(slidesIn.get(2), slidesIn.get(1), slidesIn.get(3)), sections.get(1).getSlides());
+                // the slide that changed section was moved to the end of its new section
+                assertEquals(Arrays.asList(slidesIn.get(1), slidesIn.get(2), slidesIn.get(3)), sections.get(1).getSlides());
                 // the extension is the one PowerPoint writes
                 String xml = pptIn.getCTPresentation().getExtLst().xmlText();
                 assertTrue(xml.contains("uri=\"{521415D9-36F7-43E2-AB2F-B90AF26B5E84}\""), xml);
@@ -528,7 +530,7 @@ class TestXSLFPresentationParts {
                 assertFalse(pptIn.removeSection(sections.get(0)));
                 List<XSLFSection> left = pptIn.getSections();
                 assertEquals(Collections.singletonList("Main part"), names(left));
-                assertEquals(Arrays.asList(slidesIn.get(0), slidesIn.get(2), slidesIn.get(1), slidesIn.get(3)),
+                assertEquals(Arrays.asList(slidesIn.get(0), slidesIn.get(1), slidesIn.get(2), slidesIn.get(3)),
                         left.get(0).getSlides());
 
                 XSLFSection end = pptIn.createSection("End");

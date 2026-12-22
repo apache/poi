@@ -86,6 +86,10 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         implements XSLFShapeContainer, Sheet<XSLFShape,XSLFTextParagraph> {
     private static final String DML_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static final String PML_NS = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    private static final String MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    private static final QName GRAPHIC_FRAME = new QName(PML_NS, "graphicFrame");
+    private static final QName MC_CHOICE = new QName(MC_NS, "Choice");
+    private static final QName MC_ALTERNATE_CONTENT = new QName(MC_NS, "AlternateContent");
     private static final QName HYPERLINK_REL_ID =
             new QName("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
     private static final Set<String> HYPERLINK_ELEMENTS =
@@ -304,6 +308,71 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         }
         for (String relId : relIds) {
             removeRelation(relId);
+        }
+    }
+
+    /**
+     * Removes the zooms of this sheet to a slide or a section. A zoom is a graphic frame,
+     * usually in an {@code mc:AlternateContent} that also has a picture to show in its place,
+     * which goes with it. A summary zoom has an object for each of its sections: only the
+     * object is removed, unless it is the last.
+     *
+     * @param namespace the namespace of the kind of zoom
+     * @param objectName the name of the element that refers to what is zoomed to
+     * @param attribute the name of its attribute with the id of the slide or the section
+     * @param value the id
+     * @return whether a zoom was removed
+     */
+    boolean removeZooms(String namespace, String objectName, String attribute, String value) {
+        XmlObject xml = getXmlObject();
+        if (xml == null) {
+            return false;
+        }
+        QName object = new QName(namespace, objectName);
+        QName id = new QName(attribute);
+        boolean removed = false;
+        while (removeZoom(xml, object, id, value)) {
+            removed = true;
+        }
+        if (removed) {
+            // the shapes are read again from what is left
+            _shapes = null;
+            _drawing = null;
+            _placeholders = null;
+        }
+        return removed;
+    }
+
+    private static boolean removeZoom(XmlObject xml, QName object, QName id, String value) {
+        try (XmlCursor cursor = xml.newCursor()) {
+            boolean more = cursor.toFirstChild();
+            while (more && !(object.equals(cursor.getName())
+                    && value.equalsIgnoreCase(cursor.getAttributeText(id)))) {
+                more = toNextStart(cursor);
+            }
+            if (!more) {
+                return false;
+            }
+            try (XmlCursor up = cursor.newCursor()) {
+                // another object of the same zoom
+                boolean others = up.toParent() && up.toChild(object, 1);
+                up.toCursor(cursor);
+                while (!others && up.toParent()) {
+                    if (GRAPHIC_FRAME.equals(up.getName())) {
+                        try (XmlCursor outer = up.newCursor()) {
+                            if (outer.toParent() && MC_CHOICE.equals(outer.getName())
+                                    && outer.toParent() && MC_ALTERNATE_CONTENT.equals(outer.getName())) {
+                                outer.removeXml();
+                            } else {
+                                up.removeXml();
+                            }
+                        }
+                        return true;
+                    }
+                }
+            }
+            cursor.removeXml();
+            return true;
         }
     }
 

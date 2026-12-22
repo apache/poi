@@ -206,6 +206,47 @@ public class XSLFPresentationProperties extends POIXMLDocumentPart {
         getOrAddShowPr().setUseTimings(useTimings);
     }
 
+    /**
+     * @return the id of the custom show that is presented in place of all the slides of the
+     *         presentation, or {@code null} if none is
+     * @see XSLFCustomShow#getId()
+     * @since 6.1.0
+     */
+    public Long getCustomShowId() {
+        CTShowProperties showPr = getShowPr();
+        return showPr != null && showPr.isSetCustShow() ? showPr.getCustShow().getId() : null;
+    }
+
+    /**
+     * Sets the custom show that is presented in place of all the slides of the presentation.
+     *
+     * @param customShow a custom show of the presentation, or {@code null} to present all
+     *        of its slides
+     * @since 6.1.0
+     */
+    public void setCustomShow(XSLFCustomShow customShow) {
+        if (customShow == null && getShowPr() == null) {
+            return;
+        }
+        CTShowProperties showPr = getOrAddShowPr();
+        if (showPr.isSetSldRg()) {
+            showPr.unsetSldRg();
+        }
+        if (customShow == null) {
+            if (showPr.isSetCustShow()) {
+                showPr.unsetCustShow();
+            }
+            if (!showPr.isSetSldAll()) {
+                showPr.addNewSldAll();
+            }
+        } else {
+            if (showPr.isSetSldAll()) {
+                showPr.unsetSldAll();
+            }
+            (showPr.isSetCustShow() ? showPr.getCustShow() : showPr.addNewCustShow()).setId(customShow.getId());
+        }
+    }
+
     private CTShowProperties getOrAddShowPr() {
         if (bean == null) {
             throw new IllegalStateException("the presentation properties part could not be parsed");

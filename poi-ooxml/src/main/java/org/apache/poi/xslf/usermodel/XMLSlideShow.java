@@ -19,6 +19,7 @@ package org.apache.poi.xslf.usermodel;
 import static org.apache.logging.log4j.util.Unbox.box;
 import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
 
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomShowList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTExtensionList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomerDataList;
 import com.microsoft.schemas.office.powerpoint.x2010.main.CTSectionSlideIdListEntry;
@@ -66,7 +67,6 @@ import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
 import org.apache.poi.util.XMLHelper;
 import org.apache.xmlbeans.XmlException;
-import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideRelationshipList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomShow;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMasterIdList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMasterIdListEntry;
@@ -87,6 +87,9 @@ import org.openxmlformats.schemas.presentationml.x2006.main.PresentationDocument
 @Beta
 public class XMLSlideShow extends POIXMLDocument
         implements SlideShow<XSLFShape, XSLFTextParagraph> {
+    private static final String SLIDE_ZOOM_NS = "http://schemas.microsoft.com/office/powerpoint/2016/slidezoom";
+    private static final String SECTION_ZOOM_NS = "http://schemas.microsoft.com/office/powerpoint/2016/sectionzoom";
+    private static final String SUMMARY_ZOOM_NS = "http://schemas.microsoft.com/office/powerpoint/2016/summaryzoom";
     private static final String SECTIONS_URI = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}";
     private static final QName SECTION_LIST =
             new QName("http://schemas.microsoft.com/office/powerpoint/2010/main", "sectionLst", "p14");
@@ -553,6 +556,94 @@ public class XMLSlideShow extends POIXMLDocument
     }
 
     /**
+     * Removes the section zooms to a section, and its entry in summary zooms
+     */
+    private void removeZoomsToSection(String sectionId) {
+        if (sectionId != null) {
+            for (XSLFSlide slide : _slides) {
+                slide.removeZooms(SECTION_ZOOM_NS, "sectionZmObj", "sectionId", sectionId);
+                slide.removeZooms(SUMMARY_ZOOM_NS, "summaryZmObj", "sectionId", sectionId);
+            }
+        }
+    }
+
+    /**
+     * Gets the custom shows of the presentation: named lists of its slides that can be
+     * presented in place of the whole presentation.
+     *
+     * @return the custom shows, not modifiable, empty if the presentation has none
+     * @since 6.1.0
+     */
+    public List<XSLFCustomShow> getCustomShows() {
+        if (!_presentation.isSetCustShowLst()) {
+            return Collections.emptyList();
+        }
+        List<XSLFCustomShow> shows = new ArrayList<>();
+        for (CTCustomShow show : _presentation.getCustShowLst().getCustShowArray()) {
+            shows.add(new XSLFCustomShow(show, this));
+        }
+        return Collections.unmodifiableList(shows);
+    }
+
+    /**
+     * Adds a custom show, which has no slides: see {@link XSLFCustomShow#addSlide(XSLFSlide)}.
+     *
+     * @param name the name of the custom show
+     * @return the new custom show
+     * @see XSLFPresentationProperties#setCustomShow(XSLFCustomShow)
+     * @since 6.1.0
+     */
+    public XSLFCustomShow createCustomShow(String name) {
+        if (name == null) {
+            throw new IllegalArgumentException("name must not be null");
+        }
+        CTCustomShowList list = _presentation.isSetCustShowLst()
+                ? _presentation.getCustShowLst() : _presentation.addNewCustShowLst();
+        long id = 0;
+        for (CTCustomShow show : list.getCustShowArray()) {
+            id = Math.max(id, show.getId() + 1);
+        }
+        CTCustomShow show = list.addNewCustShow();
+        show.setName(name);
+        show.setId(id);
+        show.addNewSldLst();
+        return new XSLFCustomShow(show, this);
+    }
+
+    /**
+     * Removes a custom show. If it is the one the presentation is set up to show, the
+     * presentation shows all of its slides again.
+     *
+     * @param customShow a custom show of this presentation
+     * @return whether the presentation had the custom show
+     * @since 6.1.0
+     */
+    public boolean removeCustomShow(XSLFCustomShow customShow) {
+        if (customShow == null || !_presentation.isSetCustShowLst()) {
+            return false;
+        }
+        CTCustomShowList list = _presentation.getCustShowLst();
+        for (int i = 0; i < list.sizeOfCustShowArray(); i++) {
+            // XMLBeans has one object for an element
+            if (list.getCustShowArray(i) == customShow.getCTCustomShow()) {
+                long id = customShow.getId();
+                list.removeCustShow(i);
+                if (list.sizeOfCustShowArray() == 0) {
+                    _presentation.unsetCustShowLst();
+                }
+                if (_presentationProperties != null) {
+                    Long shown = _presentationProperties.getCustomShowId();
+                    if (shown != null && shown == id) {
+                        _presentationProperties.setCustomShow(null);
+                    }
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Adds a section after the sections of the presentation. It has no slides: see
      * {@link XSLFSection#addSlide(XSLFSlide)}. PowerPoint expects every slide of a presentation
      * that has sections to be in one of them.
@@ -575,7 +666,8 @@ public class XMLSlideShow extends POIXMLDocument
     }
 
     /**
-     * Removes a section. Its slides stay in the presentation: they become the last slides of
+     * Removes a section, with the section zooms to it and its entry in summary zooms. Its
+     * slides stay in the presentation: they become the last slides of
      * the section before it, or the first of the section after it if it is the first section.
      * Removing the only section leaves the presentation without sections.
      *
@@ -595,6 +687,7 @@ public class XMLSlideShow extends POIXMLDocument
             if (sections[i] != section.getCTSection()) {
                 continue;
             }
+            removeZoomsToSection(sections[i].getId());
             if (sections.length == 1) {
                 POIXMLExtensionLists.remove(_presentation.getExtLst(), CTSectionList.class);
                 return true;
@@ -751,6 +844,10 @@ public class XMLSlideShow extends POIXMLDocument
      * @param newIndex 0-based index of the slide
      */
     public void setSlideOrder(XSLFSlide slide, int newIndex) {
+        if (newIndex < 0 || newIndex >= _slides.size()) {
+            throw new IllegalArgumentException("Slide index (" + newIndex + ") is out of range (0.."
+                    + (_slides.size() - 1) + ")");
+        }
         int oldIndex = _slides.indexOf(slide);
         if (oldIndex == -1) {
             throw new IllegalArgumentException("Slide not found");
@@ -758,7 +855,32 @@ public class XMLSlideShow extends POIXMLDocument
         if (oldIndex == newIndex) {
             return;
         }
+        // the slide whose place it takes, and whose section it joins
+        XSLFSlide displaced = _slides.get(newIndex);
+        moveSlide(oldIndex, newIndex);
 
+        Long slideId = getSlideId(slide);
+        Long displacedId = getSlideId(displaced);
+        if (slideId != null && displacedId != null) {
+            for (XSLFSection section : getSections()) {
+                if (section.hasSlideId(displacedId)) {
+                    for (XSLFSection other : getSections()) {
+                        other.removeSlideId(slideId);
+                    }
+                    section.insertSlideId(slideId, displacedId, oldIndex < newIndex);
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * Moves a slide in the slides of the presentation, leaving the sections as they are
+     */
+    void moveSlide(int oldIndex, int newIndex) {
+        if (oldIndex == newIndex) {
+            return;
+        }
         // fix the usermodel container
         _slides.add(newIndex, _slides.remove(oldIndex));
 
@@ -777,9 +899,9 @@ public class XMLSlideShow extends POIXMLDocument
 
     /**
      * Remove a slide from this presentation, with what the presentation has about it: its
-     * entry in the section it is in and in custom shows, and the links that other slides have
-     * to it, whose text and shapes stay. The parts that only the slide used, such as its
-     * notes and comments, are removed with it.
+     * entry in the section it is in and in custom shows, the links that other slides have
+     * to it, whose text and shapes stay, and the slide zooms to it on other slides. The parts
+     * that only the slide used, such as its notes and comments, are removed with it.
      *
      * @param index The slide number to remove.
      * @return The slide that was removed.
@@ -788,7 +910,9 @@ public class XMLSlideShow extends POIXMLDocument
      * input format
      */
     public XSLFSlide removeSlide(int index) {
-        XSLFSlide slide = _slides.remove(index);
+        XSLFSlide slide = _slides.get(index);
+        Long slideId = getSlideId(slide);
+        _slides.remove(index);
         removeSlideReferences(getRelationId(slide), index);
         for (POIXMLDocumentPart p : slide.getRelations()) {
             if (p instanceof XSLFChart chart) {
@@ -807,6 +931,11 @@ public class XMLSlideShow extends POIXMLDocument
         // a link to the slide from another sheet would keep the slide in the package
         for (XSLFSlide other : _slides) {
             other.removeLinksTo(slide);
+            // after the links, as what is shown in place of a zoom by applications that do not
+            // know zooms is a picture with a link to the slide
+            if (slideId != null) {
+                other.removeZooms(SLIDE_ZOOM_NS, "sldZmObj", "sldId", slideId.toString());
+            }
         }
         for (XSLFSlideMaster master : _masters) {
             if (master != null) {
@@ -850,15 +979,8 @@ public class XMLSlideShow extends POIXMLDocument
         sldIdLst.removeSldId(entry);
 
         // PowerPoint repairs a presentation that has a custom show with a slide that is not there
-        if (_presentation.isSetCustShowLst()) {
-            for (CTCustomShow show : _presentation.getCustShowLst().getCustShowArray()) {
-                CTSlideRelationshipList shown = show.getSldLst();
-                for (int i = shown == null ? -1 : shown.sizeOfSldArray() - 1; i >= 0; i--) {
-                    if (relId.equals(shown.getSldArray(i).getId())) {
-                        shown.removeSld(i);
-                    }
-                }
-            }
+        for (XSLFCustomShow show : getCustomShows()) {
+            show.removeRelationId(relId);
         }
 
         CTSectionList sectionList = _presentation.isSetExtLst()

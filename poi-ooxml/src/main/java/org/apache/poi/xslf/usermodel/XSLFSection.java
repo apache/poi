@@ -65,9 +65,12 @@ public class XSLFSection {
 
     /**
      * Puts a slide at the end of this section, taking it out of the section it is in.
-     * PowerPoint shows the slides of a presentation in the order of its slide list, see
-     * {@link XMLSlideShow#setSlideOrder(XSLFSlide, int)}, and expects the slides of a section
-     * to follow one another there, the sections being in the same order as their slides.
+     * <p>
+     * PowerPoint expects the slides of a section to follow one another in the slides of the
+     * presentation, the sections being in the same order as their slides. So the slide is
+     * also moved in the presentation, see {@link XMLSlideShow#getSlides()}: to after the
+     * slide that was the last of this section or, if the section had no slides, to after the
+     * last slide of the sections before it.
      *
      * @param slide a slide of the presentation
      * @throws IllegalArgumentException if the slide is not one of the presentation
@@ -78,11 +81,40 @@ public class XSLFSection {
         if (slideId == null) {
             throw new IllegalArgumentException("the slide is not part of the presentation");
         }
+        // the slide to put it after: the last of this section, or of the sections before it
+        XSLFSlide anchor = null;
+        boolean found = false;
         for (XSLFSection section : slideShow.getSections()) {
             section.removeSlideId(slideId);
+            if (!found) {
+                List<XSLFSlide> slides = section.getSlides();
+                if (!slides.isEmpty()) {
+                    anchor = slides.get(slides.size() - 1);
+                }
+                // XMLBeans has one object for an element
+                found = section.ctSection == ctSection;
+            }
         }
         CTSectionSlideIdList list = ctSection.getSldIdLst() == null ? ctSection.addNewSldIdLst() : ctSection.getSldIdLst();
         list.addNewSldId().setId(slideId);
+
+        List<XSLFSlide> all = slideShow.getSlides();
+        int oldIndex = all.indexOf(slide);
+        int anchorIndex = anchor == null ? -1 : all.indexOf(anchor);
+        slideShow.moveSlide(oldIndex, oldIndex <= anchorIndex ? anchorIndex : anchorIndex + 1);
+    }
+
+    /**
+     * Adds a slide id before or after another one of this section
+     */
+    void insertSlideId(long slideId, long otherId, boolean after) {
+        CTSectionSlideIdList list = ctSection.getSldIdLst();
+        for (int i = 0; i < list.sizeOfSldIdArray(); i++) {
+            if (list.getSldIdArray(i).getId() == otherId) {
+                list.insertNewSldId(after ? i + 1 : i).setId(slideId);
+                return;
+            }
+        }
     }
 
     void removeSlideId(long slideId) {
