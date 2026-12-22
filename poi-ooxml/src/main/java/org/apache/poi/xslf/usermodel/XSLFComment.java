@@ -17,6 +17,11 @@
 
 package org.apache.poi.xslf.usermodel;
 
+import org.apache.xmlbeans.XmlDateTime;
+import javax.xml.namespace.QName;
+import java.time.temporal.ChronoUnit;
+import java.time.format.DateTimeFormatter;
+import java.time.ZonedDateTime;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -34,7 +39,6 @@ import org.apache.poi.util.Units;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTComment;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentAuthor;
-import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentAuthorList;
 
 /**
  * XSLF Comment
@@ -42,6 +46,10 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentAuthorList;
  * @since 4.0.0
  */
 public class XSLFComment implements Comment {
+
+    private static final String THREADING_URI = "{C676402C-5697-4E1C-873F-D02D1690AC5C}";
+    private static final QName THREADING_INFO =
+            new QName("http://schemas.microsoft.com/office/powerpoint/2012/main", "threadingInfo", "p15");
 
     final CTComment comment;
     final XSLFCommentAuthors authors;
@@ -147,6 +155,61 @@ public class XSLFComment implements Comment {
         return threading != null && threading.isSetTimeZoneBias() ? threading.getTimeZoneBias() : null;
     }
 
+    /**
+     * Adds a reply to this comment, as PowerPoint 2013 and later write it
+     * ({@code p15:threadingInfo}). A reply to a reply is added to the comment that started
+     * the thread, as PowerPoint does not nest replies.
+     *
+     * @param author the name of the author of the reply, who is added to the authors of the
+     *        presentation if not there
+     * @param text the text of the reply
+     * @return the reply
+     * @throws IllegalStateException if this comment was not read from the comments of a slide
+     * @see XSLFSlide#createComment(String, String)
+     * @since 6.1.0
+     */
+    public XSLFComment createReply(String author, String text) {
+        if (comments == null) {
+            throw new IllegalStateException("the comment is not in the comments part of a slide");
+        }
+        XSLFComment first = getParent() == null ? this : getParent();
+        XSLFComment reply = create(comments, authors, author, text);
+        CTParentCommentIdentifier parentCm = getThreading(reply.comment).addNewParentCm();
+        parentCm.setAuthorId(first.comment.getAuthorId());
+        parentCm.setIdx(first.comment.getIdx());
+        reply.comment.setPos((CTPoint2D) first.comment.getPos().copy());
+        return reply;
+    }
+
+    /**
+     * Adds a comment to a comments part, with the current time as its date
+     */
+    static XSLFComment create(XSLFComments comments, XSLFCommentAuthors authors, String author, String text) {
+        CTCommentAuthor ctAuthor = authors.getOrCreateAuthor(author);
+        // the index of a comment counts the comments of its author in the presentation
+        long idx = ctAuthor.getLastIdx() + 1;
+        ctAuthor.setLastIdx(idx);
+
+        CTComment comment = comments.getCTCommentsList().addNewCm();
+        comment.setAuthorId(ctAuthor.getId());
+        comment.setIdx(idx);
+        // as PowerPoint, the date is a local time without a zone, and the threading info says
+        // how far that is from UTC: UTC = local time + bias
+        ZonedDateTime now = ZonedDateTime.now(LocaleUtil.getUserTimeZone().toZoneId())
+                .truncatedTo(ChronoUnit.MILLIS);
+        XmlDateTime dt = XmlDateTime.Factory.newInstance();
+        dt.setStringValue(DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(now));
+        comment.xsetDt(dt);
+        CTPoint2D pos = comment.addNewPos();
+        pos.setX(0);
+        pos.setY(0);
+        comment.setText(text == null ? "" : text);
+        CTCommentThreading threading = POIXMLExtensionLists.add(comment.addNewExtLst(),
+                THREADING_URI, THREADING_INFO, CTCommentThreading.class);
+        threading.setTimeZoneBias(-now.getOffset().getTotalSeconds() / 60);
+        return new XSLFComment(comment, authors, comments);
+    }
+
     private CTParentCommentIdentifier getParentCm() {
         return getParentCm(comment);
     }
@@ -171,23 +234,8 @@ public class XSLFComment implements Comment {
         if (author == null) {
             throw new IllegalArgumentException("author must not be null");
         }
-        final CTCommentAuthorList list = authors.getCTCommentAuthorsList();
-        long maxId = -1;
-        for (final CTCommentAuthor aut : list.getCmAuthorArray()) {
-            maxId = Math.max(aut.getId(), maxId);
-            if (author.equals(aut.getName())) {
-                comment.setAuthorId(aut.getId());
-                return;
-            }
-        }
-        // author not found -> add new author
-        final CTCommentAuthor newAuthor = list.addNewCmAuthor();
-        newAuthor.setName(author);
-        newAuthor.setId(maxId+1);
-        // (?<!\s) only lets a match start at the beginning of a whitespace run, which is where the
-        // leftmost match starts anyway - it avoids quadratic backtracking on long runs of whitespace
-        newAuthor.setInitials(author.replaceAll("(?<!\\s)\\s*(\\w)\\S*", "$1").toUpperCase(LocaleUtil.getUserLocale()));
-        comment.setAuthorId(maxId+1);
+        // an author that is not found is added
+        comment.setAuthorId(authors.getOrCreateAuthor(author).getId());
     }
 
     @Override

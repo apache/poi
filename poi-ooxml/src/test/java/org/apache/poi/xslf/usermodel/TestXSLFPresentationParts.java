@@ -18,12 +18,15 @@ package org.apache.poi.xslf.usermodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Rectangle;
+import java.awt.geom.Point2D;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -37,6 +40,7 @@ import java.util.Map;
 import javax.xml.namespace.QName;
 
 import org.apache.poi.POIDataSamples;
+import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
@@ -45,6 +49,7 @@ import org.apache.poi.xslf.usermodel.XSLFPresentationProperties.ShowType;
 import org.apache.xmlbeans.XmlCursor;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeArtExtension;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentAuthor;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTModifyVerifier;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 import org.openxmlformats.schemas.presentationml.x2006.main.STViewType;
@@ -68,11 +73,12 @@ class TestXSLFPresentationParts {
     void sections() throws IOException {
         try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("bug65551.pptx")) {
             checkSections65551(ppt);
-            // changing the presentation keeps the sections
+            // changing the presentation keeps the sections, and a new slide is in the last of them
             ppt.createSlide();
             try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                assertEquals("Appendix", pptIn.getSlides().get(1).getSection().getName());
+                pptIn.removeSlide(1);
                 checkSections65551(pptIn);
-                assertNull(pptIn.getSlides().get(1).getSection());
             }
         }
     }
@@ -458,6 +464,359 @@ class TestXSLFPresentationParts {
             try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
                 assertTrue(pptIn.hasModifyVerifier());
                 assertEquals(100000, pptIn.getCTPresentation().getModifyVerifier().getSpinCount());
+
+                assertTrue(pptIn.removeModifyVerifier());
+                assertFalse(pptIn.removeModifyVerifier());
+                try (XMLSlideShow pptOpen = XSLFTestDataSamples.writeOutAndReadBack(pptIn)) {
+                    assertFalse(pptOpen.hasModifyVerifier());
+                }
+            }
+        }
+    }
+
+    private static XMLSlideShow threeSlides() {
+        XMLSlideShow ppt = new XMLSlideShow();
+        for (int i = 1; i <= 3; i++) {
+            XSLFTextBox box = ppt.createSlide().createTextBox();
+            box.setAnchor(new Rectangle(40, 40, 500, 60));
+            box.setText("Slide " + i);
+        }
+        return ppt;
+    }
+
+    @Test
+    void createSections() throws IOException {
+        try (XMLSlideShow ppt = threeSlides()) {
+            List<XSLFSlide> slides = ppt.getSlides();
+            XSLFSection intro = ppt.createSection("Intro");
+            assertEquals(Collections.emptyList(), intro.getSlides());
+            assertTrue(intro.getId().matches("\\{[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}}"), intro.getId());
+            intro.addSlide(slides.get(0));
+            intro.addSlide(slides.get(1));
+            XSLFSection body = ppt.createSection("Body");
+            assertNotEquals(intro.getId(), body.getId());
+            body.addSlide(slides.get(2));
+            // a slide is in one section only
+            body.addSlide(slides.get(1));
+            body.setName("Main part");
+            assertEquals(Collections.singletonList(slides.get(0)), intro.getSlides());
+            assertEquals(Arrays.asList(slides.get(2), slides.get(1)), body.getSlides());
+
+            // a new slide is the last of the presentation, and of the last section
+            XSLFSlide fourth = ppt.createSlide();
+            assertEquals("Main part", fourth.getSection().getName());
+
+            try (XMLSlideShow other = new XMLSlideShow()) {
+                XSLFSlide foreign = other.createSlide();
+                assertThrows(IllegalArgumentException.class, () -> intro.addSlide(foreign));
+            }
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                List<XSLFSlide> slidesIn = pptIn.getSlides();
+                List<XSLFSection> sections = pptIn.getSections();
+                assertEquals(Arrays.asList("Intro", "Main part"), names(sections));
+                assertEquals(intro.getId(), sections.get(0).getId());
+                assertEquals(Collections.singletonList(slidesIn.get(0)), sections.get(0).getSlides());
+                assertEquals(Arrays.asList(slidesIn.get(2), slidesIn.get(1), slidesIn.get(3)), sections.get(1).getSlides());
+                // the extension is the one PowerPoint writes
+                String xml = pptIn.getCTPresentation().getExtLst().xmlText();
+                assertTrue(xml.contains("uri=\"{521415D9-36F7-43E2-AB2F-B90AF26B5E84}\""), xml);
+                assertEquals(1, pptIn.getCTPresentation().getExtLst().sizeOfExtArray());
+
+                // the slides of a removed section go to the section before it, or after it for the first
+                assertTrue(pptIn.removeSection(sections.get(0)));
+                assertFalse(pptIn.removeSection(sections.get(0)));
+                List<XSLFSection> left = pptIn.getSections();
+                assertEquals(Collections.singletonList("Main part"), names(left));
+                assertEquals(Arrays.asList(slidesIn.get(0), slidesIn.get(2), slidesIn.get(1), slidesIn.get(3)),
+                        left.get(0).getSlides());
+
+                XSLFSection end = pptIn.createSection("End");
+                end.addSlide(slidesIn.get(3));
+                assertTrue(pptIn.removeSection(end));
+                assertEquals(4, pptIn.getSections().get(0).getSlides().size());
+                assertSame(slidesIn.get(3), pptIn.getSections().get(0).getSlides().get(3));
+
+                // without its only section, the presentation has no sections and no extension for them
+                assertTrue(pptIn.removeSection(pptIn.getSections().get(0)));
+                assertEquals(Collections.emptyList(), pptIn.getSections());
+                assertEquals(0, pptIn.getCTPresentation().getExtLst().sizeOfExtArray());
+                assertNull(slidesIn.get(0).getSection());
+                try (XMLSlideShow pptNone = XSLFTestDataSamples.writeOutAndReadBack(pptIn)) {
+                    assertEquals(Collections.emptyList(), pptNone.getSections());
+                    assertEquals(4, pptNone.getSlides().size());
+                }
+            }
+        }
+    }
+
+    @Test
+    void sectionsOfPresentationSavedByPowerPoint() throws IOException {
+        try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("sections-replies-saved-by-powerpoint.pptx")) {
+            XSLFSection end = ppt.createSection("End");
+            end.addSlide(ppt.getSlides().get(2));
+            XSLFSlide added = ppt.createSlide();
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                List<XSLFSlide> slides = pptIn.getSlides();
+                List<XSLFSection> sections = pptIn.getSections();
+                assertEquals(Arrays.asList("POI Intro", "POI Body", "End"), names(sections));
+                assertEquals(Collections.singletonList(slides.get(1)), sections.get(1).getSlides());
+                assertEquals(Arrays.asList(slides.get(2), slides.get(3)), sections.get(2).getSlides());
+                // the guides PowerPoint has in the same extension list are kept
+                assertTrue(pptIn.getCTPresentation().getExtLst().xmlText().contains("sldGuideLst"));
+            }
+            assertNotNull(added);
+        }
+    }
+
+    @Test
+    void markShapesAsDecorative() throws IOException {
+        String uriOfPowerPoint;
+        try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("sections-replies-saved-by-powerpoint.pptx")) {
+            CTShape marked = (CTShape) ppt.getSlides().get(0).getShapes().get(2).getXmlObject();
+            uriOfPowerPoint = marked.getNvSpPr().getCNvPr().getExtLst().getExtArray(0).getUri();
+        }
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFAutoShape marked = slide.createAutoShape();
+            marked.setDecorative(true);
+            assertTrue(marked.isDecorative());
+            // setting it again changes the element that is there
+            marked.setDecorative(true);
+            XSLFAutoShape unmarked = slide.createAutoShape();
+            unmarked.setDecorative(true);
+            unmarked.setDecorative(false);
+            assertFalse(unmarked.isDecorative());
+            XSLFAutoShape untouched = slide.createAutoShape();
+            untouched.setDecorative(false);
+            XSLFGroupShape group = slide.createGroup();
+            group.setDecorative(true);
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                List<XSLFShape> shapes = pptIn.getSlides().get(0).getShapes();
+                assertTrue(shapes.get(0).isDecorative());
+                assertFalse(shapes.get(1).isDecorative());
+                assertFalse(shapes.get(2).isDecorative());
+                assertTrue(shapes.get(3).isDecorative());
+
+                // as PowerPoint writes it
+                CTOfficeArtExtension[] exts = ((CTShape) shapes.get(0).getXmlObject())
+                        .getNvSpPr().getCNvPr().getExtLst().getExtArray();
+                assertEquals(1, exts.length);
+                assertEquals(uriOfPowerPoint, exts[0].getUri());
+                String xml = exts[0].xmlText();
+                assertTrue(xml.contains("decorative") && xml.contains("val=\"1\"")
+                        && xml.contains("http://schemas.microsoft.com/office/drawing/2017/decorative"), xml);
+                assertTrue(((CTShape) shapes.get(1).getXmlObject()).getNvSpPr().getCNvPr().getExtLst()
+                        .getExtArray(0).xmlText().contains("val=\"0\""));
+                // nothing is written for a shape that was never decorative
+                assertFalse(((CTShape) shapes.get(2).getXmlObject()).getNvSpPr().getCNvPr().isSetExtLst());
+
+                shapes.get(0).setDecorative(false);
+                assertFalse(shapes.get(0).isDecorative());
+            }
+        }
+    }
+
+    @Test
+    void createAndChangeTags() throws IOException {
+        try (XMLSlideShow ppt = threeSlides()) {
+            XSLFTags ofPresentation = ppt.createTags();
+            assertSame(ofPresentation, ppt.createTags());
+            ofPresentation.setTag("POI_FIRST", "1");
+            ofPresentation.setTag("POI_SECOND", "two");
+            ofPresentation.setTag("POI_FIRST", "one");
+            assertThrows(IllegalArgumentException.class, () -> ofPresentation.setTag("POI_THIRD", null));
+
+            XSLFSlide second = ppt.getSlides().get(1);
+            XSLFTags ofSlide = second.createTags();
+            assertSame(ofSlide, second.createTags());
+            ofSlide.setTag("POI_SLIDE", "2");
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                assertEquals(1, pptIn.getTagsParts().size());
+                XSLFTags read = pptIn.getTagsParts().get(0);
+                assertEquals(Arrays.asList("POI_FIRST", "POI_SECOND"), new ArrayList<>(read.getTags().keySet()));
+                assertEquals("one", read.getTag("POI_FIRST"));
+                assertEquals("two", read.getTag("POI_SECOND"));
+                // the presentation refers to its tags part, so creating finds it
+                assertSame(read, pptIn.createTags());
+                assertSame(read, pptIn.getRelationById(pptIn.getCTPresentation().getCustDataLst().getTags().getId()));
+
+                assertEquals(Collections.emptyList(), pptIn.getSlides().get(0).getTagsParts());
+                XSLFSlide secondIn = pptIn.getSlides().get(1);
+                assertEquals(Collections.singletonMap("POI_SLIDE", "2"), secondIn.getTagsParts().get(0).getTags());
+                assertSame(secondIn.getTagsParts().get(0), secondIn.createTags());
+                assertNotEquals(read.getPackagePart().getPartName(),
+                        secondIn.createTags().getPackagePart().getPartName());
+
+                assertTrue(read.removeTag("POI_FIRST"));
+                assertFalse(read.removeTag("POI_FIRST"));
+                try (XMLSlideShow pptLess = XSLFTestDataSamples.writeOutAndReadBack(pptIn)) {
+                    assertEquals(Collections.singletonMap("POI_SECOND", "two"), pptLess.getTagsParts().get(0).getTags());
+                }
+            }
+        }
+        // a presentation that has tags
+        try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("bug65551.pptx")) {
+            XSLFTags tags = ppt.createTags();
+            assertSame(ppt.getTagsParts().get(0), tags);
+            tags.setTag("POI", "added");
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                assertEquals(1, pptIn.getTagsParts().size());
+                assertEquals("0", pptIn.getTagsParts().get(0).getTag("THINKCELLUNDODONOTDELETE"));
+                assertEquals("added", pptIn.getTagsParts().get(0).getTag("POI"));
+            }
+        }
+    }
+
+    @Test
+    void changeShowAndViewProperties() throws IOException {
+        try (XMLSlideShow ppt = threeSlides()) {
+            XSLFPresentationProperties properties = ppt.getPresentationProperties();
+            properties.setShowType(ShowType.BROWSE);
+            properties.setShowType(ShowType.KIOSK);
+            properties.setLoop(true);
+            properties.setShowNarration(true);
+            properties.setShowAnimation(false);
+            properties.setUseTimings(false);
+            ppt.getViewProperties().setLastView(STViewType.SLD_SORTER_VIEW);
+            ppt.getViewProperties().setShowComments(false);
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                XSLFPresentationProperties read = pptIn.getPresentationProperties();
+                assertEquals(ShowType.KIOSK, read.getShowType());
+                assertFalse(read.getCTPresentationProperties().getShowPr().isSetBrowse());
+                assertTrue(read.isLoop());
+                assertTrue(read.isShowNarration());
+                assertFalse(read.isShowAnimation());
+                assertFalse(read.isUseTimings());
+                assertEquals(STViewType.SLD_SORTER_VIEW, pptIn.getViewProperties().getLastView());
+                assertFalse(pptIn.getViewProperties().isShowComments());
+
+                read.setShowType(ShowType.PRESENTER);
+                assertEquals(ShowType.PRESENTER, read.getShowType());
+                assertTrue(read.getCTPresentationProperties().getShowPr().isSetPresent());
+                assertFalse(read.getCTPresentationProperties().getShowPr().isSetKiosk());
+            }
+        }
+    }
+
+    @Test
+    void createCommentsAndReplies() throws IOException {
+        try (XMLSlideShow ppt = threeSlides()) {
+            XSLFSlide first = ppt.getSlides().get(0);
+            assertNull(ppt.getCommentAuthors());
+            XSLFComment question = first.createComment("Alice Author", "A question");
+            question.setOffset(new Point2D.Double(100, 50));
+            XSLFComment answer = question.createReply("Bob Builder", "An answer");
+            // a reply to a reply is in the same thread
+            XSLFComment more = answer.createReply("Alice Author", "More");
+            XSLFComment other = ppt.getSlides().get(2).createComment("Bob Builder", "On the third slide");
+            assertNotNull(ppt.getCommentAuthors());
+            assertEquals(Arrays.asList("An answer", "More"), texts(question.getReplies()));
+            assertSame(question.getCTComment(), more.getParent().getCTComment());
+            assertFalse(other.isReply());
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                List<XSLFComment> comments = pptIn.getSlides().get(0).getComments();
+                assertEquals(Arrays.asList("A question", "An answer", "More"), texts(comments));
+                // reading the comments again finds their authors again
+                comments = pptIn.getSlides().get(0).getComments();
+                XSLFComment questionIn = comments.get(0);
+                assertEquals("Alice Author", questionIn.getAuthor());
+                assertEquals("AA", questionIn.getAuthorInitials());
+                assertEquals(new Point2D.Double(100, 50), questionIn.getOffset());
+                assertFalse(questionIn.isReply());
+                assertEquals(Arrays.asList("An answer", "More"), texts(questionIn.getReplies()));
+                assertEquals("Bob Builder", comments.get(1).getAuthor());
+                assertEquals(new Point2D.Double(100, 50), comments.get(2).getOffset());
+
+                // the index of a comment counts the comments of its author in the presentation
+                assertEquals(1, questionIn.getIndex());
+                assertEquals(1, comments.get(1).getIndex());
+                assertEquals(2, comments.get(2).getIndex());
+                XSLFComment otherIn = pptIn.getSlides().get(2).getComments().get(0);
+                assertEquals(2, otherIn.getIndex());
+                assertEquals(Collections.emptyList(), pptIn.getSlides().get(1).getComments());
+
+                CTCommentAuthor[] authors = pptIn.getCommentAuthors().getCTCommentAuthorsList().getCmAuthorArray();
+                assertEquals(2, authors.length);
+                assertEquals(2, authors[0].getLastIdx());
+                assertEquals(0, authors[0].getClrIdx());
+                assertEquals("BB", authors[1].getInitials());
+                assertEquals(2, authors[1].getLastIdx());
+                assertEquals(1, authors[1].getClrIdx());
+
+                // as PowerPoint, the date has no zone, and the bias says how far it is from UTC
+                String dt = questionIn.getCTComment().xgetDt().getStringValue();
+                assertTrue(dt.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?"), dt);
+                assertNotNull(questionIn.getTimeZoneBias());
+                assertNotNull(questionIn.getDate());
+                assertTrue(pptIn.getPackage().containPart(PackagingURIHelper.createPartName("/ppt/comments/comment2.xml")));
+            } catch (InvalidFormatException e) {
+                throw new IOException(e);
+            }
+        }
+    }
+
+    private static List<String> texts(List<XSLFComment> comments) {
+        List<String> texts = new ArrayList<>();
+        for (XSLFComment comment : comments) {
+            texts.add(comment.getText());
+        }
+        return texts;
+    }
+
+    /**
+     * Changes to comments of the older kind were not saved, as their parts were never written
+     */
+    @Test
+    void changeCommentsOfPresentationSavedByPowerPoint() throws IOException {
+        try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("sections-replies-saved-by-powerpoint.pptx")) {
+            List<XSLFComment> comments = ppt.getSlides().get(1).getComments();
+            comments.get(0).setText("POI question, changed");
+            comments.get(3).createReply("Carol Critic", "Reply added by POI");
+            comments.get(3).createReply("Alice Author", "And one by an author who is there");
+            ppt.getSlides().get(2).createComment("Carol Critic", "A new thread");
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                List<XSLFComment> read = pptIn.getSlides().get(1).getComments();
+                assertEquals(7, read.size());
+                assertEquals("POI question, changed", read.get(0).getText());
+                assertEquals(2, read.get(0).getReplies().size());
+
+                // the reply PowerPoint added, then the two of POI, written the same way
+                XSLFComment separate = read.get(3);
+                List<XSLFComment> replies = separate.getReplies();
+                assertEquals(3, replies.size());
+                assertEquals("Reply added in PowerPoint", replies.get(0).getText().trim());
+                assertEquals("Reply added by POI", replies.get(1).getText());
+                assertEquals("Carol Critic", replies.get(1).getAuthor());
+                assertEquals("CC", replies.get(1).getAuthorInitials());
+                assertEquals(1, replies.get(1).getIndex());
+                assertEquals("Alice Author", replies.get(2).getAuthor());
+                // Alice had two comments
+                assertEquals(3, replies.get(2).getIndex());
+                String ofPowerPoint = replies.get(0).getCTComment().getExtLst().xmlText()
+                        .replaceAll("timeZoneBias=\"-?\\d+\"", "timeZoneBias=\"\"");
+                String ofPoi = replies.get(1).getCTComment().getExtLst().xmlText()
+                        .replaceAll("timeZoneBias=\"-?\\d+\"", "timeZoneBias=\"\"");
+                assertEquals(ofPowerPoint, ofPoi);
+
+                CTCommentAuthor[] authors = pptIn.getCommentAuthors().getCTCommentAuthorsList().getCmAuthorArray();
+                assertEquals(4, authors.length);
+                assertEquals(3, authors[0].getLastIdx());
+                assertEquals("Carol Critic", authors[3].getName());
+                assertEquals(4, authors[3].getId());
+                assertEquals(2, authors[3].getLastIdx());
+                assertEquals(3, authors[3].getClrIdx());
+                // what PowerPoint has about its own author is kept
+                assertTrue(authors[2].xmlText().contains("presenceInfo"));
+
+                XSLFComment thread = pptIn.getSlides().get(2).getComments().get(0);
+                assertEquals("A new thread", thread.getText());
+                assertEquals(2, thread.getIndex());
             }
         }
     }

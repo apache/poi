@@ -16,6 +16,7 @@
 ==================================================================== */
 package org.apache.poi.xslf.usermodel;
 
+import com.microsoft.schemas.office.powerpoint.x2010.main.CTSectionSlideIdList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -52,6 +53,45 @@ public class XSLFSection {
      */
     public String getName() {
         return ctSection.getName();
+    }
+
+    /**
+     * @param name the name of the section
+     * @since 6.1.0
+     */
+    public void setName(String name) {
+        ctSection.setName(name);
+    }
+
+    /**
+     * Puts a slide at the end of this section, taking it out of the section it is in.
+     * PowerPoint shows the slides of a presentation in the order of its slide list, see
+     * {@link XMLSlideShow#setSlideOrder(XSLFSlide, int)}, and expects the slides of a section
+     * to follow one another there, the sections being in the same order as their slides.
+     *
+     * @param slide a slide of the presentation
+     * @throws IllegalArgumentException if the slide is not one of the presentation
+     * @since 6.1.0
+     */
+    public void addSlide(XSLFSlide slide) {
+        Long slideId = slideShow.getSlideId(slide);
+        if (slideId == null) {
+            throw new IllegalArgumentException("the slide is not part of the presentation");
+        }
+        for (XSLFSection section : slideShow.getSections()) {
+            section.removeSlideId(slideId);
+        }
+        CTSectionSlideIdList list = ctSection.getSldIdLst() == null ? ctSection.addNewSldIdLst() : ctSection.getSldIdLst();
+        list.addNewSldId().setId(slideId);
+    }
+
+    void removeSlideId(long slideId) {
+        CTSectionSlideIdList list = ctSection.getSldIdLst();
+        for (int i = list == null ? -1 : list.sizeOfSldIdArray() - 1; i >= 0; i--) {
+            if (list.getSldIdArray(i).getId() == slideId) {
+                list.removeSldId(i);
+            }
+        }
     }
 
     /**

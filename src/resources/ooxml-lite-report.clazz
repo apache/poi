@@ -2751,3 +2751,7 @@ org/openxmlformats/schemas/presentationml/x2006/main/impl/CTSlideRelationshipLis
 org/openxmlformats/schemas/presentationml/x2006/main/CTSlideRelationshipList
 org/openxmlformats/schemas/presentationml/x2006/main/impl/CTSlideRelationshipListEntryImpl
 org/openxmlformats/schemas/presentationml/x2006/main/CTSlideRelationshipListEntry
+org/openxmlformats/schemas/presentationml/x2006/main/impl/CTShowInfoBrowseImpl
+org/openxmlformats/schemas/presentationml/x2006/main/CTShowInfoBrowse
+org/openxmlformats/schemas/presentationml/x2006/main/impl/CTEmptyImpl
+org/openxmlformats/schemas/presentationml/x2006/main/CTEmpty

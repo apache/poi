@@ -70,6 +70,9 @@ import static org.apache.poi.xssf.usermodel.XSSFRelation.NS_PRESENTATIONML;
  */
 @Beta
 public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
+    private static final String DECORATIVE_URI = "{C183D7F6-B498-43B3-948B-1728B52AA6E4}";
+    private static final QName DECORATIVE =
+            new QName("http://schemas.microsoft.com/office/drawing/2017/decorative", "decorative", "adec");
 
     @Internal
     public interface ReparseFactory<T extends XmlObject> {
@@ -137,6 +140,36 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
         CTDecorative decorative = nonVisualDrawingProps == null || !nonVisualDrawingProps.isSetExtLst() ? null
                 : POIXMLExtensionLists.find(nonVisualDrawingProps.getExtLst(), CTDecorative.class);
         return decorative != null && decorative.getVal();
+    }
+
+    /**
+     * Marks the shape as decorative, or not ({@code adec:decorative}), as "Mark as decorative"
+     * does in the Alt Text pane of PowerPoint.
+     *
+     * @param decorative whether the shape is decorative
+     * @throws IllegalStateException if the shape has no non-visual properties to hold the mark
+     * @see #isDecorative()
+     * @since 6.1.0
+     */
+    public void setDecorative(boolean decorative) {
+        CTNonVisualDrawingProps nonVisualDrawingProps = getCNvPr();
+        if (nonVisualDrawingProps == null) {
+            throw new IllegalStateException("no underlying shape exists");
+        }
+        CTDecorative ctDecorative = !nonVisualDrawingProps.isSetExtLst() ? null
+                : POIXMLExtensionLists.find(nonVisualDrawingProps.getExtLst(), CTDecorative.class);
+        if (ctDecorative == null) {
+            if (!decorative) {
+                return;
+            }
+            ctDecorative = POIXMLExtensionLists.add(
+                    nonVisualDrawingProps.isSetExtLst() ? nonVisualDrawingProps.getExtLst() : nonVisualDrawingProps.addNewExtLst(),
+                    DECORATIVE_URI, DECORATIVE, CTDecorative.class);
+        }
+        // as PowerPoint writes it, 1 or 0
+        try (XmlCursor cursor = ctDecorative.newCursor()) {
+            cursor.setAttributeText(new QName("val"), decorative ? "1" : "0");
+        }
     }
 
     @Override

@@ -112,6 +112,51 @@ public class XSLFTags extends POIXMLDocumentPart {
     }
 
     /**
+     * Sets the value of a tag, adding the tag if the part does not have it.
+     *
+     * @param name the name of the tag. PowerPoint writes the names in upper case.
+     * @param value the value of the tag
+     * @since 6.1.0
+     */
+    public void setTag(String name, String value) {
+        if (name == null || value == null) {
+            throw new IllegalArgumentException("name and value must not be null");
+        }
+        if (bean == null) {
+            throw new IllegalStateException("the tags part could not be parsed");
+        }
+        for (CTStringTag tag : bean.getTagArray()) {
+            if (name.equals(tag.getName())) {
+                tag.setVal(value);
+                return;
+            }
+        }
+        CTStringTag tag = bean.addNewTag();
+        tag.setName(name);
+        tag.setVal(value);
+    }
+
+    /**
+     * Removes a tag.
+     *
+     * @param name the name of the tag, as it is written in the part
+     * @return whether the part had the tag
+     * @since 6.1.0
+     */
+    public boolean removeTag(String name) {
+        boolean removed = false;
+        if (bean != null) {
+            for (int i = bean.sizeOfTagArray() - 1; i >= 0; i--) {
+                if (bean.getTagArray(i).getName().equals(name)) {
+                    bean.removeTag(i);
+                    removed = true;
+                }
+            }
+        }
+        return removed;
+    }
+
+    /**
      * @param name the name of a tag, as it is written in the part
      * @return the value of the tag, or {@code null} if the part does not have it
      */

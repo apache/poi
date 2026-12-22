@@ -20,6 +20,8 @@ import static org.apache.logging.log4j.util.Unbox.box;
 import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
 import static org.apache.poi.xssf.usermodel.XSSFRelation.NS_PRESENTATIONML;
 
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCommonSlideData;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomerDataList;
 import java.awt.*;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
@@ -83,6 +85,7 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 public abstract class XSLFSheet extends POIXMLDocumentPart
         implements XSLFShapeContainer, Sheet<XSLFShape,XSLFTextParagraph> {
     private static final String DML_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private static final String PML_NS = "http://schemas.openxmlformats.org/presentationml/2006/main";
     private static final QName HYPERLINK_REL_ID =
             new QName("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
     private static final Set<String> HYPERLINK_ELEMENTS =
@@ -222,6 +225,43 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
      * @return top-level Xml bean representing this sheet
      */
     public abstract XmlObject getXmlObject();
+
+    /**
+     * Gets the tags part of the sheet itself, adding one if the sheet has none. The tags parts
+     * of the shapes of the sheet are among {@link #getTagsParts()}.
+     *
+     * @return the tags part
+     * @throws IllegalStateException if the sheet has no slide data to refer to the part from
+     * @see XSLFTags#setTag(String, String)
+     * @since 6.1.0
+     */
+    public XSLFTags createTags() {
+        CTCommonSlideData cSld = null;
+        XmlObject xml = getXmlObject();
+        if (xml != null) {
+            try (XmlCursor cursor = xml.newCursor()) {
+                if (cursor.toChild(PML_NS, "cSld") && cursor.getObject() instanceof CTCommonSlideData data) {
+                    cSld = data;
+                }
+            }
+        }
+        if (cSld == null) {
+            throw new IllegalStateException("the sheet has no common slide data");
+        }
+        CTCustomerDataList custDataLst = cSld.isSetCustDataLst() ? cSld.getCustDataLst() : null;
+        if (custDataLst != null && custDataLst.isSetTags()
+                && getRelationById(custDataLst.getTags().getId()) instanceof XSLFTags tags) {
+            return tags;
+        }
+        RelationPart rp = createRelationship(XSLFRelation.TAGS, XSLFFactory.getInstance(),
+                getSlideShow().findNextAvailableFileNameIndex(XSLFRelation.TAGS), false);
+        if (custDataLst == null) {
+            custDataLst = cSld.addNewCustDataLst();
+        }
+        (custDataLst.isSetTags() ? custDataLst.getTags() : custDataLst.addNewTags())
+                .setId(rp.getRelationship().getId());
+        return rp.getDocumentPart();
+    }
 
     /**
      * Removes the links of this sheet to another sheet, as when that sheet is removed from

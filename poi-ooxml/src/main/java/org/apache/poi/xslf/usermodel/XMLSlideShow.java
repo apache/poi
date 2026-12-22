@@ -19,6 +19,11 @@ package org.apache.poi.xslf.usermodel;
 import static org.apache.logging.log4j.util.Unbox.box;
 import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
 
+import org.openxmlformats.schemas.presentationml.x2006.main.CTExtensionList;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomerDataList;
+import com.microsoft.schemas.office.powerpoint.x2010.main.CTSectionSlideIdListEntry;
+import javax.xml.namespace.QName;
+import java.util.UUID;
 import java.awt.Dimension;
 import java.io.File;
 import java.io.IOException;
@@ -82,6 +87,9 @@ import org.openxmlformats.schemas.presentationml.x2006.main.PresentationDocument
 @Beta
 public class XMLSlideShow extends POIXMLDocument
         implements SlideShow<XSLFShape, XSLFTextParagraph> {
+    private static final String SECTIONS_URI = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}";
+    private static final QName SECTION_LIST =
+            new QName("http://schemas.microsoft.com/office/powerpoint/2010/main", "sectionLst", "p14");
     private static final Logger LOG = PoiLogManager.getLogger(XMLSlideShow.class);
     //arbitrarily selected; may need to increase
     private static final int DEFAULT_MAX_RECORD_LENGTH = 1_000_000;
@@ -317,10 +325,15 @@ public class XMLSlideShow extends POIXMLDocument
         slide.addRelation(null, XSLFRelation.SLIDE_LAYOUT, layout);
 
         _slides.add(slide);
+        // the new slide is the last of the presentation, so it is in the last section if there are any
+        List<XSLFSection> sections = getSections();
+        if (!sections.isEmpty()) {
+            sections.get(sections.size() - 1).addSlide(slide);
+        }
         return slide;
     }
 
-    private int findNextAvailableFileNameIndex(XSLFRelation relationType) {
+    int findNextAvailableFileNameIndex(XSLFRelation relationType) {
         // Bug 55791: We also need to check that the resulting file name is not already taken
         // this can happen when removing/adding slides, notes or charts
         try {
@@ -537,6 +550,117 @@ public class XMLSlideShow extends POIXMLDocument
             sections.add(new XSLFSection(section, this));
         }
         return Collections.unmodifiableList(sections);
+    }
+
+    /**
+     * Adds a section after the sections of the presentation. It has no slides: see
+     * {@link XSLFSection#addSlide(XSLFSlide)}. PowerPoint expects every slide of a presentation
+     * that has sections to be in one of them.
+     *
+     * @param name the name of the section
+     * @return the new section
+     * @since 6.1.0
+     */
+    public XSLFSection createSection(String name) {
+        CTExtensionList extLst = _presentation.isSetExtLst() ? _presentation.getExtLst() : _presentation.addNewExtLst();
+        CTSectionList sectionList = POIXMLExtensionLists.find(extLst, CTSectionList.class);
+        if (sectionList == null) {
+            sectionList = POIXMLExtensionLists.add(extLst, SECTIONS_URI, SECTION_LIST, CTSectionList.class);
+        }
+        CTSection section = sectionList.addNewSection();
+        section.setName(name);
+        section.setId("{" + UUID.randomUUID().toString().toUpperCase(Locale.ROOT) + "}");
+        section.addNewSldIdLst();
+        return new XSLFSection(section, this);
+    }
+
+    /**
+     * Removes a section. Its slides stay in the presentation: they become the last slides of
+     * the section before it, or the first of the section after it if it is the first section.
+     * Removing the only section leaves the presentation without sections.
+     *
+     * @param section a section of this presentation
+     * @return whether the presentation had the section
+     * @since 6.1.0
+     */
+    public boolean removeSection(XSLFSection section) {
+        CTSectionList sectionList = _presentation.isSetExtLst()
+                ? POIXMLExtensionLists.find(_presentation.getExtLst(), CTSectionList.class) : null;
+        if (sectionList == null || section == null) {
+            return false;
+        }
+        CTSection[] sections = sectionList.getSectionArray();
+        for (int i = 0; i < sections.length; i++) {
+            // XMLBeans has one object for an element
+            if (sections[i] != section.getCTSection()) {
+                continue;
+            }
+            if (sections.length == 1) {
+                POIXMLExtensionLists.remove(_presentation.getExtLst(), CTSectionList.class);
+                return true;
+            }
+            CTSectionSlideIdListEntry[] moved = sections[i].getSldIdLst() == null
+                    ? new CTSectionSlideIdListEntry[0] : sections[i].getSldIdLst().getSldIdArray();
+            CTSection target = sections[i == 0 ? 1 : i - 1];
+            CTSectionSlideIdList list = target.getSldIdLst() == null ? target.addNewSldIdLst() : target.getSldIdLst();
+            for (int j = 0; j < moved.length; j++) {
+                (i == 0 ? list.insertNewSldId(j) : list.addNewSldId()).setId(moved[j].getId());
+            }
+            sectionList.removeSection(i);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Removes the password that is asked for before the presentation can be changed
+     * ({@code p:modifyVerifier}).
+     *
+     * @return whether the presentation had one
+     * @see #hasModifyVerifier()
+     * @since 6.1.0
+     */
+    public boolean removeModifyVerifier() {
+        if (!_presentation.isSetModifyVerifier()) {
+            return false;
+        }
+        _presentation.unsetModifyVerifier();
+        return true;
+    }
+
+    /**
+     * Gets the tags part of the presentation itself, adding one if the presentation has none.
+     *
+     * @return the tags part
+     * @see XSLFTags#setTag(String, String)
+     * @since 6.1.0
+     */
+    public XSLFTags createTags() {
+        CTCustomerDataList custDataLst = _presentation.isSetCustDataLst()
+                ? _presentation.getCustDataLst() : null;
+        if (custDataLst != null && custDataLst.isSetTags()
+                && getRelationById(custDataLst.getTags().getId()) instanceof XSLFTags tags) {
+            return tags;
+        }
+        RelationPart rp = createRelationship(XSLFRelation.TAGS, XSLFFactory.getInstance(),
+                findNextAvailableFileNameIndex(XSLFRelation.TAGS), false);
+        if (custDataLst == null) {
+            custDataLst = _presentation.addNewCustDataLst();
+        }
+        (custDataLst.isSetTags() ? custDataLst.getTags() : custDataLst.addNewTags())
+                .setId(rp.getRelationship().getId());
+        return rp.getDocumentPart();
+    }
+
+    /**
+     * Gets the comment authors part of the presentation, adding one if the presentation has none.
+     */
+    XSLFCommentAuthors createCommentAuthors() {
+        if (_commentAuthors == null) {
+            _commentAuthors = (XSLFCommentAuthors) createRelationship(
+                    XSLFRelation.COMMENT_AUTHORS, XSLFFactory.getInstance());
+        }
+        return _commentAuthors;
     }
 
     /**
