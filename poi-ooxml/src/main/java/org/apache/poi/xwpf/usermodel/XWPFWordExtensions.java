@@ -29,9 +29,9 @@ import java.util.List;
 import javax.xml.namespace.QName;
 
 import com.microsoft.schemas.office.word.x2015.wordml.symex.CTSymEx;
-import com.microsoft.schemas.office.word.x2018.wordml.CTExtension;
 import com.microsoft.schemas.office.word.x2018.wordml.CTExtensionList;
 import com.microsoft.schemas.office.word.x2026.wordml.cei.CTCommentEntityInfo;
+import org.apache.poi.ooxml.util.POIXMLExtensionLists;
 import org.apache.poi.util.StringUtil;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
@@ -68,7 +68,6 @@ public final class XWPFWordExtensions {
     private static final QName STORE_ITEM_CHECKSUM = new QName(NS_SDT_DATA_HASH, "storeItemChecksum");
     private static final QName DATE_UTC = new QName(NS_WORD16DU, "dateUtc");
     private static final QName FORMATTING_ALLOWED = new QName(NS_SDT_FORMAT_LOCK, "formattingAllowed");
-    private static final QName COMMENT_ENTITY_INFO = new QName(NS_CEI, "commentEntityInfo");
 
     private XWPFWordExtensions() {
     }
@@ -206,23 +205,7 @@ public final class XWPFWordExtensions {
      * @return the first comment entity info of the list, or {@code null} if there is none
      */
     public static CTCommentEntityInfo getCommentEntityInfo(CTExtensionList extLst) {
-        if (extLst == null) {
-            return null;
-        }
-        for (CTExtension ext : extLst.getExtArray()) {
-            try (XmlCursor cursor = ext.newCursor()) {
-                if (cursor.toFirstChild()) {
-                    do {
-                        if (COMMENT_ENTITY_INFO.equals(cursor.getName())) {
-                            if (cursor.getObject() instanceof CTCommentEntityInfo info) {
-                                return info;
-                            }
-                        }
-                    } while (cursor.toNextSibling());
-                }
-            }
-        }
-        return null;
+        return POIXMLExtensionLists.find(extLst, CTCommentEntityInfo.class);
     }
 
     /**

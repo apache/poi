@@ -54,7 +54,7 @@ import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextBody;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
 
-class TestXSLFModernComments {
+public class TestXSLFModernComments {
     private static final String ALICE = "{11111111-AAAA-4BBB-8CCC-000000000001}";
     private static final String BOB = "{11111111-AAAA-4BBB-8CCC-000000000002}";
     private static final String NS_COMMAND = "http://schemas.microsoft.com/office/powerpoint/2013/main/command";
@@ -63,7 +63,7 @@ class TestXSLFModernComments {
      * @return a presentation with two slides: the first has an open thread with two replies,
      *         a resolved thread with one reply and a comment without replies, the second has none
      */
-    static XMLSlideShow createPresentation() {
+    public static XMLSlideShow createPresentation() {
         XMLSlideShow ppt = new XMLSlideShow();
         XSLFSlide slide = ppt.createSlide();
         ppt.createSlide();

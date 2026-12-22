@@ -1,0 +1,11 @@
+<!-- The schema of [MS-ODRAWXML] (Office Drawing Extensions to Office Open XML Structure), section 5.32:
+     whether a drawing object is decorative. -->
+<xsd:schema elementFormDefault="qualified"
+            targetNamespace="http://schemas.microsoft.com/office/drawing/2017/decorative"
+            xmlns="http://schemas.microsoft.com/office/drawing/2017/decorative"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <xsd:complexType name="CT_Decorative">
+        <xsd:attribute name="val" type="xsd:boolean" use="optional"/>
+    </xsd:complexType>
+    <xsd:element name="decorative" type="CT_Decorative"/>
+</xsd:schema>

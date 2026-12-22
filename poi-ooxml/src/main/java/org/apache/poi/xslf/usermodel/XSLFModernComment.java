@@ -27,6 +27,7 @@ import com.microsoft.schemas.office.powerpoint.x2018.x8.main.CTAuthor;
 import com.microsoft.schemas.office.powerpoint.x2018.x8.main.CTComment;
 import com.microsoft.schemas.office.powerpoint.x2018.x8.main.CTCommentReply;
 import com.microsoft.schemas.office.powerpoint.x2018.x8.main.STCommentStatus;
+import org.apache.poi.common.usermodel.ThreadedComment;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.Units;
 import org.apache.xmlbeans.XmlCursor;
@@ -44,7 +45,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTTextParagraph;
  * @see XSLFSlide#getModernComments()
  * @since 6.1.0
  */
-public class XSLFModernComment {
+public class XSLFModernComment implements ThreadedComment {
     private final CTComment comment;
     private final CTCommentReply reply;
     private final XSLFModernComment parent;
@@ -83,6 +84,7 @@ public class XSLFModernComment {
     /**
      * @return the id of the comment, a GUID in braces
      */
+    @Override
     public String getId() {
         return reply == null ? comment.getId() : reply.getId();
     }
@@ -109,6 +111,7 @@ public class XSLFModernComment {
      * @return the name of the author of the comment, or {@code null} if the presentation
      *         does not have it
      */
+    @Override
     public String getAuthor() {
         CTAuthor author = getCTAuthor();
         return author == null ? null : author.getName();
@@ -126,6 +129,7 @@ public class XSLFModernComment {
     /**
      * @return the time the comment was made, or {@code null} if it has none
      */
+    @Override
     public Calendar getDate() {
         return reply == null ? comment.getCreated() : reply.getCreated();
     }
@@ -135,6 +139,7 @@ public class XSLFModernComment {
      *
      * @return the text, empty if the comment has none
      */
+    @Override
     public String getText() {
         CTTextBody body = null;
         if (reply != null) {
@@ -187,6 +192,7 @@ public class XSLFModernComment {
      *
      * @return whether the thread is resolved
      */
+    @Override
     public boolean isResolved() {
         return (parent == null ? this : parent).getStatus() == STCommentStatus.RESOLVED;
     }
@@ -194,6 +200,7 @@ public class XSLFModernComment {
     /**
      * @return whether the comment is a reply to another comment
      */
+    @Override
     public boolean isReply() {
         return reply != null;
     }
@@ -201,6 +208,7 @@ public class XSLFModernComment {
     /**
      * @return the comment this comment replies to, or {@code null} if it is not a reply
      */
+    @Override
     public XSLFModernComment getParent() {
         return parent;
     }
@@ -209,6 +217,7 @@ public class XSLFModernComment {
      * @return the replies to the comment in the order of the presentation, not modifiable,
      *         empty if there are none or this is a reply
      */
+    @Override
     public List<XSLFModernComment> getReplies() {
         if (comment == null || !comment.isSetReplyLst()) {
             return Collections.emptyList();

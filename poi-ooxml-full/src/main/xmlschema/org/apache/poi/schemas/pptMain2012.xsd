@@ -1,0 +1,19 @@
+<!-- Part of the schema of [MS-PPTX] (PowerPoint Extensions to the Office Open XML File Format),
+     section 5.2: the threading of the comments of a slide (section 2.2.10). The other elements of the namespace
+     are not part of Apache POI. -->
+<xsd:schema elementFormDefault="qualified"
+            targetNamespace="http://schemas.microsoft.com/office/powerpoint/2012/main"
+            xmlns="http://schemas.microsoft.com/office/powerpoint/2012/main"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <xsd:complexType name="CT_ParentCommentIdentifier">
+        <xsd:attribute name="authorId" type="xsd:unsignedInt"/>
+        <xsd:attribute name="idx" type="xsd:unsignedInt"/>
+    </xsd:complexType>
+    <xsd:complexType name="CT_CommentThreading">
+        <xsd:sequence>
+            <xsd:element name="parentCm" type="CT_ParentCommentIdentifier" minOccurs="0" maxOccurs="1"/>
+        </xsd:sequence>
+        <xsd:attribute name="timeZoneBias" type="xsd:int"/>
+    </xsd:complexType>
+    <xsd:element name="threadingInfo" type="CT_CommentThreading"/>
+</xsd:schema>

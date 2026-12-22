@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -81,6 +82,11 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 @Beta
 public abstract class XSLFSheet extends POIXMLDocumentPart
         implements XSLFShapeContainer, Sheet<XSLFShape,XSLFTextParagraph> {
+    private static final String DML_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private static final QName HYPERLINK_REL_ID =
+            new QName("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+    private static final Set<String> HYPERLINK_ELEMENTS =
+            Set.of("hlinkClick", "hlinkHover", "hlinkMouseOver");
     private static final Logger LOG = PoiLogManager.getLogger(XSLFSheet.class);
     private static final String RELATIONSHIPS_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static final String STRICT_RELATIONSHIPS_NS = "http://purl.oclc.org/ooxml/officeDocument/relationships";
@@ -216,6 +222,82 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
      * @return top-level Xml bean representing this sheet
      */
     public abstract XmlObject getXmlObject();
+
+    /**
+     * Removes the links of this sheet to another sheet, as when that sheet is removed from
+     * the presentation: the relationships to it, and the hyperlink elements that use them
+     * ({@code a:hlinkClick}, {@code a:hlinkHover} and {@code a:hlinkMouseOver}). The text and
+     * the shapes that had the links stay.
+     *
+     * @param target the sheet that is linked to
+     */
+    void removeLinksTo(XSLFSheet target) {
+        List<String> relIds = new ArrayList<>();
+        for (RelationPart rp : getRelationParts()) {
+            if (rp.getDocumentPart() == target) {
+                relIds.add(rp.getRelationship().getId());
+            }
+        }
+        if (relIds.isEmpty()) {
+            return;
+        }
+        XmlObject xml = getXmlObject();
+        if (xml != null) {
+            try (XmlCursor cursor = xml.newCursor()) {
+                // the cursor is at the start of the sheet: go through the elements below it
+                cursor.push();
+                boolean more = cursor.toFirstChild();
+                while (more) {
+                    QName name = cursor.getName();
+                    if (name != null && DML_NS.equals(name.getNamespaceURI())
+                            && HYPERLINK_ELEMENTS.contains(name.getLocalPart())
+                            && relIds.contains(cursor.getAttributeText(HYPERLINK_REL_ID))) {
+                        // removing the element leaves the cursor on what followed it
+                        cursor.removeXml();
+                        more = cursor.isStart() || toNextStart(cursor);
+                    } else {
+                        more = toNextStart(cursor);
+                    }
+                }
+                cursor.pop();
+            }
+        }
+        for (String relId : relIds) {
+            removeRelation(relId);
+        }
+    }
+
+    /**
+     * Moves a cursor to the start of the next element in document order
+     *
+     * @return {@code false} if there is none, the cursor is then at the end of the document
+     */
+    private static boolean toNextStart(XmlCursor cursor) {
+        while (cursor.hasNextToken()) {
+            if (cursor.toNextToken().isStart()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Gets the tags parts of the sheet and of its shapes: the data add-ins and other programs
+     * have attached to them. The tags of the presentation itself are in
+     * {@link XMLSlideShow#getTagsParts()}.
+     *
+     * @return the tags parts, not modifiable, empty if the sheet has none
+     * @since 6.1.0
+     */
+    public List<XSLFTags> getTagsParts() {
+        List<XSLFTags> parts = new ArrayList<>();
+        for (POIXMLDocumentPart p : getRelations()) {
+            if (p instanceof XSLFTags tags) {
+                parts.add(tags);
+            }
+        }
+        return Collections.unmodifiableList(parts);
+    }
 
     private XSLFDrawing getDrawing(){
         initDrawingAndShapes();

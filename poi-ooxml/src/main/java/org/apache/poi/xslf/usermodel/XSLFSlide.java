@@ -243,6 +243,27 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
         return Collections.unmodifiableList(parts);
     }
 
+    /**
+     * Gets the section of the presentation the slide is in.
+     *
+     * @return the section, or {@code null} if the presentation has no sections or none of them
+     *         has the slide
+     * @see XMLSlideShow#getSections()
+     * @since 6.1.0
+     */
+    public XSLFSection getSection() {
+        XMLSlideShow slideShow = getSlideShow();
+        Long slideId = slideShow.getSlideId(this);
+        if (slideId != null) {
+            for (XSLFSection section : slideShow.getSections()) {
+                if (section.hasSlideId(slideId)) {
+                    return section;
+                }
+            }
+        }
+        return null;
+    }
+
     @Override
     public List<XSLFComment> getComments() {
         final List<XSLFComment> comments = new ArrayList<>();
@@ -250,7 +271,7 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
         final XSLFCommentAuthors xAuthors = getCommentAuthorsPart();
         if (xComments != null) {
             for (final CTComment xc : xComments.getCTCommentsList().getCmArray()) {
-                comments.add(new XSLFComment(xc, xAuthors));
+                comments.add(new XSLFComment(xc, xAuthors, xComments));
             }
         }
 

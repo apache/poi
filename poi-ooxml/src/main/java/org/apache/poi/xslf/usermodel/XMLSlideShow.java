@@ -39,7 +39,11 @@ import org.apache.logging.log4j.Logger;
 import org.apache.poi.POIException;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.POIXMLDocument;
+import com.microsoft.schemas.office.powerpoint.x2010.main.CTSection;
+import com.microsoft.schemas.office.powerpoint.x2010.main.CTSectionList;
+import com.microsoft.schemas.office.powerpoint.x2010.main.CTSectionSlideIdList;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
+import org.apache.poi.ooxml.util.POIXMLExtensionLists;
 import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.ooxml.extractor.POIXMLPropertiesTextExtractor;
 import org.apache.poi.ooxml.util.PackageHelper;
@@ -57,6 +61,8 @@ import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
 import org.apache.poi.util.XMLHelper;
 import org.apache.xmlbeans.XmlException;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideRelationshipList;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomShow;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMasterIdList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMasterIdListEntry;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPresentation;
@@ -93,6 +99,9 @@ public class XMLSlideShow extends POIXMLDocument
     private XSLFNotesMaster _notesMaster;
     private XSLFCommentAuthors _commentAuthors;
     private XSLFAuthors _authors;
+    private XSLFPresentationProperties _presentationProperties;
+    private XSLFViewProperties _viewProperties;
+    private XSLFHandoutMaster _handoutMaster;
 
     /**
      * @param length the max record length allowed for XMLSlideShow
@@ -208,6 +217,12 @@ public class XMLSlideShow extends POIXMLDocument
                     _commentAuthors = xslfCommentAuthors;
                 } else if (p instanceof XSLFAuthors xslfAuthors) {
                     _authors = xslfAuthors;
+                } else if (p instanceof XSLFPresentationProperties xslfPresentationProperties) {
+                    _presentationProperties = xslfPresentationProperties;
+                } else if (p instanceof XSLFViewProperties xslfViewProperties) {
+                    _viewProperties = xslfViewProperties;
+                } else if (p instanceof XSLFHandoutMaster xslfHandoutMaster) {
+                    _handoutMaster = xslfHandoutMaster;
                 }
             }
 
@@ -490,6 +505,125 @@ public class XMLSlideShow extends POIXMLDocument
     }
 
     /**
+     * Whether the presentation has a password that is asked for before it can be changed
+     * ({@code p:modifyVerifier}). The presentation is not encrypted by it, and Apache POI opens
+     * and changes it without the password. The hash of the password is in
+     * {@link #getCTPresentation()}.
+     *
+     * @return whether the presentation has a hash of a password to modify it
+     * @since 6.1.0
+     */
+    public boolean hasModifyVerifier() {
+        return _presentation.isSetModifyVerifier();
+    }
+
+    /**
+     * Gets the sections of the presentation: the named groups its slides are in, as PowerPoint
+     * 2010 and later show in the slide list ({@code p14:sectionLst}).
+     *
+     * @return the sections in the order of the presentation, not modifiable, empty if the
+     *         presentation has none
+     * @see XSLFSlide#getSection()
+     * @since 6.1.0
+     */
+    public List<XSLFSection> getSections() {
+        CTSectionList sectionList = _presentation.isSetExtLst()
+                ? POIXMLExtensionLists.find(_presentation.getExtLst(), CTSectionList.class) : null;
+        if (sectionList == null) {
+            return Collections.emptyList();
+        }
+        List<XSLFSection> sections = new ArrayList<>();
+        for (CTSection section : sectionList.getSectionArray()) {
+            sections.add(new XSLFSection(section, this));
+        }
+        return Collections.unmodifiableList(sections);
+    }
+
+    /**
+     * @return the id the presentation has for a slide ({@code p:sldId/@id}), or {@code null}
+     *         if the slide is not one of this presentation
+     */
+    Long getSlideId(XSLFSlide slide) {
+        String relId = slide == null || !_slides.contains(slide) ? null : getRelationId(slide);
+        if (relId != null && _presentation.isSetSldIdLst()) {
+            for (CTSlideIdListEntry entry : _presentation.getSldIdLst().getSldIdArray()) {
+                if (relId.equals(entry.getId2())) {
+                    return entry.getId();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @return the slide the presentation has under an id ({@code p:sldId/@id}), or
+     *         {@code null} if there is none
+     */
+    XSLFSlide getSlideById(long slideId) {
+        if (_presentation.isSetSldIdLst()) {
+            for (CTSlideIdListEntry entry : _presentation.getSldIdLst().getSldIdArray()) {
+                if (entry.getId() == slideId) {
+                    for (XSLFSlide slide : _slides) {
+                        if (entry.getId2().equals(getRelationId(slide))) {
+                            return slide;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Gets the presentation properties part of the presentation, which has the settings of
+     * the slide show.
+     *
+     * @return the part, or {@code null} if the presentation has none
+     * @since 6.1.0
+     */
+    public XSLFPresentationProperties getPresentationProperties() {
+        return _presentationProperties;
+    }
+
+    /**
+     * Gets the view properties part of the presentation, which has how the presentation was
+     * last looked at in the application.
+     *
+     * @return the part, or {@code null} if the presentation has none
+     * @since 6.1.0
+     */
+    public XSLFViewProperties getViewProperties() {
+        return _viewProperties;
+    }
+
+    /**
+     * Gets the handout master of the presentation.
+     *
+     * @return the handout master, or {@code null} if the presentation has none
+     * @since 6.1.0
+     */
+    public XSLFHandoutMaster getHandoutMaster() {
+        return _handoutMaster;
+    }
+
+    /**
+     * Gets the tags parts of the presentation itself: the data add-ins and other programs
+     * have attached to it. The tags of a slide are in {@link XSLFSheet#getTagsParts()}.
+     *
+     * @return the tags parts, not modifiable, empty if the presentation has none
+     * @since 6.1.0
+     */
+    public List<XSLFTags> getTagsParts() {
+        List<XSLFTags> parts = new ArrayList<>();
+        for (POIXMLDocumentPart p : getRelations()) {
+            if (p instanceof XSLFTags tags) {
+                parts.add(tags);
+            }
+        }
+        return Collections.unmodifiableList(parts);
+    }
+
+    /**
      * @param newIndex 0-based index of the slide
      */
     public void setSlideOrder(XSLFSlide slide, int newIndex) {
@@ -518,7 +652,10 @@ public class XMLSlideShow extends POIXMLDocument
     }
 
     /**
-     * Remove a slide from this presentation.
+     * Remove a slide from this presentation, with what the presentation has about it: its
+     * entry in the section it is in and in custom shows, and the links that other slides have
+     * to it, whose text and shapes stay. The parts that only the slide used, such as its
+     * notes and comments, are removed with it.
      *
      * @param index The slide number to remove.
      * @return The slide that was removed.
@@ -528,7 +665,7 @@ public class XMLSlideShow extends POIXMLDocument
      */
     public XSLFSlide removeSlide(int index) {
         XSLFSlide slide = _slides.remove(index);
-        _presentation.getSldIdLst().removeSldId(index);
+        removeSlideReferences(getRelationId(slide), index);
         for (POIXMLDocumentPart p : slide.getRelations()) {
             if (p instanceof XSLFChart chart) {
                 slide.removeChartRelation(chart);
@@ -543,10 +680,75 @@ public class XMLSlideShow extends POIXMLDocument
                 _pictures.remove(picture);
             }
         }
+        // a link to the slide from another sheet would keep the slide in the package
+        for (XSLFSlide other : _slides) {
+            other.removeLinksTo(slide);
+        }
+        for (XSLFSlideMaster master : _masters) {
+            if (master != null) {
+                master.removeLinksTo(slide);
+                for (XSLFSlideLayout layout : master.getSlideLayouts()) {
+                    layout.removeLinksTo(slide);
+                }
+            }
+        }
         // removing the slide also removes the parts which only it used,
         // so the relations above need to be handled first
         removeRelation(slide);
         return slide;
+    }
+
+    /**
+     * Removes what the presentation part has about a slide: its entry in the slide list, in
+     * custom shows and in the sections.
+     *
+     * @param relId the id of the relationship of the presentation to the slide
+     * @param index the index the slide had in the slides of the presentation
+     */
+    private void removeSlideReferences(String relId, int index) {
+        CTSlideIdList sldIdLst = _presentation.getSldIdLst();
+        // the slide list can have entries that have no slide, so the index of the slide is not
+        // always that of its entry
+        int entry = -1;
+        if (relId != null) {
+            for (int i = 0; i < sldIdLst.sizeOfSldIdArray(); i++) {
+                if (relId.equals(sldIdLst.getSldIdArray(i).getId2())) {
+                    entry = i;
+                    break;
+                }
+            }
+        }
+        if (entry == -1) {
+            sldIdLst.removeSldId(index);
+            return;
+        }
+        long slideId = sldIdLst.getSldIdArray(entry).getId();
+        sldIdLst.removeSldId(entry);
+
+        // PowerPoint repairs a presentation that has a custom show with a slide that is not there
+        if (_presentation.isSetCustShowLst()) {
+            for (CTCustomShow show : _presentation.getCustShowLst().getCustShowArray()) {
+                CTSlideRelationshipList shown = show.getSldLst();
+                for (int i = shown == null ? -1 : shown.sizeOfSldArray() - 1; i >= 0; i--) {
+                    if (relId.equals(shown.getSldArray(i).getId())) {
+                        shown.removeSld(i);
+                    }
+                }
+            }
+        }
+
+        CTSectionList sectionList = _presentation.isSetExtLst()
+                ? POIXMLExtensionLists.find(_presentation.getExtLst(), CTSectionList.class) : null;
+        if (sectionList != null) {
+            for (CTSection section : sectionList.getSectionArray()) {
+                CTSectionSlideIdList inSection = section.getSldIdLst();
+                for (int i = inSection == null ? -1 : inSection.sizeOfSldIdArray() - 1; i >= 0; i--) {
+                    if (inSection.getSldIdArray(i).getId() == slideId) {
+                        inSection.removeSldId(i);
+                    }
+                }
+            }
+        }
     }
 
     private void removePictureRelations(XSLFSlide slide, XSLFPictureData picture) {

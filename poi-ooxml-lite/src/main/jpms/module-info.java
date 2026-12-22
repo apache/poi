@@ -25,8 +25,11 @@ open module org.apache.poi.ooxml.schemas {
 
     exports com.microsoft.schemas.compatibility;
     exports com.microsoft.schemas.office.drawing.x2008.diagram;
+    exports com.microsoft.schemas.office.drawing.x2017.decorative;
     exports com.microsoft.schemas.office.excel;
     exports com.microsoft.schemas.office.office;
+    exports com.microsoft.schemas.office.powerpoint.x2010.main;
+    exports com.microsoft.schemas.office.powerpoint.x2012.main;
     exports com.microsoft.schemas.office.powerpoint.x2018.x8.main;
     exports com.microsoft.schemas.office.spreadsheetml.x2018.threadedcomments;
     exports com.microsoft.schemas.office.visio.x2012.main;
