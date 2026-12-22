@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -216,6 +217,24 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
      * @return top-level Xml bean representing this sheet
      */
     public abstract XmlObject getXmlObject();
+
+    /**
+     * Gets the tags parts of the sheet and of its shapes: the data add-ins and other programs
+     * have attached to them. The tags of the presentation itself are in
+     * {@link XMLSlideShow#getTagsParts()}.
+     *
+     * @return the tags parts, not modifiable, empty if the sheet has none
+     * @since 6.1.0
+     */
+    public List<XSLFTags> getTagsParts() {
+        List<XSLFTags> parts = new ArrayList<>();
+        for (POIXMLDocumentPart p : getRelations()) {
+            if (p instanceof XSLFTags tags) {
+                parts.add(tags);
+            }
+        }
+        return Collections.unmodifiableList(parts);
+    }
 
     private XSLFDrawing getDrawing(){
         initDrawingAndShapes();

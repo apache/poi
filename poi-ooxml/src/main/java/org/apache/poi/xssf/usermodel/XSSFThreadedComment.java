@@ -22,6 +22,7 @@ import java.util.List;
 
 import com.microsoft.schemas.office.spreadsheetml.x2018.threadedcomments.CTPerson;
 import com.microsoft.schemas.office.spreadsheetml.x2018.threadedcomments.CTThreadedComment;
+import org.apache.poi.common.usermodel.ThreadedComment;
 import org.apache.poi.ss.util.CellAddress;
 
 /**
@@ -31,7 +32,7 @@ import org.apache.poi.ss.util.CellAddress;
  * @see XSSFThreadedComments
  * @since 6.1.0
  */
-public class XSSFThreadedComment {
+public class XSSFThreadedComment implements ThreadedComment {
     private final XSSFThreadedComments comments;
     private final CTThreadedComment ctComment;
 
@@ -57,6 +58,7 @@ public class XSSFThreadedComment {
     /**
      * @return the id of the comment, a GUID in braces
      */
+    @Override
     public String getId() {
         return ctComment.getId();
     }
@@ -79,6 +81,7 @@ public class XSSFThreadedComment {
     /**
      * @return the text of the comment, or {@code null} if it has none
      */
+    @Override
     public String getText() {
         return ctComment.getText();
     }
@@ -87,6 +90,7 @@ public class XSSFThreadedComment {
      * @return the date of the comment as the workbook has it, which is without a time zone
      *         when Excel wrote it, or {@code null} if it has none
      */
+    @Override
     public Calendar getDate() {
         return ctComment.getDT();
     }
@@ -116,6 +120,7 @@ public class XSSFThreadedComment {
      *         does not have it
      * @see #getPerson()
      */
+    @Override
     public String getAuthor() {
         CTPerson person = getPerson();
         return person == null ? null : person.getDisplayName();
@@ -131,6 +136,7 @@ public class XSSFThreadedComment {
     /**
      * @return whether the comment is a reply to another comment
      */
+    @Override
     public boolean isReply() {
         return ctComment.isSetParentId();
     }
@@ -139,6 +145,7 @@ public class XSSFThreadedComment {
      * @return the comment this comment replies to, or {@code null} if it starts a thread or
      *         the sheet does not have that comment
      */
+    @Override
     public XSSFThreadedComment getParent() {
         XSSFThreadedComment parent = comments.getCommentById(getParentId());
         return parent == this ? null : parent;
@@ -148,6 +155,7 @@ public class XSSFThreadedComment {
      * @return the replies to this comment in the order of the part, not modifiable, empty if
      *         there are none
      */
+    @Override
     public List<XSSFThreadedComment> getReplies() {
         return comments.getReplies(this);
     }
@@ -158,6 +166,7 @@ public class XSSFThreadedComment {
      *
      * @return whether the thread is resolved
      */
+    @Override
     public boolean isResolved() {
         if (ctComment.isSetDone() && ctComment.getDone()) {
             return true;

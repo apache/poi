@@ -39,7 +39,10 @@ import org.apache.logging.log4j.Logger;
 import org.apache.poi.POIException;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.POIXMLDocument;
+import com.microsoft.schemas.office.powerpoint.x2010.main.CTSection;
+import com.microsoft.schemas.office.powerpoint.x2010.main.CTSectionList;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
+import org.apache.poi.ooxml.util.POIXMLExtensionLists;
 import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.ooxml.extractor.POIXMLPropertiesTextExtractor;
 import org.apache.poi.ooxml.util.PackageHelper;
@@ -93,6 +96,9 @@ public class XMLSlideShow extends POIXMLDocument
     private XSLFNotesMaster _notesMaster;
     private XSLFCommentAuthors _commentAuthors;
     private XSLFAuthors _authors;
+    private XSLFPresentationProperties _presentationProperties;
+    private XSLFViewProperties _viewProperties;
+    private XSLFHandoutMaster _handoutMaster;
 
     /**
      * @param length the max record length allowed for XMLSlideShow
@@ -208,6 +214,12 @@ public class XMLSlideShow extends POIXMLDocument
                     _commentAuthors = xslfCommentAuthors;
                 } else if (p instanceof XSLFAuthors xslfAuthors) {
                     _authors = xslfAuthors;
+                } else if (p instanceof XSLFPresentationProperties xslfPresentationProperties) {
+                    _presentationProperties = xslfPresentationProperties;
+                } else if (p instanceof XSLFViewProperties xslfViewProperties) {
+                    _viewProperties = xslfViewProperties;
+                } else if (p instanceof XSLFHandoutMaster xslfHandoutMaster) {
+                    _handoutMaster = xslfHandoutMaster;
                 }
             }
 
@@ -487,6 +499,125 @@ public class XMLSlideShow extends POIXMLDocument
      */
     public XSLFAuthors getAuthors() {
         return _authors;
+    }
+
+    /**
+     * Whether the presentation has a password that is asked for before it can be changed
+     * ({@code p:modifyVerifier}). The presentation is not encrypted by it, and Apache POI opens
+     * and changes it without the password. The hash of the password is in
+     * {@link #getCTPresentation()}.
+     *
+     * @return whether the presentation has a hash of a password to modify it
+     * @since 6.1.0
+     */
+    public boolean hasModifyVerifier() {
+        return _presentation.isSetModifyVerifier();
+    }
+
+    /**
+     * Gets the sections of the presentation: the named groups its slides are in, as PowerPoint
+     * 2010 and later show in the slide list ({@code p14:sectionLst}).
+     *
+     * @return the sections in the order of the presentation, not modifiable, empty if the
+     *         presentation has none
+     * @see XSLFSlide#getSection()
+     * @since 6.1.0
+     */
+    public List<XSLFSection> getSections() {
+        CTSectionList sectionList = _presentation.isSetExtLst()
+                ? POIXMLExtensionLists.find(_presentation.getExtLst(), CTSectionList.class) : null;
+        if (sectionList == null) {
+            return Collections.emptyList();
+        }
+        List<XSLFSection> sections = new ArrayList<>();
+        for (CTSection section : sectionList.getSectionArray()) {
+            sections.add(new XSLFSection(section, this));
+        }
+        return Collections.unmodifiableList(sections);
+    }
+
+    /**
+     * @return the id the presentation has for a slide ({@code p:sldId/@id}), or {@code null}
+     *         if the slide is not one of this presentation
+     */
+    Long getSlideId(XSLFSlide slide) {
+        String relId = slide == null || !_slides.contains(slide) ? null : getRelationId(slide);
+        if (relId != null && _presentation.isSetSldIdLst()) {
+            for (CTSlideIdListEntry entry : _presentation.getSldIdLst().getSldIdArray()) {
+                if (relId.equals(entry.getId2())) {
+                    return entry.getId();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @return the slide the presentation has under an id ({@code p:sldId/@id}), or
+     *         {@code null} if there is none
+     */
+    XSLFSlide getSlideById(long slideId) {
+        if (_presentation.isSetSldIdLst()) {
+            for (CTSlideIdListEntry entry : _presentation.getSldIdLst().getSldIdArray()) {
+                if (entry.getId() == slideId) {
+                    for (XSLFSlide slide : _slides) {
+                        if (entry.getId2().equals(getRelationId(slide))) {
+                            return slide;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Gets the presentation properties part of the presentation, which has the settings of
+     * the slide show.
+     *
+     * @return the part, or {@code null} if the presentation has none
+     * @since 6.1.0
+     */
+    public XSLFPresentationProperties getPresentationProperties() {
+        return _presentationProperties;
+    }
+
+    /**
+     * Gets the view properties part of the presentation, which has how the presentation was
+     * last looked at in the application.
+     *
+     * @return the part, or {@code null} if the presentation has none
+     * @since 6.1.0
+     */
+    public XSLFViewProperties getViewProperties() {
+        return _viewProperties;
+    }
+
+    /**
+     * Gets the handout master of the presentation.
+     *
+     * @return the handout master, or {@code null} if the presentation has none
+     * @since 6.1.0
+     */
+    public XSLFHandoutMaster getHandoutMaster() {
+        return _handoutMaster;
+    }
+
+    /**
+     * Gets the tags parts of the presentation itself: the data add-ins and other programs
+     * have attached to it. The tags of a slide are in {@link XSLFSheet#getTagsParts()}.
+     *
+     * @return the tags parts, not modifiable, empty if the presentation has none
+     * @since 6.1.0
+     */
+    public List<XSLFTags> getTagsParts() {
+        List<XSLFTags> parts = new ArrayList<>();
+        for (POIXMLDocumentPart p : getRelations()) {
+            if (p instanceof XSLFTags tags) {
+                parts.add(tags);
+            }
+        }
+        return Collections.unmodifiableList(parts);
     }
 
     /**

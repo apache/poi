@@ -141,6 +141,54 @@ public final class XSLFRelation extends POIXMLRelation {
         XSLFAuthors::new, XSLFAuthors::new
     );
 
+    /**
+     * The presentation properties of a presentation
+     *
+     * @since 6.1.0
+     */
+    public static final XSLFRelation PRESENTATION_PROPERTIES = new XSLFRelation(
+        "application/vnd.openxmlformats-officedocument.presentationml.presProps+xml",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps",
+        "/ppt/presProps.xml",
+        XSLFPresentationProperties::new, XSLFPresentationProperties::new
+    );
+
+    /**
+     * The view properties of a presentation
+     *
+     * @since 6.1.0
+     */
+    public static final XSLFRelation VIEW_PROPERTIES = new XSLFRelation(
+        "application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps",
+        "/ppt/viewProps.xml",
+        XSLFViewProperties::new, XSLFViewProperties::new
+    );
+
+    /**
+     * The tags of a presentation, a slide or a shape
+     *
+     * @since 6.1.0
+     */
+    public static final XSLFRelation TAGS = new XSLFRelation(
+        "application/vnd.openxmlformats-officedocument.presentationml.tags+xml",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/tags",
+        "/ppt/tags/tag#.xml",
+        XSLFTags::new, XSLFTags::new
+    );
+
+    /**
+     * The handout master of a presentation
+     *
+     * @since 6.1.0
+     */
+    public static final XSLFRelation HANDOUT_MASTER = new XSLFRelation(
+        "application/vnd.openxmlformats-officedocument.presentationml.handoutMaster+xml",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/handoutMaster",
+        "/ppt/handoutMasters/handoutMaster#.xml",
+        null, XSLFHandoutMaster::new
+    );
+
     public static final XSLFRelation HYPERLINK = new XSLFRelation(
         null,
         PackageRelationshipTypes.HYPERLINK_PART,

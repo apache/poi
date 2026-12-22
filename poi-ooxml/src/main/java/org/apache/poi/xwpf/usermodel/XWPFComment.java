@@ -20,6 +20,7 @@ import com.microsoft.schemas.office.word.x2012.wordml.CTCommentEx;
 import com.microsoft.schemas.office.word.x2016.wordml.cid.CTCommentId;
 import com.microsoft.schemas.office.word.x2018.wordml.cex.CTCommentExtensible;
 import com.microsoft.schemas.office.word.x2026.wordml.cei.CTCommentEntityInfo;
+import org.apache.poi.common.usermodel.ThreadedComment;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.LocaleUtil;
@@ -38,7 +39,7 @@ import java.util.List;
 /**
  * Sketch of XWPF comment class
  */
-public class XWPFComment implements IBody {
+public class XWPFComment implements IBody, ThreadedComment {
     private static final QName PARA_ID = new QName("http://schemas.microsoft.com/office/word/2010/wordml", "paraId");
 
     protected CTComment ctComment;
@@ -299,6 +300,7 @@ public class XWPFComment implements IBody {
         return document;
     }
 
+    @Override
     public String getText() {
         StringBuilder text = new StringBuilder();
         for (XWPFParagraph p : paragraphs) {
@@ -421,6 +423,7 @@ public class XWPFComment implements IBody {
      *
      * @return string id
      */
+    @Override
     public String getId() {
         final BigInteger id = ctComment.getId();
         return id == null ? "-1" : id.toString();
@@ -431,6 +434,7 @@ public class XWPFComment implements IBody {
      *
      * @return author of the current comment
      */
+    @Override
     public String getAuthor() {
         return ctComment.getAuthor();
     }
@@ -469,6 +473,7 @@ public class XWPFComment implements IBody {
      *
      * @return the date information for the current comment.
      */
+    @Override
     public Calendar getDate() {
         return ctComment.getDate();
     }
@@ -528,12 +533,35 @@ public class XWPFComment implements IBody {
     }
 
     /**
+     * The same as {@link #getParentComment()}.
+     *
+     * @return the comment replied to, or {@code null} if this comment is not a reply, or the
+     *         document does not say so
+     * @since 6.1.0
+     */
+    @Override
+    public XWPFComment getParent() {
+        return getParentComment();
+    }
+
+    /**
+     * @return whether the comment is a reply to another comment of the document
+     * @see #getParentComment()
+     * @since 6.1.0
+     */
+    @Override
+    public boolean isReply() {
+        return getParentComment() != null;
+    }
+
+    /**
      * Gets the comments that are replies to this comment, in the order of the comments part.
      *
      * @return the replies, empty if there are none
      * @see #getParentComment()
      * @since 6.1.0
      */
+    @Override
     public List<XWPFComment> getReplies() {
         String paraId = getParaId();
         XWPFCommentsExtended extended = document == null ? null : document.getDocCommentsExtended();
@@ -559,6 +587,7 @@ public class XWPFComment implements IBody {
      * @see XWPFDocument#getDocCommentsExtended()
      * @since 6.1.0
      */
+    @Override
     public boolean isResolved() {
         CTCommentEx commentEx = getCommentEx();
         return commentEx != null && POIXMLUnits.parseOnOff(commentEx.xgetDone());

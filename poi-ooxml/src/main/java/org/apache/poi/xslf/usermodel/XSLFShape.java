@@ -25,6 +25,8 @@ import java.awt.geom.Rectangle2D;
 import javax.xml.namespace.QName;
 import javax.xml.stream.XMLStreamReader;
 
+import com.microsoft.schemas.office.drawing.x2017.decorative.CTDecorative;
+import org.apache.poi.ooxml.util.POIXMLExtensionLists;
 import org.apache.poi.ooxml.util.XPathHelper;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.sl.draw.DrawFactory;
@@ -119,6 +121,22 @@ public abstract class XSLFShape implements Shape<XSLFShape,XSLFTextParagraph> {
     public String getShapeName() {
         CTNonVisualDrawingProps nonVisualDrawingProps = getCNvPr();
         return nonVisualDrawingProps == null ? null : nonVisualDrawingProps.getName();
+    }
+
+    /**
+     * Whether the shape is marked as decorative ({@code adec:decorative}): it adds nothing to
+     * the content of the slide, so that screen readers pass over it and it needs no alternative
+     * text.
+     *
+     * @return {@code true} if the shape is marked as decorative, {@code false} if it is not or
+     *         the shape does not say
+     * @since 6.1.0
+     */
+    public boolean isDecorative() {
+        CTNonVisualDrawingProps nonVisualDrawingProps = getCNvPr();
+        CTDecorative decorative = nonVisualDrawingProps == null || !nonVisualDrawingProps.isSetExtLst() ? null
+                : POIXMLExtensionLists.find(nonVisualDrawingProps.getExtLst(), CTDecorative.class);
+        return decorative != null && decorative.getVal();
     }
 
     @Override
