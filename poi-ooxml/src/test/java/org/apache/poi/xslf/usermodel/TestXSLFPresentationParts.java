@@ -104,12 +104,12 @@ class TestXSLFPresentationParts {
                 assertEquals("Core layouts", slide.getSection().getName());
             }
 
-            // a slide that is removed is no longer in its section, though the section still lists its id
+            // a slide that is removed is no longer in its section
             XSLFSlide second = ppt.getSlides().get(1);
             ppt.removeSlide(0);
             assertEquals(27, sections.get(0).getSlides().size());
             assertSame(second, sections.get(0).getSlides().get(0));
-            assertEquals(28, sections.get(0).getCTSection().getSldIdLst().sizeOfSldIdArray());
+            assertEquals(27, sections.get(0).getCTSection().getSldIdLst().sizeOfSldIdArray());
         }
     }
 

@@ -125,12 +125,16 @@ public class XSLFHyperlink implements Hyperlink<XSLFShape,XSLFTextParagraph> {
 
     @Override
     public void linkToSlide(Slide<XSLFShape,XSLFTextParagraph> slide) {
-        if (_link.isSetId() && !_link.getId().isEmpty()) {
+        // a sheet has one relationship to a slide, however many of its links go there: adding the
+        // relation again would count the slide as used once more than it can be released
+        String relId = _sheet.getRelationId((XSLFSheet) slide);
+        if (relId == null) {
+            relId = _sheet.addRelation(null, XSLFRelation.SLIDE, (XSLFSheet) slide).getRelationship().getId();
+        }
+        if (_link.isSetId() && !_link.getId().isEmpty() && !_link.getId().equals(relId)) {
             _sheet.getPackagePart().removeRelationship(_link.getId());
         }
-
-        RelationPart rp = _sheet.addRelation(null, XSLFRelation.SLIDE, (XSLFSheet) slide);
-        _link.setId(rp.getRelationship().getId());
+        _link.setId(relId);
         _link.setAction("ppaction://hlinksldjump");
     }
 

@@ -25,12 +25,18 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
+import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.sl.usermodel.PictureData;
 import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.xslf.XSLFTestDataSamples;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomShow;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideIdList;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideRelationshipList;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -537,6 +543,147 @@ class TestXSLFSlideShow {
                 assertSame(pic, ppt2.findPictureData(data3));
                 assertEquals(1, ppt2.getPictureData().size());
             }
+        }
+    }
+
+    private static XMLSlideShow threeSlides() {
+        XMLSlideShow ppt = new XMLSlideShow();
+        for (int i = 1; i <= 3; i++) {
+            XSLFTextBox box = ppt.createSlide().createTextBox();
+            box.setAnchor(new Rectangle(40, 40, 500, 60));
+            box.setText("Slide " + i);
+        }
+        return ppt;
+    }
+
+    private static boolean hasPart(XMLSlideShow ppt, String name) throws Exception {
+        return ppt.getPackage().containPart(PackagingURIHelper.createPartName(name));
+    }
+
+    /**
+     * PowerPoint repairs a presentation with a custom show that has a slide which is not there
+     */
+    @Test
+    void removeSlideOfCustomShowAndSection() throws Exception {
+        try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("sections-replies-saved-by-powerpoint.pptx")) {
+            CTCustomShow show = ppt.getCTPresentation().addNewCustShowLst().addNewCustShow();
+            show.setName("All, the second twice");
+            show.setId(0);
+            show.addNewSldLst();
+            for (int index : new int[]{0, 1, 2, 1}) {
+                show.getSldLst().addNewSld().setId(ppt.getRelationId(ppt.getSlides().get(index)));
+            }
+            assertEquals(2, ppt.getSections().get(1).getSlides().size());
+            assertTrue(hasPart(ppt, "/ppt/comments/comment1.xml"));
+
+            XSLFSlide first = ppt.getSlides().get(0);
+            XSLFSlide third = ppt.getSlides().get(2);
+            ppt.removeSlide(1);
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                List<XSLFSlide> slides = pptIn.getSlides();
+                assertEquals(2, slides.size());
+                CTSlideRelationshipList shown = pptIn.getCTPresentation().getCustShowLst().getCustShowArray(0).getSldLst();
+                assertEquals(2, shown.sizeOfSldArray());
+                assertEquals(ppt.getRelationId(first), shown.getSldArray(0).getId());
+                assertEquals(ppt.getRelationId(third), shown.getSldArray(1).getId());
+                assertSame(slides.get(0), pptIn.getRelationById(shown.getSldArray(0).getId()));
+                assertSame(slides.get(1), pptIn.getRelationById(shown.getSldArray(1).getId()));
+
+                List<XSLFSection> sections = pptIn.getSections();
+                assertEquals(List.of(slides.get(0)), sections.get(0).getSlides());
+                assertEquals(List.of(slides.get(1)), sections.get(1).getSlides());
+                assertEquals(1, sections.get(1).getCTSection().getSldIdLst().sizeOfSldIdArray());
+
+                // the comments of the slide went with it, the authors of the presentation stay
+                assertFalse(hasPart(pptIn, "/ppt/slides/slide2.xml"));
+                assertFalse(hasPart(pptIn, "/ppt/comments/comment1.xml"));
+                assertTrue(hasPart(pptIn, "/ppt/commentAuthors.xml"));
+            }
+        }
+    }
+
+    /**
+     * A slide that another slide links to stayed in the package when it was removed
+     */
+    @Test
+    void removeSlideThatIsLinkedTo() throws Exception {
+        try (XMLSlideShow ppt = threeSlides()) {
+            List<XSLFSlide> slides = ppt.getSlides();
+            XSLFTextBox box = (XSLFTextBox) slides.get(0).getShapes().get(0);
+            box.getTextParagraphs().get(0).getTextRuns().get(0).createHyperlink().linkToSlide(slides.get(2));
+            XSLFAutoShape toThird = slides.get(0).createAutoShape();
+            toThird.setAnchor(new Rectangle(40, 200, 100, 50));
+            toThird.createHyperlink().linkToSlide(slides.get(2));
+            XSLFAutoShape toSecond = slides.get(0).createAutoShape();
+            toSecond.setAnchor(new Rectangle(240, 200, 100, 50));
+            toSecond.createHyperlink().linkToSlide(slides.get(1));
+            XSLFAutoShape toWeb = slides.get(1).createAutoShape();
+            toWeb.setAnchor(new Rectangle(40, 200, 100, 50));
+            toWeb.createHyperlink().setAddress("https://poi.apache.org/");
+            assertTrue(hasPart(ppt, "/ppt/slides/slide3.xml"));
+
+            ppt.removeSlide(2);
+            assertFalse(hasPart(ppt, "/ppt/slides/slide3.xml"));
+            assertNull(toThird.getHyperlink());
+            assertNotNull(toSecond.getHyperlink());
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                assertEquals(2, pptIn.getSlides().size());
+                assertFalse(hasPart(pptIn, "/ppt/slides/slide3.xml"));
+                XSLFSlide first = pptIn.getSlides().get(0);
+                List<XSLFShape> shapes = first.getShapes();
+                // the text and the shapes are still there, without their links to the removed slide
+                XSLFTextBox boxIn = (XSLFTextBox) shapes.get(0);
+                assertEquals("Slide 1", boxIn.getText());
+                assertNull(boxIn.getTextParagraphs().get(0).getTextRuns().get(0).getHyperlink());
+                assertNull(((XSLFAutoShape) shapes.get(1)).getHyperlink());
+                // the other links are kept
+                assertEquals("ppaction://hlinksldjump",
+                        ((XSLFAutoShape) shapes.get(2)).getHyperlink().getXmlObject().getAction());
+                assertSame(pptIn.getSlides().get(1),
+                        first.getRelationById(((XSLFAutoShape) shapes.get(2)).getHyperlink().getXmlObject().getId()));
+                assertEquals("https://poi.apache.org/",
+                        ((XSLFAutoShape) pptIn.getSlides().get(1).getShapes().get(1)).getHyperlink().getAddress());
+                for (POIXMLDocumentPart part : first.getRelations()) {
+                    assertFalse(part instanceof XSLFSlide && part != pptIn.getSlides().get(1));
+                }
+            }
+        }
+    }
+
+    /**
+     * The entry of the slide list that was removed was the one at the index of the slide, which
+     * is another slide's if an entry before it has no slide
+     */
+    @Test
+    void removeSlideAfterEntryWithoutSlide() throws Exception {
+        UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get();
+        String secondRelId;
+        String thirdRelId;
+        try (XMLSlideShow ppt = threeSlides()) {
+            secondRelId = ppt.getRelationId(ppt.getSlides().get(1));
+            thirdRelId = ppt.getRelationId(ppt.getSlides().get(2));
+            ppt.write(bos);
+        }
+        // take the second slide away without its entry in the slide list
+        OPCPackage pkg = OPCPackage.open(bos.toInputStream());
+        pkg.getPart(PackagingURIHelper.createPartName("/ppt/presentation.xml")).removeRelationship(secondRelId);
+        pkg.removePart(PackagingURIHelper.createPartName("/ppt/slides/slide2.xml"));
+
+        try (XMLSlideShow ppt = new XMLSlideShow(pkg)) {
+            assertEquals(2, ppt.getSlides().size());
+            assertEquals(3, ppt.getCTPresentation().getSldIdLst().sizeOfSldIdArray());
+            XSLFSlide first = ppt.getSlides().get(0);
+
+            ppt.removeSlide(1);
+
+            CTSlideIdList sldIdLst = ppt.getCTPresentation().getSldIdLst();
+            assertEquals(2, sldIdLst.sizeOfSldIdArray());
+            assertEquals(ppt.getRelationId(first), sldIdLst.getSldIdArray(0).getId2());
+            assertEquals(secondRelId, sldIdLst.getSldIdArray(1).getId2());
+            assertFalse(hasPart(ppt, "/ppt/slides/slide3.xml"));
+            assertNull(ppt.getRelationById(thirdRelId));
         }
     }
 }

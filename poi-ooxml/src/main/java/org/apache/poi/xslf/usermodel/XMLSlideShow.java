@@ -41,6 +41,7 @@ import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.POIXMLDocument;
 import com.microsoft.schemas.office.powerpoint.x2010.main.CTSection;
 import com.microsoft.schemas.office.powerpoint.x2010.main.CTSectionList;
+import com.microsoft.schemas.office.powerpoint.x2010.main.CTSectionSlideIdList;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ooxml.util.POIXMLExtensionLists;
 import org.apache.poi.ooxml.POIXMLException;
@@ -60,6 +61,8 @@ import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
 import org.apache.poi.util.XMLHelper;
 import org.apache.xmlbeans.XmlException;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideRelationshipList;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomShow;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMasterIdList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMasterIdListEntry;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPresentation;
@@ -649,7 +652,10 @@ public class XMLSlideShow extends POIXMLDocument
     }
 
     /**
-     * Remove a slide from this presentation.
+     * Remove a slide from this presentation, with what the presentation has about it: its
+     * entry in the section it is in and in custom shows, and the links that other slides have
+     * to it, whose text and shapes stay. The parts that only the slide used, such as its
+     * notes and comments, are removed with it.
      *
      * @param index The slide number to remove.
      * @return The slide that was removed.
@@ -659,7 +665,7 @@ public class XMLSlideShow extends POIXMLDocument
      */
     public XSLFSlide removeSlide(int index) {
         XSLFSlide slide = _slides.remove(index);
-        _presentation.getSldIdLst().removeSldId(index);
+        removeSlideReferences(getRelationId(slide), index);
         for (POIXMLDocumentPart p : slide.getRelations()) {
             if (p instanceof XSLFChart chart) {
                 slide.removeChartRelation(chart);
@@ -674,10 +680,75 @@ public class XMLSlideShow extends POIXMLDocument
                 _pictures.remove(picture);
             }
         }
+        // a link to the slide from another sheet would keep the slide in the package
+        for (XSLFSlide other : _slides) {
+            other.removeLinksTo(slide);
+        }
+        for (XSLFSlideMaster master : _masters) {
+            if (master != null) {
+                master.removeLinksTo(slide);
+                for (XSLFSlideLayout layout : master.getSlideLayouts()) {
+                    layout.removeLinksTo(slide);
+                }
+            }
+        }
         // removing the slide also removes the parts which only it used,
         // so the relations above need to be handled first
         removeRelation(slide);
         return slide;
+    }
+
+    /**
+     * Removes what the presentation part has about a slide: its entry in the slide list, in
+     * custom shows and in the sections.
+     *
+     * @param relId the id of the relationship of the presentation to the slide
+     * @param index the index the slide had in the slides of the presentation
+     */
+    private void removeSlideReferences(String relId, int index) {
+        CTSlideIdList sldIdLst = _presentation.getSldIdLst();
+        // the slide list can have entries that have no slide, so the index of the slide is not
+        // always that of its entry
+        int entry = -1;
+        if (relId != null) {
+            for (int i = 0; i < sldIdLst.sizeOfSldIdArray(); i++) {
+                if (relId.equals(sldIdLst.getSldIdArray(i).getId2())) {
+                    entry = i;
+                    break;
+                }
+            }
+        }
+        if (entry == -1) {
+            sldIdLst.removeSldId(index);
+            return;
+        }
+        long slideId = sldIdLst.getSldIdArray(entry).getId();
+        sldIdLst.removeSldId(entry);
+
+        // PowerPoint repairs a presentation that has a custom show with a slide that is not there
+        if (_presentation.isSetCustShowLst()) {
+            for (CTCustomShow show : _presentation.getCustShowLst().getCustShowArray()) {
+                CTSlideRelationshipList shown = show.getSldLst();
+                for (int i = shown == null ? -1 : shown.sizeOfSldArray() - 1; i >= 0; i--) {
+                    if (relId.equals(shown.getSldArray(i).getId())) {
+                        shown.removeSld(i);
+                    }
+                }
+            }
+        }
+
+        CTSectionList sectionList = _presentation.isSetExtLst()
+                ? POIXMLExtensionLists.find(_presentation.getExtLst(), CTSectionList.class) : null;
+        if (sectionList != null) {
+            for (CTSection section : sectionList.getSectionArray()) {
+                CTSectionSlideIdList inSection = section.getSldIdLst();
+                for (int i = inSection == null ? -1 : inSection.sizeOfSldIdArray() - 1; i >= 0; i--) {
+                    if (inSection.getSldIdArray(i).getId() == slideId) {
+                        inSection.removeSldId(i);
+                    }
+                }
+            }
+        }
     }
 
     private void removePictureRelations(XSLFSlide slide, XSLFPictureData picture) {

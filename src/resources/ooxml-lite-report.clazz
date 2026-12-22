@@ -2743,3 +2743,11 @@ com/microsoft/schemas/office/drawing/x2017/decorative/CTDecorative
 com/microsoft/schemas/office/drawing/x2017/decorative/impl/CTDecorativeImpl
 org/openxmlformats/schemas/presentationml/x2006/main/impl/CTShowInfoKioskImpl
 org/openxmlformats/schemas/presentationml/x2006/main/CTShowInfoKiosk
+org/openxmlformats/schemas/presentationml/x2006/main/impl/CTCustomShowListImpl
+org/openxmlformats/schemas/presentationml/x2006/main/CTCustomShowList
+org/openxmlformats/schemas/presentationml/x2006/main/impl/CTCustomShowImpl
+org/openxmlformats/schemas/presentationml/x2006/main/CTCustomShow
+org/openxmlformats/schemas/presentationml/x2006/main/impl/CTSlideRelationshipListImpl
+org/openxmlformats/schemas/presentationml/x2006/main/CTSlideRelationshipList
+org/openxmlformats/schemas/presentationml/x2006/main/impl/CTSlideRelationshipListEntryImpl
+org/openxmlformats/schemas/presentationml/x2006/main/CTSlideRelationshipListEntry
