@@ -766,7 +766,7 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
         } catch (IOException e){
             throw new POIXMLException("Failed to clone sheet", e);
         }
-        CTWorksheet ct = clonedSheet.getCTWorksheet();
+        CTWorksheet ct = clonedSheet.worksheet;
         if(ct.isSetLegacyDrawing()) {
             LOG.atWarn().log("Cloning sheets with comments is not yet supported.");
             ct.unsetLegacyDrawing();
