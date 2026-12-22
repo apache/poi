@@ -32,8 +32,6 @@ import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
-import org.apache.poi.openxml4j.opc.PackagePart;
-import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.sl.usermodel.GraphicalFrame;
 import org.apache.poi.sl.usermodel.ShapeType;
 import org.apache.poi.util.Beta;
@@ -228,13 +226,10 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
 
         CTGraphicalObjectData data = getGraphicalData();
         String uri = data.getUri();
-        if(uri.equals(XSLFDiagram.DRAWINGML_DIAGRAM_URI)){
-            copyDiagram(data, (XSLFGraphicFrame)sh);
-        } if(uri.equals(DRAWINGML_CHART_URI)){
+        // the parts of a diagram, of an OLE object and of other objects are imported with the
+        // xml of the shape, see XSLFRelationImporter
+        if(uri.equals(DRAWINGML_CHART_URI)){
             copyChart(data, (XSLFGraphicFrame)sh);
-        } else {
-            // TODO  support other types of objects
-
         }
     }
 
@@ -266,39 +261,6 @@ public class XSLFGraphicFrame extends XSLFShape implements GraphicalFrame<XSLFSh
                     }
                 }
             } catch (InvalidFormatException | IOException e) {
-                throw new POIXMLException(e);
-            }
-        }
-    }
-
-    // TODO should be moved to a sub-class
-    private void copyDiagram(CTGraphicalObjectData objData, XSLFGraphicFrame srcShape){
-        String xpath = "declare namespace dgm='" + XSLFDiagram.DRAWINGML_DIAGRAM_URI + "' $this//dgm:relIds";
-        XmlObject[] obj = objData.selectPath(xpath);
-        if(obj != null && obj.length == 1) {
-            XSLFSheet sheet = srcShape.getSheet();
-            try (XmlCursor c = obj[0].newCursor()) {
-                String dm = c.getAttributeText(new QName(CORE_PROPERTIES_ECMA376_NS, "dm"));
-                PackageRelationship dmRel = sheet.getPackagePart().getRelationship(dm);
-                PackagePart dmPart = sheet.getPackagePart().getRelatedPart(dmRel);
-                getSheet().importPart(dmRel, dmPart);
-
-                String lo = c.getAttributeText(new QName(CORE_PROPERTIES_ECMA376_NS, "lo"));
-                PackageRelationship loRel = sheet.getPackagePart().getRelationship(lo);
-                PackagePart loPart = sheet.getPackagePart().getRelatedPart(loRel);
-                getSheet().importPart(loRel, loPart);
-
-                String qs = c.getAttributeText(new QName(CORE_PROPERTIES_ECMA376_NS, "qs"));
-                PackageRelationship qsRel = sheet.getPackagePart().getRelationship(qs);
-                PackagePart qsPart = sheet.getPackagePart().getRelatedPart(qsRel);
-                getSheet().importPart(qsRel, qsPart);
-
-                String cs = c.getAttributeText(new QName(CORE_PROPERTIES_ECMA376_NS, "cs"));
-                PackageRelationship csRel = sheet.getPackagePart().getRelationship(cs);
-                PackagePart csPart = sheet.getPackagePart().getRelatedPart(csRel);
-                getSheet().importPart(csRel, csPart);
-
-            } catch (InvalidFormatException e){
                 throw new POIXMLException(e);
             }
         }

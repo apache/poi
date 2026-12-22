@@ -17,18 +17,25 @@
 package org.apache.poi.xslf.usermodel;
 
 import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
+import static org.apache.poi.xssf.usermodel.XSSFRelation.NS_PRESENTATIONML;
 
 import java.awt.Graphics2D;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+
+import javax.xml.namespace.QName;
 
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ooxml.util.DocumentHelper;
+import org.apache.poi.openxml4j.opc.PackageNamespaces;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.sl.draw.DrawFactory;
 import org.apache.poi.sl.draw.Drawable;
@@ -37,7 +44,9 @@ import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.sl.usermodel.Slide;
 import org.apache.poi.util.Beta;
 import org.apache.poi.util.NotImplemented;
+import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
+import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupShapeProperties;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTGroupTransform2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTNonVisualDrawingProps;
@@ -45,6 +54,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackground;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTComment;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentAuthor;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommonSlideData;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
@@ -445,6 +455,9 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
             getSlideShow().getNotesSlide(this).importContent(srcNotes);
         }
 
+        importSlideProperties(srcSlide);
+        importComments(srcSlide);
+
         // only copy direct backgrounds - not backgrounds of master sheet
         CTBackground bgOther = srcSlide._slide.getCSld().getBg();
         if (bgOther == null) {
@@ -471,6 +484,139 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
         }
 
         return this;
+    }
+
+    /**
+     * Copies what a slide has apart from its shapes, notes and background: whether it is
+     * hidden, whether it shows the shapes of its master, its colour mapping, its transition
+     * and its animations. The animations refer to shapes by their ids, which copied shapes keep.
+     */
+    private void importSlideProperties(XSLFSlide src) {
+        CTSlide from = src._slide;
+        if (from.isSetShow()) {
+            _slide.setShow(from.getShow());
+        } else if (_slide.isSetShow()) {
+            _slide.unsetShow();
+        }
+        if (from.isSetShowMasterSp()) {
+            _slide.setShowMasterSp(from.getShowMasterSp());
+        } else if (_slide.isSetShowMasterSp()) {
+            _slide.unsetShowMasterSp();
+        }
+        if (from.isSetClrMapOvr()) {
+            _slide.setClrMapOvr(from.getClrMapOvr());
+        }
+
+        // a transition or the animations can be in a mc:AlternateContent, which is not in the schema
+        List<XmlObject> old = new ArrayList<>();
+        try (XmlCursor cur = _slide.newCursor()) {
+            for (boolean b = cur.toFirstChild(); b; b = cur.toNextSibling()) {
+                if (isTransitionOrTiming(cur.getName())) {
+                    old.add(cur.getObject());
+                }
+            }
+        }
+        for (XmlObject xo : old) {
+            try (XmlCursor cur = xo.newCursor()) {
+                cur.removeXml();
+            }
+        }
+        int copied = 0;
+        try (XmlCursor fromCur = from.newCursor(); XmlCursor toCur = _slide.newCursor()) {
+            // they are before the extension list, which is last
+            if (!toCur.toChild(NS_PRESENTATIONML, "extLst")) {
+                toCur.toEndToken();
+            }
+            for (boolean b = fromCur.toFirstChild(); b; b = fromCur.toNextSibling()) {
+                if (isTransitionOrTiming(fromCur.getName())) {
+                    fromCur.copyXml(toCur);
+                    copied++;
+                    // the prefixes that a mc:Choice requires are declared on the slide
+                    declareRequiredNamespaces(fromCur);
+                }
+            }
+        }
+        if (copied == 0) {
+            return;
+        }
+        // a transition can have a sound, and animations can have media
+        XSLFRelationImporter importer = new XSLFRelationImporter(src, this);
+        try (XmlCursor cur = _slide.newCursor()) {
+            for (boolean b = cur.toFirstChild(); b; b = cur.toNextSibling()) {
+                if (isTransitionOrTiming(cur.getName())) {
+                    importer.all(cur.getObject());
+                }
+            }
+        }
+    }
+
+    private static boolean isTransitionOrTiming(QName name) {
+        String local = name.getLocalPart();
+        return (NS_PRESENTATIONML.equals(name.getNamespaceURI()) && ("transition".equals(local) || "timing".equals(local)))
+                || (PackageNamespaces.MARKUP_COMPATIBILITY.equals(name.getNamespaceURI()) && "AlternateContent".equals(local));
+    }
+
+    /**
+     * Declares on this slide the namespaces of the prefixes that the {@code mc:Choice} elements
+     * in an element of another slide require: a prefix that is only in the value of an
+     * attribute is not declared for a copy of the element.
+     *
+     * @param from at the start of the element of the other slide
+     */
+    private void declareRequiredNamespaces(XmlCursor from) {
+        Map<String, String> required = new LinkedHashMap<>();
+        try (XmlCursor cur = from.newCursor()) {
+            cur.selectPath("declare namespace mc='" + PackageNamespaces.MARKUP_COMPATIBILITY + "' $this//mc:Choice");
+            while (cur.toNextSelection()) {
+                String requires = cur.getAttributeText(new QName("Requires"));
+                for (String prefix : requires == null ? new String[0] : requires.trim().split("\\s+")) {
+                    String namespace = prefix.isEmpty() ? null : cur.namespaceForPrefix(prefix);
+                    if (namespace != null) {
+                        required.put(prefix, namespace);
+                    }
+                }
+            }
+        }
+        try (XmlCursor cur = _slide.newCursor()) {
+            for (Map.Entry<String, String> e : required.entrySet()) {
+                if (cur.namespaceForPrefix(e.getKey()) == null) {
+                    cur.push();
+                    cur.toNextToken();
+                    cur.insertNamespace(e.getKey(), e.getValue());
+                    cur.pop();
+                }
+            }
+        }
+    }
+
+    /**
+     * Replaces the comments of the older kind of this slide by copies of those of another
+     * slide, with their replies
+     */
+    private void importComments(XSLFSlide src) {
+        if (src == this) {
+            return;
+        }
+        // the comments this slide had go, as its shapes do
+        for (XSLFComment comment : getComments()) {
+            removeComment(comment);
+        }
+        Map<String, XSLFComment> copies = new HashMap<>();
+        for (XSLFComment comment : src.getComments()) {
+            CTCommentAuthor author = comment.authors == null
+                    ? null : comment.authors.getAuthorById(comment.getCTComment().getAuthorId());
+            String name = author == null || author.getName() == null ? "" : author.getName();
+            XSLFComment parent = comment.getParent();
+            XSLFComment parentCopy = parent == null ? null : copies.get(commentKey(parent));
+            XSLFComment copy = parentCopy == null
+                    ? createComment(name, comment.getText()) : parentCopy.createReply(name, comment.getText());
+            copy.copyDateAndOffset(comment);
+            copies.put(commentKey(comment), copy);
+        }
+    }
+
+    private static String commentKey(XSLFComment comment) {
+        return comment.getCTComment().getAuthorId() + ":" + comment.getCTComment().getIdx();
     }
 
     /**

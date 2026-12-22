@@ -25,7 +25,6 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomerDataList;
 import java.awt.*;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -44,11 +43,9 @@ import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.POIXMLDocument;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
-import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackageNamespaces;
 import org.apache.poi.openxml4j.opc.PackagePart;
-import org.apache.poi.openxml4j.opc.PackagePartName;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.poi.sl.draw.DrawFactory;
@@ -58,7 +55,6 @@ import org.apache.poi.sl.usermodel.PictureData;
 import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.sl.usermodel.Sheet;
 import org.apache.poi.util.Beta;
-import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
@@ -720,12 +716,21 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         // first copy the source xml
         getSpTree().set(src.getSpTree().copy());
 
-        wipeAndReinitialize(src, 0);
+        wipeAndReinitialize(src, 0, Collections.singletonList(getSpTree()));
 
         return this;
     }
 
-    private void wipeAndReinitialize(XSLFSheet src, int offset) {
+    /**
+     * @param copied what was copied from the source sheet: its shape tree, or some of its shapes
+     */
+    private void wipeAndReinitialize(XSLFSheet src, int offset, List<? extends XmlObject> copied) {
+        // the copied xml has the relationship ids of the source sheet. What the shapes do not
+        // import themselves is imported here: before the shapes are, as some of them read
+        // the id to import from their copy
+        XSLFRelationImporter importer = new XSLFRelationImporter(src, this);
+        copied.forEach(importer::beforeShapes);
+
         // explicitly initialize drawing and shapes from _spTree
         _shapes = null;
         _drawing = null;
@@ -744,6 +749,8 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
             s2.copy(s1);
         }
 
+        // the shapes write their text again from the source
+        copied.forEach(importer::afterShapes);
     }
 
     /**
@@ -758,21 +765,22 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         CTGroupShape spTree = getSpTree();
         CTGroupShape srcTree = src.getSpTree();
 
+        List<XmlObject> copied = new ArrayList<>();
         for(XmlObject ch : srcTree.selectPath("*")){
             if(ch instanceof CTShape){ // simple shape
-                spTree.addNewSp().set(ch.copy());
+                copied.add(spTree.addNewSp().set(ch.copy()));
             } else if (ch instanceof CTGroupShape){
-                spTree.addNewGrpSp().set(ch.copy());
+                copied.add(spTree.addNewGrpSp().set(ch.copy()));
             } else if (ch instanceof CTConnector){
-                spTree.addNewCxnSp().set(ch.copy());
+                copied.add(spTree.addNewCxnSp().set(ch.copy()));
             } else if (ch instanceof CTPicture){
-                spTree.addNewPic().set(ch.copy());
+                copied.add(spTree.addNewPic().set(ch.copy()));
             } else if (ch instanceof CTGraphicalObjectFrame){
-                spTree.addNewGraphicFrame().set(ch.copy());
+                copied.add(spTree.addNewGraphicFrame().set(ch.copy()));
             }
         }
 
-        wipeAndReinitialize(src, numShapes);
+        wipeAndReinitialize(src, numShapes, copied);
 
         return this;
     }
@@ -940,36 +948,16 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
      *
      * @param blipId        ID of the package relationship to retrieve.
      * @param parent        parent document containing the data to import
-     * @return ID of the created relationship
+     * @return ID of the created relationship, empty if the parent does not have the
+     *         relationship: the picture is then one that cannot be shown, as it was
      */
     String importBlip(String blipId, POIXMLDocumentPart parent) {
+        if (blipId == null || blipId.isEmpty() || parent.getRelationPartById(blipId) == null) {
+            // an id that is left could be the id of something else in this sheet
+            LOG.atWarn().log("the picture {} of copied content is not there, it is dropped", blipId);
+            return "";
+        }
         return getSlideShow().importBlip(blipId, parent, this);
-    }
-
-    /**
-     * Import a package part into this sheet.
-     */
-    void importPart(PackageRelationship srcRel, PackagePart srcPart) {
-        PackagePart destPP = getPackagePart();
-        PackagePartName srcPPName = srcPart.getPartName();
-
-        OPCPackage pkg = destPP.getPackage();
-        if(pkg.containPart(srcPPName)){
-            // already exists
-            return;
-        }
-
-        destPP.addRelationship(srcPPName, TargetMode.INTERNAL, srcRel.getRelationshipType());
-
-        PackagePart part = pkg.createPart(srcPPName, srcPart.getContentType());
-        try(
-                OutputStream out = part.getOutputStream();
-                InputStream is = srcPart.getInputStream()
-        ) {
-            IOUtils.copy(is, out);
-        } catch (IOException e){
-            throw new POIXMLException(e);
-        }
     }
 
     /**
