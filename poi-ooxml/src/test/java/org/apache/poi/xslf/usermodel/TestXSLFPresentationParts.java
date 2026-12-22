@@ -330,6 +330,63 @@ class TestXSLFPresentationParts {
         }
     }
 
+    /**
+     * A presentation that Apache POI built and PowerPoint for the web then changed and saved:
+     * PowerPoint marked the third shape as decorative and added the last comment as a reply.
+     * The sections and the other comments are as PowerPoint wrote them back.
+     */
+    @Test
+    void presentationSavedByPowerPoint() throws IOException {
+        try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("sections-replies-saved-by-powerpoint.pptx")) {
+            checkSavedByPowerPoint(ppt);
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                checkSavedByPowerPoint(pptIn);
+            }
+        }
+    }
+
+    private static void checkSavedByPowerPoint(XMLSlideShow ppt) {
+        List<XSLFSlide> slides = ppt.getSlides();
+        List<XSLFSection> sections = ppt.getSections();
+        assertEquals(Arrays.asList("POI Intro", "POI Body"), names(sections));
+        assertEquals(Collections.singletonList(slides.get(0)), sections.get(0).getSlides());
+        assertEquals(Arrays.asList(slides.get(1), slides.get(2)), sections.get(1).getSlides());
+        assertEquals("POI Body", slides.get(2).getSection().getName());
+
+        // val="1" and val="0" as POI wrote them, then the shape PowerPoint marked
+        List<XSLFShape> shapes = slides.get(0).getShapes();
+        assertEquals(3, shapes.size());
+        assertTrue(shapes.get(0).isDecorative());
+        assertFalse(shapes.get(1).isDecorative());
+        assertTrue(shapes.get(2).isDecorative());
+
+        List<XSLFComment> comments = slides.get(1).getComments();
+        assertEquals(5, comments.size());
+        XSLFComment question = comments.get(0);
+        assertFalse(question.isReply());
+        assertEquals(2, question.getReplies().size());
+        assertEquals("POI first answer", question.getReplies().get(0).getText());
+        assertEquals("Bob Builder", question.getReplies().get(0).getAuthor());
+        assertEquals("POI second answer", question.getReplies().get(1).getText());
+
+        XSLFComment separate = comments.get(3);
+        assertEquals("POI separate comment", separate.getText());
+        assertFalse(separate.isReply());
+        assertEquals(Integer.valueOf(0), separate.getTimeZoneBias());
+
+        // the reply PowerPoint added: its author is new, so its index is 1, as that of two other comments
+        XSLFComment added = comments.get(4);
+        assertEquals("Reply added in PowerPoint", added.getText().trim());
+        assertEquals(1, added.getIndex());
+        assertTrue(added.isReply());
+        assertSame(separate.getCTComment(), added.getParent().getCTComment());
+        assertEquals(1, separate.getReplies().size());
+        assertSame(added.getCTComment(), separate.getReplies().get(0).getCTComment());
+        // PowerPoint for the web wrote the date in a time 8 hours behind UTC
+        assertEquals(Integer.valueOf(480), added.getTimeZoneBias());
+        assertEquals("2026-12-22T08:37:21.069", added.getCTComment().xgetDt().getStringValue());
+    }
+
     @Test
     void commentsWithoutThreading() throws IOException {
         try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("45545_Comment.pptx")) {
