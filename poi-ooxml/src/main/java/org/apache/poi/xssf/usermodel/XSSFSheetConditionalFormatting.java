@@ -202,13 +202,13 @@ public class XSSFSheetConditionalFormatting implements SheetConditionalFormattin
         }
 
         CellRangeAddress[] mergeCellRanges = CellRangeUtil.mergeCellRanges(regions);
-        CTConditionalFormatting cf = _sheet.getCTWorksheet().addNewConditionalFormatting();
+        CTConditionalFormatting cf = _sheet.worksheet.addNewConditionalFormatting();
         List<String> refs = new ArrayList<>();
         for(CellRangeAddress a : mergeCellRanges) refs.add(a.formatAsString());
         cf.setSqref(refs);
 
         int priority = 1;
-        for(CTConditionalFormatting c : _sheet.getCTWorksheet().getConditionalFormattingArray()){
+        for(CTConditionalFormatting c : _sheet.worksheet.getConditionalFormattingArray()){
             priority += c.sizeOfCfRuleArray();
         }
 
@@ -217,7 +217,7 @@ public class XSSFSheetConditionalFormatting implements SheetConditionalFormattin
             xRule.getCTCfRule().setPriority(priority++);
             cf.addNewCfRule().set(xRule.getCTCfRule());
         }
-        return _sheet.getCTWorksheet().sizeOfConditionalFormattingArray() - 1;
+        return _sheet.worksheet.sizeOfConditionalFormattingArray() - 1;
     }
 
     @Override
@@ -256,7 +256,7 @@ public class XSSFSheetConditionalFormatting implements SheetConditionalFormattin
     @Override
     public int addConditionalFormatting( ConditionalFormatting cf ) {
         XSSFConditionalFormatting xcf = (XSSFConditionalFormatting)cf;
-        CTWorksheet sh = _sheet.getCTWorksheet();
+        CTWorksheet sh = _sheet.worksheet;
         sh.addNewConditionalFormatting().set(xcf.getCTConditionalFormatting().copy());
         return sh.sizeOfConditionalFormattingArray() - 1;
     }
@@ -271,7 +271,7 @@ public class XSSFSheetConditionalFormatting implements SheetConditionalFormattin
     @Override
     public XSSFConditionalFormatting getConditionalFormattingAt(int index) {
         checkIndex(index);
-        CTConditionalFormatting cf = _sheet.getCTWorksheet().getConditionalFormattingArray(index);
+        CTConditionalFormatting cf = _sheet.worksheet.getConditionalFormattingArray(index);
         return new XSSFConditionalFormatting(_sheet, cf);
     }
 
@@ -280,7 +280,7 @@ public class XSSFSheetConditionalFormatting implements SheetConditionalFormattin
      */
     @Override
     public int getNumConditionalFormattings() {
-        return _sheet.getCTWorksheet().sizeOfConditionalFormattingArray();
+        return _sheet.worksheet.sizeOfConditionalFormattingArray();
     }
 
     /**
@@ -290,7 +290,7 @@ public class XSSFSheetConditionalFormatting implements SheetConditionalFormattin
     @Override
     public void removeConditionalFormatting(int index) {
         checkIndex(index);
-        _sheet.getCTWorksheet().removeConditionalFormatting(index);
+        _sheet.worksheet.removeConditionalFormatting(index);
     }
 
     private void checkIndex(int index) {

@@ -103,6 +103,13 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     private Map<Integer, CTCellFormula> sharedFormulas;
     private SortedMap<String,XSSFTable> tables;
     private ArrayFormulaRanges arrayFormulas;
+    /** only used if not {@link #worksheetExposed}, and {@code null} until needed */
+    private MergedRegionIndex mergedRegionIndex;
+    /**
+     * Whether code outside this class may hold {@link #worksheet} and so change the merged regions
+     * without this class noticing. Subclasses can always access the field.
+     */
+    private boolean worksheetExposed = getClass() != XSSFSheet.class;
     private final XSSFDataValidationHelper dataValidationHelper;
     private XSSFVMLDrawing xssfvmlDrawing;
     private CellRangeAddress dimensionOverride;
@@ -161,6 +168,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             throw new POIXMLException(e);
         }
 
+        mergedRegionIndex = null;
         columnHelper = new ColumnHelper(worksheet);
         initRows(worksheet);
         // Look for bits we're interested in
@@ -363,6 +371,8 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      */
     @Internal
     public CTWorksheet getCTWorksheet() {
+        worksheetExposed = true;
+        mergedRegionIndex = null;
         return this.worksheet;
     }
 
@@ -455,7 +465,23 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         // also adjust the number of merged regions overall
         ctMergeCells.setCount(count);
 
+        if (mergedRegionIndex != null) {
+            // copy, as the caller may change its region later
+            mergedRegionIndex.add(region.copy());
+        }
+
         return Math.toIntExact(count-1);
+    }
+
+    private MergedRegionIndex getMergedRegionIndex() {
+        if (mergedRegionIndex == null) {
+            MergedRegionIndex index = new MergedRegionIndex();
+            for (CellRangeAddress region : getMergedRegions()) {
+                index.add(region);
+            }
+            mergedRegionIndex = index;
+        }
+        return mergedRegionIndex;
     }
 
     /**
@@ -514,6 +540,10 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      * @throws IllegalStateException if candidate region intersects an existing merged region in this sheet (or candidateRegion is already merged in this sheet)
      */
     private void validateMergedRegions(CellRangeAddress candidateRegion) {
+        if (!worksheetExposed && !getMergedRegionIndex().intersects(candidateRegion)) {
+            return;
+        }
+        // reports the first region it overlaps with, in the order of the sheet
         for (final CellRangeAddress existingRegion : getMergedRegions()) {
             if (existingRegion.intersects(candidateRegion)) {
                 throw new IllegalStateException("Cannot add merged region " + candidateRegion.formatAsString() +
@@ -2070,6 +2100,9 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             throw new IllegalArgumentException("Specified merged region index " + index
                     + " is outside the allowable range (0.." + (size - 1) + ")");
         }
+        if (mergedRegionIndex != null) {
+            mergedRegionIndex.remove(getMergedRegion(index));
+        }
         if (size > 1) {
             ctMergeCells.removeMergeCell(index);
             ctMergeCells.setCount(ctMergeCells.getCount() - 1);
@@ -2093,6 +2126,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             return;
         }
 
+        mergedRegionIndex = null;
         CTMergeCells ctMergeCells = worksheet.getMergeCells();
         List<CTMergeCell> newMergeCells = new ArrayList<>(ctMergeCells.sizeOfMergeCellArray());
 
@@ -3202,7 +3236,9 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         rowShifter.shiftMergedRegions(startRow, endRow, n);
         rowShifter.updateNamedRanges(formulaShifter);
         rowShifter.updateFormulas(formulaShifter);
+        boolean exposed = worksheetExposed;
         rowShifter.updateConditionalFormatting(formulaShifter);
+        worksheetExposed = exposed; // the shifter doesn't keep the bean
         rowShifter.updateHyperlinks(formulaShifter);
         rowShifter.shiftDrawingAnchors(startRow, endRow, n);
 
@@ -3244,7 +3280,9 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         columnShifter.shiftColumns(startColumn, endColumn, n);
         columnShifter.shiftMergedRegions(startColumn, endColumn, n);
         columnShifter.updateFormulas(formulaShifter);
+        boolean exposed = worksheetExposed;
         columnShifter.updateConditionalFormatting(formulaShifter);
+        worksheetExposed = exposed; // the shifter doesn't keep the bean
         columnShifter.updateHyperlinks(formulaShifter);
         columnShifter.updateNamedRanges(formulaShifter);
         columnShifter.shiftDrawingAnchors(startColumn, endColumn, n);
@@ -3327,7 +3365,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
 
         //rebuild the CTSheetData CTRow order
         SortedMap<Long, CTRow> ctRows = new TreeMap<>();
-        CTSheetData sheetData = getCTWorksheet().getSheetData();
+        CTSheetData sheetData = worksheet.getSheetData();
         for (CTRow ctRow : sheetData.getRowArray()) {
             Long rownumL = ctRow.getR();
             ctRows.put(rownumL, ctRow);
@@ -5203,13 +5241,13 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      * @return the CTOleObject of the shape
      */
     protected CTOleObject readOleObject(long shapeId) {
-        if (!getCTWorksheet().isSetOleObjects()) {
+        if (!worksheet.isSetOleObjects()) {
             return null;
         }
 
         // we use a XmlCursor here to handle oleObject with-/out AlternateContent wrappers
         String xquery = "declare namespace p='"+XSSFRelation.NS_SPREADSHEETML+"' .//p:oleObject";
-        try (XmlCursor cur = getCTWorksheet().getOleObjects().newCursor()) {
+        try (XmlCursor cur = worksheet.getOleObjects().newCursor()) {
             cur.selectPath(xquery);
             CTOleObject coo = null;
             while (cur.toNextSelection()) {
