@@ -900,7 +900,8 @@ public class XMLSlideShow extends POIXMLDocument
     /**
      * Remove a slide from this presentation, with what the presentation has about it: its
      * entry in the section it is in and in custom shows, the links that other slides have
-     * to it, whose text and shapes stay, and the slide zooms to it on other slides. The parts
+     * to it, whose text and shapes stay, and the slide zooms to it on other slides. A range of
+     * slides to present stays on the slides it was on. The parts
      * that only the slide used, such as its notes and comments, are removed with it.
      *
      * @param index The slide number to remove.
@@ -914,6 +915,10 @@ public class XMLSlideShow extends POIXMLDocument
         Long slideId = getSlideId(slide);
         _slides.remove(index);
         removeSlideReferences(getRelationId(slide), index);
+        if (_presentationProperties != null) {
+            // a range of slides to present is of slide numbers
+            _presentationProperties.slideRemoved(index + 1);
+        }
         for (POIXMLDocumentPart p : slide.getRelations()) {
             if (p instanceof XSLFChart chart) {
                 slide.removeChartRelation(chart);

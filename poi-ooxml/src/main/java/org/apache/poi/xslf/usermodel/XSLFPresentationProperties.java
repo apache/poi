@@ -29,6 +29,7 @@ import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlOptions;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTIndexRange;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTShowProperties;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPresentationProperties;
 import org.openxmlformats.schemas.presentationml.x2006.main.PresentationPrDocument;
@@ -244,6 +245,90 @@ public class XSLFPresentationProperties extends POIXMLDocumentPart {
                 showPr.unsetSldAll();
             }
             (showPr.isSetCustShow() ? showPr.getCustShow() : showPr.addNewCustShow()).setId(customShow.getId());
+        }
+    }
+
+    /**
+     * @return the number of the first of the slides that are presented in place of all the
+     *         slides of the presentation ({@code p:sldRg/@st}), from 1, or {@code null} if no
+     *         range of slides is set
+     * @see #getSlideRangeEnd()
+     * @since 6.1.0
+     */
+    public Integer getSlideRangeStart() {
+        CTShowProperties showPr = getShowPr();
+        return showPr != null && showPr.isSetSldRg() ? (int) showPr.getSldRg().getSt() : null;
+    }
+
+    /**
+     * @return the number of the last of the slides that are presented in place of all the
+     *         slides of the presentation ({@code p:sldRg/@end}), from 1, or {@code null} if no
+     *         range of slides is set
+     * @see #getSlideRangeStart()
+     * @since 6.1.0
+     */
+    public Integer getSlideRangeEnd() {
+        CTShowProperties showPr = getShowPr();
+        return showPr != null && showPr.isSetSldRg() ? (int) showPr.getSldRg().getEnd() : null;
+    }
+
+    /**
+     * Sets the range of slides that is presented in place of all the slides of the
+     * presentation, or of a custom show. To present all the slides again, use
+     * {@link #setCustomShow(XSLFCustomShow) setCustomShow(null)}.
+     * <p>
+     * The range is of slide numbers, so it is of other slides once slides before its end are
+     * added or moved. {@link XMLSlideShow#removeSlide(int)} keeps the range on the slides it
+     * was on.
+     *
+     * @param first the number of the first slide, from 1
+     * @param last the number of the last slide, not less than {@code first}
+     * @throws IllegalArgumentException if the numbers are not a range of slide numbers
+     * @since 6.1.0
+     */
+    public void setSlideRange(int first, int last) {
+        if (first < 1 || last < first) {
+            throw new IllegalArgumentException("Not a range of slide numbers: " + first + " to " + last);
+        }
+        CTShowProperties showPr = getOrAddShowPr();
+        if (showPr.isSetSldAll()) {
+            showPr.unsetSldAll();
+        }
+        if (showPr.isSetCustShow()) {
+            showPr.unsetCustShow();
+        }
+        CTIndexRange range = showPr.isSetSldRg() ? showPr.getSldRg() : showPr.addNewSldRg();
+        range.setSt(first);
+        range.setEnd(last);
+    }
+
+    /**
+     * Keeps the range of slides that is presented on the slides it was on when a slide is
+     * removed. A range that has no slide left is replaced by all the slides.
+     *
+     * @param number the number the removed slide had, from 1
+     */
+    void slideRemoved(int number) {
+        CTShowProperties showPr = getShowPr();
+        if (showPr == null || !showPr.isSetSldRg()) {
+            return;
+        }
+        CTIndexRange range = showPr.getSldRg();
+        long first = range.getSt();
+        long last = range.getEnd();
+        if (number > last) {
+            return;
+        }
+        if (number < first) {
+            first--;
+        }
+        last--;
+        if (last < first || last < 1) {
+            showPr.unsetSldRg();
+            showPr.addNewSldAll();
+        } else {
+            range.setSt(Math.max(first, 1));
+            range.setEnd(last);
         }
     }
 
