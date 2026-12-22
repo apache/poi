@@ -95,6 +95,34 @@ final class TestMergedRegionIndex {
         }
     }
 
+    /** Such a region used to be written to the sheet, after which the merged regions could not be read. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void invertedRegionIsRejectedBeforeTheSheetIsChanged(boolean getBeanFirst) throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            if (getBeanFirst) {
+                sheet.getCTWorksheet();
+            }
+            sheet.addMergedRegion(range("X1:Y1"));
+
+            // inverted rows and columns, so that the number of cells is positive
+            CellRangeAddress inverted = range("A1:B1");
+            inverted.setFirstRow(200);
+            inverted.setLastRow(100);
+            inverted.setFirstColumn(3);
+            inverted.setLastColumn(0);
+            assertEquals(198, inverted.getNumberOfCells());
+
+            assertThrows(IllegalArgumentException.class, () -> sheet.addMergedRegion(inverted));
+            assertThrows(IllegalArgumentException.class, () -> sheet.addMergedRegionUnsafe(inverted));
+            assertEquals(Arrays.asList(range("X1:Y1")), sheet.getMergedRegions());
+
+            assertAddMatchesScan(sheet, new CellRangeAddress(90, 210, 0, 3));
+            assertAddMatchesScan(sheet, range("B150:C150"));
+        }
+    }
+
     /** The bean may have been obtained before or after the merged regions were first checked. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})

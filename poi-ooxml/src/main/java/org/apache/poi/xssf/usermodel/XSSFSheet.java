@@ -366,6 +366,12 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
 
     /**
      * Provide access to the CTWorksheet bean holding this sheet's data
+     * <p>
+     * Once this method was called, {@link #addMergedRegion(CellRangeAddress)} checks a new region against
+     * every merged region of the sheet again, which is slow for sheets with many merged regions, because
+     * the merged regions can be changed through the bean. Merged regions that are changed in the XML
+     * without calling this method, e.g. by navigating to the worksheet with an {@code XmlCursor} from the
+     * bean of a row, are not noticed by that check.
      *
      * @return the CTWorksheet bean holding this sheet's data
      */
@@ -430,7 +436,8 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      * @param region to merge
      * @param validate whether to validate merged region
      * @return 0-based index of this region
-     * @throws IllegalArgumentException if region contains fewer than 2 cells (this check is inexpensive and is performed regardless of {@code validate})
+     * @throws IllegalArgumentException if region contains fewer than 2 cells, or its first row or column is after
+     *  its last (these checks are inexpensive and are performed regardless of {@code validate})
      * @throws IllegalStateException if region intersects with a multi-cell array formula
      * @throws IllegalStateException if region intersects with an existing region on this sheet
      */
@@ -439,6 +446,10 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             throw new IllegalArgumentException("Merged region " + region.formatAsString() + " must contain 2 or more cells");
         }
         region.validate(SpreadsheetVersion.EXCEL2007);
+        // Throws IllegalArgumentException if the first row or column is after the last one, which the
+        // setters of the region allow. Such a reference cannot be read back, so reject it before the
+        // sheet is changed. The copy is kept, as the caller may change its region later.
+        final CellRangeAddress regionCopy = region.copy();
 
         if (validate) {
             // throw IllegalStateException if the argument CellRangeAddress intersects with
@@ -466,8 +477,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         ctMergeCells.setCount(count);
 
         if (mergedRegionIndex != null) {
-            // copy, as the caller may change its region later
-            mergedRegionIndex.add(region.copy());
+            mergedRegionIndex.add(regionCopy);
         }
 
         return Math.toIntExact(count-1);
