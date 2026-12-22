@@ -23,7 +23,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.ooxml.util.DocumentHelper;
@@ -43,6 +45,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTPoint2D;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTPositiveSize2D;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackground;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTComment;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommonSlideData;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShapeNonVisual;
@@ -236,6 +239,48 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
         return XSLFComment.create(part, authors, author, text);
     }
 
+
+    /**
+     * Removes a comment of the older kind from the slide. The replies to a comment are
+     * removed with it. The comments part of the slide is removed with its last comment.
+     * The author stays in the authors of the presentation, as PowerPoint leaves it.
+     *
+     * @param comment a comment of this slide, or a reply to one
+     * @return whether the comment was a comment of this slide
+     * @see #getComments()
+     * @since 6.1.0
+     */
+    public boolean removeComment(XSLFComment comment) {
+        XSLFComments part = getCommentsPart();
+        if (part == null || comment == null) {
+            return false;
+        }
+        CTCommentList list = part.getCTCommentsList();
+        CTComment[] all = list.getCmArray();
+        Set<CTComment> remove = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (CTComment cm : all) {
+            if (cm == comment.getCTComment()) {
+                remove.add(cm);
+                for (XSLFComment reply : new XSLFComment(cm, comment.authors, part).getReplies()) {
+                    remove.add(reply.getCTComment());
+                }
+                break;
+            }
+        }
+        if (remove.isEmpty()) {
+            return false;
+        }
+        for (int i = all.length - 1; i >= 0; i--) {
+            if (remove.contains(all[i])) {
+                list.removeCm(i);
+            }
+        }
+        if (list.sizeOfCmArray() == 0) {
+            removeRelation(part);
+            _comments = null;
+        }
+        return true;
+    }
 
     /**
      * Gets the modern comments of the slide: the comments as PowerPoint 365 writes them, with

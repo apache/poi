@@ -40,6 +40,7 @@ import java.util.Map;
 import javax.xml.namespace.QName;
 
 import org.apache.poi.POIDataSamples;
+import org.apache.poi.common.usermodel.ThreadedComment;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackagePart;
@@ -759,6 +760,136 @@ class TestXSLFPresentationParts {
             } catch (InvalidFormatException e) {
                 throw new IOException(e);
             }
+        }
+    }
+
+    @Test
+    void changeAuthorOfComment() throws IOException {
+        try (XMLSlideShow ppt = threeSlides()) {
+            XSLFSlide slide = ppt.getSlides().get(0);
+            XSLFComment first = slide.createComment("Alice Author", "First");
+            XSLFComment reply = first.createReply("Alice Author", "Reply to first");
+            XSLFComment second = slide.createComment("Bob Builder", "Second");
+            XSLFComment replyToSecond = second.createReply("Alice Author", "Reply to second");
+            assertEquals(1, first.getIndex());
+            assertEquals(1, second.getIndex());
+
+            // the same author: nothing changes
+            first.setAuthor("Alice Author");
+            assertEquals(1, first.getIndex());
+
+            // with its old index, the comment would be taken for the other comment of Bob
+            first.setAuthor("Bob Builder");
+            assertEquals("Bob Builder", first.getAuthor());
+            assertEquals(2, first.getIndex());
+            assertEquals(Arrays.asList("Reply to first"), texts(first.getReplies()));
+            assertEquals(Arrays.asList("Reply to second"), texts(second.getReplies()));
+            assertSame(first.getCTComment(), reply.getParent().getCTComment());
+            assertSame(second.getCTComment(), replyToSecond.getParent().getCTComment());
+
+            // an author that is new to the presentation
+            second.setAuthor("Carol Coder");
+            assertEquals(1, second.getIndex());
+            assertEquals(Arrays.asList("Reply to second"), texts(second.getReplies()));
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                List<XSLFComment> comments = pptIn.getSlides().get(0).getComments();
+                assertEquals("Bob Builder", comments.get(0).getAuthor());
+                assertEquals(Arrays.asList("Reply to first"), texts(comments.get(0).getReplies()));
+                assertEquals("Carol Coder", comments.get(2).getAuthor());
+                assertEquals("CC", comments.get(2).getAuthorInitials());
+                assertEquals(Arrays.asList("Reply to second"), texts(comments.get(2).getReplies()));
+                CTCommentAuthor[] authors = pptIn.getCommentAuthors().getCTCommentAuthorsList().getCmAuthorArray();
+                assertEquals(3, authors.length);
+                assertEquals(2, authors[1].getLastIdx());
+                assertEquals(1, authors[2].getLastIdx());
+            }
+        }
+    }
+
+    @Test
+    void removeComments() throws IOException {
+        try (XMLSlideShow ppt = threeSlides()) {
+            XSLFSlide slide = ppt.getSlides().get(0);
+            XSLFComment first = slide.createComment("Alice Author", "First");
+            first.createReply("Bob Builder", "Reply 1");
+            XSLFComment reply2 = first.createReply("Alice Author", "Reply 2");
+            XSLFComment second = slide.createComment("Bob Builder", "Second");
+            second.createReply("Alice Author", "Reply to second");
+            XSLFComment elsewhere = ppt.getSlides().get(1).createComment("Alice Author", "Elsewhere");
+
+            assertFalse(slide.removeComment(elsewhere));
+            assertFalse(slide.removeComment(null));
+            assertFalse(ppt.getSlides().get(2).removeComment(first));
+
+            // a reply goes alone
+            assertTrue(slide.removeComment(reply2));
+            assertFalse(slide.removeComment(reply2));
+            assertEquals(Arrays.asList("First", "Reply 1", "Second", "Reply to second"), texts(slide.getComments()));
+            // a comment goes with its replies, one read again as well as the one created
+            assertTrue(slide.removeComment(slide.getComments().get(0)));
+            assertEquals(Arrays.asList("Second", "Reply to second"), texts(slide.getComments()));
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                XSLFSlide slideIn = pptIn.getSlides().get(0);
+                assertEquals(Arrays.asList("Second", "Reply to second"), texts(slideIn.getComments()));
+                String partName = slideIn.getCommentsPart().getPackagePart().getPartName().getName();
+                assertTrue(slideIn.removeComment(slideIn.getComments().get(0)));
+                // the part goes with the last comment
+                assertNull(slideIn.getCommentsPart());
+                assertEquals(Collections.emptyList(), slideIn.getComments());
+                // and a comment can be added again
+                slideIn.createComment("Alice Author", "Again");
+                assertTrue(pptIn.getSlides().get(1).removeComment(pptIn.getSlides().get(1).getComments().get(0)));
+                try (XMLSlideShow pptIn2 = XSLFTestDataSamples.writeOutAndReadBack(pptIn)) {
+                    assertEquals(Arrays.asList("Again"), texts(pptIn2.getSlides().get(0).getComments()));
+                    assertNull(pptIn2.getSlides().get(1).getCommentsPart());
+                    int parts = 0;
+                    for (PackagePart part : pptIn2.getPackage().getParts()) {
+                        if (part.getPartName().getName().startsWith("/ppt/comments/")) {
+                            parts++;
+                        }
+                    }
+                    assertEquals(1, parts, partName);
+                }
+            } catch (InvalidFormatException e) {
+                throw new IOException(e);
+            }
+        }
+    }
+
+    @Test
+    void commentsAsThreadedComments() throws IOException {
+        try (XMLSlideShow ppt = threeSlides()) {
+            XSLFSlide slide = ppt.getSlides().get(0);
+            XSLFComment question = slide.createComment("Alice Author", "A question");
+            question.createReply("Bob Builder", "An answer");
+
+            List<ThreadedComment> threads = new ArrayList<>();
+            for (XSLFComment comment : slide.getComments()) {
+                if (!comment.isReply()) {
+                    threads.add(comment.asThreadedComment());
+                }
+            }
+            assertEquals(1, threads.size());
+            ThreadedComment thread = threads.get(0);
+            assertEquals("0:1", thread.getId());
+            assertEquals("Alice Author", thread.getAuthor());
+            assertEquals("A question", thread.getText());
+            assertNotNull(thread.getDate());
+            assertFalse(thread.isReply());
+            assertFalse(thread.isResolved());
+            assertNull(thread.getParent());
+            assertEquals(1, thread.getReplies().size());
+            ThreadedComment answer = thread.getReplies().get(0);
+            assertEquals("1:1", answer.getId());
+            assertEquals("Bob Builder", answer.getAuthor());
+            assertTrue(answer.isReply());
+            assertEquals("0:1", answer.getParent().getId());
+
+            // the view shows changes to the comment
+            question.setText("Another question");
+            assertEquals("Another question", thread.getText());
         }
     }
 

@@ -31,6 +31,7 @@ import java.util.List;
 
 import com.microsoft.schemas.office.powerpoint.x2012.main.CTCommentThreading;
 import com.microsoft.schemas.office.powerpoint.x2012.main.CTParentCommentIdentifier;
+import org.apache.poi.common.usermodel.ThreadedComment;
 import org.apache.poi.ooxml.util.POIXMLExtensionLists;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.sl.usermodel.Comment;
@@ -98,8 +99,8 @@ public class XSLFComment implements Comment {
 
     /**
      * Gets the comment this comment is a reply to. The names of the methods for replies are
-     * those of {@link org.apache.poi.common.usermodel.ThreadedComment}, which this class does
-     * not implement as its {@link #getDate()} is of another type.
+     * those of {@link ThreadedComment}, which this class does not implement as its
+     * {@link #getDate()} is of another type: see {@link #asThreadedComment()}.
      *
      * @return the comment replied to, or {@code null} if this comment is not a reply or the
      *         slide does not have the comment replied to
@@ -182,6 +183,78 @@ public class XSLFComment implements Comment {
     }
 
     /**
+     * Gets this comment as a {@link ThreadedComment}, for code that lists or extracts the
+     * comment threads of documents of any kind. The view reads from this comment, so it shows
+     * later changes to it.
+     * <p>
+     * The id of the view is the id of the author and the index of the comment, as in
+     * {@code 0:3}, which is what identifies a comment of this kind in a presentation. Its date
+     * is a local time, see {@link #getTimeZoneBias()}. A comment of this kind cannot be
+     * resolved.
+     *
+     * @return a view of this comment
+     * @since 6.1.0
+     */
+    public ThreadedComment asThreadedComment() {
+        return new ThreadedView(this);
+    }
+
+    private static final class ThreadedView implements ThreadedComment {
+        private final XSLFComment comment;
+
+        ThreadedView(XSLFComment comment) {
+            this.comment = comment;
+        }
+
+        @Override
+        public String getId() {
+            return comment.comment.getAuthorId() + ":" + comment.comment.getIdx();
+        }
+
+        @Override
+        public String getAuthor() {
+            CTCommentAuthor author = comment.authors == null
+                    ? null : comment.authors.getAuthorById(comment.comment.getAuthorId());
+            return author == null ? null : author.getName();
+        }
+
+        @Override
+        public String getText() {
+            return comment.getText();
+        }
+
+        @Override
+        public Calendar getDate() {
+            return comment.comment.isSetDt() ? comment.comment.getDt() : null;
+        }
+
+        @Override
+        public boolean isReply() {
+            return comment.isReply();
+        }
+
+        @Override
+        public ThreadedComment getParent() {
+            XSLFComment parent = comment.getParent();
+            return parent == null ? null : parent.asThreadedComment();
+        }
+
+        @Override
+        public List<ThreadedComment> getReplies() {
+            List<ThreadedComment> replies = new ArrayList<>();
+            for (XSLFComment reply : comment.getReplies()) {
+                replies.add(reply.asThreadedComment());
+            }
+            return Collections.unmodifiableList(replies);
+        }
+
+        @Override
+        public boolean isResolved() {
+            return false;
+        }
+    }
+
+    /**
      * Adds a comment to a comments part, with the current time as its date
      */
     static XSLFComment create(XSLFComments comments, XSLFCommentAuthors authors, String author, String text) {
@@ -229,13 +302,40 @@ public class XSLFComment implements Comment {
         return authors.getAuthorById(comment.getAuthorId()).getName();
     }
 
+    /**
+     * Sets the author of the comment. As the index of a comment counts the comments of its
+     * author, a comment that changes author gets the next index of its new author, and its
+     * replies follow it.
+     *
+     * @param author the name of the author, who is added to the authors of the presentation
+     *        if not there
+     */
     @Override
     public void setAuthor(final String author) {
         if (author == null) {
             throw new IllegalArgumentException("author must not be null");
         }
         // an author that is not found is added
-        comment.setAuthorId(authors.getOrCreateAuthor(author).getId());
+        CTCommentAuthor ctAuthor = authors.getOrCreateAuthor(author);
+        if (ctAuthor.getId() == comment.getAuthorId()) {
+            return;
+        }
+        // with its old index the comment could be taken for another comment of the new author,
+        // as replies find the comment they are to by author and index
+        long idx = ctAuthor.getLastIdx() + 1;
+        ctAuthor.setLastIdx(idx);
+        if (comments != null) {
+            for (CTComment other : comments.getCTCommentsList().getCmArray()) {
+                CTParentCommentIdentifier parentCm = other == comment ? null : getParentCm(other);
+                if (parentCm != null && parentCm.getAuthorId() == comment.getAuthorId()
+                        && parentCm.getIdx() == comment.getIdx()) {
+                    parentCm.setAuthorId(ctAuthor.getId());
+                    parentCm.setIdx(idx);
+                }
+            }
+        }
+        comment.setAuthorId(ctAuthor.getId());
+        comment.setIdx(idx);
     }
 
     @Override

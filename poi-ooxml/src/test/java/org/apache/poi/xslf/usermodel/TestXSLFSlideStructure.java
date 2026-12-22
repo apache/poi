@@ -173,6 +173,55 @@ public class TestXSLFSlideStructure {
         }
     }
 
+    @Test
+    void presentRangeOfSlides() throws IOException {
+        try (XMLSlideShow ppt = slides(6)) {
+            XSLFPresentationProperties properties = ppt.getPresentationProperties();
+            assertNull(properties.getSlideRangeStart());
+            assertNull(properties.getSlideRangeEnd());
+            assertThrows(IllegalArgumentException.class, () -> properties.setSlideRange(0, 2));
+            assertThrows(IllegalArgumentException.class, () -> properties.setSlideRange(3, 2));
+
+            XSLFCustomShow show = ppt.createCustomShow("Show");
+            show.addSlide(ppt.getSlides().get(1));
+            properties.setCustomShow(show);
+            properties.setSlideRange(3, 5);
+            assertNull(properties.getCustomShowId());
+            assertFalse(properties.getCTPresentationProperties().getShowPr().isSetSldAll());
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                XSLFPresentationProperties read = pptIn.getPresentationProperties();
+                assertEquals(Integer.valueOf(3), read.getSlideRangeStart());
+                assertEquals(Integer.valueOf(5), read.getSlideRangeEnd());
+
+                // the range stays on slides 3 to 5, whatever their numbers become
+                pptIn.removeSlide(5);
+                assertRange(read, 3, 5);
+                pptIn.removeSlide(0);
+                assertRange(read, 2, 4);
+                assertEquals(Arrays.asList("Slide 2", "Slide 3", "Slide 4", "Slide 5"), titles(pptIn.getSlides()));
+                pptIn.removeSlide(2);
+                assertRange(read, 2, 3);
+                pptIn.removeSlide(1);
+                assertRange(read, 2, 2);
+                assertEquals(Arrays.asList("Slide 2", "Slide 5"), titles(pptIn.getSlides()));
+                // with no slide left in the range, all slides are presented
+                pptIn.removeSlide(1);
+                assertNull(read.getSlideRangeStart());
+                assertTrue(read.getCTPresentationProperties().getShowPr().isSetSldAll());
+
+                read.setSlideRange(1, 1);
+                read.setCustomShow(null);
+                assertNull(read.getSlideRangeEnd());
+            }
+        }
+    }
+
+    private static void assertRange(XSLFPresentationProperties properties, int first, int last) {
+        assertEquals(Integer.valueOf(first), properties.getSlideRangeStart());
+        assertEquals(Integer.valueOf(last), properties.getSlideRangeEnd());
+    }
+
     /**
      * PowerPoint expects the slides of the sections, one section after the other, to be the
      * slides of the presentation in their order
