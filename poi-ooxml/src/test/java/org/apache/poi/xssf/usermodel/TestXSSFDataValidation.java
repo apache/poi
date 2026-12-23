@@ -403,11 +403,14 @@ class TestXSSFDataValidation extends BaseTestDataValidation {
             XSSFSheet sheet = wb.createSheet();
             DataValidationHelper helper = sheet.getDataValidationHelper();
             sheet.addValidationData(helper.createValidation(
-                helper.createExplicitListConstraint(new String[]{"2020-01-31", "12:00", "50000%"}),
+                helper.createExplicitListConstraint(new String[]{"2020-01-31", "12:00"}),
                 new CellRangeAddressList(0, 0, 0, 0)));
             Cell cell = sheet.createRow(0).createCell(0);
             CellReference ref = new CellReference(cell);
             DataValidationEvaluator dve = new DataValidationEvaluator(wb, wb.getCreationHelper().createFormulaEvaluator());
+            XSSFCellStyle style = wb.createCellStyle();
+            style.setDataFormat(wb.createDataFormat().getFormat("yyyy-mm-dd hh:mm"));
+            cell.setCellStyle(style);
 
             cell.setCellValue(LocalDate.of(2020, 1, 31));
             assertEquals(42399, cell.getNumericCellValue());
@@ -415,8 +418,6 @@ class TestXSSFDataValidation extends BaseTestDataValidation {
             cell.setCellValue(43861);
             assertFalse(dve.isValidCell(ref));
             cell.setCellValue(0.5);
-            assertTrue(dve.isValidCell(ref));
-            cell.setCellValue(500);
             assertTrue(dve.isValidCell(ref));
         }
     }

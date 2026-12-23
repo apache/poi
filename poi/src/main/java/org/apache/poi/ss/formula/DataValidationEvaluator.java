@@ -39,6 +39,7 @@ import org.apache.poi.ss.usermodel.DataValidationConstraint;
 import org.apache.poi.ss.usermodel.DataValidationConstraint.OperatorType;
 import org.apache.poi.ss.usermodel.DataValidationConstraint.ValidationType;
 import org.apache.poi.ss.usermodel.Date1904Support;
+import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellRangeAddressBase;
@@ -348,8 +349,8 @@ public class DataValidationEvaluator {
             }
 
             /**
-             * Excel reads an item of an explicit list like text typed into the cell: "50%" gives 0.5
-             * and "1/1/2020" gives the serial number of the date.
+             * Excel accepts "50%" or "9:30" when it is typed like the item, and the cell then has a number with
+             * a percentage, date or time format. It does not accept the plain number, so the format has to fit.
              */
             private boolean isSameNumber(String item, Cell cell) {
                 final double value = cell.getNumericCellValue();
@@ -357,11 +358,13 @@ public class DataValidationEvaluator {
                 if (number != null) {
                     return number == value;
                 }
-                if (StringUtil.isBlank(item) || !Double.isFinite(value)) {
-                    return false; // convertTextToNumber takes blank text for 0
+                if (!Double.isFinite(value)) {
+                    return false;
                 }
-                number = Value.convertTextToNumber(item);
-                if (number == null) {
+                if (item.trim().endsWith("%")) {
+                    String format = cell.getCellStyle().getDataFormatString();
+                    number = format != null && format.contains("%") ? Value.convertTextToNumber(item) : null;
+                } else if (DateUtil.isCellDateFormatted(cell)) {
                     number = OperandResolver.parseDateTime(item);
                     if (number != null && number >= DAYS_1900_TO_1904
                             && cell.getSheet().getWorkbook() instanceof Date1904Support wb && wb.isDate1904()) {

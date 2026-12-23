@@ -530,31 +530,36 @@ public abstract class BaseTestDataValidation {
     }
 
     /**
-     * Excel reads an item of an explicit list like text typed into the cell
+     * Excel accepts what is typed like the item, which gives the cell a format, but not the plain number
      */
     @ParameterizedTest
     @CsvSource({
-        "50%, 0.5, true",
-        "50%, 50, false",
-        "7%, 0.07, true",
-        "12.5 %, 0.125, true",
-        "$5, 5, true",
-        "1/31/2020, 43861, true",
-        "1/31/2020, 43862, false",
-        "2020-01-31, 43861, true",
-        "31-Jan-2020, 43861, true",
-        "9:30, 0.39583333333333331, true",
-        "9:30, 0.3958, false",
-        "5:20 PM, 0.72222222222222221, true",
-        "2020-01-31 12:00, 43861.5, true",
-        "13/45/2020, 0, false",
-        "Other, 0, false",
-        "N/A, 0, false",
-        "' ', 0, false",
-        "%, 0, false",
-        "$, 0, false"
+        "50%, 0.5, 0%, true",
+        "50%, 0.5, 0.00%, true",
+        "50%, 0.5, General, false",
+        "50%, 0.5, yyyy-mm-dd, false",
+        "50%, 50, 0%, false",
+        "7%, 0.07, 0%, true",
+        "12.5 %, 0.125, 0.00%, true",
+        "1/31/2020, 43861, m/d/yy, true",
+        "1/31/2020, 43862, m/d/yy, false",
+        "2020-01-31, 43861, dd/mm/yyyy, true",
+        "2020-01-31, 43861, General, false",
+        "2020-01-31, 43861, 0%, false",
+        "31-Jan-2020, 43861, d-mmm-yy, true",
+        "9:30, 0.39583333333333331, h:mm, true",
+        "9:30, 0.39583333333333331, General, false",
+        "9:30, 0.3958, h:mm, false",
+        "5:20 PM, 0.72222222222222221, h:mm AM/PM, true",
+        "2020-01-31 12:00, 43861.5, m/d/yy h:mm, true",
+        "12000, 12000, 0%, true",
+        "$5, 5, General, false",
+        "13/45/2020, 0, m/d/yy, false",
+        "Other, 0, m/d/yy, false",
+        "' ', 0, m/d/yy, false",
+        "%, 0, 0%, false"
     })
-    void testExplicitListItemsReadAsNumbers(String item, double value, boolean valid) throws Exception {
+    void testExplicitListItemsWithFormats(String item, double value, String format, boolean valid) throws Exception {
         Locale userLocale = LocaleUtil.getUserLocale();
         LocaleUtil.setUserLocale(Locale.US);
         try (Workbook wb = _testDataProvider.createWorkbook()) {
@@ -565,6 +570,9 @@ public abstract class BaseTestDataValidation {
 
             Cell cell = sheet.createRow(0).createCell(0);
             cell.setCellValue(value);
+            CellStyle style = wb.createCellStyle();
+            style.setDataFormat(wb.createDataFormat().getFormat(format));
+            cell.setCellStyle(style);
             DataValidationEvaluator dve = new DataValidationEvaluator(wb,
                 (WorkbookEvaluatorProvider) wb.getCreationHelper().createFormulaEvaluator());
             assertEquals(valid, dve.isValidCell(new CellReference(cell)));
