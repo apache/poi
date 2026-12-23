@@ -80,6 +80,7 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTPresentation;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideIdList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideIdListEntry;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideLayoutIdListEntry;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideMasterIdList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideMasterIdListEntry;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideSize;
 import org.openxmlformats.schemas.presentationml.x2006.main.PresentationDocument;
@@ -564,6 +565,139 @@ public class XMLSlideShow extends POIXMLDocument
             return layout;
         }
         throw new POIXMLException("The slide layout " + src.getName() + " was not copied with its master");
+    }
+
+    /**
+     * Removes a slide master from this presentation, with its layouts, and with the parts that
+     * only they used, such as its theme and the pictures on it. If the theme of the presentation
+     * was that of the master, it becomes that of the first master that is left. Slides need their layout and
+     * its master, so a master can only be removed when no slide has one of its layouts, and
+     * a presentation needs a master, so the only one stays.
+     *
+     * @param master a slide master of this presentation
+     * @throws IllegalArgumentException if the master is not one of this presentation
+     * @throws IllegalStateException if a slide has a layout of the master, see
+     *         {@link #isUsed(XSLFSlideMaster)}, or if the master is the only one
+     * @see #removeSlideLayout(XSLFSlideLayout)
+     * @since 6.1.0
+     */
+    public void removeSlideMaster(XSLFSlideMaster master) {
+        if (!_masters.contains(master)) {
+            throw new IllegalArgumentException("The slide master is not one of this presentation");
+        }
+        if (_masters.size() == 1) {
+            throw new IllegalStateException("The only slide master of a presentation cannot be removed");
+        }
+        List<XSLFSlideLayout> layouts = master.getAllSlideLayouts();
+        for (XSLFSlideLayout layout : layouts) {
+            checkUnused(layout);
+        }
+        String relId = getRelationId(master);
+        if (_presentation.isSetSldMasterIdLst()) {
+            CTSlideMasterIdList list = _presentation.getSldMasterIdLst();
+            for (int i = list.sizeOfSldMasterIdArray() - 1; i >= 0; i--) {
+                if (relId != null && relId.equals(list.getSldMasterIdArray(i).getId2())) {
+                    list.removeSldMasterId(i);
+                }
+            }
+        }
+        _masters.remove(master);
+        // the theme of the presentation is that of a master, usually the first: it is not to
+        // stay as a theme that no master has
+        XSLFTheme theme = master.getTheme();
+        String themeRelId = theme == null ? null : getRelationId(theme);
+        XSLFTheme first = _masters.get(0).getTheme();
+        if (themeRelId != null && first != null) {
+            removeRelation(theme, false);
+            addRelation(themeRelId, XSLFRelation.THEME, first);
+        }
+        // a layout has a relation to its master, which would keep the master in the package
+        for (XSLFSlideLayout layout : layouts) {
+            layout.removeMasterRelation();
+        }
+        // removes the master with the parts that only it used: its layouts, and what is on them
+        removeRelationAndUnusedPart(relId);
+        sheetsRemoved(master, layouts);
+    }
+
+    /**
+     * Removes a slide layout from this presentation and from its master, with the parts that
+     * only it used, such as the pictures on it. A slide needs its layout, so a layout can only
+     * be removed when no slide has it, and a master needs a layout, so the only one of a
+     * master stays: to remove that one, remove the master.
+     *
+     * @param layout a slide layout of this presentation
+     * @throws IllegalArgumentException if the layout is not one of this presentation
+     * @throws IllegalStateException if a slide has the layout, see
+     *         {@link #isUsed(XSLFSlideLayout)}, or if the layout is the only one of its master
+     * @see #removeSlideMaster(XSLFSlideMaster)
+     * @since 6.1.0
+     */
+    public void removeSlideLayout(XSLFSlideLayout layout) {
+        XSLFSlideMaster master = null;
+        for (XSLFSlideMaster each : _masters) {
+            if (each.getRelationId(layout) != null) {
+                master = each;
+            }
+        }
+        if (master == null) {
+            throw new IllegalArgumentException("The slide layout is not one of this presentation");
+        }
+        checkUnused(layout);
+        if (master.getAllSlideLayouts().size() == 1) {
+            throw new IllegalStateException("The only slide layout of a slide master cannot be removed");
+        }
+        master.removeLayout(layout);
+        sheetsRemoved(layout, Collections.emptyList());
+    }
+
+    /**
+     * @param layout a slide layout
+     * @return whether a slide of this presentation has the layout, so that it cannot be removed
+     * @see #removeSlideLayout(XSLFSlideLayout)
+     * @since 6.1.0
+     */
+    public boolean isUsed(XSLFSlideLayout layout) {
+        for (XSLFSlide slide : _slides) {
+            if (slide.getRelationId(layout) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param master a slide master
+     * @return whether a slide of this presentation has a layout of the master, so that the
+     *         master cannot be removed
+     * @see #removeSlideMaster(XSLFSlideMaster)
+     * @since 6.1.0
+     */
+    public boolean isUsed(XSLFSlideMaster master) {
+        for (XSLFSlideLayout layout : master.getAllSlideLayouts()) {
+            if (isUsed(layout)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void checkUnused(XSLFSlideLayout layout) {
+        if (isUsed(layout)) {
+            throw new IllegalStateException("The slide layout " + layout.getName()
+                    + " is the layout of a slide, so it cannot be removed");
+        }
+    }
+
+    /**
+     * Forgets what the presentation knows of a master or a layout that was removed, and of the
+     * parts that went with it
+     */
+    private void sheetsRemoved(XSLFSheet sheet, List<? extends XSLFSheet> others) {
+        // if it was a copy, another copy is to be made when it is imported again
+        _imported.values().removeIf(copy -> copy == sheet || others.contains(copy));
+        _pictures.removeIf(p -> !getPackage().containPart(p.getPackagePart().getPartName()));
+        _charts.removeIf(c -> !getPackage().containPart(c.getPackagePart().getPartName()));
     }
 
     /**

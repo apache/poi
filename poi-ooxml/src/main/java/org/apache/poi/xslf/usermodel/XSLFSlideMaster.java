@@ -20,7 +20,9 @@ import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -32,6 +34,7 @@ import org.apache.poi.util.Beta;
 import org.apache.xmlbeans.XmlException;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTTextListStyle;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTBackground;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideLayoutIdList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideMaster;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideMasterTextStyles;
 import org.openxmlformats.schemas.presentationml.x2006.main.SldMasterDocument;
@@ -103,6 +106,42 @@ import org.openxmlformats.schemas.presentationml.x2006.main.SldMasterDocument;
      */
     public XSLFSlideLayout[] getSlideLayouts() {
         return getLayouts().values().toArray(new XSLFSlideLayout[_layouts.size()]);
+    }
+
+    /**
+     * @return every slide layout of this master, also those that have the name of another
+     */
+    List<XSLFSlideLayout> getAllSlideLayouts() {
+        List<XSLFSlideLayout> layouts = new ArrayList<>();
+        for (POIXMLDocumentPart p : getRelations()) {
+            if (p instanceof XSLFSlideLayout layout) {
+                layouts.add(layout);
+            }
+        }
+        return layouts;
+    }
+
+    /**
+     * Removes a layout from the layouts of this master, and from the package with the parts
+     * that only it used.
+     */
+    void removeLayout(XSLFSlideLayout layout) {
+        String relId = getRelationId(layout);
+        if (relId == null) {
+            return;
+        }
+        if (_slide.isSetSldLayoutIdLst()) {
+            CTSlideLayoutIdList list = _slide.getSldLayoutIdLst();
+            for (int i = list.sizeOfSldLayoutIdArray() - 1; i >= 0; i--) {
+                if (relId.equals(list.getSldLayoutIdArray(i).getId2())) {
+                    list.removeSldLayoutId(i);
+                }
+            }
+        }
+        // the relation of the layout to this master is not one that keeps the layout
+        layout.removeMasterRelation();
+        removeRelationAndUnusedPart(relId);
+        _layouts = null;
     }
 
     /**

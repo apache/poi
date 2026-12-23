@@ -92,6 +92,19 @@ implements MasterSheet<XSLFShape,XSLFTextParagraph> {
         return getSlideMaster();
     }
 
+    /**
+     * Removes the relation of this layout to its master, which would keep the master in the
+     * package. The layout still knows its master after.
+     */
+    void removeMasterRelation() {
+        XSLFSlideMaster master = getSlideMaster();
+        for (POIXMLDocumentPart p : getRelations()) {
+            if (p == master) {
+                removeRelation(master, false);
+            }
+        }
+    }
+
     @Override
     public XSLFTheme getTheme() {
         return getSlideMaster().getTheme();
