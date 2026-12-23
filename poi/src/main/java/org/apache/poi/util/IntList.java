@@ -485,15 +485,18 @@ public class IntList
 
     public boolean removeAll(final IntList c)
     {
-        boolean rval = false;
+        // compact in place; this is also safe if c is this list
+        int kept = 0;
 
-        for (int j = 0; j < c._limit; j++)
+        for (int j = 0; j < _limit; j++)
         {
-            if (removeValue(c._array[ j ]))
+            if (!c.contains(_array[ j ]))
             {
-                rval = true;
+                _array[ kept++ ] = _array[ j ];
             }
         }
+        boolean rval = kept != _limit;
+        _limit = kept;
         return rval;
     }
 

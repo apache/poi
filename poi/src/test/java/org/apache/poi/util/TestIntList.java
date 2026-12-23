@@ -17,6 +17,7 @@
 
 package org.apache.poi.util;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -406,6 +407,22 @@ final class TestIntList {
         assertFalse(list.removeAll(listOdd));
         assertFalse(listCopy.removeAll(listEven));
         assertFalse(listCopy.removeAll(listEven));
+    }
+
+    @Test
+    void testRemoveAllWithDuplicates() {
+        IntList list = new IntList();
+        for (int value : new int[] {1, 2, 1, 1, 3, 2}) {
+            list.add(value);
+        }
+        IntList remove = new IntList();
+        remove.add(1);
+
+        assertTrue(list.removeAll(remove));
+        assertArrayEquals(new int[] {2, 3, 2}, list.toArray());
+
+        assertTrue(list.removeAll(list));
+        assertTrue(list.isEmpty());
     }
 
     @Test
