@@ -26,6 +26,7 @@ import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.Hyperlink;
 import org.apache.poi.ss.util.AreaReference;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.util.Internal;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTHyperlink;
@@ -43,6 +44,7 @@ public class XSSFHyperlink implements Hyperlink, Duplicatable {
     private String _relLocation; //the location that was folded into _location as the fragment of the relationship target
     private XSSFSheet _sheet; //the sheet this hyperlink belongs to, null as long as it is not added to one
     private boolean _relShared; //whether another hyperlink may hold _externalRel too, see isRelationshipShared
+    private boolean _beanExposed; //whether code outside this package may hold _ctHyperlink
 
     /**
      * Create a new XSSFHyperlink. This method is protected to be used only by
@@ -142,10 +144,23 @@ public class XSSFHyperlink implements Hyperlink, Duplicatable {
         }
     }
     /**
+     * Provide access to the underlying CTHyperlink object. As its cells can be changed through it,
+     * {@link XSSFSheet#getHyperlink(org.apache.poi.ss.util.CellAddress)} checks every hyperlink of the
+     * sheet again once this method was called, which is slow for sheets with many hyperlinks.
+     *
      * @return the underlying CTHyperlink object
      */
     @Internal
     public CTHyperlink getCTHyperlink() {
+        _beanExposed = true;
+        cellsChanged();
+        return _ctHyperlink;
+    }
+
+    /**
+     * @return the underlying CTHyperlink object, for code that doesn't change the cells of this hyperlink
+     */
+    CTHyperlink getInternalCTHyperlink() {
         return _ctHyperlink;
     }
 
@@ -247,6 +262,21 @@ public class XSSFHyperlink implements Hyperlink, Duplicatable {
      */
     XSSFSheet getSheet() {
         return _sheet;
+    }
+
+    /**
+     * @return whether the sheet is told about every change of the cells of this hyperlink. Subclasses
+     *  can override the methods returning the cells, and a hyperlink that was added twice and removed
+     *  once is still listed by the sheet, but no longer refers to it.
+     */
+    boolean reportsCellChangesTo(XSSFSheet sheet) {
+        return _sheet == sheet && !_beanExposed && getClass() == XSSFHyperlink.class;
+    }
+
+    private void cellsChanged() {
+        if (_sheet != null) {
+            _sheet.onHyperlinksChanged();
+        }
     }
 
     /**
@@ -377,11 +407,22 @@ public class XSSFHyperlink implements Hyperlink, Duplicatable {
     @Internal
     public void setCellReference(String ref) {
         _ctHyperlink.setRef(ref);
+        cellsChanged();
     }
 
     @Internal
     public void setCellReference(CellReference ref) {
         setCellReference(ref.formatAsString());
+    }
+
+    /**
+     * @return the cells this hyperlink applies to
+     * @throws IllegalArgumentException if the cell reference is invalid
+     */
+    CellRangeAddress getCellRange() {
+        CellReference first = buildFirstCellReference();
+        CellReference last = buildLastCellReference();
+        return new CellRangeAddress(first.getRow(), last.getRow(), first.getCol(), last.getCol());
     }
 
     private CellReference buildFirstCellReference() {
