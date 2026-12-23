@@ -19,6 +19,7 @@ package org.apache.poi.xslf.usermodel;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,6 +34,7 @@ import java.util.regex.Pattern;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
+import org.apache.poi.openxml4j.opc.PackageRelationshipTypes;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.poi.util.IOUtils;
@@ -316,6 +318,81 @@ public class TestXSLFImportContent {
                 }
             }
         }
+    }
+
+    @Test
+    void modernComments() throws Exception {
+        try (XMLSlideShow src = TestXSLFModernComments.createPresentation(); XMLSlideShow dst = new XMLSlideShow()) {
+            XSLFSlide slide = src.getSlides().get(0);
+            // a link in the text of a comment is a relationship of the comments part
+            XSLFModernComments srcPart = slide.getModernCommentsParts().get(0);
+            String linkId = srcPart.getPackagePart().addExternalRelationship(
+                    "https://poi.apache.org/", PackageRelationshipTypes.HYPERLINK_PART).getId();
+            srcPart.getCTCommentList().getCmArray(0).getTxBody().getPArray(0).getRArray(0)
+                    .addNewRPr().addNewHlinkClick().setId(linkId);
+
+            try (XMLSlideShow saved = XSLFTestDataSamples.writeOutAndReadBack(src)) {
+                slide = saved.getSlides().get(0);
+                List<XSLFModernComment> comments = slide.getModernComments();
+                assertEquals(3, comments.size());
+
+                dst.createSlide();
+                XSLFSlide copy = dst.createSlide();
+                copy.createModernComment("Someone", "A comment that the copied slide does not have");
+                copy.importContent(slide);
+                // again: the comments are replaced, not added to
+                copy.importContent(slide);
+                // and a copy in the presentation of the slide
+                XSLFSlide same = saved.createSlide().importContent(slide);
+                assertEquals(3, same.getModernComments().size());
+                assertEquals(2, saved.getAuthors().getCTAuthorList().sizeOfAuthorArray());
+
+                try (XMLSlideShow back = XSLFTestDataSamples.writeOutAndReadBack(dst);
+                     XMLSlideShow savedBack = XSLFTestDataSamples.writeOutAndReadBack(saved)) {
+                    for (XSLFSlide copied : Arrays.asList(back.getSlides().get(1), savedBack.getSlides().get(2))) {
+                        assertEquals(1, copied.getModernCommentsParts().size());
+                        List<XSLFModernComment> copies = copied.getModernComments();
+                        assertEquals(comments.size(), copies.size());
+                        for (int i = 0; i < comments.size(); i++) {
+                            XSLFModernComment comment = comments.get(i);
+                            XSLFModernComment copyOf = copies.get(i);
+                            assertModernCommentCopy(comment, copyOf);
+                            assertEquals(comment.getOffset(), copyOf.getOffset());
+                            assertEquals(comment.getReplies().size(), copyOf.getReplies().size());
+                            for (int j = 0; j < comment.getReplies().size(); j++) {
+                                assertModernCommentCopy(comment.getReplies().get(j), copyOf.getReplies().get(j));
+                            }
+                            // the comment is on the slide it was copied to
+                            String xml = copyOf.getCTComment().xmlText();
+                            long slideId = copied.getSlideShow().getSlideId(copied);
+                            assertTrue(xml.contains("sldMk cId=\"0\" sldId=\"" + slideId + "\""), xml);
+                        }
+                        // the link of the first comment
+                        PackagePart part = copied.getModernCommentsParts().get(0).getPackagePart();
+                        String id = copies.get(0).getCTComment().getTxBody().getPArray(0).getRArray(0)
+                                .getRPr().getHlinkClick().getId();
+                        assertEquals("https://poi.apache.org/", part.getRelationship(id).getTargetURI().toString());
+                        assertEquals(1, part.getRelationships().size());
+                    }
+                    // the authors that the slide has comments of are copied, as they are
+                    assertEquals("AA", back.getAuthors().getAuthorByName("Alice Author").getInitials());
+                    assertEquals(saved.getAuthors().getAuthorByName("Bob Builder").getId(),
+                            back.getAuthors().getAuthorByName("Bob Builder").getId());
+                    // the author of the comment that was replaced stays
+                    assertEquals(3, back.getAuthors().getCTAuthorList().sizeOfAuthorArray());
+                    assertTrue(back.getSlides().get(0).getModernComments().isEmpty());
+                }
+            }
+        }
+    }
+
+    private static void assertModernCommentCopy(XSLFModernComment comment, XSLFModernComment copy) {
+        assertEquals(comment.getText(), copy.getText());
+        assertEquals(comment.getAuthorId(), copy.getAuthorId());
+        assertEquals(comment.getAuthor(), copy.getAuthor());
+        assertEquals(comment.getCreated(), copy.getCreated());
+        assertEquals(comment.isResolved(), copy.isResolved());
+        assertNotEquals(comment.getId(), copy.getId());
     }
 
     /**

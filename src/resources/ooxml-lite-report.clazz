@@ -2763,3 +2763,5 @@ org/openxmlformats/schemas/presentationml/x2006/main/impl/CTSlideTransitionImpl
 org/openxmlformats/schemas/presentationml/x2006/main/CTSlideTransition
 org/openxmlformats/schemas/presentationml/x2006/main/STTransitionSpeed$Enum
 org/openxmlformats/schemas/presentationml/x2006/main/STTransitionSpeed
+com/microsoft/schemas/office/powerpoint/x2018/x8/main/CTCommentRelationship
+com/microsoft/schemas/office/powerpoint/x2018/x8/main/impl/CTCommentRelationshipImpl

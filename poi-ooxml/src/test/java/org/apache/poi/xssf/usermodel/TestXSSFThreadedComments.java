@@ -30,7 +30,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Calendar;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.List;
 
@@ -73,12 +74,8 @@ class TestXSSFThreadedComments {
             assertEquals("Pankaj Chaudhary", comment.getAuthor());
             assertEquals("AD", comment.getPerson().getProviderId());
 
-            Calendar date = comment.getDate();
-            assertEquals(2020, date.get(Calendar.YEAR));
-            assertEquals(Calendar.SEPTEMBER, date.get(Calendar.MONTH));
-            assertEquals(21, date.get(Calendar.DAY_OF_MONTH));
-            assertEquals(17, date.get(Calendar.HOUR_OF_DAY));
-            assertEquals(32, date.get(Calendar.MINUTE));
+            assertEquals(LocalDateTime.of(2020, 9, 21, 17, 32),
+                    comment.getLocalDateTime().truncatedTo(ChronoUnit.MINUTES));
 
             assertFalse(comment.isReply());
             assertNull(comment.getParentId());
@@ -120,7 +117,7 @@ class TestXSSFThreadedComments {
             assertNotNull(comment);
             // done="0", no date, and a person without a user id
             assertFalse(comment.isResolved());
-            assertNull(comment.getDate());
+            assertNull(comment.getLocalDateTime());
             assertEquals("ONLYOFFICE Desktop Editors", comment.getAuthor());
             assertFalse(comment.getPerson().isSetUserId());
             assertTrue(comment.getText().startsWith("This workbook contains examples"));

@@ -22,6 +22,7 @@ import com.microsoft.schemas.office.word.x2018.wordml.cex.CTCommentExtensible;
 import com.microsoft.schemas.office.word.x2026.wordml.cei.CTCommentEntityInfo;
 import org.apache.poi.common.usermodel.ThreadedComment;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
+import org.apache.poi.ooxml.util.POIXMLDateTimes;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.util.LocaleUtil;
 import org.apache.xmlbeans.XmlCursor;
@@ -31,6 +32,7 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.*;
 import javax.xml.namespace.QName;
 import java.math.BigInteger;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -472,10 +474,21 @@ public class XWPFComment implements IBody, ThreadedComment {
      * Get the date information of the current comment
      *
      * @return the date information for the current comment.
+     * @see #getLocalDateTime()
      */
-    @Override
     public Calendar getDate() {
         return ctComment.getDate();
+    }
+
+    /**
+     * @return the date and time of the comment as the document has it, which is the local
+     *         time of the author when Word wrote it, or {@code null} if it has none
+     * @see #getDateUtc()
+     * @since 6.1.0
+     */
+    @Override
+    public LocalDateTime getLocalDateTime() {
+        return POIXMLDateTimes.toLocalDateTime(ctComment.xgetDate());
     }
 
     /**

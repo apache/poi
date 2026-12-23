@@ -21,6 +21,7 @@ import org.apache.xmlbeans.XmlDateTime;
 import javax.xml.namespace.QName;
 import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
+import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ import java.util.List;
 import com.microsoft.schemas.office.powerpoint.x2012.main.CTCommentThreading;
 import com.microsoft.schemas.office.powerpoint.x2012.main.CTParentCommentIdentifier;
 import org.apache.poi.common.usermodel.ThreadedComment;
+import org.apache.poi.ooxml.util.POIXMLDateTimes;
 import org.apache.poi.ooxml.util.POIXMLExtensionLists;
 import org.apache.poi.ooxml.util.POIXMLUnits;
 import org.apache.poi.sl.usermodel.Comment;
@@ -99,8 +101,8 @@ public class XSLFComment implements Comment {
 
     /**
      * Gets the comment this comment is a reply to. The names of the methods for replies are
-     * those of {@link ThreadedComment}, which this class does not implement as its
-     * {@link #getDate()} is of another type: see {@link #asThreadedComment()}.
+     * those of {@link ThreadedComment}, which this class does not implement: see
+     * {@link #asThreadedComment()}.
      *
      * @return the comment replied to, or {@code null} if this comment is not a reply or the
      *         slide does not have the comment replied to
@@ -224,8 +226,8 @@ public class XSLFComment implements Comment {
         }
 
         @Override
-        public Calendar getDate() {
-            return comment.comment.isSetDt() ? comment.comment.getDt() : null;
+        public LocalDateTime getLocalDateTime() {
+            return POIXMLDateTimes.toLocalDateTime(comment.comment.xgetDt());
         }
 
         @Override

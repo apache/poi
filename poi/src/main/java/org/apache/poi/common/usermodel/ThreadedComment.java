@@ -16,7 +16,7 @@
 ==================================================================== */
 package org.apache.poi.common.usermodel;
 
-import java.util.Calendar;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -48,10 +48,12 @@ public interface ThreadedComment {
     String getText();
 
     /**
-     * @return the date of the comment, or {@code null} if it has none. Which time zone the date
-     *         is in depends on the kind of document, see the implementing class.
+     * @return the date and time of the comment as the document has it, without the offset
+     *         from UTC if it is written with one, or {@code null} if the comment has none.
+     *         Which time zone it is in depends on the kind of document, see the implementing
+     *         class.
      */
-    Calendar getDate();
+    LocalDateTime getLocalDateTime();
 
     /**
      * @return whether the comment is a reply to another comment

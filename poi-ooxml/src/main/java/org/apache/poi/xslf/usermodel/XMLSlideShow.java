@@ -757,6 +757,16 @@ public class XMLSlideShow extends POIXMLDocument
     }
 
     /**
+     * Gets the part with the authors of modern comments, adding one if the presentation has none.
+     */
+    XSLFAuthors createAuthors() {
+        if (_authors == null) {
+            _authors = (XSLFAuthors) createRelationship(XSLFRelation.AUTHORS, XSLFFactory.getInstance());
+        }
+        return _authors;
+    }
+
+    /**
      * @return the id the presentation has for a slide ({@code p:sldId/@id}), or {@code null}
      *         if the slide is not one of this presentation
      */

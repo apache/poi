@@ -30,6 +30,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
@@ -122,10 +125,8 @@ public class TestXSLFModernComments {
             assertNotNull(open.getCTComment());
             assertNull(open.getCTCommentReply());
             assertEquals(new Point2D.Double(100, 50), open.getOffset());
-            Calendar date = open.getDate();
-            assertEquals(2026, date.get(Calendar.YEAR));
-            assertEquals(9, date.get(Calendar.HOUR_OF_DAY));
-            assertEquals(30, date.get(Calendar.MINUTE));
+            assertEquals(LocalDateTime.of(2026, 12, 21, 9, 30), open.getLocalDateTime());
+            assertEquals(Instant.parse("2026-12-21T09:30:00Z"), open.getCreated());
 
             List<XSLFModernComment> replies = open.getReplies();
             assertEquals(2, replies.size());
@@ -140,7 +141,7 @@ public class TestXSLFModernComments {
             assertEquals(Collections.emptyList(), reply.getReplies());
             assertNull(reply.getCTComment());
             assertNotNull(reply.getCTCommentReply());
-            assertNotNull(reply.getDate());
+            assertNotNull(reply.getLocalDateTime());
             // a reply is where its thread is
             assertEquals(new Point2D.Double(100, 50), reply.getOffset());
             assertEquals("Second reply, line one\nSecond reply, line two", replies.get(1).getText());
@@ -261,6 +262,146 @@ public class TestXSLFModernComments {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    void createCommentsAndReplies() throws IOException {
+        Instant date = Instant.parse("2026-12-23T10:15:30.123456Z");
+        Instant before = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFSlide other = ppt.createSlide();
+            assertNull(ppt.getAuthors());
+
+            XSLFModernComment first = slide.createModernComment("Alice Author", "A question\nin two paragraphs");
+            assertFalse(first.getCreated().isBefore(before));
+            assertFalse(first.getCreated().isAfter(Instant.now()));
+            // in UTC to the millisecond, as PowerPoint writes it
+            assertTrue(first.getCTComment().xgetCreated().getStringValue()
+                    .matches("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}"));
+            assertNull(first.getOffset());
+            first.setOffset(new Point2D.Double(100, 50));
+            XSLFModernComment reply = first.createReply("Bob Builder", "An answer");
+            // a reply to a reply is a reply to the comment that starts the thread
+            XSLFModernComment second = reply.createReply("Alice Author", "Thanks");
+            assertSame(first, second.getParent());
+            second.setCreated(date);
+            second.setResolved(true);
+
+            XSLFModernComment plain = slide.createModernComment("Bob Builder", null);
+            assertEquals("", plain.getText());
+            plain.setText("Changed");
+            plain.setAuthor("Carol");
+            other.createModernComment("Alice Author", "On the other slide");
+
+            // one part of comments for a slide, one author for a name
+            assertEquals(1, slide.getModernCommentsParts().size());
+            assertEquals(3, ppt.getAuthors().getCTAuthorList().sizeOfAuthorArray());
+            CTAuthor alice = ppt.getAuthors().getAuthorByName("Alice Author");
+            assertEquals("AA", alice.getInitials());
+            assertEquals("Alice Author", alice.getUserId());
+            assertEquals("None", alice.getProviderId());
+            assertNull(ppt.getAuthors().getAuthorByName("Nobody"));
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                XSLFSlide slideIn = pptIn.getSlides().get(0);
+                List<XSLFModernComment> comments = slideIn.getModernComments();
+                assertEquals(2, comments.size());
+                XSLFModernComment firstIn = comments.get(0);
+                assertEquals("A question\nin two paragraphs", firstIn.getText());
+                assertEquals("Alice Author", firstIn.getAuthor());
+                assertEquals("AA", firstIn.getAuthorInitials());
+                assertEquals(new Point2D.Double(100, 50), firstIn.getOffset());
+                assertTrue(firstIn.isResolved());
+                assertTrue(firstIn.getId().matches("\\{[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}}"), firstIn.getId());
+                assertEquals(2, firstIn.getReplies().size());
+                assertEquals("An answer", firstIn.getReplies().get(0).getText());
+                assertEquals("Bob Builder", firstIn.getReplies().get(0).getAuthor());
+                assertEquals("Thanks", firstIn.getReplies().get(1).getText());
+                assertEquals(date.truncatedTo(ChronoUnit.MILLIS), firstIn.getReplies().get(1).getCreated());
+                assertEquals(first.getCreated(), firstIn.getCreated());
+                // a time with an offset
+                firstIn.getCTComment().xgetCreated().setStringValue("2026-12-23T12:15:30+02:00");
+                assertEquals(Instant.parse("2026-12-23T10:15:30Z"), firstIn.getCreated());
+                assertEquals("Changed", comments.get(1).getText());
+                assertEquals("Carol", comments.get(1).getAuthor());
+                assertFalse(comments.get(1).isResolved());
+                assertEquals(1, pptIn.getSlides().get(1).getModernComments().size());
+
+                // the comments say which slide they are on, and the slide which part has its comments
+                String xml = firstIn.getCTComment().xmlText();
+                assertTrue(xml.contains("sldMk cId=\"0\" sldId=\"256\""), xml);
+                String rel = slideIn.getRelationId(slideIn.getModernCommentsParts().get(0));
+                String slideXml = slideIn.getXmlObject().xmlText();
+                assertTrue(slideXml.contains("commentRel r:id=\"" + rel + "\""), slideXml);
+
+                firstIn.setResolved(false);
+                assertFalse(firstIn.getReplies().get(0).isResolved());
+                assertFalse(firstIn.getCTComment().isSetStatus());
+                firstIn.setOffset(null);
+                assertNull(firstIn.getOffset());
+            }
+        }
+    }
+
+    @Test
+    void removeModernComments() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFSlide other = ppt.createSlide();
+            XSLFModernComment first = slide.createModernComment("Alice Author", "First");
+            XSLFModernComment reply = first.createReply("Bob Builder", "Reply");
+            XSLFModernComment last = first.createReply("Bob Builder", "Last reply");
+            XSLFModernComment second = slide.createModernComment("Alice Author", "Second");
+            second.createReply("Bob Builder", "Goes with the comment");
+            String partName = slide.getModernCommentsParts().get(0).getPackagePart().getPartName().getName();
+
+            assertFalse(other.removeModernComment(first));
+            assertFalse(slide.removeModernComment(null));
+            assertFalse(second.removeReply(reply));
+            assertTrue(slide.removeModernComment(reply));
+            assertFalse(slide.removeModernComment(reply));
+            assertEquals(Collections.singletonList("Last reply"),
+                    first.getReplies().stream().map(XSLFModernComment::getText).toList());
+            assertTrue(first.removeReply(last));
+            assertFalse(first.getCTComment().isSetReplyLst());
+
+            assertTrue(slide.removeModernComment(second));
+            assertEquals(1, slide.getModernComments().size());
+            assertEquals(1, slide.getModernCommentsParts().size());
+
+            // the part goes with the last comment, and what the slide says of it
+            assertTrue(slide.removeModernComment(slide.getModernComments().get(0)));
+            assertTrue(slide.getModernCommentsParts().isEmpty());
+            assertFalse(slide.getXmlObject().isSetExtLst());
+            assertFalse(ppt.getPackage().containPart(PackagingURIHelper.createPartName(partName)));
+
+            // and a comment can be added again
+            slide.createModernComment("Alice Author", "Again");
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                assertEquals("Again", pptIn.getSlides().get(0).getModernComments().get(0).getText());
+                assertEquals(2, pptIn.getAuthors().getCTAuthorList().sizeOfAuthorArray());
+            }
+        } catch (org.apache.poi.openxml4j.exceptions.InvalidFormatException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /**
+     * A slide that PowerPoint made has an id of its own, which a comment gives with the id the
+     * presentation has for the slide
+     */
+    @Test
+    void commentOnSlideWithCreationId() throws IOException {
+        try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("table_test.pptx")) {
+            XSLFSlide slide = ppt.getSlides().get(0);
+            String slideXml = slide.getXmlObject().xmlText();
+            java.util.regex.Matcher id = java.util.regex.Pattern.compile("creationId val=\"(\\d+)\"").matcher(slideXml);
+            assertTrue(id.find(), slideXml);
+            XSLFModernComment comment = slide.createModernComment("Alice Author", "On a slide of PowerPoint");
+            String xml = comment.getCTComment().xmlText();
+            assertTrue(xml.contains("sldMk cId=\"" + id.group(1) + "\" sldId=\"" + ppt.getSlideId(slide) + "\""), xml);
         }
     }
 
