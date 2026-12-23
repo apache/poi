@@ -334,7 +334,10 @@ final class XSLFRelationImporter {
         return copy;
     }
 
-    private static PackagePartName freeName(OPCPackage pkg, PackagePartName name) throws InvalidFormatException {
+    /**
+     * @return the name if no part of the package has it, or else the name with another number
+     */
+    static PackagePartName freeName(OPCPackage pkg, PackagePartName name) throws InvalidFormatException {
         if (!pkg.containPart(name)) {
             return name;
         }

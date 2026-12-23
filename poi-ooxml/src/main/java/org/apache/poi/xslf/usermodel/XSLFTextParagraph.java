@@ -796,7 +796,17 @@ public class XSLFTextParagraph implements TextParagraph<XSLFShape,XSLFTextParagr
 
         for (XSLFTextRun tr : other.getTextRuns()) {
             XmlObject xo = tr.getXmlObject().copy();
-            XSLFTextRun run = addNewTextRun();
+            // a run of the kind that is copied: a field or a line break is not a run of text
+            XSLFTextRun run;
+            if (xo instanceof CTTextField) {
+                run = newTextRun(thisP.addNewFld());
+                _runs.add(run);
+            } else if (xo instanceof CTTextLineBreak) {
+                run = newTextRun(thisP.addNewBr());
+                _runs.add(run);
+            } else {
+                run = addNewTextRun();
+            }
             run.getXmlObject().set(xo);
             run.copy(tr);
         }
