@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 import org.apache.poi.ss.ITestDataProvider;
 import org.apache.poi.ss.formula.DataValidationEvaluator;
@@ -37,6 +38,7 @@ import org.apache.poi.ss.usermodel.DataValidationConstraint.ValidationType;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.ss.util.CellReference;
+import org.apache.poi.util.LocaleUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -524,6 +526,50 @@ public abstract class BaseTestDataValidation {
             assertTrue(dve.isValidCell(ref));
             cell.setCellValue(true);
             assertFalse(dve.isValidCell(ref));
+        }
+    }
+
+    /**
+     * Excel reads an item of an explicit list like text typed into the cell
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "50%, 0.5, true",
+        "50%, 50, false",
+        "7%, 0.07, true",
+        "12.5 %, 0.125, true",
+        "$5, 5, true",
+        "1/31/2020, 43861, true",
+        "1/31/2020, 43862, false",
+        "2020-01-31, 43861, true",
+        "31-Jan-2020, 43861, true",
+        "9:30, 0.39583333333333331, true",
+        "9:30, 0.3958, false",
+        "5:20 PM, 0.72222222222222221, true",
+        "2020-01-31 12:00, 43861.5, true",
+        "13/45/2020, 0, false",
+        "Other, 0, false",
+        "N/A, 0, false",
+        "' ', 0, false",
+        "%, 0, false",
+        "$, 0, false"
+    })
+    void testExplicitListItemsReadAsNumbers(String item, double value, boolean valid) throws Exception {
+        Locale userLocale = LocaleUtil.getUserLocale();
+        LocaleUtil.setUserLocale(Locale.US);
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = wb.createSheet();
+            DataValidationHelper helper = sheet.getDataValidationHelper();
+            sheet.addValidationData(helper.createValidation(
+                helper.createExplicitListConstraint(new String[]{"x", item}), new CellRangeAddressList(0, 0, 0, 0)));
+
+            Cell cell = sheet.createRow(0).createCell(0);
+            cell.setCellValue(value);
+            DataValidationEvaluator dve = new DataValidationEvaluator(wb,
+                (WorkbookEvaluatorProvider) wb.getCreationHelper().createFormulaEvaluator());
+            assertEquals(valid, dve.isValidCell(new CellReference(cell)));
+        } finally {
+            LocaleUtil.setUserLocale(userLocale);
         }
     }
 
