@@ -876,7 +876,7 @@ class TestXSLFPresentationParts {
             assertEquals("0:1", thread.getId());
             assertEquals("Alice Author", thread.getAuthor());
             assertEquals("A question", thread.getText());
-            assertNotNull(thread.getDate());
+            assertNotNull(thread.getLocalDateTime());
             assertFalse(thread.isReply());
             assertFalse(thread.isResolved());
             assertNull(thread.getParent());

@@ -25,6 +25,7 @@ import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import javax.xml.namespace.QName;
 
@@ -35,6 +36,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.openxml4j.opc.PackagePart;
+import org.apache.poi.util.LocaleUtil;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlOptions;
 
@@ -120,5 +122,87 @@ public class XSLFAuthors extends POIXMLDocumentPart {
             authors = map;
         }
         return authors.get(id.toUpperCase(Locale.ROOT));
+    }
+
+    /**
+     * Gets an author by name. The first author is returned if several have the name.
+     *
+     * @param name the name of the author
+     * @return the author, or {@code null} if there is none
+     * @since 6.1.0
+     */
+    public CTAuthor getAuthorByName(String name) {
+        if (name == null || ctAuthorList == null) {
+            return null;
+        }
+        for (CTAuthor author : ctAuthorList.getAuthorArray()) {
+            if (name.equals(author.getName())) {
+                return author;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Adds an author who is not a user of an identity provider, as an author is that Apache
+     * POI knows by name only: the author has a new id, the name as user id and the provider
+     * {@code None}.
+     *
+     * @param name the name of the author
+     * @param initials the initials of the author, or {@code null} to make them from the name
+     * @return the new author
+     * @throws IllegalStateException if the part could not be parsed
+     * @since 6.1.0
+     */
+    public CTAuthor createAuthor(String name, String initials) {
+        String authorName = name == null ? "" : name;
+        CTAuthor author = list().addNewAuthor();
+        author.setId(newId());
+        author.setName(authorName);
+        String authorInitials = initials != null ? initials : authorName
+                .replaceAll("(?<!\\s)\\s*(\\w)\\S*", "$1").toUpperCase(LocaleUtil.getUserLocale());
+        if (!authorInitials.isEmpty()) {
+            author.setInitials(authorInitials);
+        }
+        author.setUserId(authorName);
+        author.setProviderId("None");
+        authors = null;
+        return author;
+    }
+
+    /**
+     * Gets the author with a name, adding one if the presentation has none.
+     */
+    CTAuthor getOrCreateAuthor(String name) {
+        CTAuthor author = getAuthorByName(name == null ? "" : name);
+        return author != null ? author : createAuthor(name, null);
+    }
+
+    /**
+     * Gets the author of this presentation who is an author of another presentation: the one
+     * with the same id, or else a copy that is added.
+     */
+    CTAuthor importAuthor(CTAuthor src) {
+        CTAuthor author = getAuthor(src.getId());
+        if (author == null) {
+            author = list().addNewAuthor();
+            author.set(src);
+            authors = null;
+        }
+        return author;
+    }
+
+    private CTAuthorList list() {
+        if (ctAuthorList == null) {
+            throw new IllegalStateException("The authors of the presentation could not be read, so none can be added");
+        }
+        return ctAuthorList;
+    }
+
+    /**
+     * @return a new id for an author or a comment, a GUID in braces
+     */
+    static String newId() {
+        return "{" + UUID.randomUUID().toString().toUpperCase(Locale.ROOT) + "}";
     }
 }

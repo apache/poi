@@ -33,7 +33,9 @@ import java.util.Set;
 
 import javax.xml.namespace.QName;
 
+import com.microsoft.schemas.office.powerpoint.x2018.x8.main.CTCommentRelationship;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
+import org.apache.poi.ooxml.util.POIXMLExtensionLists;
 import org.apache.poi.ooxml.util.DocumentHelper;
 import org.apache.poi.openxml4j.opc.PackageNamespaces;
 import org.apache.poi.openxml4j.opc.PackagePart;
@@ -67,6 +69,10 @@ import org.xml.sax.SAXException;
 @Beta
 public final class XSLFSlide extends XSLFSheet
 implements Slide<XSLFShape,XSLFTextParagraph> {
+    private static final String COMMENT_REL_URI = "{6950BFC3-D8DA-4A85-94F7-54DA5524770B}";
+    private static final QName COMMENT_REL = new QName(
+            "http://schemas.microsoft.com/office/powerpoint/2018/8/main", "commentRel", "p188");
+
     private final CTSlide _slide;
     private XSLFSlideLayout _layout;
     private XSLFComments _comments;
@@ -304,11 +310,119 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
      */
     public List<XSLFModernComment> getModernComments() {
         List<XSLFModernComment> comments = new ArrayList<>();
-        XSLFAuthors authors = getSlideShow().getAuthors();
         for (XSLFModernComments part : getModernCommentsParts()) {
-            comments.addAll(part.getComments(authors));
+            comments.addAll(part.getComments(getSlideShow()));
         }
         return Collections.unmodifiableList(comments);
+    }
+
+    /**
+     * Adds a modern comment to the slide: a comment as PowerPoint 365 writes it, on the slide
+     * as a whole, with the current time as its date. Versions of PowerPoint before 365 do not
+     * show modern comments.
+     *
+     * @param author the name of the author of the comment, who is added to the authors of the
+     *        presentation if not there
+     * @param text the text of the comment, of which each line is a paragraph
+     * @return the comment
+     * @throws IllegalStateException if the slide has comments, or the presentation authors,
+     *         that could not be read
+     * @see XSLFModernComment#createReply(String, String)
+     * @see #createComment(String, String)
+     * @since 6.1.0
+     */
+    public XSLFModernComment createModernComment(String author, String text) {
+        return XSLFModernComment.create(modernCommentsPart(), getSlideShow(), slideId(), getCreationId(), author, text);
+    }
+
+    /**
+     * Removes a modern comment from the slide. The replies to a comment are removed with it.
+     * The comments part of the slide is removed with its last comment. The author stays in the
+     * authors of the presentation, as PowerPoint leaves it.
+     *
+     * @param comment a modern comment of this slide, or a reply to one
+     * @return whether the comment was a comment of this slide
+     * @see #getModernComments()
+     * @since 6.1.0
+     */
+    public boolean removeModernComment(XSLFModernComment comment) {
+        for (XSLFModernComments part : getModernCommentsParts()) {
+            if (part.remove(comment)) {
+                if (part.getCTCommentList().sizeOfCmArray() == 0) {
+                    removeModernCommentsPart(part);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @return the first modern comments part of the slide that could be read, which is added
+     *         if the slide has no modern comments part
+     */
+    private XSLFModernComments modernCommentsPart() {
+        List<XSLFModernComments> parts = getModernCommentsParts();
+        for (XSLFModernComments part : parts) {
+            if (part.getCTCommentList() != null) {
+                return part;
+            }
+        }
+        if (!parts.isEmpty()) {
+            throw new IllegalStateException("The comments of the slide could not be read, so none can be added");
+        }
+        RelationPart rp = createRelationship(XSLFRelation.MODERN_COMMENTS, XSLFFactory.getInstance(),
+                getSlideShow().findNextAvailableFileNameIndex(XSLFRelation.MODERN_COMMENTS), false);
+        // as PowerPoint, the slide says which of its relationships is to its comments
+        POIXMLExtensionLists.add(_slide.isSetExtLst() ? _slide.getExtLst() : _slide.addNewExtLst(),
+                COMMENT_REL_URI, COMMENT_REL, CTCommentRelationship.class).setId(rp.getRelationship().getId());
+        return rp.getDocumentPart();
+    }
+
+    private void removeModernCommentsPart(XSLFModernComments part) {
+        String relId = getRelationId(part);
+        removeRelation(part);
+        if (_slide.isSetExtLst()) {
+            CTCommentRelationship rel;
+            while ((rel = POIXMLExtensionLists.find(_slide.getExtLst(), CTCommentRelationship.class)) != null
+                    && (relId == null || relId.equals(rel.getId()))) {
+                try (XmlCursor cursor = rel.newCursor()) {
+                    cursor.toParent();
+                    cursor.removeXml();
+                }
+            }
+            if (_slide.getExtLst().sizeOfExtArray() == 0) {
+                _slide.unsetExtLst();
+            }
+        }
+    }
+
+    private long slideId() {
+        Long id = getSlideShow().getSlideId(this);
+        if (id == null) {
+            throw new IllegalStateException("The slide is not a slide of the presentation");
+        }
+        return id;
+    }
+
+    /**
+     * @return the id that PowerPoint gave the slide when it was created
+     *         ({@code p14:creationId}), which what refers to the slide gives with the id the
+     *         presentation has for it; 0 if the slide has none
+     */
+    private long getCreationId() {
+        XmlObject[] ids = _slide.getCSld().selectPath(
+                "declare namespace p14='http://schemas.microsoft.com/office/powerpoint/2010/main' "
+                + "$this/*/*/p14:creationId");
+        if (ids.length > 0) {
+            try (XmlCursor cursor = ids[0].newCursor()) {
+                String val = cursor.getAttributeText(new QName("val"));
+                return val == null ? 0 : Long.parseLong(val.trim());
+            } catch (NumberFormatException e) {
+                return 0;
+            }
+        }
+        return 0;
     }
 
     /**
@@ -457,6 +571,7 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
 
         importSlideProperties(srcSlide);
         importComments(srcSlide);
+        importModernComments(srcSlide);
 
         // only copy direct backgrounds - not backgrounds of master sheet
         CTBackground bgOther = srcSlide._slide.getCSld().getBg();
@@ -612,6 +727,27 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
                     ? createComment(name, comment.getText()) : parentCopy.createReply(name, comment.getText());
             copy.copyDateAndOffset(comment);
             copies.put(commentKey(comment), copy);
+        }
+    }
+
+    /**
+     * Replaces the modern comments of this slide by copies of those of another slide
+     */
+    private void importModernComments(XSLFSlide src) {
+        if (src == this) {
+            return;
+        }
+        for (XSLFModernComments part : getModernCommentsParts()) {
+            removeModernCommentsPart(part);
+        }
+        XSLFModernComments dst = null;
+        for (XSLFModernComments part : src.getModernCommentsParts()) {
+            for (XSLFModernComment comment : part.getComments(src.getSlideShow())) {
+                if (dst == null) {
+                    dst = modernCommentsPart();
+                }
+                dst.importComment(comment, part, src.getSlideShow(), getSlideShow(), slideId(), getCreationId());
+            }
         }
     }
 

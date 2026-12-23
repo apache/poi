@@ -17,12 +17,13 @@
 
 package org.apache.poi.xssf.usermodel;
 
-import java.util.Calendar;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import com.microsoft.schemas.office.spreadsheetml.x2018.threadedcomments.CTPerson;
 import com.microsoft.schemas.office.spreadsheetml.x2018.threadedcomments.CTThreadedComment;
 import org.apache.poi.common.usermodel.ThreadedComment;
+import org.apache.poi.ooxml.util.POIXMLDateTimes;
 import org.apache.poi.ss.util.CellAddress;
 
 /**
@@ -91,8 +92,8 @@ public class XSSFThreadedComment implements ThreadedComment {
      *         when Excel wrote it, or {@code null} if it has none
      */
     @Override
-    public Calendar getDate() {
-        return ctComment.getDT();
+    public LocalDateTime getLocalDateTime() {
+        return POIXMLDateTimes.toLocalDateTime(ctComment.xgetDT());
     }
 
     /**
