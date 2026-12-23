@@ -201,6 +201,29 @@ public class XLSX2CSV {
             SharedStrings strings,
             SheetContentsHandler sheetHandler,
             InputStream sheetInputStream) throws IOException, SAXException {
+        processSheet(styles, strings, sheetHandler, sheetInputStream, false);
+    }
+
+    /**
+     * Parses and shows the content of one sheet
+     * using the specified styles and shared-strings tables.
+     *
+     * @param styles The table of styles that may be referenced by cells in the sheet
+     * @param strings The table of strings that may be referenced by cells in the sheet
+     * @param sheetInputStream The stream to read the sheet-data from.
+     * @param date1904 Whether the workbook uses the 1904 date system, see {@link XSSFReader#isDate1904()}
+     *
+     * @throws java.io.IOException An IO exception from the parser,
+     *            possibly from a byte stream or character stream
+     *            supplied by the application.
+     * @throws SAXException if parsing the XML data fails.
+     */
+    public void processSheet(
+            Styles styles,
+            SharedStrings strings,
+            SheetContentsHandler sheetHandler,
+            InputStream sheetInputStream,
+            boolean date1904) throws IOException, SAXException {
         // set emulateCSV=true on DataFormatter - it is also possible to provide a Locale
         // when POI 5.2.0 is released, you can call formatter.setUse4DigitYearsInAllDateFormats(true)
         // to ensure all dates are formatted with 4 digit years
@@ -209,7 +232,7 @@ public class XLSX2CSV {
         try {
             XMLReader sheetParser = XMLHelper.newXMLReader();
             ContentHandler handler = new XSSFSheetXMLHandler(
-                  styles, null, strings, sheetHandler, formatter, false);
+                  styles, null, strings, sheetHandler, formatter, false, date1904);
             sheetParser.setContentHandler(handler);
             sheetParser.parse(sheetSource);
          } catch (ParserConfigurationException e) {
@@ -227,6 +250,7 @@ public class XLSX2CSV {
         ReadOnlySharedStringsTable strings = new ReadOnlySharedStringsTable(this.xlsxPackage);
         XSSFReader xssfReader = new XSSFReader(this.xlsxPackage);
         StylesTable styles = xssfReader.getStylesTable();
+        boolean date1904 = xssfReader.isDate1904();
         XSSFReader.SheetIterator iter = (XSSFReader.SheetIterator) xssfReader.getSheetsData();
         int index = 0;
         while (iter.hasNext()) {
@@ -236,7 +260,7 @@ public class XLSX2CSV {
                 this.output.println(sheetName + " [index=" + index + "]:");
 
                 try {
-                    processSheet(styles, strings, new SheetToCSV(), stream);
+                    processSheet(styles, strings, new SheetToCSV(), stream, date1904);
                 } catch (NumberFormatException e) {
                     throw new IOException("Failed to parse sheet " + sheetName, e);
                 }
