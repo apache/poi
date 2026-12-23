@@ -108,6 +108,7 @@ public class XSSFSheetXMLHandler extends DefaultHandler {
     private int nextRowNum;      // some sheets do not have rowNums, Excel can read them so we should try to handle them correctly as well
     private String cellRef;
     private final boolean formulasNotResults;
+    private final boolean date1904;
 
     // Gathers characters as they are seen.
     private final StringBuilder value = new StringBuilder(64);
@@ -129,11 +130,33 @@ public class XSSFSheetXMLHandler extends DefaultHandler {
             SheetContentsHandler sheetContentsHandler,
             DataFormatter dataFormatter,
             boolean formulasNotResults) {
+        this(styles, comments, strings, sheetContentsHandler, dataFormatter, formulasNotResults,
+                false);
+    }
+
+    /**
+     * Accepts objects needed while parsing.
+     *
+     * @param styles  Table of styles
+     * @param strings Table of shared strings
+     * @param date1904 whether the workbook uses the 1904 date system, see
+     *     {@link XSSFReader#isDate1904()}
+     * @since 6.1.0
+     */
+    public XSSFSheetXMLHandler(
+            Styles styles,
+            Comments comments,
+            SharedStrings strings,
+            SheetContentsHandler sheetContentsHandler,
+            DataFormatter dataFormatter,
+            boolean formulasNotResults,
+            boolean date1904) {
         this.stylesTable = styles;
         this.comments = comments;
         this.sharedStringsTable = strings;
         this.output = sheetContentsHandler;
         this.formulasNotResults = formulasNotResults;
+        this.date1904 = date1904;
         this.nextDataType = xssfDataType.NUMBER;
         this.formatter = dataFormatter;
         init(comments);
@@ -395,7 +418,7 @@ public class XSSFSheetXMLHandler extends DefaultHandler {
                             try {
                                 // Try to use the value as a formattable number
                                 double d = parseDouble(fv);
-                                thisStr = formatter.formatRawCellContents(d, this.formatIndex, this.formatString);
+                                thisStr = formatter.formatRawCellContents(d, this.formatIndex, this.formatString, date1904);
                             } catch (Exception e) {
                                 // Formula is a String result not a Numeric one
                                 LOG.atInfo().log(
@@ -440,7 +463,7 @@ public class XSSFSheetXMLHandler extends DefaultHandler {
                     if (this.formatString != null && !n.isEmpty()) {
                         try {
                             thisStr = formatter.formatRawCellContents(
-                                    parseDouble(n), this.formatIndex, this.formatString);
+                                    parseDouble(n), this.formatIndex, this.formatString, date1904);
                         } catch (Exception e) {
                             LOG.atInfo().log(
                                     "Error formatting cell '{}' - will use its raw value instead (format '{}')",

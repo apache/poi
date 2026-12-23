@@ -21,14 +21,24 @@ import static org.apache.poi.POITestCase.assertContains;
 import static org.apache.poi.POITestCase.assertStartsWith;
 import static org.apache.poi.POITestCase.assertEndsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
+import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
+import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.util.IOUtils;
 import org.apache.poi.xssf.XSSFTestDataSamples;
+import org.apache.poi.xssf.binary.XSSFBRecordType;
+import org.apache.poi.xssf.eventusermodel.XSSFBReader;
 import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 /**
  * Tests for {@link XSSFBEventBasedExcelExtractor}
@@ -135,5 +145,63 @@ class TestXSSFBEventBasedExcelExtractor {
             extractor.setHandleHyperlinksInCells(true);
             assertEquals("Sheet1\nhttp://tika.apache.org <http://tika.apache.org/>\n", extractor.getText());
         }
+    }
+
+    @Test
+    void testDate1904() throws Exception {
+        try (OPCPackage pkg = XSSFTestDataSamples.openSamplePackage("date.xlsb")) {
+            assertFalse(new XSSFBReader(pkg).isDate1904());
+            try (XSSFBEventBasedExcelExtractor extractor = new XSSFBEventBasedExcelExtractor(pkg)) {
+                assertContains(extractor.getText(), "1/12/13");
+            }
+        }
+
+        // the same workbook with the 1904 date system switched on
+        UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get();
+        try (ZipInputStream zis = new ZipInputStream(
+                     Files.newInputStream(XSSFTestDataSamples.getSampleFile("date.xlsb").toPath()));
+             ZipOutputStream zos = new ZipOutputStream(bos)) {
+            for (ZipEntry entry = zis.getNextEntry(); entry != null; entry = zis.getNextEntry()) {
+                byte[] bytes = IOUtils.toByteArray(zis);
+                if (entry.getName().equals("xl/workbook.bin")) {
+                    setDate1904(bytes);
+                }
+                zos.putNextEntry(new ZipEntry(entry.getName()));
+                zos.write(bytes);
+                zos.closeEntry();
+            }
+        }
+        try (OPCPackage pkg = OPCPackage.open(bos.toInputStream())) {
+            assertTrue(new XSSFBReader(pkg).isDate1904());
+            try (XSSFBEventBasedExcelExtractor extractor = new XSSFBEventBasedExcelExtractor(pkg)) {
+                // 1462 days later
+                assertContains(extractor.getText(), "1/13/17");
+            }
+        }
+    }
+
+    // sets f1904, the first bit of BrtWbProp
+    private static void setDate1904(byte[] workbook) {
+        int i = 0;
+        while (i < workbook.length) {
+            int id = workbook[i++] & 0xFF;
+            if ((id & 0x80) != 0) {
+                id = (id & 0x7F) | (workbook[i++] & 0xFF) << 7;
+            }
+            int length = 0;
+            for (int shift = 0; ; shift += 7) {
+                int b = workbook[i++] & 0xFF;
+                length |= (b & 0x7F) << shift;
+                if ((b & 0x80) == 0) {
+                    break;
+                }
+            }
+            if (id == XSSFBRecordType.BrtWbProp.getId()) {
+                workbook[i] |= 1;
+                return;
+            }
+            i += length;
+        }
+        fail("no BrtWbProp record");
     }
 }

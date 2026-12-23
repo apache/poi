@@ -77,6 +77,8 @@ public class XSSFEventBasedExcelExtractor
     protected boolean concatenatePhoneticRuns = true;
 
     private boolean doCloseFilesystem = true;
+    // the workbook's date system, read before its sheets
+    boolean date1904;
 
     public XSSFEventBasedExcelExtractor(String path) throws XmlException, OpenXML4JException, IOException {
         this(OPCPackage.open(path));
@@ -241,7 +243,8 @@ public class XSSFEventBasedExcelExtractor
         try {
             XMLReader sheetParser = XMLHelper.newXMLReader();
             ContentHandler handler = new XSSFSheetXMLHandler(
-                    styles, comments, strings, sheetContentsExtractor, formatter, formulasNotResults);
+                    styles, comments, strings, sheetContentsExtractor, formatter, formulasNotResults,
+                    date1904);
             sheetParser.setContentHandler(handler);
             sheetParser.parse(sheetSource);
         } catch (ParserConfigurationException e) {
@@ -262,6 +265,7 @@ public class XSSFEventBasedExcelExtractor
             XSSFReader xssfReader = new XSSFReader(container);
             SharedStrings strings = createSharedStringsTable(xssfReader, container);
             StylesTable styles = xssfReader.getStylesTable();
+            date1904 = xssfReader.isDate1904();
             XSSFReader.SheetIterator iter = (XSSFReader.SheetIterator) xssfReader.getSheetsData();
             StringBuilder text = new StringBuilder(64);
             SheetTextExtractor sheetExtractor = new SheetTextExtractor();

@@ -32,8 +32,17 @@ import org.apache.poi.extractor.POITextExtractor;
 import org.apache.poi.ooxml.extractor.POIXMLTextExtractor;
 import org.apache.poi.hssf.HSSFTestDataSamples;
 import org.apache.poi.hssf.extractor.ExcelExtractor;
+import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
+import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.xssf.XSSFTestDataSamples;
+import org.apache.poi.xssf.eventusermodel.XSSFReader;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorkbook;
 
 /**
  * Tests for {@link XSSFEventBasedExcelExtractor}
@@ -387,6 +396,40 @@ class TestXSSFEventBasedExcelExtractor {
             assertEquals("(2 > 5)", lines[2]);
             assertEquals("(2 < 4)", lines[3]);
             assertEquals("10/0", lines[4]);
+        }
+    }
+
+    @Test
+    void testDate1904() throws Exception {
+        UnsynchronizedByteArrayOutputStream bos;
+        String expected;
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            CTWorkbook ctWorkbook = wb.getCTWorkbook();
+            (ctWorkbook.isSetWorkbookPr() ? ctWorkbook.getWorkbookPr() : ctWorkbook.addNewWorkbookPr())
+                    .setDate1904(true);
+            CellStyle style = wb.createCellStyle();
+            style.setDataFormat(wb.createDataFormat().getFormat("yyyy-mm-dd"));
+            Row row = wb.createSheet("Sheet1").createRow(0);
+            Cell value = row.createCell(0);
+            value.setCellValue(39813);
+            value.setCellStyle(style);
+            Cell formula = row.createCell(1);
+            formula.setCellFormula("A1+1");
+            formula.setCellStyle(style);
+            wb.getCreationHelper().createFormulaEvaluator().evaluateAll();
+            expected = new DataFormatter().formatCellValue(value);
+            bos = XSSFTestDataSamples.writeOut(wb);
+        }
+        assertEquals("2013-01-01", expected);
+
+        try (OPCPackage pkg = OPCPackage.open(bos.toInputStream())) {
+            assertTrue(new XSSFReader(pkg).isDate1904());
+            try (XSSFEventBasedExcelExtractor extractor = new XSSFEventBasedExcelExtractor(pkg)) {
+                assertContains(extractor.getText(), "2013-01-01\t2013-01-02");
+            }
+        }
+        try (OPCPackage pkg = XSSFTestDataSamples.openSamplePackage("sample.xlsx")) {
+            assertFalse(new XSSFReader(pkg).isDate1904());
         }
     }
 }
