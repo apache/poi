@@ -264,6 +264,111 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
     }
 
     /**
+     * Gives this sheet a relationship to the slide that a link of copied content is to.
+     * If the slide is of another presentation, the link is to the copy of that slide in this
+     * presentation. If the slide was not copied yet, the relationship is one of this sheet to
+     * itself for now: it becomes one to the copy when the slide is copied, and the link is
+     * dropped if it was not by the time that this sheet is saved.
+     *
+     * @param target the slide that the link of the source sheet is to
+     * @return the id of the relationship of this sheet
+     */
+    String importSlideLink(XSLFSlide target) {
+        XMLSlideShow ppt = getSlideShow();
+        XSLFSlide slide = target.getSlideShow() == ppt ? target : ppt.getImportedSlide(target);
+        if (slide != null) {
+            return addRelation(null, XSLFRelation.SLIDE, slide).getRelationship().getId();
+        }
+        // a relationship of its own, and not to a part with the name that the slide has in its presentation
+        String relId = getPackagePart().addRelationship(getPackagePart().getPartName(), TargetMode.INTERNAL,
+                XSLFRelation.SLIDE.getRelation()).getId();
+        ppt.addPendingSlideLink(target, this, relId);
+        return relId;
+    }
+
+    /**
+     * @return whether the relationship is one that {@link #importSlideLink(XSLFSlide)} made
+     *         for a slide that was not copied yet
+     */
+    private boolean isPendingSlideLink(String relId) {
+        PackagePart part = getPackagePart();
+        PackageRelationship rel = part.getRelationship(relId);
+        return rel != null && rel.getTargetMode() == TargetMode.INTERNAL
+                && XSLFRelation.SLIDE.getRelation().equals(rel.getRelationshipType())
+                && part.getPartName().getName().equals(rel.getTargetURI().getPath())
+                && getRelationById(relId) == null;
+    }
+
+    /**
+     * Makes a link that {@link #importSlideLink(XSLFSlide)} left open a link to the copy of
+     * the slide it is to
+     *
+     * @param relId the id of the relationship of this sheet to itself
+     * @param target the copy of the slide
+     */
+    void resolveSlideLink(String relId, XSLFSlide target) {
+        if (!isPendingSlideLink(relId)) {
+            // the content with the link is gone
+            return;
+        }
+        PackagePart part = getPackagePart();
+        part.removeRelationship(relId);
+        PackageRelationship existing = part.findExistingRelation(target.getPackagePart());
+        if (existing == null) {
+            addRelation(relId, XSLFRelation.SLIDE, target);
+            return;
+        }
+        if (getRelationById(existing.getId()) == null) {
+            addRelation(existing.getId(), XSLFRelation.SLIDE, target);
+        }
+        String newId = existing.getId();
+        forEachHyperlink(relId, cursor -> cursor.setAttributeText(HYPERLINK_REL_ID, newId));
+    }
+
+    /**
+     * Drops the links to slides of another presentation that were not copied to this one
+     */
+    private void removePendingSlideLinks() {
+        XMLSlideShow ppt = getSlideShow();
+        if (ppt == null) {
+            return;
+        }
+        for (String relId : ppt.removePendingSlideLinks(this)) {
+            if (!isPendingSlideLink(relId)) {
+                continue;
+            }
+            LOG.atWarn().log("dropping a hyperlink to a slide of another slideshow, as the slide was not imported");
+            forEachHyperlink(relId, cursor -> {
+                cursor.setAttributeText(HYPERLINK_REL_ID, "");
+                cursor.removeAttribute(new QName("action"));
+            });
+            getPackagePart().removeRelationship(relId);
+        }
+    }
+
+    /**
+     * @param relId the id of a relationship
+     * @param action what to do with a cursor at each hyperlink element of this sheet that
+     *        uses the relationship
+     */
+    private void forEachHyperlink(String relId, java.util.function.Consumer<XmlCursor> action) {
+        XmlObject xml = getXmlObject();
+        if (xml == null) {
+            return;
+        }
+        try (XmlCursor cursor = xml.newCursor()) {
+            for (boolean more = cursor.toFirstChild(); more; more = toNextStart(cursor)) {
+                QName name = cursor.getName();
+                if (name != null && DML_NS.equals(name.getNamespaceURI())
+                        && HYPERLINK_ELEMENTS.contains(name.getLocalPart())
+                        && relId.equals(cursor.getAttributeText(HYPERLINK_REL_ID))) {
+                    action.accept(cursor);
+                }
+            }
+        }
+    }
+
+    /**
      * Removes the links of this sheet to another sheet, as when that sheet is removed from
      * the presentation: the relationships to it, and the hyperlink elements that use them
      * ({@code a:hlinkClick}, {@code a:hlinkHover} and {@code a:hlinkMouseOver}). The text and
@@ -656,6 +761,7 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         }
 
         removeLinksToMissingSlides();
+        removePendingSlideLinks();
 
         PackagePart part = getPackagePart();
         try (OutputStream out = part.getOutputStream()) {

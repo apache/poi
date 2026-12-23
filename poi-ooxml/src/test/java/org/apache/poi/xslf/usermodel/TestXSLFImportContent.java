@@ -434,6 +434,208 @@ public class TestXSLFImportContent {
         }
     }
 
+    private static final Pattern SLIDE_LINK = Pattern.compile("<a:hlink(?:Click|Hover|MouseOver) [^>]*r:id=\"([^\"]+)\"");
+
+    /**
+     * The slides that the links of a slide are to, as their place in the presentation
+     */
+    private static List<Integer> linkedSlides(XSLFSlide slide) throws InvalidFormatException {
+        List<Integer> linked = new ArrayList<>();
+        PackagePart part = slide.getPackagePart();
+        Matcher link = SLIDE_LINK.matcher(slide.getXmlObject().xmlText());
+        while (link.find()) {
+            PackageRelationship rel = part.getRelationship(link.group(1));
+            assertNotNull(rel, link.group());
+            if (XSLFRelation.SLIDE.getRelation().equals(rel.getRelationshipType())) {
+                PackagePart target = part.getRelatedPart(rel);
+                int index = -1;
+                List<XSLFSlide> slides = slide.getSlideShow().getSlides();
+                for (int i = 0; i < slides.size(); i++) {
+                    if (slides.get(i).getPackagePart() == target) {
+                        index = i;
+                    }
+                }
+                assertTrue(index >= 0, "a link to a slide that is not of the presentation");
+                linked.add(index);
+            }
+        }
+        return linked;
+    }
+
+    /**
+     * A link to a slide becomes a link to the copy of that slide, in whichever order the
+     * slides are copied
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void linksToSlides(boolean inOrder) throws Exception {
+        try (XMLSlideShow src = XSLFTestDataSamples.openSampleDocument("keyframes.pptx"); XMLSlideShow dst = new XMLSlideShow()) {
+            int count = src.getSlides().size();
+            // a slide that is not copied, so that the names of the parts differ
+            dst.createSlide();
+            List<XSLFSlide> copies = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                copies.add(dst.createSlide());
+            }
+            int links = 0;
+            for (int i = 0; i < count; i++) {
+                int index = inOrder ? i : count - 1 - i;
+                copies.get(index).importContent(src.getSlides().get(index));
+            }
+            try (XMLSlideShow back = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
+                for (XMLSlideShow ppt : Arrays.asList(dst, back)) {
+                    for (int i = 0; i < count; i++) {
+                        List<Integer> expected = new ArrayList<>();
+                        for (int linked : linkedSlides(src.getSlides().get(i))) {
+                            expected.add(linked + 1);
+                        }
+                        links += expected.size();
+                        XSLFSlide copy = ppt.getSlides().get(i + 1);
+                        assertEquals(expected, linkedSlides(copy), "slide " + i);
+                        assertEquals(Collections.emptyList(), badRelationships(copy));
+                    }
+                }
+            }
+            assertTrue(links > 10, "links: " + links);
+        }
+    }
+
+    /**
+     * A link to a slide that is not copied yet becomes a link to the copy when the slide is
+     * copied, and is dropped if it is not copied by the time that the presentation is written
+     */
+    @Test
+    void linksToSlidesThatAreNotCopied() throws Exception {
+        try (XMLSlideShow src = XSLFTestDataSamples.openSampleDocument("keyframes.pptx"); XMLSlideShow dst = new XMLSlideShow()) {
+            // a slide with links to another slide
+            XSLFSlide slide = null;
+            for (XSLFSlide each : src.getSlides()) {
+                List<Integer> linked = linkedSlides(each);
+                if (!linked.isEmpty() && !linked.contains(src.getSlides().indexOf(each))) {
+                    slide = each;
+                    break;
+                }
+            }
+            assertNotNull(slide);
+            List<Integer> linked = linkedSlides(slide);
+            int links = linked.size();
+            assertEquals(1, linked.stream().distinct().count());
+
+            // slides with the part names of those of the other presentation are not its slides
+            for (int i = 0; i < src.getSlides().size(); i++) {
+                dst.createSlide();
+            }
+            XSLFSlide first = dst.createSlide().importContent(slide);
+            int firstIndex = dst.getSlides().indexOf(first);
+            assertEquals(Collections.nCopies(links, firstIndex), linkedSlides(first));
+
+            // the slide it links to is copied
+            XSLFSlide target = dst.createSlide().importContent(src.getSlides().get(linked.get(0)));
+            int targetIndex = dst.getSlides().indexOf(target);
+            assertEquals(Collections.nCopies(links, targetIndex), linkedSlides(first));
+            assertEquals(Collections.emptyList(), badRelationships(first));
+            // and a copy that is made after
+            XSLFSlide second = dst.createSlide().importContent(slide);
+            assertEquals(Collections.nCopies(links, targetIndex), linkedSlides(second));
+
+            // the slide of the copy is replaced by another: the links of later copies are not to it
+            target.importContent(src.getSlides().get(0));
+            dst.removeSlide(targetIndex);
+            XSLFSlide third = dst.createSlide().importContent(slide);
+
+            try (XMLSlideShow back = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
+                assertEquals(Collections.emptyList(), linkedSlides(back.getSlides().get(dst.getSlides().indexOf(third))));
+                for (XSLFSlide read : back.getSlides()) {
+                    assertEquals(Collections.emptyList(), badRelationships(read));
+                    assertFalse(read.getXmlObject().xmlText().contains("hlinksldjump"), read.getSlideName());
+                }
+            }
+        }
+    }
+
+    @Test
+    void tagsOfSlide() throws Exception {
+        try (XMLSlideShow src = new XMLSlideShow(); XMLSlideShow dst = new XMLSlideShow()) {
+            XSLFSlide tagged = src.createSlide();
+            tagged.createTags().setTag("NAME", "value of the slide");
+            XSLFSlide plain = src.createSlide();
+
+            XSLFSlide copy = dst.createSlide();
+            copy.createTags().setTag("OLD", "of the slide before");
+            int parts = dst.getPackage().getParts().size();
+            copy.importContent(tagged);
+            assertEquals(Collections.singletonMap("NAME", "value of the slide"), copy.createTags().getTags());
+            // the tags that the slide had are gone with their part
+            assertEquals(parts, dst.getPackage().getParts().size());
+            assertEquals(1, copy.getTagsParts().size());
+
+            XSLFSlide untagged = dst.createSlide();
+            untagged.createTags().setTag("OLD", "of the slide before");
+            untagged.importContent(plain);
+            assertTrue(untagged.getTagsParts().isEmpty());
+            assertFalse(untagged.getXmlObject().getCSld().isSetCustDataLst());
+
+            try (XMLSlideShow back = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
+                assertEquals(Collections.singletonMap("NAME", "value of the slide"),
+                        back.getSlides().get(0).getTagsParts().get(0).getTags());
+                assertTrue(back.getSlides().get(1).getTagsParts().isEmpty());
+            }
+        }
+    }
+
+    @Test
+    void activeXControls() throws Exception {
+        try (XMLSlideShow src = XSLFTestDataSamples.openSampleDocument("keyframes.pptx"); XMLSlideShow dst = new XMLSlideShow()) {
+            List<XSLFSlide> withControls = new ArrayList<>();
+            for (XSLFSlide slide : src.getSlides()) {
+                if (slide.getXmlObject().getCSld().isSetControls()) {
+                    withControls.add(slide);
+                    dst.createSlide().importContent(slide);
+                }
+            }
+            assertEquals(2, withControls.size());
+            // the controls of a slide are replaced by those of the slide that is copied
+            XSLFSlide without = dst.createSlide().importContent(withControls.get(0));
+            without.importContent(withControls.get(1));
+            assertEquals(1, without.getXmlObject().getCSld().getControls().sizeOfControlArray());
+            without.importContent(src.getSlides().get(0));
+            assertFalse(without.getXmlObject().getCSld().isSetControls());
+
+            try (XMLSlideShow back = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
+                for (int i = 0; i < withControls.size(); i++) {
+                    XSLFSlide slide = withControls.get(i);
+                    XSLFSlide copy = back.getSlides().get(i);
+                    assertEquals(slide.getXmlObject().getCSld().getControls().sizeOfControlArray(),
+                            copy.getXmlObject().getCSld().getControls().sizeOfControlArray());
+                    org.openxmlformats.schemas.presentationml.x2006.main.CTControl control =
+                            slide.getXmlObject().getCSld().getControls().getControlArray(0);
+                    org.openxmlformats.schemas.presentationml.x2006.main.CTControl controlCopy =
+                            copy.getXmlObject().getCSld().getControls().getControlArray(0);
+                    assertEquals(control.getName(), controlCopy.getName());
+                    assertEquals(control.getSpid(), controlCopy.getSpid());
+
+                    // the part of the control, with its data
+                    PackagePart part = slide.getPackagePart().getRelatedPart(slide.getPackagePart().getRelationship(control.getId()));
+                    PackagePart partCopy = copy.getPackagePart().getRelatedPart(copy.getPackagePart().getRelationship(controlCopy.getId()));
+                    assertEquals(part.getContentType(), partCopy.getContentType());
+                    try (InputStream is = part.getInputStream(); InputStream isCopy = partCopy.getInputStream()) {
+                        assertArrayEquals(IOUtils.toByteArray(is), IOUtils.toByteArray(isCopy));
+                    }
+                    assertEquals(part.getRelationships().size(), partCopy.getRelationships().size());
+                    for (PackageRelationship rel : partCopy.getRelationships()) {
+                        assertNotNull(partCopy.getRelatedPart(rel));
+                    }
+                    // the VML drawing with the shape of the control
+                    String vml = XSLFRelation.VML_DRAWING.getRelation();
+                    assertEquals(slide.getPackagePart().getRelationshipsByType(vml).size(),
+                            copy.getPackagePart().getRelationshipsByType(vml).size());
+                    assertTrue(copy.getPackagePart().getRelationshipsByType(vml).size() > 0);
+                    assertEquals(Collections.emptyList(), badRelationships(copy));
+                }
+            }
+        }
+    }
+
     /**
      * The file is cut short, so that the slides of this presentation refer to pictures that it
      * does not have

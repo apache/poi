@@ -199,14 +199,15 @@ class TestXSLFHyperlink {
             XSLFPictureShape picture = slide1.createPicture(src.addPicture(new byte[]{1, 2, 3}, PictureType.PNG));
             picture.createHyperlink().linkToEmail("dev@poi.apache.org");
 
-            // the slide link refers to the second slide by its part name, so the target deck has one too
-            XSLFSlide target = dst.createSlide();
+            // the slide link is to the copy of the second slide, which has another part name than the slide
             dst.createSlide();
+            XSLFSlide target = dst.createSlide();
+            dst.createSlide().importContent(slide2);
             target.importContent(slide1);
-            assertShapeHyperlinks(target.getShapes(), slide2.getPackagePart().getPartName().getName());
+            assertShapeHyperlinks(target.getShapes(), "/ppt/slides/slide3.xml");
 
             try (XMLSlideShow read = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
-                assertShapeHyperlinks(read.getSlides().get(0).getShapes(), "/ppt/slides/slide2.xml");
+                assertShapeHyperlinks(read.getSlides().get(1).getShapes(), "/ppt/slides/slide3.xml");
             }
         }
     }
@@ -387,8 +388,9 @@ class TestXSLFHyperlink {
             run.createHyperlink().linkToSlide(slide2);
             slide1.createAutoShape().createHyperlink().linkToUrl("https://poi.apache.org/");
 
-            // the target deck never gets a second slide
+            // the target deck never gets the second slide: one of its own with the same part name is not it
             dst.createSlide().importContent(slide1);
+            dst.createSlide();
             try (XMLSlideShow read = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
                 XSLFSlide copy = read.getSlides().get(0);
                 assertEquals(0, copy.getPackagePart().getRelationshipsByType(XSLFRelation.SLIDE.getRelation()).size());

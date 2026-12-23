@@ -198,7 +198,7 @@ final class XSLFRelationImporter {
             if (oldDiagramData != null) {
                 importDiagramDrawing(ids.get(oldDiagramData));
             }
-            if (is(name, P_NS, "oleObj")) {
+            if (is(name, P_NS, "oleObj") || is(name, P_NS, "control")) {
                 importVmlDrawings();
             }
         }
@@ -283,9 +283,9 @@ final class XSLFRelationImporter {
             if (part instanceof XSLFPictureData picture && picture.getType() != null) {
                 return dst.importBlip(id, src);
             }
-            if (part instanceof XSLFSlide) {
+            if (part instanceof XSLFSlide slide) {
                 // as XSLFHyperlink does for the links of shapes
-                return dst.addRelation(null, XSLFRelation.SLIDE, part).getRelationship().getId();
+                return dst.importSlideLink(slide);
             }
             PackagePart target = srcPart.getRelatedPart(rel);
             // the data of a diagram refers to a relationship of its slide, so each slide needs its own
@@ -395,8 +395,8 @@ final class XSLFRelationImporter {
     }
 
     /**
-     * An OLE object can refer to a shape of a VML drawing of its sheet, which has no id in
-     * the xml of the sheet
+     * An OLE object or a control can refer to a shape of a VML drawing of its sheet, which
+     * has no id in the xml of the sheet
      */
     private void importVmlDrawings() {
         if (vmlCopied) {
