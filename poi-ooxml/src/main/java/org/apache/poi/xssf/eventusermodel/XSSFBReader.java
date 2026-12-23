@@ -98,22 +98,25 @@ public class XSSFBReader extends XSSFReader {
     }
 
     /**
-     * Whether the workbook uses the 1904 date system, as recorded in the
-     * {@link XSSFBRecordType#BrtWbProp} record.  The equivalent in ooxml is
-     * the <code>date1904</code> attribute of &lt;workbookPr&gt;.
+     * Reads the flag from the {@link XSSFBRecordType#BrtWbProp} record.
      *
-     * @return <code>true</code> if dates count from 1904, <code>false</code> if they
-     *  count from 1900 or the record could not be found
-     * @throws IOException when there's a problem with the workbook part's stream
      * @since 6.1.0
      */
     @Override
     public boolean isDate1904() throws IOException {
+        boolean[] date1904 = new boolean[1];
         try (InputStream is = workbookPart.getInputStream()) {
-            WbPropLoader p = new WbPropLoader(is);
-            p.parse();
-            return p.date1904;
+            new XSSFBParser(is) {
+                @Override
+                public void handleRecord(int recordType, byte[] data) {
+                    //f1904 is the first bit of the record's flags
+                    if (recordType == XSSFBRecordType.BrtWbProp.getId() && data.length > 0) {
+                        date1904[0] = (data[0] & 0x01) == 0x01;
+                    }
+                }
+            }.parse();
         }
+        return date1904[0];
     }
 
     /**
@@ -233,26 +236,6 @@ public class XSSFBReader extends XSSFReader {
          */
         String getPath() {
             return path;
-        }
-    }
-
-    private static class WbPropLoader extends XSSFBParser {
-        private static final SparseBitSet RECORDS = new SparseBitSet();
-        static {
-            RECORDS.set(XSSFBRecordType.BrtWbProp.getId());
-        }
-        private boolean date1904;
-
-        private WbPropLoader(InputStream is) {
-            super(is, RECORDS);
-        }
-
-        @Override
-        public void handleRecord(int recordType, byte[] data) throws XSSFBParseException {
-            //f1904 is the first bit of the record's flags
-            if (recordType == XSSFBRecordType.BrtWbProp.getId() && data.length > 0) {
-                date1904 = (data[0] & 0x01) == 0x01;
-            }
         }
     }
 

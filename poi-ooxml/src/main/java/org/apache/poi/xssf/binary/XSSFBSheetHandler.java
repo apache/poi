@@ -115,15 +115,6 @@ public class XSSFBSheetHandler extends XSSFBParser {
     }
 
     /**
-     * Creates a handler that converts numeric and date cells to formatted strings via {@link
-     * DataFormatter}, in the workbook's date system.
-     *
-     * @param is XLSB worksheet stream to parse
-     * @param styles table providing cell style and number format metadata
-     * @param comments optional comments table, may be {@code null}
-     * @param strings shared strings table used by the sheet
-     * @param sheetContentsHandler callback receiving formatted string values
-     * @param dataFormatter formatter applied to numeric and date cells
      * @param date1904 whether the workbook uses the 1904 date system, see
      *     {@link org.apache.poi.xssf.eventusermodel.XSSFBReader#isDate1904()}
      * @since 6.1.0
@@ -558,7 +549,6 @@ public class XSSFBSheetHandler extends XSSFBParser {
          *
          * @param delegate target handler compatible with the XML streaming API
          * @param dataFormatter formatter used for numeric and date cell rendering
-         * @param date1904 whether the workbook uses the 1904 date system
          */
         XSSFBSheetContentsHandlerWrapper(
             XSSFSheetXMLHandler.SheetContentsHandler delegate, DataFormatter dataFormatter,

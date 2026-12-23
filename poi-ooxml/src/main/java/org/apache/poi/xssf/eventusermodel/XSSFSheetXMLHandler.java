@@ -135,10 +135,6 @@ public class XSSFSheetXMLHandler extends DefaultHandler {
     }
 
     /**
-     * Accepts objects needed while parsing.
-     *
-     * @param styles  Table of styles
-     * @param strings Table of shared strings
      * @param date1904 whether the workbook uses the 1904 date system, see
      *     {@link XSSFReader#isDate1904()}
      * @since 6.1.0
