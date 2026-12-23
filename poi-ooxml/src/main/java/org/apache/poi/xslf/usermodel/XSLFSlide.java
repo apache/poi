@@ -59,6 +59,7 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTComment;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentAuthor;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommonSlideData;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomerDataList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShape;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTGroupShapeNonVisual;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlide;
@@ -559,6 +560,10 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
 
     @Override
     public XSLFSlide importContent(XSLFSheet src){
+        if (src instanceof XSLFSlide other && other != this && other.getSlideShow() != getSlideShow()) {
+            // before the content is copied, for its links to the slide itself
+            getSlideShow().slideImported(other, this);
+        }
         super.importContent(src);
         if (!(src instanceof XSLFSlide srcSlide)) {
             return this;
@@ -570,6 +575,7 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
         }
 
         importSlideProperties(srcSlide);
+        importTagsAndControls(srcSlide);
         importComments(srcSlide);
         importModernComments(srcSlide);
 
@@ -663,6 +669,50 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
                 }
             }
         }
+    }
+
+    /**
+     * Replaces the tags and the ActiveX controls of this slide by copies of those of
+     * another slide
+     */
+    private void importTagsAndControls(XSLFSlide src) {
+        if (src == this) {
+            return;
+        }
+        CTCommonSlideData from = src._slide.getCSld();
+        CTCommonSlideData to = _slide.getCSld();
+
+        if (to.isSetCustDataLst()) {
+            CTCustomerDataList old = to.getCustDataLst();
+            if (old.isSetTags()) {
+                removeRelationAndUnusedPart(old.getTags().getId());
+            }
+            to.unsetCustDataLst();
+        }
+        // the tags only: other customer data is custom xml of the presentation
+        if (from.isSetCustDataLst() && from.getCustDataLst().isSetTags()
+                && src.getRelationById(from.getCustDataLst().getTags().getId()) instanceof XSLFTags tags
+                && tags.getCTTagList() != null) {
+            createTags().getCTTagList().set(tags.getCTTagList());
+        }
+
+        // the controls can be in a mc:AlternateContent, which is not in the schema
+        if (to.isSetControls()) {
+            to.unsetControls();
+        }
+        if (!from.isSetControls()) {
+            return;
+        }
+        try (XmlCursor fromCur = from.getControls().newCursor(); XmlCursor toCur = to.newCursor()) {
+            // they are before the extension list, which is last
+            if (!toCur.toChild(NS_PRESENTATIONML, "extLst")) {
+                toCur.toEndToken();
+            }
+            fromCur.copyXml(toCur);
+            declareRequiredNamespaces(fromCur);
+        }
+        // a control has a part of its own, a picture to show for it, and a shape of a VML drawing
+        new XSLFRelationImporter(src, this).all(to.getControls());
     }
 
     private static boolean isTransitionOrTiming(QName name) {

@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -111,8 +112,10 @@ public class XMLSlideShow extends POIXMLDocument
     private final List<XSLFSlide> _slides = new ArrayList<>();
     private final List<XSLFSlideMaster> _masters = new ArrayList<>();
     private final List<XSLFPictureData> _pictures = new ArrayList<>();
-    /** the masters and layouts that were imported: the copy by what it is a copy of */
+    /** the masters, layouts and slides that were imported: the copy by what it is a copy of */
     private final Map<XSLFSheet, XSLFSheet> _imported = new WeakHashMap<>();
+    /** the links to slides of other presentations that were not imported yet, by the slide */
+    private final Map<XSLFSlide, List<PendingSlideLink>> _pendingSlideLinks = new WeakHashMap<>();
     private final List<XSLFChart> _charts = new ArrayList<>();
     private XSLFTableStyles _tableStyles;
     private XSLFNotesMaster _notesMaster;
@@ -583,6 +586,60 @@ public class XMLSlideShow extends POIXMLDocument
         XSLFSlide slide = layout == null ? createSlide() : createSlide(importSlideLayout(layout));
         slide.importContent(src);
         return slide;
+    }
+
+    /**
+     * To be called when a slide of this presentation gets the content of a slide of another
+     * presentation: the links to that slide of content that was copied before become links
+     * to the copy, and so do those of content that is copied after.
+     */
+    void slideImported(XSLFSlide src, XSLFSlide copy) {
+        // the slide is no longer a copy of the slide it had the content of before
+        _imported.values().removeIf(sheet -> sheet == copy);
+        _imported.put(src, copy);
+        List<PendingSlideLink> links = _pendingSlideLinks.remove(src);
+        if (links != null) {
+            for (PendingSlideLink link : links) {
+                link.sheet.resolveSlideLink(link.relId, copy);
+            }
+        }
+    }
+
+    /**
+     * @return the slide of this presentation that last got the content of a slide of another
+     *         presentation, or {@code null} if there is none
+     */
+    XSLFSlide getImportedSlide(XSLFSlide src) {
+        return _imported.get(src) instanceof XSLFSlide copy && _slides.contains(copy) ? copy : null;
+    }
+
+    /**
+     * Remembers a link of copied content to a slide of another presentation that was not
+     * copied to this presentation yet
+     */
+    void addPendingSlideLink(XSLFSlide target, XSLFSheet sheet, String relId) {
+        _pendingSlideLinks.computeIfAbsent(target, t -> new ArrayList<>()).add(new PendingSlideLink(sheet, relId));
+    }
+
+    /**
+     * @return the ids of the relationships of a sheet for links to slides that were not copied,
+     *         which are forgotten
+     */
+    List<String> removePendingSlideLinks(XSLFSheet sheet) {
+        List<String> relIds = new ArrayList<>();
+        for (List<PendingSlideLink> links : _pendingSlideLinks.values()) {
+            for (Iterator<PendingSlideLink> it = links.iterator(); it.hasNext();) {
+                PendingSlideLink link = it.next();
+                if (link.sheet == sheet) {
+                    relIds.add(link.relId);
+                    it.remove();
+                }
+            }
+        }
+        return relIds;
+    }
+
+    private record PendingSlideLink(XSLFSheet sheet, String relId) {
     }
 
     /**

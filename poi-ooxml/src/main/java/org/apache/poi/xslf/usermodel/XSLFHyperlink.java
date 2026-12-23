@@ -181,14 +181,10 @@ public class XSLFHyperlink implements Hyperlink<XSLFShape,XSLFTextParagraph> {
             return;
         }
 
-        // link to slide - absolute reference
-        // this is kind of a hack, as we might link to pages not yet imported,
-        // but the underlying implementation is based only on package part names,
-        // so this actually works ...
+        // link to slide: to that slide, or to its copy in the presentation of this sheet
         final POIXMLDocumentPart pp = (rel == null) ? null : src._sheet.getRelationById(idSrc);
-        if (pp instanceof XSLFSlide) {
-            RelationPart rp = _sheet.addRelation(null, XSLFRelation.SLIDE, pp);
-            _link.setId(rp.getRelationship().getId());
+        if (pp instanceof XSLFSlide slide) {
+            _link.setId(_sheet.importSlideLink(slide));
             return;
         }
 
