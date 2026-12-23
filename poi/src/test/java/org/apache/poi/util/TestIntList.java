@@ -128,9 +128,11 @@ final class TestIntList {
         int limit = list.size();
 
         for (int j = 0; j < limit; j++) {
-            assertTrue(list.addAll(j, empty));
+            assertFalse(list.addAll(j, empty));
             assertEquals(limit, list.size());
         }
+        assertFalse(list.addAll(empty));
+        assertEquals(limit, list.size());
 
         assertThrows(IndexOutOfBoundsException.class, () -> list.addAll(limit + 1, empty));
 
