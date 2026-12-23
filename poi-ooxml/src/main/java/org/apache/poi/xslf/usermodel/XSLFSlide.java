@@ -29,6 +29,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.xml.namespace.QName;
@@ -312,7 +313,7 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
     public List<XSLFModernComment> getModernComments() {
         List<XSLFModernComment> comments = new ArrayList<>();
         for (XSLFModernComments part : getModernCommentsParts()) {
-            comments.addAll(part.getComments(getSlideShow()));
+            comments.addAll(part.getComments(getSlideShow(), this));
         }
         return Collections.unmodifiableList(comments);
     }
@@ -333,7 +334,64 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
      * @since 6.1.0
      */
     public XSLFModernComment createModernComment(String author, String text) {
-        return XSLFModernComment.create(modernCommentsPart(), getSlideShow(), slideId(), getCreationId(), author, text);
+        return XSLFModernComment.create(modernCommentsPart(), this, slideId(), getCreationId(), author, text,
+                null, -1, 0);
+    }
+
+    /**
+     * Adds a modern comment on a shape of the slide, with the current time as its date.
+     * PowerPoint shows the comment at the shape, and marks the shape when the comment is
+     * selected.
+     *
+     * @param author the name of the author of the comment, who is added to the authors of the
+     *        presentation if not there
+     * @param text the text of the comment, of which each line is a paragraph
+     * @param shape a shape of this slide, which can be one of a group: a shape with or
+     *        without text, a picture, a connector, a group, or a table or another graphic frame
+     * @return the comment
+     * @throws IllegalArgumentException if the shape is not one of this slide, or is of a kind
+     *         that a comment cannot be on, such as a cell of a table
+     * @throws IllegalStateException if the slide has comments, or the presentation authors,
+     *         that could not be read
+     * @see XSLFModernComment#getAnchorShape()
+     * @since 6.1.0
+     */
+    public XSLFModernComment createModernComment(String author, String text, XSLFShape shape) {
+        Objects.requireNonNull(shape, "shape");
+        return XSLFModernComment.create(modernCommentsPart(), this, slideId(), getCreationId(), author, text,
+                shape, -1, 0);
+    }
+
+    /**
+     * Adds a modern comment on a part of the text of a shape of the slide, with the current
+     * time as its date. PowerPoint marks that text when the comment is selected.
+     * <p>
+     * The characters of the text of a shape are counted from 0, with one for the end of each
+     * paragraph but the last, and one for a line break. The comment does not follow the text
+     * when the text before it is changed with this library.
+     *
+     * @param author the name of the author of the comment, who is added to the authors of the
+     *        presentation if not there
+     * @param text the text of the comment, of which each line is a paragraph
+     * @param shape a shape with text of this slide, which can be one of a group, but not a cell
+     *        of a table
+     * @param start the index of the first character that the comment is on
+     * @param length the number of characters that the comment is on
+     * @return the comment
+     * @throws IllegalArgumentException if the shape is not one of this slide or is a cell of a
+     *         table, or if the text of the shape has not all the characters
+     * @throws IllegalStateException if the slide has comments, or the presentation authors,
+     *         that could not be read
+     * @see XSLFModernComment#getAnchorText()
+     * @since 6.1.0
+     */
+    public XSLFModernComment createModernComment(String author, String text, XSLFTextShape shape, int start, int length) {
+        Objects.requireNonNull(shape, "shape");
+        if (start < 0) {
+            throw new IllegalArgumentException("The text that a comment is on cannot start at " + start);
+        }
+        return XSLFModernComment.create(modernCommentsPart(), this, slideId(), getCreationId(), author, text,
+                shape, start, length);
     }
 
     /**

@@ -23,9 +23,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -48,6 +50,8 @@ import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
+import org.apache.poi.sl.usermodel.PictureData;
+import org.apache.poi.xslf.usermodel.XSLFModernComment.AnchorType;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.LocaleUtil;
 import org.apache.poi.util.Units;
@@ -402,6 +406,206 @@ public class TestXSLFModernComments {
             XSLFModernComment comment = slide.createModernComment("Alice Author", "On a slide of PowerPoint");
             String xml = comment.getCTComment().xmlText();
             assertTrue(xml.contains("sldMk cId=\"" + id.group(1) + "\" sldId=\"" + ppt.getSlideId(slide) + "\""), xml);
+        }
+    }
+
+    private static final String NS_DRAWING_COMMAND = "http://schemas.microsoft.com/office/drawing/2013/main/command";
+
+    /**
+     * @return the names of the elements of what a comment is on, with the id of those that
+     *         refer to a shape
+     */
+    private static String anchor(XSLFModernComment comment) {
+        StringBuilder anchor = new StringBuilder();
+        try (XmlCursor cursor = comment.getCTComment().newCursor()) {
+            assertTrue(cursor.toFirstChild());
+            anchor.append(cursor.getName().getLocalPart()).append(':');
+            for (boolean more = cursor.toFirstChild(); more; more = cursor.toNextSibling()) {
+                String ns = cursor.getName().getNamespaceURI();
+                boolean slide = cursor.getName().getLocalPart().matches("docMk|sldMk");
+                assertEquals(slide ? NS_COMMAND : NS_DRAWING_COMMAND, ns);
+                anchor.append(' ').append(cursor.getName().getLocalPart());
+                String id = cursor.getAttributeText(new QName("id"));
+                if (id != null) {
+                    anchor.append('=').append(id);
+                }
+            }
+        }
+        return anchor.toString();
+    }
+
+    @Test
+    void commentsOnShapesAndText() throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFSlide other = ppt.createSlide();
+            XSLFTextBox box = slide.createTextBox();
+            box.setText("First paragraph");
+            box.addNewTextParagraph().addNewTextRun().setText("Second ");
+            box.getTextParagraphs().get(1).addLineBreak();
+            box.getTextParagraphs().get(1).addNewTextRun().setText("line");
+            XSLFAutoShape shape = slide.createAutoShape();
+            XSLFPictureShape picture = slide.createPicture(ppt.addPicture(new byte[]{1, 2, 3}, PictureData.PictureType.PNG));
+            XSLFTable table = slide.createTable(2, 2);
+            XSLFConnectorShape connector = slide.createConnector();
+            XSLFGroupShape group = slide.createGroup();
+            XSLFGroupShape inner = group.createGroup();
+            XSLFTextBox nested = inner.createTextBox();
+            nested.setText("In a group");
+            XSLFTextBox elsewhere = other.createTextBox();
+            elsewhere.setText("On the other slide");
+
+            XSLFModernComment onSlide = slide.createModernComment("Alice Author", "On the slide");
+            assertEquals(AnchorType.SLIDE, onSlide.getAnchorType());
+            assertNull(onSlide.getAnchorShapeId());
+            assertNull(onSlide.getAnchorShape());
+            assertEquals(-1, onSlide.getAnchorTextStart());
+            assertEquals(-1, onSlide.getAnchorTextLength());
+            assertNull(onSlide.getAnchorText());
+
+            XSLFModernComment onShape = slide.createModernComment("Alice Author", "On the shape", shape);
+            assertEquals(AnchorType.SHAPE, onShape.getAnchorType());
+            assertEquals(shape.getShapeId(), onShape.getAnchorShapeId());
+            assertSame(shape, onShape.getAnchorShape());
+            assertEquals(-1, onShape.getAnchorTextStart());
+            assertNull(onShape.getAnchorText());
+            assertEquals("deMkLst: docMk sldMk spMk=" + shape.getShapeId(), anchor(onShape));
+            String xml = onShape.getCTComment().xmlText();
+            assertTrue(xml.contains("sldMk cId=\"0\" sldId=\"256\""), xml);
+            // a reply is on what its comment is on
+            XSLFModernComment reply = onShape.createReply("Bob Builder", "Yes");
+            assertEquals(AnchorType.SHAPE, reply.getAnchorType());
+            assertSame(shape, reply.getAnchorShape());
+
+            // a text box as a shape, not its text
+            assertEquals("deMkLst: docMk sldMk spMk=" + box.getShapeId(),
+                    anchor(slide.createModernComment("Bob Builder", "On the box", box)));
+            assertEquals("deMkLst: docMk sldMk picMk=" + picture.getShapeId(),
+                    anchor(slide.createModernComment("Bob Builder", "On the picture", picture)));
+            assertEquals("deMkLst: docMk sldMk graphicFrameMk=" + table.getShapeId(),
+                    anchor(slide.createModernComment("Bob Builder", "On the table", table)));
+            assertEquals("deMkLst: docMk sldMk cxnSpMk=" + connector.getShapeId(),
+                    anchor(slide.createModernComment("Bob Builder", "On the connector", connector)));
+            assertEquals("deMkLst: docMk sldMk grpSpMk=" + group.getShapeId(),
+                    anchor(slide.createModernComment("Bob Builder", "On the group", group)));
+            // a shape of a group, by its id alone: PowerPoint repairs a presentation that names the groups
+            XSLFModernComment onNested = slide.createModernComment("Bob Builder", "In the group", nested);
+            assertEquals("deMkLst: docMk sldMk spMk=" + nested.getShapeId(), anchor(onNested));
+            assertSame(nested, onNested.getAnchorShape());
+
+            // "paragraph", the end of the paragraph and "Second"
+            XSLFModernComment onText = slide.createModernComment("Alice Author", "On the text", box, 6, 16);
+            assertEquals(AnchorType.TEXT, onText.getAnchorType());
+            assertSame(box, onText.getAnchorShape());
+            assertEquals(6, onText.getAnchorTextStart());
+            assertEquals(16, onText.getAnchorTextLength());
+            assertEquals("paragraph\nSecond", onText.getAnchorText());
+            assertEquals("txMkLst: docMk sldMk spMk=" + box.getShapeId() + " txMk", anchor(onText));
+            xml = onText.getCTComment().xmlText();
+            assertTrue(xml.contains("txMk cp=\"6\" len=\"16\""), xml);
+            // the length and the hash of the text, with the end of each paragraph, as PowerPoint has them
+            String plain = "First paragraph\rSecond \u000Bline\r";
+            long hash = 0;
+            for (char c : plain.toCharArray()) {
+                hash = (hash * 33 + c) & 0xFFFFFFFFL;
+            }
+            assertTrue(xml.contains("context len=\"" + plain.length() + "\" hash=\"" + hash + "\""), xml);
+            // a line break is a character, and the text can be all of it, or none
+            String all = "First paragraph\nSecond \nline";
+            assertEquals(all, slide.createModernComment("Alice Author", "All", box, 0, all.length()).getAnchorText());
+            assertEquals("", slide.createModernComment("Alice Author", "A place", box, all.length(), 0).getAnchorText());
+            assertEquals("group", slide.createModernComment("Alice Author", "Text in a group", nested, 5, 5).getAnchorText());
+
+            int comments = slide.getModernComments().size();
+            assertThrows(IllegalArgumentException.class, () -> slide.createModernComment("A", "B", elsewhere));
+            assertThrows(IllegalArgumentException.class, () -> slide.createModernComment("A", "B", elsewhere, 0, 2));
+            assertThrows(IllegalArgumentException.class, () -> slide.createModernComment("A", "B", table.getCell(0, 0)));
+            assertThrows(IllegalArgumentException.class, () -> slide.createModernComment("A", "B", table.getCell(0, 0), 0, 0));
+            assertThrows(IllegalArgumentException.class, () -> slide.createModernComment("A", "B", box, -1, 2));
+            assertThrows(IllegalArgumentException.class, () -> slide.createModernComment("A", "B", box, 0, -1));
+            assertThrows(IllegalArgumentException.class, () -> slide.createModernComment("A", "B", box, 0, all.length() + 1));
+            assertThrows(IllegalArgumentException.class, () -> slide.createModernComment("A", "B", box, all.length() + 1, 0));
+            assertThrows(NullPointerException.class, () -> slide.createModernComment("A", "B", (XSLFShape) null));
+            // nothing is added for a comment that cannot be made, not an author either
+            assertEquals(comments, slide.getModernComments().size());
+            assertNull(ppt.getAuthors().getAuthorByName("A"));
+
+            try (XMLSlideShow pptIn = XSLFTestDataSamples.writeOutAndReadBack(ppt)) {
+                XSLFSlide slideIn = pptIn.getSlides().get(0);
+                List<XSLFModernComment> in = slideIn.getModernComments();
+                assertEquals(comments, in.size());
+                assertEquals(AnchorType.SLIDE, in.get(0).getAnchorType());
+                assertEquals(AnchorType.SHAPE, in.get(1).getAnchorType());
+                assertEquals(shape.getShapeId(), in.get(1).getAnchorShape().getShapeId());
+                assertTrue(in.get(1).getAnchorShape() instanceof XSLFAutoShape);
+                assertSame(in.get(1).getAnchorShape(), in.get(1).getReplies().get(0).getAnchorShape());
+                assertTrue(in.get(3).getAnchorShape() instanceof XSLFPictureShape);
+                assertTrue(in.get(4).getAnchorShape() instanceof XSLFTable);
+                assertTrue(in.get(5).getAnchorShape() instanceof XSLFConnectorShape);
+                assertTrue(in.get(6).getAnchorShape() instanceof XSLFGroupShape);
+                assertEquals("In a group", ((XSLFTextShape) in.get(7).getAnchorShape()).getText());
+                XSLFModernComment textIn = in.get(8);
+                assertEquals(AnchorType.TEXT, textIn.getAnchorType());
+                assertEquals("paragraph\nSecond", textIn.getAnchorText());
+
+                // a shape that is no longer there, and text that is no longer that long
+                XSLFTextShape boxIn = (XSLFTextShape) textIn.getAnchorShape();
+                boxIn.setText("Short");
+                assertNull(textIn.getAnchorText());
+                assertEquals(6, textIn.getAnchorTextStart());
+                slideIn.removeShape(boxIn);
+                assertNull(textIn.getAnchorShape());
+                assertEquals(box.getShapeId(), textIn.getAnchorShapeId());
+                assertEquals(AnchorType.TEXT, textIn.getAnchorType());
+
+                // the copies of the comments are on the copies of the shapes
+                XSLFSlide copy = pptIn.createSlide().importContent(pptIn.getSlides().get(0));
+                List<XSLFModernComment> copies = copy.getModernComments();
+                assertEquals(comments, copies.size());
+                assertSame(copy.getShapes().stream().filter(sh -> sh instanceof XSLFPictureShape).findFirst().orElse(null),
+                        copies.get(3).getAnchorShape());
+                assertEquals("group", copies.get(11).getAnchorText());
+                assertTrue(copies.get(11).getCTComment().xmlText().contains("sldId=\"" + pptIn.getSlideId(copy) + "\""));
+            }
+        }
+    }
+
+    /**
+     * What a comment is on that is not known, and a shape with the id that PowerPoint gave it
+     * when it was made
+     */
+    @Test
+    void unknownAnchorsAndCreationIds() throws IOException {
+        try (XMLSlideShow ppt = createPresentation()) {
+            XSLFSlide slide = ppt.getSlides().get(0);
+            XSLFModernComment comment = slide.getModernComments().get(0);
+            assertEquals(AnchorType.SLIDE, comment.getAnchorType());
+            assertEquals(AnchorType.SLIDE, comment.getReplies().get(0).getAnchorType());
+            try (XmlCursor cursor = comment.getCTComment().newCursor()) {
+                cursor.toFirstChild();
+                cursor.removeXml();
+            }
+            comment.getCTComment().addNewUnknownAnchor();
+            assertEquals(AnchorType.UNKNOWN, comment.getAnchorType());
+            assertNull(comment.getAnchorShapeId());
+            assertNull(comment.getAnchorShape());
+            assertEquals(-1, comment.getAnchorTextStart());
+            assertNull(comment.getAnchorText());
+        }
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            XSLFSlide slide = ppt.createSlide();
+            XSLFAutoShape shape = slide.createAutoShape();
+            String creationId = "{44444444-AAAA-4BBB-8CCC-000000000001}";
+            try (XmlCursor cursor = ((org.openxmlformats.schemas.presentationml.x2006.main.CTShape) shape.getXmlObject()).getNvSpPr().getCNvPr().addNewExtLst().addNewExt().newCursor()) {
+                cursor.setAttributeText(new QName("uri"), "{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}");
+                cursor.toEndToken();
+                cursor.beginElement(new QName("http://schemas.microsoft.com/office/drawing/2014/main", "creationId", "a16"));
+                cursor.insertAttributeWithValue("id", creationId);
+            }
+            XSLFModernComment onShape = slide.createModernComment("Alice Author", "On the shape", shape);
+            String xml = onShape.getCTComment().xmlText();
+            assertTrue(xml.contains("spMk id=\"" + shape.getShapeId() + "\" creationId=\"" + creationId + "\""), xml);
+            assertSame(shape, onShape.getAnchorShape());
         }
     }
 
