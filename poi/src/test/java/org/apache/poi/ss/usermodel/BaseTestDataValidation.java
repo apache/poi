@@ -497,6 +497,59 @@ public abstract class BaseTestDataValidation {
     }
 
     /**
+     * Bug 69864 - explicit list validations should accept numeric cell values
+     */
+    @Test
+    void testExplicitListAcceptsNumericCells() throws Exception {
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = wb.createSheet();
+            DataValidationHelper helper = sheet.getDataValidationHelper();
+            sheet.addValidationData(helper.createValidation(
+                helper.createExplicitListConstraint(new String[]{"Other", "0", "12000", "40000", "-1.5", "TRUE"}),
+                new CellRangeAddressList(0, 0, 0, 0)));
+
+            Cell cell = sheet.createRow(0).createCell(0);
+            CellReference ref = new CellReference(cell);
+            DataValidationEvaluator dve = new DataValidationEvaluator(wb,
+                (WorkbookEvaluatorProvider) wb.getCreationHelper().createFormulaEvaluator());
+            for (double value : new double[]{0, 12000, 40000, -1.5}) {
+                cell.setCellValue(value);
+                assertTrue(dve.isValidCell(ref), "Expected valid number: " + value);
+            }
+            cell.setCellValue(12345);
+            assertFalse(dve.isValidCell(ref));
+            cell.setCellValue("12000");
+            assertTrue(dve.isValidCell(ref));
+            cell.setCellValue("other");
+            assertTrue(dve.isValidCell(ref));
+            cell.setCellValue(true);
+            assertFalse(dve.isValidCell(ref));
+        }
+    }
+
+    @Test
+    void testListFromRangePreservesTextType() throws Exception {
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = wb.createSheet();
+            Row row = sheet.createRow(0);
+            row.createCell(2).setCellValue("12000");
+            sheet.createRow(1).createCell(2).setCellValue("Other");
+            DataValidationHelper helper = sheet.getDataValidationHelper();
+            sheet.addValidationData(helper.createValidation(
+                helper.createFormulaListConstraint("$C$1:$C$2"), new CellRangeAddressList(0, 0, 0, 0)));
+
+            Cell cell = row.createCell(0);
+            CellReference ref = new CellReference(cell);
+            DataValidationEvaluator dve = new DataValidationEvaluator(wb,
+                (WorkbookEvaluatorProvider) wb.getCreationHelper().createFormulaEvaluator());
+            cell.setCellValue(12000);
+            assertFalse(dve.isValidCell(ref));
+            cell.setCellValue("12000");
+            assertTrue(dve.isValidCell(ref));
+        }
+    }
+
+    /**
      * Bug 70002 - only the first column of the source range was used for list validations
      */
     @ParameterizedTest

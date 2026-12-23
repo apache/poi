@@ -27,6 +27,7 @@ import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
+import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.RefEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
@@ -294,6 +295,11 @@ public class DataValidationEvaluator {
                 final List<ValueEval> valueList = getValidationValuesForConstraint(context);
                 if (valueList == null) return true; // special case
 
+                // Explicit lists store even numeric choices as text. Range lists retain their cell types.
+                String[] explicitValues = context.getValidation().getValidationConstraint().getExplicitListValues();
+                boolean matchNumericText = explicitValues != null && explicitValues.length > 0
+                    && isType(cell, CellType.NUMERIC);
+
                 // compare cell value to each item
                 for (ValueEval listVal : valueList) {
                     ValueEval comp = listVal instanceof RefEval re ? re.getInnerValueEval(context.getSheetIndex()) : listVal;
@@ -326,8 +332,12 @@ public class DataValidationEvaluator {
                         // also, Excel validation is case insensitive - "true" is valid for the list value "TRUE"
                         if (isType(cell, CellType.STRING) && equalsIgnoreCase(se.getStringValue(), cell.getStringCellValue())) {
                             return true;
-                        } else {
-                            continue; // check the rest;
+                        }
+                        if (matchNumericText) {
+                            Double number = OperandResolver.parseDouble(se.getStringValue());
+                            if (number != null && number == cell.getNumericCellValue()) {
+                                return true;
+                            }
                         }
                     }
                 }
