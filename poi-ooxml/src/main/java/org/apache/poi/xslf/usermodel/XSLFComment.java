@@ -283,6 +283,31 @@ public class XSLFComment implements Comment {
         return new XSLFComment(comment, authors, comments);
     }
 
+    /**
+     * Makes this comment, which was created as a copy of another, have the date and the
+     * place of the other
+     */
+    void copyDateAndOffset(XSLFComment src) {
+        if (src.comment.isSetDt()) {
+            comment.xsetDt(src.comment.xgetDt());
+        } else if (comment.isSetDt()) {
+            comment.unsetDt();
+        }
+        if (src.comment.getPos() != null) {
+            comment.setPos((CTPoint2D) src.comment.getPos().copy());
+        }
+        // the date is a local time, which the bias makes a time
+        Integer bias = src.getTimeZoneBias();
+        CTCommentThreading threading = getThreading(comment);
+        if (threading != null) {
+            if (bias != null) {
+                threading.setTimeZoneBias(bias);
+            } else if (threading.isSetTimeZoneBias()) {
+                threading.unsetTimeZoneBias();
+            }
+        }
+    }
+
     private CTParentCommentIdentifier getParentCm() {
         return getParentCm(comment);
     }

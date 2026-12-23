@@ -2759,3 +2759,7 @@ org/openxmlformats/schemas/presentationml/x2006/main/impl/CTCustomShowIdImpl
 org/openxmlformats/schemas/presentationml/x2006/main/CTCustomShowId
 org/openxmlformats/schemas/presentationml/x2006/main/impl/CTIndexRangeImpl
 org/openxmlformats/schemas/presentationml/x2006/main/CTIndexRange
+org/openxmlformats/schemas/presentationml/x2006/main/impl/CTSlideTransitionImpl
+org/openxmlformats/schemas/presentationml/x2006/main/CTSlideTransition
+org/openxmlformats/schemas/presentationml/x2006/main/STTransitionSpeed$Enum
+org/openxmlformats/schemas/presentationml/x2006/main/STTransitionSpeed
