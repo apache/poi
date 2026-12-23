@@ -93,6 +93,10 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
 
     private final SortedMap<Integer, XSSFRow> _rows = new TreeMap<>();
     private List<XSSFHyperlink> hyperlinks;
+    /** {@code null} if it can't be used, or was not built since the hyperlinks last changed */
+    private HyperlinkIndex hyperlinkIndex;
+    /** the number of lookups since the hyperlinks last changed, only counted up to 2 */
+    private int hyperlinkLookups;
     private ColumnHelper columnHelper;
     private Comments sheetComments;
     private XSSFThreadedComments threadedComments;
@@ -107,7 +111,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     private MergedRegionIndex mergedRegionIndex;
     /**
      * Whether code outside this class may hold {@link #worksheet} and so change the merged regions
-     * without this class noticing. Subclasses can always access the field.
+     * or hyperlinks without this class noticing. Subclasses can always access the field.
      */
     private boolean worksheetExposed = getClass() != XSSFSheet.class;
     private final XSSFDataValidationHelper dataValidationHelper;
@@ -229,6 +233,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      */
     private void initHyperlinks() {
         hyperlinks = new ArrayList<>();
+        onHyperlinksChanged();
 
         if(!worksheet.isSetHyperlinks()) {
             return;
@@ -372,6 +377,9 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      * the merged regions can be changed through the bean. Merged regions that are changed in the XML
      * without calling this method, e.g. by navigating to the worksheet with an {@code XmlCursor} from the
      * bean of a row, are not noticed by that check.
+     * <p>
+     * The same applies to {@link #getHyperlink(CellAddress)}, which checks every hyperlink of the sheet
+     * again once this method was called.
      *
      * @return the CTWorksheet bean holding this sheet's data
      */
@@ -997,6 +1005,10 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      */
     @Override
     public XSSFHyperlink getHyperlink(CellAddress addr) {
+        HyperlinkIndex index = getHyperlinkIndex();
+        if (index != null) {
+            return index.find(addr);
+        }
         for (XSSFHyperlink hyperlink : getHyperlinkList()) {
             if (addr.getRow() >= hyperlink.getFirstRow() && addr.getRow() <= hyperlink.getLastRow()
                     && addr.getColumn() >= hyperlink.getFirstColumn() && addr.getColumn() <= hyperlink.getLastColumn()) {
@@ -1004,6 +1016,28 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             }
         }
         return null;
+    }
+
+    /**
+     * @return the index to use, or {@code null} to check every hyperlink
+     */
+    private HyperlinkIndex getHyperlinkIndex() {
+        if (worksheetExposed || hyperlinks.isEmpty()) {
+            return null;
+        }
+        // not on the first lookup, so that alternating lookups and changes don't build it each time
+        if (hyperlinkLookups < 2 && ++hyperlinkLookups == 2) {
+            hyperlinkIndex = HyperlinkIndex.create(this, hyperlinks);
+        }
+        return hyperlinkIndex;
+    }
+
+    /**
+     * Has to be called when a hyperlink is added, removed or assigned to other cells
+     */
+    void onHyperlinksChanged() {
+        hyperlinkIndex = null;
+        hyperlinkLookups = 0;
     }
 
     /**
@@ -3795,6 +3829,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
                     XSSFHyperlink copy = new XSSFHyperlink(hyperlink);
                     copy.setSheet(previous);
                     links.set(i, copy);
+                    previous.onHyperlinksChanged();
                 }
             }
             // its XML can belong to the worksheet XML of the other sheet, which replaces it when written
@@ -3802,6 +3837,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         }
         hyperlink.setSheet(this);
         hyperlinks.add(hyperlink);
+        onHyperlinksChanged();
     }
 
     /**
@@ -3813,6 +3849,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
      */
     public void removeHyperlink(XSSFHyperlink hyperlink) {
         if (hyperlinks.remove(hyperlink)) {
+            onHyperlinksChanged();
             // the relationship still holds the link target
             removeHyperlinkRelation(hyperlink);
             // the hyperlink no longer belongs to this sheet, so changing its address must not add a
@@ -4119,7 +4156,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
                 XSSFHyperlink hyperlink = hyperlinks.get(i);
                 hyperlink.generateRelationIfNeeded(getPackagePart());
                 // Now grab their underling object
-                ctHls[i] = hyperlink.getCTHyperlink();
+                ctHls[i] = hyperlink.getInternalCTHyperlink();
             }
             worksheet.getHyperlinks().setHyperlinkArray(ctHls);
         }
