@@ -112,12 +112,14 @@ public class CustomProperties implements Map<String,Object> {
 
         checkCodePage(name);
 
-        /* Register name and ID in the dictionary. Mapping in both directions is possible. If there is already a  */
-        props.remove(dictionary.getKey(name));
+        /* Register name and ID in the dictionary. Mapping in both directions is possible. If there is already a
+         * property with this name, it is replaced, even if it has another ID. */
+        final CustomProperty previous = props.remove(dictionary.getKey(name));
         dictionary.put(cp.getID(), name);
 
         /* Put the custom property into this map. */
-        return props.put(cp.getID(), cp);
+        props.put(cp.getID(), cp);
+        return previous;
     }
 
     /**
@@ -196,6 +198,7 @@ public class CustomProperties implements Map<String,Object> {
     @Override
     public void clear() {
         props.clear();
+        dictionary.clear();
     }
 
     @Override
