@@ -22,12 +22,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 import org.apache.poi.ss.formula.DataValidationEvaluator;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.BaseTestDataValidation;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataValidation;
 import org.apache.poi.ss.usermodel.DataValidationConstraint;
 import org.apache.poi.ss.usermodel.DataValidationConstraint.OperatorType;
@@ -375,6 +377,48 @@ class TestXSSFDataValidation extends BaseTestDataValidation {
             DataValidationEvaluator dve = new DataValidationEvaluator(wb, fEval);
             List<ValueEval> values = dve.getValidationValuesForCell(new CellReference("County Ranking", 8, 6, false, false));
             assertEquals(32, values.size(), "wrong # of valid values");
+        }
+    }
+
+    /**
+     * Bug 69864 - a numeric cell with the explicit list 1000,2000,3000
+     */
+    @Test
+    void testBug69864() throws IOException {
+        try (XSSFWorkbook wb = XSSFTestDataSamples.openSampleWorkbook("69864.xlsx")) {
+            DataValidationEvaluator dve = new DataValidationEvaluator(wb, wb.getCreationHelper().createFormulaEvaluator());
+            Cell cell = wb.getSheetAt(0).getRow(0).getCell(0);
+            assertEquals(CellType.NUMERIC, cell.getCellType());
+            assertTrue(dve.isValidCell(new CellReference(cell)));
+            cell.setCellValue(12345);
+            assertFalse(dve.isValidCell(new CellReference(cell)));
+        }
+    }
+
+    @Test
+    void testExplicitListWithDatesIn1904Workbook() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            wb.getCTWorkbook().getWorkbookPr().setDate1904(true);
+            assertTrue(wb.isDate1904());
+            XSSFSheet sheet = wb.createSheet();
+            DataValidationHelper helper = sheet.getDataValidationHelper();
+            sheet.addValidationData(helper.createValidation(
+                helper.createExplicitListConstraint(new String[]{"2020-01-31", "12:00"}),
+                new CellRangeAddressList(0, 0, 0, 0)));
+            Cell cell = sheet.createRow(0).createCell(0);
+            CellReference ref = new CellReference(cell);
+            DataValidationEvaluator dve = new DataValidationEvaluator(wb, wb.getCreationHelper().createFormulaEvaluator());
+            XSSFCellStyle style = wb.createCellStyle();
+            style.setDataFormat(wb.createDataFormat().getFormat("yyyy-mm-dd hh:mm"));
+            cell.setCellStyle(style);
+
+            cell.setCellValue(LocalDate.of(2020, 1, 31));
+            assertEquals(42399, cell.getNumericCellValue());
+            assertTrue(dve.isValidCell(ref));
+            cell.setCellValue(43861);
+            assertFalse(dve.isValidCell(ref));
+            cell.setCellValue(0.5);
+            assertTrue(dve.isValidCell(ref));
         }
     }
 }

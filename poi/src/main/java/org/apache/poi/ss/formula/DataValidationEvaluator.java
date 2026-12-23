@@ -31,17 +31,21 @@ import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.RefEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.formula.functions.Value;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataValidation;
 import org.apache.poi.ss.usermodel.DataValidationConstraint;
 import org.apache.poi.ss.usermodel.DataValidationConstraint.OperatorType;
 import org.apache.poi.ss.usermodel.DataValidationConstraint.ValidationType;
+import org.apache.poi.ss.usermodel.Date1904Support;
+import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellRangeAddressBase;
 import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.ss.util.CellReference;
+import org.apache.poi.ss.util.NumberComparer;
 import org.apache.poi.ss.util.SheetUtil;
 import org.apache.poi.util.StringUtil;
 
@@ -59,6 +63,9 @@ import static org.apache.poi.util.StringUtil.equalsIgnoreCase;
  *
  */
 public class DataValidationEvaluator {
+
+    /** how much less the serial number of a date is in the 1904 date system */
+    private static final int DAYS_1900_TO_1904 = 1462;
 
     /**
      * Expensive to compute, so cache them as they are retrieved.
@@ -333,15 +340,40 @@ public class DataValidationEvaluator {
                         if (isType(cell, CellType.STRING) && equalsIgnoreCase(se.getStringValue(), cell.getStringCellValue())) {
                             return true;
                         }
-                        if (matchNumericText) {
-                            Double number = OperandResolver.parseDouble(se.getStringValue());
-                            if (number != null && number == cell.getNumericCellValue()) {
-                                return true;
-                            }
+                        if (matchNumericText && isSameNumber(se.getStringValue(), cell)) {
+                            return true;
                         }
                     }
                 }
                 return false; // no matches
+            }
+
+            /**
+             * Excel accepts "50%" or "9:30" when it is typed like the item, and the cell then has a number with
+             * a percentage, date or time format. It does not accept the plain number, so the format has to fit.
+             */
+            private boolean isSameNumber(String item, Cell cell) {
+                final double value = cell.getNumericCellValue();
+                Double number = OperandResolver.parseDouble(item);
+                if (number != null) {
+                    return number == value;
+                }
+                if (!Double.isFinite(value)) {
+                    return false;
+                }
+                if (item.trim().endsWith("%")) {
+                    String format = cell.getCellStyle().getDataFormatString();
+                    number = format != null && format.contains("%") ? Value.convertTextToNumber(item) : null;
+                } else if (DateUtil.isCellDateFormatted(cell)) {
+                    number = OperandResolver.parseDateTime(item);
+                    if (number != null && number >= DAYS_1900_TO_1904
+                            && cell.getSheet().getWorkbook() instanceof Date1904Support wb && wb.isDate1904()) {
+                        // smaller numbers are times without a date
+                        number -= DAYS_1900_TO_1904;
+                    }
+                }
+                // the fractions of percentages and times may differ in the last digits
+                return number != null && (number == value || NumberComparer.compare(number, value) == 0);
             }
         },
         DATE,
