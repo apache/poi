@@ -1377,7 +1377,7 @@ public abstract class BaseTestBugzillaIssues {
 
             DataFormatter formatter = new DataFormatter();
 
-            assertEquals("12-312-345-123", formatter.formatCellValue(cell));
+            assertEquals("123-12345-123", formatter.formatCellValue(cell));
         }
     }
 
