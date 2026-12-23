@@ -63,9 +63,12 @@ public final class MergedCellsTable extends RecordAggregate {
         int nMergedCellsRecords = nRegions / MAX_MERGED_REGIONS;
         int nLeftoverMergedRegions = nRegions % MAX_MERGED_REGIONS;
 
-        return nMergedCellsRecords
-                * (4 + CellRangeAddressList.getEncodedSize(MAX_MERGED_REGIONS)) + 4
-                + CellRangeAddressList.getEncodedSize(nLeftoverMergedRegions);
+        int size = nMergedCellsRecords
+                * (4 + CellRangeAddressList.getEncodedSize(MAX_MERGED_REGIONS));
+        if (nLeftoverMergedRegions > 0) {
+            size += 4 + CellRangeAddressList.getEncodedSize(nLeftoverMergedRegions);
+        }
+        return size;
     }
 
     @Override

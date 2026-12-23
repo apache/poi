@@ -78,7 +78,7 @@ final class FormulaCellCacheEntrySet {
 
 
     private static boolean addInternal(CellCacheEntry[] arr, CellCacheEntry cce) {
-        int startIx = Math.abs(cce.hashCode() % arr.length);
+        int startIx = getStartIndex(cce, arr.length);
 
         for(int i=startIx; i<arr.length; i++) {
             CellCacheEntry item = arr[i];
@@ -131,27 +131,43 @@ final class FormulaCellCacheEntrySet {
         // else - usual case
         // delete single element (without re-hashing)
 
-        int startIx = Math.abs(cce.hashCode() % arr.length);
+        if (_size == 0) {
+            return false;
+        }
 
-        // note - can't exit loops upon finding null because of potential previous deletes
-        for(int i=startIx; i<arr.length; i++) {
-            FormulaCellCacheEntry item = arr[i];
-            if (item == cce) {
-                // found it
-                arr[i] = null;
-                _size--;
-                return true;
+        // there are no gaps between the start index of an item and the item, so an empty slot ends the search
+        int ix = getStartIndex(cce, arr.length);
+        while (arr[ix] != cce) {
+            if (arr[ix] == null) {
+                return false;
+            }
+            ix = (ix + 1) % arr.length;
+        }
+        closeGap(arr, ix);
+        _size--;
+        return true;
+    }
+
+    /**
+     * Empties a slot, and moves later items back where needed, so that no item is
+     * separated from its start index by an empty slot. {@link #add(CellCacheEntry)}
+     * relies on that to find out that an item is already present.
+     */
+    private static void closeGap(CellCacheEntry[] arr, int removedIx) {
+        int len = arr.length;
+        int gap = removedIx;
+        for (int i = (gap + 1) % len; arr[i] != null; i = (i + 1) % len) {
+            int distanceToStart = (i - getStartIndex(arr[i], len) + len) % len;
+            int distanceToGap = (i - gap + len) % len;
+            if (distanceToStart >= distanceToGap) {
+                arr[gap] = arr[i];
+                gap = i;
             }
         }
-        for(int i=0; i<startIx; i++) {
-            FormulaCellCacheEntry item = arr[i];
-            if (item == cce) {
-                // found it
-                arr[i] = null;
-                _size--;
-                return true;
-            }
-        }
-        return false;
+        arr[gap] = null;
+    }
+
+    private static int getStartIndex(CellCacheEntry cce, int length) {
+        return Math.abs(cce.hashCode() % length);
     }
 }
