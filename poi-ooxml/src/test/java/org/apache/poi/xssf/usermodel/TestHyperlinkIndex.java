@@ -25,7 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 import java.util.Random;
+import java.util.function.Supplier;
 
 import org.apache.poi.common.usermodel.HyperlinkType;
 import org.apache.poi.ss.util.CellAddress;
@@ -210,6 +212,47 @@ final class TestHyperlinkIndex {
                     assertSame(first, loaded.getHyperlink(0, 0));
                 }
             }
+        }
+    }
+
+    /**
+     * Whether an index was built before the sheet was written must not change what lookups do afterwards,
+     * also for the hyperlinks after a removed one.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void lookupsAfterWritingDoNotDependOnTheIndex(boolean lookUpBeforeWriting) throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            add(sheet, "A1");
+            add(sheet, "A2");
+            add(sheet, "A3");
+            add(sheet, "A4");
+            try (XSSFWorkbook readBack = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                XSSFSheet loaded = readBack.getSheetAt(0);
+                loaded.removeHyperlink(1, 0);
+                if (lookUpBeforeWriting) {
+                    for (int i = 0; i < 3; i++) {
+                        assertNotNull(loaded.getHyperlink(3, 0));
+                    }
+                }
+                XSSFTestDataSamples.writeOutAndReadBack(readBack).close();
+                for (int i = 0; i < 3; i++) {
+                    for (int row = 0; row < 5; row++) {
+                        int r = row;
+                        assertEquals(outcome(() -> scan(loaded, r, 0)), outcome(() -> loaded.getHyperlink(r, 0)),
+                                "row " + row);
+                    }
+                }
+            }
+        }
+    }
+
+    private static Object outcome(Supplier<XSSFHyperlink> lookup) {
+        try {
+            return Optional.ofNullable(lookup.get());
+        } catch (RuntimeException e) {
+            return e.getClass();
         }
     }
 

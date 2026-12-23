@@ -1026,6 +1026,8 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             return null;
         }
         // not on the first lookup, so that alternating lookups and changes don't build it each time
+        // Lookups don't synchronize: threads that only read the sheet can each count or build, which
+        // costs a scan or a build at most, as an index is complete before it is assigned.
         if (hyperlinkLookups < 2 && ++hyperlinkLookups == 2) {
             hyperlinkIndex = HyperlinkIndex.create(this, hyperlinks);
         }
@@ -4159,6 +4161,9 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
                 ctHls[i] = hyperlink.getInternalCTHyperlink();
             }
             worksheet.getHyperlinks().setHyperlinkArray(ctHls);
+            // setting the array can disconnect the XML of hyperlinks that follow a removed one, and
+            // lookups have to treat such a hyperlink the same whether the index was built before or not
+            onHyperlinksChanged();
         }
         else {
             if (worksheet.getHyperlinks() != null) {
