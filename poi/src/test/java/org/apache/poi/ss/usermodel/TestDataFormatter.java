@@ -1056,6 +1056,47 @@ class TestDataFormatter {
         }
     }
 
+    /** Excel shows some characters between digit placeholders as literal text without quotes or a backslash */
+    @Test
+    void testFormatWithUnquotedLiteralBetweenDigits() throws IOException {
+        DataFormatter dfUS = new DataFormatter(Locale.US);
+        assertEquals("555-123-4567", dfUS.formatRawCellContents(5551234567d, -1, "000-000-0000"));
+        assertEquals("(555) 123-4567", dfUS.formatRawCellContents(5551234567d, -1, "(000) 000-0000"));
+        assertEquals("(555) 123-4567", dfUS.formatRawCellContents(5551234567d, -1, "(###) ###-####"));
+        assertEquals("00-1-555-123-4567", dfUS.formatRawCellContents(15551234567d, -1, "00-0-000-000-0000"));
+        assertEquals("555-1234", dfUS.formatRawCellContents(5551234, -1, "000-0000"));
+        assertEquals("1234-567", dfUS.formatRawCellContents(1234567, -1, "000-000"));
+        assertEquals("2020-01-31", dfUS.formatRawCellContents(20200131, -1, "0000-00-00"));
+        assertEquals("09:30", dfUS.formatRawCellContents(930, -1, "00:00"));
+        assertEquals("01 23 45 67 89", dfUS.formatRawCellContents(123456789, -1, "00 00 00 00 00"));
+        assertEquals("123 456 789", dfUS.formatRawCellContents(123456789, -1, "000 000 000"));
+        assertEquals("2020 0131", dfUS.formatRawCellContents(20200131, -1, "0000 0000"));
+        assertEquals("123+45", dfUS.formatRawCellContents(12345, -1, "0+00"));
+        assertEquals("12(3", dfUS.formatRawCellContents(123, -1, "0(0"));
+        assertEquals("12)3", dfUS.formatRawCellContents(123, -1, "0)0"));
+        // a negative value, in one section and in two
+        assertEquals("-555-1234", dfUS.formatRawCellContents(-5551234, -1, "000-0000"));
+        assertEquals("(555-1234)", dfUS.formatRawCellContents(-5551234, -1, "000-0000;(000-0000)"));
+
+        // these were not affected: grouping with a space, the sign of an exponent, and text around the digits
+        assertEquals("1 234 567", dfUS.formatRawCellContents(1234567, -1, "# ##0"));
+        assertEquals("1 234 567", dfUS.formatRawCellContents(1234567, -1, "000 000"));
+        assertEquals("$ 1 234 567", dfUS.formatRawCellContents(1234567, -1, "$ 000 000"));
+        assertEquals("1 234 567", dfUS.formatRawCellContents(1234567, -1, "000 000;-000 000"));
+        assertEquals("1 234 567 ", dfUS.formatRawCellContents(1234567, -1, "# ##0 ;-# ##0"));
+        assertEquals("-1 234 567", dfUS.formatRawCellContents(-1234567, -1, "# ##0 ;-# ##0"));
+        assertEquals("-42.00", dfUS.formatRawCellContents(-42, -1, "# ### ##0.00").trim());
+        assertEquals("1.23E03", dfUS.formatRawCellContents(1234.5, -1, "##0E-00"));
+        assertEquals("1.23E+03", dfUS.formatRawCellContents(1234.5, -1, "0.00E+00"));
+        assertEquals("(42) ", dfUS.formatRawCellContents(42, -1, "(0) "));
+
+        try (Workbook wb = new HSSFWorkbook()) {
+            Cell cell = wb.createSheet().createRow(0).createCell(0);
+            cell.setCellFormula("TEXT(20200131,\"0000-00-00\")");
+            assertEquals("2020-01-31", wb.getCreationHelper().createFormulaEvaluator().evaluate(cell).getStringValue());
+        }
+    }
+
     /**
      * Literal text after trailing scaling commas, which DecimalFormat cannot show.
      * The expected values were checked with Excel's TEXT function.

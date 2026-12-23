@@ -66,14 +66,14 @@ import org.apache.poi.util.StringUtil;
  * subclasses. This means that only legal number pattern characters ("0", "#",
  * ".", "," etc.) may appear in number formats. Other characters can be
  * inserted <em>before</em> or <em> after</em> the number pattern to form a
- * prefix or suffix.
+ * prefix or suffix. Number formats with literal text <em>between</em> the digits,
+ * such as {@code "00-00-00"}, are formatted by {@link CellFormat} instead.
  * </p>
  * <p>
  * For example the Excel pattern {@code "$#,##0.00 "USD"_);($#,##0.00 "USD")"
  * } will be correctly formatted as "$1,000.00 USD" or "($1,000.00 USD)".
- * However the pattern {@code "00-00-00"} is incorrectly formatted by
- * DecimalFormat as "000000--". For Excel formats that are not compatible with
- * DecimalFormat, you can provide your own custom {@link Format} implementation
+ * For Excel formats that are not formatted correctly, you can provide your own
+ * custom {@link Format} implementation
  * via {@code DataFormatter.addFormat(String,Format)}. The following
  * custom formats are already provided by this class:
  * </p>
@@ -1149,11 +1149,15 @@ public class DataFormatter {
      * Whether any section of the number format has quoted or escaped text with a digit
      * placeholder both before and after it, e.g. {@code 0\.0} or {@code 0"-"00}, or
      * after trailing scaling commas, e.g. {@code 0.0,"K"} or {@code #,##0.0,","}.
+     * Excel shows some characters as literal text without quotes too, so {@code 000-0000} counts as well.
      */
     private static boolean hasLiteralDecimalFormatCannotShow(String formatStr) {
         boolean seenDigit = false;
         boolean literalAfterDigit = false;
         boolean commaAfterDigit = false;
+        boolean spaceGrouping = false;
+        // an apostrophe quotes text in a DecimalFormat, so such formats are left to it
+        final boolean hasApostrophe = formatStr.indexOf('\'') >= 0;
         for (int i = 0; i < formatStr.length(); i++) {
             char c = formatStr.charAt(i);
             switch (c) {
@@ -1176,12 +1180,22 @@ public class DataFormatter {
                     }
                     literalAfterDigit |= seenDigit;
                 }
+                case '-', '+', ' ', '(', ')', ':' -> {
+                    if (c == ' ' && seenDigit && isSpaceGrouping(formatStr, i, spaceGrouping)) {
+                        // createNumberFormat handles this
+                        spaceGrouping = true;
+                    } else if ((c != '-' && c != '+') || i == 0 || "Ee".indexOf(formatStr.charAt(i - 1)) < 0) {
+                        // the sign in "0E-0" or "0E+0" is part of the exponent
+                        literalAfterDigit |= seenDigit && !hasApostrophe;
+                    }
+                }
                 case ',' -> commaAfterDigit |= seenDigit;
                 case '_', '*' -> i++;
                 case ';' -> {
                     seenDigit = false;
                     literalAfterDigit = false;
                     commaAfterDigit = false;
+                    spaceGrouping = false;
                 }
                 case '0', '#', '?' -> {
                     if (literalAfterDigit) {
@@ -1197,6 +1211,21 @@ public class DataFormatter {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether the space at the given index is taken as a grouping separator, as in {@code # ##0}: three
+     * digit placeholders follow it. A second space is one only if some of those are optional, so
+     * {@code # ### ##0} has grouping, but the spaces in {@code 000 000 000} are literal text.
+     */
+    private static boolean isSpaceGrouping(String formatStr, int index, boolean afterGrouping) {
+        boolean optionalDigit = false;
+        int end = index + 1;
+        while (end < formatStr.length() && "0#?".indexOf(formatStr.charAt(end)) >= 0) {
+            optionalDigit |= formatStr.charAt(end) != '0';
+            end++;
+        }
+        return end - index == 4 && (optionalDigit || !afterGrouping);
     }
 
     /**
