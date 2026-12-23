@@ -157,7 +157,7 @@ public class IntList
             System.arraycopy(c._array, 0, _array, _limit, c._limit);
             _limit += c._limit;
         }
-        return true;
+        return c._limit != 0;
     }
 
     /**
@@ -203,7 +203,7 @@ public class IntList
             System.arraycopy(c._array, 0, _array, index, c._limit);
             _limit += c._limit;
         }
-        return true;
+        return c._limit != 0;
     }
 
     /**
