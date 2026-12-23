@@ -116,12 +116,19 @@ public class XSLFModernComments extends POIXMLDocumentPart {
      * @see XSLFModernComment#getReplies()
      */
     List<XSLFModernComment> getComments(XMLSlideShow ppt) {
+        return getComments(ppt, null);
+    }
+
+    /**
+     * @param slide the slide of the part, which has the shapes that comments are on
+     */
+    List<XSLFModernComment> getComments(XMLSlideShow ppt, XSLFSlide slide) {
         if (ctCommentList == null) {
             return Collections.emptyList();
         }
         List<XSLFModernComment> comments = new ArrayList<>();
         for (CTComment comment : ctCommentList.getCmArray()) {
-            comments.add(new XSLFModernComment(comment, ppt));
+            comments.add(new XSLFModernComment(comment, ppt, slide));
         }
         return Collections.unmodifiableList(comments);
     }

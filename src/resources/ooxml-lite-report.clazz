@@ -2777,3 +2777,5 @@ org/openxmlformats/schemas/presentationml/x2006/main/impl/CTControlImpl
 org/openxmlformats/schemas/presentationml/x2006/main/CTControl
 org/openxmlformats/schemas/drawingml/x2006/main/impl/STShapeIDImpl
 org/openxmlformats/schemas/drawingml/x2006/main/STShapeID
+com/microsoft/schemas/office/powerpoint/x2018/x8/main/impl/CTCommentUnknownAnchorImpl
+com/microsoft/schemas/office/powerpoint/x2018/x8/main/CTCommentUnknownAnchor
