@@ -34,10 +34,12 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.WeakHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -54,8 +56,11 @@ import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.ooxml.extractor.POIXMLPropertiesTextExtractor;
 import org.apache.poi.ooxml.util.PackageHelper;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
+import org.apache.poi.openxml4j.exceptions.OpenXML4JException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackagePart;
+import org.apache.poi.openxml4j.opc.PackageRelationship;
+import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.poi.sl.usermodel.MasterSheet;
 import org.apache.poi.sl.usermodel.PictureData.PictureType;
 import org.apache.poi.sl.usermodel.SlideShow;
@@ -73,6 +78,7 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMasterIdListE
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPresentation;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideIdList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideIdListEntry;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideLayoutIdListEntry;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideMasterIdListEntry;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideSize;
 import org.openxmlformats.schemas.presentationml.x2006.main.PresentationDocument;
@@ -105,6 +111,8 @@ public class XMLSlideShow extends POIXMLDocument
     private final List<XSLFSlide> _slides = new ArrayList<>();
     private final List<XSLFSlideMaster> _masters = new ArrayList<>();
     private final List<XSLFPictureData> _pictures = new ArrayList<>();
+    /** the masters and layouts that were imported: the copy by what it is a copy of */
+    private final Map<XSLFSheet, XSLFSheet> _imported = new WeakHashMap<>();
     private final List<XSLFChart> _charts = new ArrayList<>();
     private XSLFTableStyles _tableStyles;
     private XSLFNotesMaster _notesMaster;
@@ -436,27 +444,9 @@ public class XMLSlideShow extends POIXMLDocument
         CTNotesMasterIdListEntry notesMasterId = notesMasterIdList.addNewNotesMasterId();
         notesMasterId.setId(rp.getRelationship().getId());
 
-        int themeIndex = 1;
-        // TODO: check if that list can be replaced by idx = Math.max(idx,themeIdx)
-        List<Integer> themeIndexList = new ArrayList<>();
-        for (POIXMLDocumentPart p : getRelations()) {
-            if (p instanceof XSLFTheme) {
-                themeIndexList.add(XSLFRelation.THEME.getFileNameIndex(p));
-            }
-        }
-
-        if (!themeIndexList.isEmpty()) {
-            boolean found = false;
-            for (int i = 1; i <= themeIndexList.size(); i++) {
-                if (!themeIndexList.contains(i)) {
-                    found = true;
-                    themeIndex = i;
-                }
-            }
-            if (!found) {
-                themeIndex = themeIndexList.size() + 1;
-            }
-        }
+        // a number that no theme part has: the themes of the slide masters are not
+        // relationships of the presentation
+        int themeIndex = findNextAvailableFileNameIndex(XSLFRelation.THEME);
 
         XSLFTheme theme = (XSLFTheme) createRelationship
                 (XSLFRelation.THEME, XSLFFactory.getInstance(), themeIndex);
@@ -476,6 +466,190 @@ public class XMLSlideShow extends POIXMLDocument
     @Override
     public List<XSLFSlideMaster> getSlideMasters() {
         return _masters;
+    }
+
+    /**
+     * Adds a copy of a slide master of another presentation to this presentation, with its
+     * layouts, its theme and what they refer to, such as pictures. A master that was imported
+     * before is not copied again: the copy made then is returned.
+     *
+     * @param src a slide master, of any presentation
+     * @return the slide master of this presentation: the copy, or {@code src} itself if it is
+     *         a master of this presentation
+     * @throws POIXMLException if the master cannot be copied
+     * @see #importSlideLayout(XSLFSlideLayout)
+     * @since 6.1.0
+     */
+    public XSLFSlideMaster importSlideMaster(XSLFSlideMaster src) {
+        if (src.getSlideShow() == this) {
+            return src;
+        }
+        if (_imported.get(src) instanceof XSLFSlideMaster known && _masters.contains(known)) {
+            return known;
+        }
+        XSLFSlideMaster master;
+        Map<PackagePart, POIXMLDocumentPart> created = new HashMap<>();
+        Map<PackagePart, PackagePart> copies = new IdentityHashMap<>();
+        try {
+            PackagePart copy = copyPart(src.getPackagePart(), copies);
+            String relId = getPackagePart().addRelationship(copy.getPartName(), TargetMode.INTERNAL,
+                    XSLFRelation.SLIDE_MASTER.getRelation()).getId();
+            // reads what was added: the master, and from it the layouts, the theme and the rest
+            read(XSLFFactory.getInstance(), created);
+            master = (XSLFSlideMaster) getRelationById(relId);
+
+            // the ids of masters and layouts are unique in a presentation
+            long id = nextMasterOrLayoutId();
+            CTSlideMasterIdListEntry entry = (_presentation.isSetSldMasterIdLst()
+                    ? _presentation.getSldMasterIdLst() : _presentation.addNewSldMasterIdLst()).addNewSldMasterId();
+            entry.setId(id++);
+            entry.setId2(relId);
+
+            // the xml of the sheets is that of the objects, which can have changed since they were read
+            master.getXmlObject().set(src.getXmlObject());
+            if (master.getXmlObject().isSetSldLayoutIdLst()) {
+                for (CTSlideLayoutIdListEntry layoutId : master.getXmlObject().getSldLayoutIdLst().getSldLayoutIdArray()) {
+                    layoutId.setId(id++);
+                }
+            }
+            if (src.getTheme() != null && master.getTheme() != null) {
+                master.getTheme().getXmlObject().set(src.getTheme().getXmlObject());
+            }
+            for (XSLFSlideLayout srcLayout : src.getSlideLayouts()) {
+                if (created.get(copies.get(srcLayout.getPackagePart())) instanceof XSLFSlideLayout layout) {
+                    layout.getXmlObject().set(srcLayout.getXmlObject());
+                    _imported.put(srcLayout, layout);
+                }
+            }
+        } catch (OpenXML4JException | IOException e) {
+            throw new POIXMLException("The slide master cannot be imported", e);
+        }
+        if (!_pictures.isEmpty()) {
+            // the list was made before, so it does not have the pictures that came with the master
+            for (PackagePart part : copies.values()) {
+                if (GET_PICTURE_DATA_PATTERN.matcher(part.getPartName().getName()).matches()) {
+                    XSLFPictureData picture = new XSLFPictureData(part);
+                    picture.setIndex(_pictures.size());
+                    _pictures.add(picture);
+                }
+            }
+        }
+        _masters.add(master);
+        _imported.put(src, master);
+        return master;
+    }
+
+    /**
+     * Adds a copy of a slide layout of another presentation to this presentation. A layout
+     * needs its master, so the master is copied with all its layouts and its theme, see
+     * {@link #importSlideMaster(XSLFSlideMaster)}. A layout that was imported before, or that
+     * came with its master, is not copied again.
+     *
+     * @param src a slide layout, of any presentation
+     * @return the slide layout of this presentation: the copy, or {@code src} itself if it is
+     *         a layout of this presentation
+     * @throws POIXMLException if the layout cannot be copied
+     * @see #createSlide(XSLFSlideLayout)
+     * @since 6.1.0
+     */
+    public XSLFSlideLayout importSlideLayout(XSLFSlideLayout src) {
+        if (src.getSlideShow() == this) {
+            return src;
+        }
+        XSLFSlideMaster master = importSlideMaster(src.getSlideMaster());
+        if (_imported.get(src) instanceof XSLFSlideLayout layout && layout.getSlideMaster() == master) {
+            return layout;
+        }
+        throw new POIXMLException("The slide layout " + src.getName() + " was not copied with its master");
+    }
+
+    /**
+     * Adds a copy of a slide to the end of this presentation, with the layout of the slide.
+     * If the slide is of another presentation, its layout is copied to this presentation with
+     * its master and theme, unless they were copied before, see
+     * {@link #importSlideLayout(XSLFSlideLayout)}. The content of the slide is copied as
+     * {@link XSLFSlide#importContent(XSLFSheet)} copies it.
+     * <p>
+     * The copy is not made to fit the page size of this presentation, if that is another than
+     * the one of the presentation of the slide.
+     *
+     * @param src a slide, of this or another presentation
+     * @return the new slide
+     * @throws POIXMLException if the layout of the slide cannot be copied
+     * @since 6.1.0
+     */
+    public XSLFSlide importSlide(XSLFSlide src) {
+        XSLFSlideLayout layout = src.getSlideLayout();
+        XSLFSlide slide = layout == null ? createSlide() : createSlide(importSlideLayout(layout));
+        slide.importContent(src);
+        return slide;
+    }
+
+    /**
+     * @return an id that no slide master or slide layout of the presentation has, and that
+     *         has none above it
+     */
+    private long nextMasterOrLayoutId() {
+        // these ids are above those of slides
+        long max = 0x80000000L - 1;
+        if (_presentation.isSetSldMasterIdLst()) {
+            for (CTSlideMasterIdListEntry entry : _presentation.getSldMasterIdLst().getSldMasterIdArray()) {
+                if (entry.isSetId()) {
+                    max = Math.max(max, entry.getId());
+                }
+            }
+        }
+        for (XSLFSlideMaster master : _masters) {
+            if (master.getXmlObject().isSetSldLayoutIdLst()) {
+                for (CTSlideLayoutIdListEntry entry : master.getXmlObject().getSldLayoutIdLst().getSldLayoutIdArray()) {
+                    if (entry.isSetId()) {
+                        max = Math.max(max, entry.getId());
+                    }
+                }
+            }
+        }
+        return max + 1;
+    }
+
+    /**
+     * Copies a part of another package to the package of this presentation as it is, under a
+     * name that is free, with the parts it refers to: for a slide master, its layouts and its
+     * theme, and their pictures and other parts.
+     *
+     * @param copies the copies made, by the part they are a copy of
+     */
+    private PackagePart copyPart(PackagePart part, Map<PackagePart, PackagePart> copies)
+            throws InvalidFormatException, IOException {
+        PackagePart copy = copies.get(part);
+        if (copy != null) {
+            return copy;
+        }
+        OPCPackage pkg = getPackage();
+        copy = pkg.createPart(XSLFRelationImporter.freeName(pkg, part.getPartName()), part.getContentType());
+        copies.put(part, copy);
+        try (InputStream is = part.getInputStream(); OutputStream os = copy.getOutputStream()) {
+            IOUtils.copy(is, os);
+        }
+        for (PackageRelationship rel : part.getRelationships()) {
+            // the ids are kept, as the content of the part has them
+            if (rel.getTargetMode() == TargetMode.EXTERNAL) {
+                copy.addExternalRelationship(rel.getTargetURI().toString(), rel.getRelationshipType(), rel.getId());
+                continue;
+            }
+            PackagePart target = part.getRelatedPart(rel);
+            String type = target.getContentType();
+            if (type.contains(".presentationml.") && !type.equals(XSLFRelation.SLIDE_MASTER.getContentType())
+                    && !type.equals(XSLFRelation.SLIDE_LAYOUT.getContentType())
+                    && !type.equals(XSLFRelation.TAGS.getContentType())) {
+                // such as a slide that a shape of a layout links to, which is not copied
+                LOG.atWarn().log("The relationship {} of {} to {} is not copied", rel.getId(), part.getPartName(),
+                        target.getPartName());
+                continue;
+            }
+            copy.addRelationship(copyPart(target, copies).getPartName(), TargetMode.INTERNAL,
+                    rel.getRelationshipType(), rel.getId());
+        }
+        return copy;
     }
 
     /**

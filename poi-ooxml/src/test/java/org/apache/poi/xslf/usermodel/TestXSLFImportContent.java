@@ -54,7 +54,7 @@ public class TestXSLFImportContent {
      * The relationships that the xml of a sheet refers to, and that are not there or are to
      * something of another kind than the element is for
      */
-    private static List<String> badRelationships(XSLFSheet sheet) throws InvalidFormatException {
+    static List<String> badRelationships(XSLFSheet sheet) throws InvalidFormatException {
         List<String> bad = new ArrayList<>();
         PackagePart part = sheet.getPackagePart();
         Matcher element = ELEMENT.matcher(sheet.getXmlObject().xmlText());
@@ -393,6 +393,45 @@ public class TestXSLFImportContent {
         assertEquals(comment.getCreated(), copy.getCreated());
         assertEquals(comment.isResolved(), copy.isResolved());
         assertNotEquals(comment.getId(), copy.getId());
+    }
+
+    /**
+     * A field, such as the number of the slide, and a line break are copied as what they are,
+     * in their place among the runs of text
+     */
+    @Test
+    void fieldsAndLineBreaks() throws Exception {
+        try (XMLSlideShow src = new XMLSlideShow(); XMLSlideShow dst = new XMLSlideShow()) {
+            XSLFSlide slide = src.createSlide();
+            XSLFTextParagraph paragraph = slide.createTextBox().addNewTextParagraph();
+            paragraph.addNewTextRun().setText("Slide ");
+            org.openxmlformats.schemas.drawingml.x2006.main.CTTextField field = paragraph.getXmlObject().addNewFld();
+            field.setId("{0BCF4CF0-FC16-4396-9963-C847D5FF9E1F}");
+            field.setType("slidenum");
+            field.addNewRPr().setLang("en-US");
+            field.setT("1");
+            paragraph.addLineBreak();
+            paragraph.addNewTextRun().setText("after the break");
+            // read again, so that the paragraph has the field among its runs
+            try (XMLSlideShow saved = XSLFTestDataSamples.writeOutAndReadBack(src)) {
+                XSLFSlide copy = dst.createSlide().importContent(saved.getSlides().get(0));
+                try (XMLSlideShow back = XSLFTestDataSamples.writeOutAndReadBack(dst)) {
+                    for (XSLFSlide read : Arrays.asList(copy, back.getSlides().get(0))) {
+                        List<XSLFTextParagraph> paragraphs = ((XSLFTextShape) read.getShapes().get(0)).getTextParagraphs();
+                        XSLFTextParagraph p = paragraphs.get(paragraphs.size() - 1);
+                        String xml = p.getXmlObject().xmlText();
+                        assertEquals("Slide 1\nafter the break", p.getText());
+                        assertEquals(1, p.getXmlObject().sizeOfFldArray(), xml);
+                        assertEquals(1, p.getXmlObject().sizeOfBrArray(), xml);
+                        assertEquals(2, p.getXmlObject().sizeOfRArray(), xml);
+                        assertEquals("slidenum", p.getXmlObject().getFldArray(0).getType());
+                        // in the order they were in
+                        assertTrue(xml.matches("(?s).*<a:r>.*<a:fld .*<a:br>.*<a:r>.*"), xml);
+                        assertFalse(xml.contains("<a:r "), xml);
+                    }
+                }
+            }
+        }
     }
 
     /**
