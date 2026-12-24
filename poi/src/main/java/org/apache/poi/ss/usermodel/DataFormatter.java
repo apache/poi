@@ -66,14 +66,14 @@ import org.apache.poi.util.StringUtil;
  * subclasses. This means that only legal number pattern characters ("0", "#",
  * ".", "," etc.) may appear in number formats. Other characters can be
  * inserted <em>before</em> or <em> after</em> the number pattern to form a
- * prefix or suffix.
+ * prefix or suffix. Number formats with literal text <em>between</em> the digits,
+ * such as {@code "00-00-00"}, are formatted by {@link CellFormat} instead.
  * </p>
  * <p>
  * For example the Excel pattern {@code "$#,##0.00 "USD"_);($#,##0.00 "USD")"
  * } will be correctly formatted as "$1,000.00 USD" or "($1,000.00 USD)".
- * However the pattern {@code "00-00-00"} is incorrectly formatted by
- * DecimalFormat as "000000--". For Excel formats that are not compatible with
- * DecimalFormat, you can provide your own custom {@link Format} implementation
+ * For Excel formats that are not formatted correctly, you can provide your own
+ * custom {@link Format} implementation
  * via {@code DataFormatter.addFormat(String,Format)}. The following
  * custom formats are already provided by this class:
  * </p>
@@ -637,7 +637,8 @@ public class DataFormatter {
         // Excel shows a '0' placeholder before '#' or '?' placeholders only in its own position,
         // e.g. "60#########" shows 12345678 as "6012345678", but DecimalFormat does not accept
         // the pattern, so let CellFormat handle it
-        if (hasLiteralDecimalFormatCannotShow(formatStr) || hasZeroBeforeOptionalDigit(formatStr)) {
+        if ((hasLiteralDecimalFormatCannotShow(formatStr) || hasZeroBeforeOptionalDigit(formatStr))
+                && !hasSectionCellFormatTakesAsDate(formatStr)) {
             try {
                 // a format CellFormat cannot make sense of, e.g. "#''0#0'1#10L16EE", fails when formatting,
                 // and falls back to the format that would be used without CellFormat
@@ -1149,11 +1150,16 @@ public class DataFormatter {
      * Whether any section of the number format has quoted or escaped text with a digit
      * placeholder both before and after it, e.g. {@code 0\.0} or {@code 0"-"00}, or
      * after trailing scaling commas, e.g. {@code 0.0,"K"} or {@code #,##0.0,","}.
+     * Excel shows some characters as literal text without quotes too, so {@code 000-0000} counts as well.
      */
     private static boolean hasLiteralDecimalFormatCannotShow(String formatStr) {
         boolean seenDigit = false;
         boolean literalAfterDigit = false;
         boolean commaAfterDigit = false;
+        boolean spaceGrouping = false;
+        // an apostrophe quotes text in a DecimalFormat, so such formats are left to it,
+        // but '%' is what getFormat makes of an escaped percent sign
+        final boolean hasApostrophe = formatStr.replace("'%'", "").indexOf('\'') >= 0;
         for (int i = 0; i < formatStr.length(); i++) {
             char c = formatStr.charAt(i);
             switch (c) {
@@ -1176,12 +1182,22 @@ public class DataFormatter {
                     }
                     literalAfterDigit |= seenDigit;
                 }
+                case '-', '+', ' ', '(', ')', ':' -> {
+                    if (c == ' ' && seenDigit && !spaceGrouping && isSpaceGrouping(formatStr, i)) {
+                        // createNumberFormat handles this
+                        spaceGrouping = true;
+                    } else if ((c != '-' && c != '+') || i == 0 || "Ee".indexOf(formatStr.charAt(i - 1)) < 0) {
+                        // the sign in "0E-0" or "0E+0" is part of the exponent
+                        literalAfterDigit |= seenDigit && !hasApostrophe;
+                    }
+                }
                 case ',' -> commaAfterDigit |= seenDigit;
                 case '_', '*' -> i++;
                 case ';' -> {
                     seenDigit = false;
                     literalAfterDigit = false;
                     commaAfterDigit = false;
+                    spaceGrouping = false;
                 }
                 case '0', '#', '?' -> {
                     if (literalAfterDigit) {
@@ -1197,6 +1213,64 @@ public class DataFormatter {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether the space at the given index is taken as a grouping separator, as in {@code # ##0}: exactly
+     * three digit placeholders follow it. Excel shows such a space as literal text, so 1234567 is
+     * {@code 1234 567}, but POI has always shown {@code 1 234 567}. This only applies to the first space in
+     * a section: DecimalFormat cannot show {@code # ### ##0}, where all the spaces are literal text.
+     */
+    private static boolean isSpaceGrouping(String formatStr, int index) {
+        int end = index + 1;
+        while (end < formatStr.length() && "0#?".indexOf(formatStr.charAt(end)) >= 0) {
+            end++;
+        }
+        return end - index == 4;
+    }
+
+    /**
+     * Whether CellFormat would take any section of the number format as a date, because of a date letter
+     * that is not quoted or escaped, e.g. {@code 000-0000 days}. Excel does not accept such formats, but
+     * other software can write them, and the number would be lost if it was shown as a date.
+     * As in CellFormat, a section with a {@code #} or {@code ?} placeholder is a number, unless there is
+     * a {@code d} or {@code y} before it.
+     */
+    private static boolean hasSectionCellFormatTakesAsDate(String formatStr) {
+        boolean isNumber = false;
+        boolean couldBeDate = false;
+        for (int i = 0; i < formatStr.length(); i++) {
+            char c = formatStr.charAt(i);
+            switch (c) {
+                case '"' -> {
+                    int end = formatStr.indexOf('"', i + 1);
+                    i = end < 0 ? formatStr.length() : end;
+                }
+                case '[' -> {
+                    int end = formatStr.indexOf(']', i + 1);
+                    i = end < 0 ? formatStr.length() : end;
+                }
+                case '\\', '_', '*' -> i++;
+                case ';' -> {
+                    if (couldBeDate && !isNumber) {
+                        return true;
+                    }
+                    isNumber = false;
+                    couldBeDate = false;
+                }
+                case '#', '?' -> isNumber = true;
+                case 'd', 'D', 'y', 'Y' -> {
+                    if (!isNumber) {
+                        return true;
+                    }
+                }
+                case 'h', 'H', 'm', 'M', 's', 'S' -> couldBeDate = true;
+                default -> {
+                    // other characters don't affect the result
+                }
+            }
+        }
+        return couldBeDate && !isNumber;
     }
 
     /**
