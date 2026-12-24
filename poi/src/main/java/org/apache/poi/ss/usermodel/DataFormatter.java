@@ -637,7 +637,8 @@ public class DataFormatter {
         // Excel shows a '0' placeholder before '#' or '?' placeholders only in its own position,
         // e.g. "60#########" shows 12345678 as "6012345678", but DecimalFormat does not accept
         // the pattern, so let CellFormat handle it
-        if (hasLiteralDecimalFormatCannotShow(formatStr) || hasZeroBeforeOptionalDigit(formatStr)) {
+        if ((hasLiteralDecimalFormatCannotShow(formatStr) || hasZeroBeforeOptionalDigit(formatStr))
+                && !hasSectionCellFormatTakesAsDate(formatStr)) {
             try {
                 // a format CellFormat cannot make sense of, e.g. "#''0#0'1#10L16EE", fails when formatting,
                 // and falls back to the format that would be used without CellFormat
@@ -1156,8 +1157,9 @@ public class DataFormatter {
         boolean literalAfterDigit = false;
         boolean commaAfterDigit = false;
         boolean spaceGrouping = false;
-        // an apostrophe quotes text in a DecimalFormat, so such formats are left to it
-        final boolean hasApostrophe = formatStr.indexOf('\'') >= 0;
+        // an apostrophe quotes text in a DecimalFormat, so such formats are left to it,
+        // but '%' is what getFormat makes of an escaped percent sign
+        final boolean hasApostrophe = formatStr.replace("'%'", "").indexOf('\'') >= 0;
         for (int i = 0; i < formatStr.length(); i++) {
             char c = formatStr.charAt(i);
             switch (c) {
@@ -1181,7 +1183,7 @@ public class DataFormatter {
                     literalAfterDigit |= seenDigit;
                 }
                 case '-', '+', ' ', '(', ')', ':' -> {
-                    if (c == ' ' && seenDigit && isSpaceGrouping(formatStr, i, spaceGrouping)) {
+                    if (c == ' ' && seenDigit && !spaceGrouping && isSpaceGrouping(formatStr, i)) {
                         // createNumberFormat handles this
                         spaceGrouping = true;
                     } else if ((c != '-' && c != '+') || i == 0 || "Ee".indexOf(formatStr.charAt(i - 1)) < 0) {
@@ -1214,18 +1216,61 @@ public class DataFormatter {
     }
 
     /**
-     * Whether the space at the given index is taken as a grouping separator, as in {@code # ##0}: three
-     * digit placeholders follow it. A second space is one only if some of those are optional, so
-     * {@code # ### ##0} has grouping, but the spaces in {@code 000 000 000} are literal text.
+     * Whether the space at the given index is taken as a grouping separator, as in {@code # ##0}: exactly
+     * three digit placeholders follow it. Excel shows such a space as literal text, so 1234567 is
+     * {@code 1234 567}, but POI has always shown {@code 1 234 567}. This only applies to the first space in
+     * a section: DecimalFormat cannot show {@code # ### ##0}, where all the spaces are literal text.
      */
-    private static boolean isSpaceGrouping(String formatStr, int index, boolean afterGrouping) {
-        boolean optionalDigit = false;
+    private static boolean isSpaceGrouping(String formatStr, int index) {
         int end = index + 1;
         while (end < formatStr.length() && "0#?".indexOf(formatStr.charAt(end)) >= 0) {
-            optionalDigit |= formatStr.charAt(end) != '0';
             end++;
         }
-        return end - index == 4 && (optionalDigit || !afterGrouping);
+        return end - index == 4;
+    }
+
+    /**
+     * Whether CellFormat would take any section of the number format as a date, because of a date letter
+     * that is not quoted or escaped, e.g. {@code 000-0000 days}. Excel does not accept such formats, but
+     * other software can write them, and the number would be lost if it was shown as a date.
+     * As in CellFormat, a section with a {@code #} or {@code ?} placeholder is a number, unless there is
+     * a {@code d} or {@code y} before it.
+     */
+    private static boolean hasSectionCellFormatTakesAsDate(String formatStr) {
+        boolean isNumber = false;
+        boolean couldBeDate = false;
+        for (int i = 0; i < formatStr.length(); i++) {
+            char c = formatStr.charAt(i);
+            switch (c) {
+                case '"' -> {
+                    int end = formatStr.indexOf('"', i + 1);
+                    i = end < 0 ? formatStr.length() : end;
+                }
+                case '[' -> {
+                    int end = formatStr.indexOf(']', i + 1);
+                    i = end < 0 ? formatStr.length() : end;
+                }
+                case '\\', '_', '*' -> i++;
+                case ';' -> {
+                    if (couldBeDate && !isNumber) {
+                        return true;
+                    }
+                    isNumber = false;
+                    couldBeDate = false;
+                }
+                case '#', '?' -> isNumber = true;
+                case 'd', 'D', 'y', 'Y' -> {
+                    if (!isNumber) {
+                        return true;
+                    }
+                }
+                case 'h', 'H', 'm', 'M', 's', 'S' -> couldBeDate = true;
+                default -> {
+                    // other characters don't affect the result
+                }
+            }
+        }
+        return couldBeDate && !isNumber;
     }
 
     /**

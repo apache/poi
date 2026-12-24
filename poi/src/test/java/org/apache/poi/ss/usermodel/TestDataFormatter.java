@@ -51,6 +51,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -1085,7 +1087,6 @@ class TestDataFormatter {
         assertEquals("1 234 567", dfUS.formatRawCellContents(1234567, -1, "000 000;-000 000"));
         assertEquals("1 234 567 ", dfUS.formatRawCellContents(1234567, -1, "# ##0 ;-# ##0"));
         assertEquals("-1 234 567", dfUS.formatRawCellContents(-1234567, -1, "# ##0 ;-# ##0"));
-        assertEquals("-42.00", dfUS.formatRawCellContents(-42, -1, "# ### ##0.00").trim());
         assertEquals("1.23E03", dfUS.formatRawCellContents(1234.5, -1, "##0E-00"));
         assertEquals("1.23E+03", dfUS.formatRawCellContents(1234.5, -1, "0.00E+00"));
         assertEquals("(42) ", dfUS.formatRawCellContents(42, -1, "(0) "));
@@ -1095,6 +1096,61 @@ class TestDataFormatter {
             cell.setCellFormula("TEXT(20200131,\"0000-00-00\")");
             assertEquals("2020-01-31", wb.getCreationHelper().createFormulaEvaluator().evaluate(cell).getStringValue());
         }
+    }
+
+    /** The expected values were checked with the TEXT function of Excel for the web */
+    @Test
+    void testFormatWithUnquotedLiteralAgainstExcel() {
+        DataFormatter dfUS = new DataFormatter(Locale.US);
+        // the format, and how it shows 1234567, -42 and 1234.567
+        String[][] formats = {
+            {"000-000-0000", "000-123-4567", "-000-000-0042", "000-000-1235"},
+            {"(000) 000-0000", "(000) 123-4567", "-(000) 000-0042", "(000) 000-1235"},
+            {"000-00000-000", "000-01234-567", "-000-00000-042", "000-00001-235"},
+            {"###-####", "123-4567", "--42", "-1235"},
+            {"0+00", "12345+67", "-0+42", "12+35"},
+            {"0.0 - 0.0", "1234567.0 - 0.0", "-42.0 - 0.0", "1234.5 - 6.7"},
+            {"0 x 00", "12345 x 67", "-0 x 42", "12 x 35"},
+            {"0 000 000", "1 234 567", "-0 000 042", "0 001 235"},
+            {"000 000 000", "001 234 567", "-000 000 042", "000 001 235"},
+            {"# ,##0", "1234 ,567", "- ,42", "1 ,235"},
+            // Excel shows a space before the last value of these two, but DataFormatter trims the text
+            {"# ### ##0", "1 234 567", "-  42", "1 235"},
+            {"# #,##0.00", "1,23 4,567.00", "- 42.00", "1,234.57"},
+            // an escaped percent sign does not scale the value
+            {"000-000\\%", "1234-567%", "-000-042%", "001-235%"},
+        };
+        double[] values = {1234567, -42, 1234.567};
+        for (String[] format : formats) {
+            for (int i = 0; i < values.length; i++) {
+                assertEquals(format[i + 1], dfUS.formatRawCellContents(values[i], -1, format[0]),
+                        format[0] + " with " + values[i]);
+            }
+        }
+    }
+
+    /**
+     * Excel does not accept a number format with a date letter that is not quoted, but other software can
+     * write one: the number must not be shown as a date
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"0 m 00", "000-0000 m", "000-0000 days", "0 - 0 days", "0 (0 h)", "00-00 yd",
+            "0\\-00 m", "0\"-\"00 s", "0-00 m;(0-00 m)", "#-00;0-00 m"})
+    void testDateLetterInNumberFormatWithLiteral(String format) {
+        DataFormatter dfUS = new DataFormatter(Locale.US);
+        for (double value : new double[]{1234567, -1234567}) {
+            String text = dfUS.formatRawCellContents(value, -1, format);
+            assertEquals("1234567", text.replaceAll("[^0-9]", ""), format + " shows " + text);
+        }
+    }
+
+    /** A section with a # placeholder is always a number to CellFormat, so it can show the letters */
+    @Test
+    void testDateLetterInNumberFormatWithOptionalDigits() {
+        DataFormatter dfUS = new DataFormatter(Locale.US);
+        assertEquals("12345-67 m", dfUS.formatRawCellContents(1234567, -1, "#-00 m"));
+        assertEquals("12345-67 m", dfUS.formatRawCellContents(1234567, -1, "#\\-00 m"));
+        assertEquals("12345-67 m", dfUS.formatRawCellContents(1234567, -1, "0-00 \"m\""));
     }
 
     /**
