@@ -165,9 +165,9 @@ public final class HSSFRow implements Row, Comparable<HSSFRow> {
         if(cell == null) {
             throw new IllegalArgumentException("cell must not be null");
         }
-        removeCell((HSSFCell)cell, true);
+        removeCell((HSSFCell)cell);
     }
-    private void removeCell(HSSFCell cell, boolean alsoRemoveRecords) {
+    private void removeCell(HSSFCell cell) {
 
         int column=cell.getColumnIndex();
         if(column < 0) {
@@ -182,10 +182,8 @@ public final class HSSFRow implements Row, Comparable<HSSFRow> {
 
         cells[column]=null;
 
-        if(alsoRemoveRecords) {
-            CellValueRecordInterface cval = cell.getCellValueRecord();
-            sheet.getSheet().removeValueRecord(getRowNum(), cval);
-        }
+        CellValueRecordInterface cval = cell.getCellValueRecord();
+        sheet.getSheet().removeValueRecord(getRowNum(), cval);
         if (cell.getColumnIndex()+1 == row.getLastCol()) {
             row.setLastCol(calculateNewLastCellPlusOne(row.getLastCol()));
         }
@@ -201,7 +199,7 @@ public final class HSSFRow implements Row, Comparable<HSSFRow> {
     protected void removeAllCells() {
         for (HSSFCell cell : cells) {
             if (cell != null) {
-                removeCell(cell, true);
+                removeCell(cell);
             }
         }
         cells=new HSSFCell[INITIAL_CAPACITY];
@@ -301,10 +299,11 @@ public final class HSSFRow implements Row, Comparable<HSSFRow> {
         }
 
         // Move the cell to the new position
-        // (Don't remove the records though)
-        removeCell(cell, false);
+        // The value records are stored by column, so the record has to be removed and added again
+        removeCell(cell);
         cell.updateCellNum(newColumn);
         addCell(cell);
+        sheet.getSheet().addValueRecord(getRowNum(), cell.getCellValueRecord());
     }
 
     /**
@@ -732,26 +731,30 @@ public final class HSSFRow implements Row, Comparable<HSSFRow> {
     public void shiftCellsRight(int firstShiftColumnIndex, int lastShiftColumnIndex, int step) {
         RowShifter.validateShiftParameters(firstShiftColumnIndex, lastShiftColumnIndex, step);
 
-        if (lastShiftColumnIndex + step + 1 > cells.length) {
-            extend(lastShiftColumnIndex + step + 1);
+        if (step == 0) {
+            return;
         }
 
-        for (int columnIndex = lastShiftColumnIndex; columnIndex >= firstShiftColumnIndex; columnIndex--){ // process cells backwards, because of shifting
-            HSSFCell cell = getCell(columnIndex);
-            cells[columnIndex+step] = null;
-            if (cell != null) {
-                moveCell(cell, (short)(columnIndex+step));
-            }
-        }
-        for (int columnIndex = firstShiftColumnIndex; columnIndex <= firstShiftColumnIndex+step-1; columnIndex++) {
-            cells[columnIndex] = null;
+        // process cells backwards, because of shifting; there is nothing to move or overwrite beyond the end of the cells array
+        int firstTarget = firstShiftColumnIndex + step;
+        for (int target = Math.min(lastShiftColumnIndex, cells.length - 1) + step; target >= firstTarget; target--) {
+            shiftCell(target - step, target);
         }
     }
 
-    private void extend(int newLength) {
-        HSSFCell[] temp = cells.clone();
-        cells = new HSSFCell[newLength];
-        System.arraycopy(temp, 0, cells, 0, temp.length);
+    /**
+     * Moves the cell at the source column, if there is one, to the target column.
+     * A cell that is already at the target column is removed, even if there is no cell to move.
+     */
+    private void shiftCell(int source, int target) {
+        HSSFCell overwritten = retrieveCell(target);
+        if (overwritten != null) {
+            removeCell(overwritten);
+        }
+        HSSFCell cell = retrieveCell(source);
+        if (cell != null) {
+            moveCell(cell, (short) target);
+        }
     }
 
     /**
@@ -769,13 +772,7 @@ public final class HSSFRow implements Row, Comparable<HSSFRow> {
 
         int lastTarget = Math.min(lastShiftColumnIndex - step, cells.length - 1);
         for (int target = firstShiftColumnIndex - step; target <= lastTarget; target++) {
-            HSSFCell cell = retrieveCell(target + step);
-            if (cells[target] != null) {
-                removeCell(cells[target]);
-            }
-            if (cell != null) {
-                moveCell(cell, (short) target);
-            }
+            shiftCell(target + step, target);
         }
     }
 

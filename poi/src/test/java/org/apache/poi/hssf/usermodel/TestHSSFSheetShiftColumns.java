@@ -21,13 +21,19 @@ package org.apache.poi.hssf.usermodel;
 import org.apache.poi.hssf.HSSFITestDataProvider;
 import org.apache.poi.hssf.HSSFTestDataSamples;
 import org.apache.poi.ss.usermodel.BaseTestSheetShiftColumns;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.util.LocaleUtil;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.Random;
+import java.util.StringJoiner;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -98,6 +104,126 @@ class TestHSSFSheetShiftColumns extends BaseTestSheetShiftColumns {
                 assertAnchorColumns(5, 8, patriarchBack.getChildren().get(2).getAnchor());
             }
         }
+    }
+
+    @Test
+    void shiftRightThenLeftKeepsRecordsInSync() throws IOException {
+        try (HSSFWorkbook wb = createRow(3)) {
+            HSSFSheet sheet = wb.getSheetAt(0);
+            sheet.shiftColumns(1, 2, 1);
+            assertRow("A=v0 C=v1 D=v2", wb);
+            sheet.shiftColumns(3, 3, -1);
+            assertRow("A=v0 C=v2", wb);
+        }
+    }
+
+    @Test
+    void createCellInGapAfterShiftRight() throws IOException {
+        try (HSSFWorkbook wb = createRow(3)) {
+            HSSFSheet sheet = wb.getSheetAt(0);
+            sheet.shiftColumns(1, 2, 1);
+            sheet.getRow(0).createCell(1).setCellValue("new");
+            assertRow("A=v0 B=new C=v1 D=v2", wb);
+        }
+    }
+
+    @Test
+    void removeCellAfterShiftLeft() throws IOException {
+        try (HSSFWorkbook wb = createRow(5)) {
+            HSSFSheet sheet = wb.getSheetAt(0);
+            sheet.shiftColumns(1, 4, -1);
+            HSSFRow row = sheet.getRow(0);
+            row.removeCell(row.getCell(2));
+            assertRow("A=v1 B=v2 D=v4", wb);
+        }
+    }
+
+    @Test
+    void shiftMissingCellOverExistingCell() throws IOException {
+        try (HSSFWorkbook wb = createRow(4)) {
+            HSSFSheet sheet = wb.getSheetAt(0);
+            HSSFRow row = sheet.getRow(0);
+            row.removeCell(row.getCell(1));
+            // D1 is overwritten by the missing B1, C1 is neither moved nor overwritten
+            sheet.shiftColumns(1, 1, 2);
+            assertRow("A=v0 C=v2", wb);
+        }
+    }
+
+    @Test
+    void shiftByZeroColumns() throws IOException {
+        try (HSSFWorkbook wb = createRow(3)) {
+            HSSFSheet sheet = wb.getSheetAt(0);
+            sheet.shiftColumns(0, 2, 0);
+            sheet.getRow(0).shiftCellsRight(0, 2, 0);
+            sheet.getRow(0).shiftCellsLeft(0, 2, 0);
+            assertRow("A=v0 B=v1 C=v2", wb);
+        }
+    }
+
+    /**
+     * Compares sequences of shifts with a simple model, in memory and after saving.
+     */
+    @Test
+    void randomShifts() throws IOException {
+        Random random = new Random(62030);
+        for (int i = 0; i < 200; i++) {
+            try (HSSFWorkbook wb = createRow(8)) {
+                TreeMap<Integer, String> model = new TreeMap<>();
+                for (int c = 0; c < 8; c++) {
+                    model.put(c, "v" + c);
+                }
+                StringBuilder steps = new StringBuilder();
+                for (int j = 0; j < 4; j++) {
+                    int start = random.nextInt(12);
+                    int end = start + random.nextInt(6);
+                    int n = random.nextInt(start + 7) - start;
+                    steps.append(start).append('-').append(end).append(" by ").append(n).append("; ");
+                    TreeMap<Integer, String> shifted = new TreeMap<>();
+                    model.forEach((c, v) -> {
+                        if (c >= start && c <= end) {
+                            shifted.put(c + n, v);
+                        } else if (c - n < start || c - n > end) {
+                            shifted.put(c, v);
+                        }
+                    });
+                    model = shifted;
+                    wb.getSheetAt(0).shiftColumns(start, end, n);
+                }
+                String expected = model.entrySet().stream()
+                    .map(e -> CellReference.convertNumToColString(e.getKey()) + "=" + e.getValue())
+                    .collect(Collectors.joining(" "));
+                assertRow(expected, wb, steps.toString());
+            }
+        }
+    }
+
+    private static HSSFWorkbook createRow(int cells) {
+        HSSFWorkbook wb = new HSSFWorkbook();
+        Row row = wb.createSheet().createRow(0);
+        for (int c = 0; c < cells; c++) {
+            row.createCell(c).setCellValue("v" + c);
+        }
+        return wb;
+    }
+
+    private static void assertRow(String expected, HSSFWorkbook wb) throws IOException {
+        assertRow(expected, wb, "");
+    }
+
+    private static void assertRow(String expected, HSSFWorkbook wb, String message) throws IOException {
+        assertEquals(expected, describeRow(wb), message + "in memory");
+        try (HSSFWorkbook wbBack = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+            assertEquals(expected, describeRow(wbBack), message + "after saving");
+        }
+    }
+
+    private static String describeRow(HSSFWorkbook wb) {
+        StringJoiner joiner = new StringJoiner(" ");
+        for (Cell cell : wb.getSheetAt(0).getRow(0)) {
+            joiner.add(CellReference.convertNumToColString(cell.getColumnIndex()) + "=" + cell.getStringCellValue());
+        }
+        return joiner.toString();
     }
 
     private static void assertAnchorColumns(int col1, int col2, HSSFAnchor anchor) {

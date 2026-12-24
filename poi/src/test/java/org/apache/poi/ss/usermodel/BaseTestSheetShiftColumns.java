@@ -348,6 +348,42 @@ public abstract class BaseTestSheetShiftColumns {
         wb.close();
     }
 
+    @Test
+    void shiftByZeroKeepsMergedRegion() throws IOException {
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = wb.createSheet();
+            sheet.createRow(0).createCell(0).setCellValue("x");
+            sheet.addMergedRegion(CellRangeAddress.valueOf("B1:C1"));
+            sheet.shiftColumns(1, 3, 0);
+            assertEquals(1, sheet.getNumMergedRegions());
+            assertEquals("B1:C1", sheet.getMergedRegion(0).formatAsString());
+        }
+    }
+
+    @Test
+    void shiftLeftKeepsMergedRegionNextToTarget() throws IOException {
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = wb.createSheet();
+            sheet.createRow(0).createCell(0).setCellValue("x");
+            sheet.addMergedRegion(CellRangeAddress.valueOf("C1:D1"));
+            sheet.shiftColumns(5, 6, -5);
+            assertEquals(1, sheet.getNumMergedRegions());
+            assertEquals("C1:D1", sheet.getMergedRegion(0).formatAsString());
+        }
+    }
+
+    @Test
+    void shiftRightKeepsMergedRegionNextToTarget() throws IOException {
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = wb.createSheet();
+            sheet.createRow(0).createCell(0).setCellValue("x");
+            sheet.addMergedRegion(CellRangeAddress.valueOf("C1:D1"));
+            sheet.shiftColumns(0, 1, 4);
+            assertEquals(1, sheet.getNumMergedRegions());
+            assertEquals("C1:D1", sheet.getMergedRegion(0).formatAsString());
+        }
+    }
+
     protected abstract Workbook openWorkbook(String spreadsheetFileName) throws IOException;
     protected abstract Workbook getReadBackWorkbook(Workbook wb) throws IOException;
 
