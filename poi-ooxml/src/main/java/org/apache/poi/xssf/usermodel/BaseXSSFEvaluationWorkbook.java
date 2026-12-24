@@ -423,6 +423,11 @@ public abstract class BaseXSSFEvaluationWorkbook implements FormulaRenderingWork
         return SpreadsheetVersion.EXCEL2007;
     }
 
+    @Override
+    public boolean isDate1904() {
+        return _uBook.isDate1904();
+    }
+
     private static final class Name implements EvaluationName {
 
         private final XSSFName _nameRecord;

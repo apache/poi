@@ -308,6 +308,11 @@ public final class HSSFEvaluationWorkbook implements FormulaRenderingWorkbook, E
         return SpreadsheetVersion.EXCEL97;
     }
 
+    @Override
+    public boolean isDate1904() {
+        return _iBook.isUsing1904DateWindowing();
+    }
+
     /**
       * @throws IllegalStateException data tables are not supported in Excel 97-2003 format
       */

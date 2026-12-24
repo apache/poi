@@ -97,6 +97,17 @@ public interface EvaluationWorkbook {
     SpreadsheetVersion getSpreadsheetVersion();
 
     /**
+     * Whether the workbook uses the 1904 date system, in which the serial number of a date
+     * counts the days since 1904-01-01.
+     *
+     * @return {@code true} for the 1904 date system, {@code false} for the 1900 date system
+     * @since 6.1.0
+     */
+    default boolean isDate1904() {
+        return false;
+    }
+
+    /**
      * Propagated from {@link WorkbookEvaluator#clearAllCachedResultValues()} to clear locally cached data.
      * Implementations must call the same method on all referenced {@link EvaluationSheet} instances, as well as clearing local caches.
      * @see WorkbookEvaluator#clearAllCachedResultValues()

@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorkbook;
 
 public final class TestXSSFFormulaEvaluation extends BaseTestFormulaEvaluator {
 
@@ -502,6 +503,29 @@ public final class TestXSSFFormulaEvaluation extends BaseTestFormulaEvaluator {
             CellValue result = evaluator.evaluate(cell);
             assertEquals(0.0, result.getNumberValue(), 0.0,
                     "SUMPRODUCT(--(B5:B20)) should evaluate to 0 when B5:B20 are all empty");
+        }
+    }
+
+    @Test
+    void testTextInDate1904Workbook() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            CTWorkbook ctWorkbook = wb.getCTWorkbook();
+            (ctWorkbook.isSetWorkbookPr() ? ctWorkbook.getWorkbookPr() : ctWorkbook.addNewWorkbookPr())
+                    .setDate1904(true);
+            Row row = wb.createSheet().createRow(0);
+            // 2013-01-01 in the 1904 date system
+            row.createCell(0).setCellValue(39813);
+            Cell text = row.createCell(1);
+            text.setCellFormula("TEXT(A1,\"yyyy-mm-dd\")");
+            Cell fromText = row.createCell(2);
+            fromText.setCellFormula("TEXT(\"2013-01-01\",\"yyyy-mm-dd\")&\" \"&TEXT(\"2013-01-01\",\"0\")");
+            FormulaEvaluator evaluator = wb.getCreationHelper().createFormulaEvaluator();
+            assertEquals("2013-01-01", evaluator.evaluate(text).getStringValue());
+            assertEquals("2013-01-01 39813", evaluator.evaluate(fromText).getStringValue());
+
+            ctWorkbook.getWorkbookPr().setDate1904(false);
+            evaluator.clearAllCachedResultValues();
+            assertEquals("2008-12-31", evaluator.evaluate(text).getStringValue());
         }
     }
 }
