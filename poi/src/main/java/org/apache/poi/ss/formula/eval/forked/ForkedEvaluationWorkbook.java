@@ -160,6 +160,11 @@ final class ForkedEvaluationWorkbook implements EvaluationWorkbook {
         return _masterBook.getSpreadsheetVersion();
     }
 
+    @Override
+    public boolean isDate1904() {
+        return _masterBook.isDate1904();
+    }
+
     /* (non-Javadoc)
      * leave the map alone, if it needs resetting, reusing this class is probably a bad idea.
      * @see org.apache.poi.ss.formula.EvaluationSheet#clearAllCachedResultValues()

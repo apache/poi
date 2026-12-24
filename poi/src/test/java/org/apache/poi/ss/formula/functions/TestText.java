@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.text.DateFormatSymbols;
 import java.text.DecimalFormatSymbols;
 import java.text.SimpleDateFormat;
@@ -29,12 +30,15 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.TimeZone;
 
+import org.apache.poi.hssf.HSSFTestDataSamples;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.util.LocaleUtil;
 import org.junit.jupiter.api.Test;
@@ -308,5 +312,33 @@ final class TestText {
 
         assertInstanceOf(ErrorEval.class, result, () -> "Expected ErrorEval got " + result.getClass().getSimpleName());
         assertEquals(expectedResult, result);
+    }
+
+    @Test
+    void testDate1904() throws IOException {
+        // A1 holds 2000-01-01 in both workbooks, with a different serial number
+        try (HSSFWorkbook wb = HSSFTestDataSamples.openSampleWorkbook("1900DateWindowing.xls")) {
+            assertEquals(36526, wb.getSheetAt(0).getRow(0).getCell(0).getNumericCellValue());
+            assertEquals("2000-01-01", evaluate(wb, "TEXT(A1,\"yyyy-mm-dd\")"));
+        }
+        try (HSSFWorkbook wb = HSSFTestDataSamples.openSampleWorkbook("1904DateWindowing.xls")) {
+            assertEquals(35064, wb.getSheetAt(0).getRow(0).getCell(0).getNumericCellValue());
+            assertEquals("2000-01-01", evaluate(wb, "TEXT(A1,\"yyyy-mm-dd\")"));
+            assertEquals("2000-01-02 12:00", evaluate(wb, "TEXT(A1+1.5,\"yyyy-mm-dd hh:mm\")"));
+            // a number format is not affected
+            assertEquals("35064.00", evaluate(wb, "TEXT(A1,\"0.00\")"));
+            // text is read as a date of the workbook's date system
+            assertEquals("2000-01-01", evaluate(wb, "TEXT(\"2000-01-01\",\"yyyy-mm-dd\")"));
+            assertEquals("35064", evaluate(wb, "TEXT(\"2000-01-01\",\"0\")"));
+            assertEquals("12:30", evaluate(wb, "TEXT(\"12:30\",\"hh:mm\")"));
+            // array evaluation
+            assertEquals("2000-01-01", evaluate(wb, "INDEX(TEXT(A1:A1,\"yyyy-mm-dd\"),1)"));
+        }
+    }
+
+    private static String evaluate(HSSFWorkbook wb, String formula) {
+        Cell cell = wb.getSheetAt(0).getRow(0).createCell(5);
+        cell.setCellFormula(formula);
+        return wb.getCreationHelper().createFormulaEvaluator().evaluate(cell).getStringValue();
     }
 }

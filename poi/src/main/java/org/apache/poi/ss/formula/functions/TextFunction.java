@@ -22,6 +22,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
+import org.apache.poi.ss.formula.EvaluationWorkbook;
+import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
@@ -358,10 +360,32 @@ public abstract class TextFunction implements Function {
      *
      * <b>Syntax</b>:<br> <b>TEXT</b>(<b>value</b>, <b>format_text</b>)<br>
      */
-    public static final Function TEXT = new Fixed2ArgFunction() {
+    public static final Function TEXT = new Text();
+
+    private static final class Text extends Fixed2ArgFunction implements FreeRefFunction {
+        /** how much less the serial number of a date is in the 1904 date system */
+        private static final int DAYS_1900_TO_1904 = 1462;
 
         @Override
         public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0, ValueEval arg1) {
+            return evaluate(srcRowIndex, srcColumnIndex, arg0, arg1, false);
+        }
+
+        /**
+         * Formats dates in the date system of the workbook that is being evaluated.
+         */
+        @Override
+        public ValueEval evaluate(ValueEval[] args, OperationEvaluationContext ec) {
+            if (args.length != 2) {
+                return ErrorEval.VALUE_INVALID;
+            }
+            EvaluationWorkbook workbook = ec.getWorkbook();
+            return evaluate(ec.getRowIndex(), ec.getColumnIndex(), args[0], args[1],
+                    workbook != null && workbook.isDate1904());
+        }
+
+        private ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0, ValueEval arg1,
+                boolean date1904) {
             ValueEval valueEval;
 
             try {
@@ -370,6 +394,7 @@ public abstract class TextFunction implements Function {
                 try {
                     Double valueDouble = null;
                     String evaluated = null;
+                    boolean use1904Windowing = date1904;
 
                     if (valueVe == BlankEval.instance || valueVe == MissingArgEval.instance) {
                         valueDouble = 0.0;
@@ -385,11 +410,20 @@ public abstract class TextFunction implements Function {
                                 valueDouble = OperandResolver.parseDateTime(evaluated);
                             } catch (Exception ignored) {
                             }
+                            if (valueDouble != null && date1904) {
+                                // the text was read as a date of the 1900 date system
+                                if (valueDouble >= DAYS_1900_TO_1904) {
+                                    valueDouble -= DAYS_1900_TO_1904;
+                                } else if (valueDouble >= 1) {
+                                    // a date that the 1904 date system does not have
+                                    use1904Windowing = false;
+                                }
+                            }
                         }
                     }
                     if (valueDouble != null) {
                         String format = formatPatternValueEval2String(formatVe);
-                        evaluated = formatter.formatRawCellContents(valueDouble, -1, format);
+                        evaluated = formatter.formatRawCellContents(valueDouble, -1, format, use1904Windowing);
                     }
 
                     valueEval = new StringEval(evaluated);
@@ -418,7 +452,7 @@ public abstract class TextFunction implements Function {
 
             return format;
         }
-    };
+    }
 
     /**
      * Folds the case of each character on its own, so that positions stay the same: the upper case of a string

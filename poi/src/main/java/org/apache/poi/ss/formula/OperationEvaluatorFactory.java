@@ -36,6 +36,7 @@ import org.apache.poi.ss.formula.functions.FreeRefFunction;
 import org.apache.poi.ss.formula.functions.Function;
 import org.apache.poi.ss.formula.functions.Indirect;
 import org.apache.poi.ss.formula.functions.Offset;
+import org.apache.poi.ss.formula.functions.TextFunction;
 import org.apache.poi.ss.formula.ptg.AbstractFunctionPtg;
 import org.apache.poi.ss.formula.ptg.AddPtg;
 import org.apache.poi.ss.formula.ptg.ConcatPtg;
@@ -140,8 +141,9 @@ final class OperationEvaluatorFactory {
 
             if (ptg instanceof AbstractFunctionPtg fptg) {
                 Function function = result;
-                ValueEval eval = ArrayEvaluator.evaluateFunction(fptg, args, ec,
-                        values -> function.evaluate(values, ec.getRowIndex(), ec.getColumnIndex()));
+                ValueEval eval = ArrayEvaluator.evaluateFunction(fptg, args, ec, function == TextFunction.TEXT
+                        ? values -> ((FreeRefFunction) function).evaluate(values, ec)
+                        : values -> function.evaluate(values, ec.getRowIndex(), ec.getColumnIndex()));
                 if (eval != null) {
                     return eval;
                 }
@@ -150,6 +152,10 @@ final class OperationEvaluatorFactory {
             if (result instanceof Offset offset) {
                 // OFFSET needs the workbook, to know how large a sheet is
                 return offset.evaluate(args, ec);
+            }
+            if (result == TextFunction.TEXT) {
+                // TEXT needs the workbook, to know its date system
+                return ((FreeRefFunction) result).evaluate(args, ec);
             }
 
             return  result.evaluate(args, ec.getRowIndex(), ec.getColumnIndex());
