@@ -366,6 +366,12 @@ final class TestNumericFunction {
         assertDouble(fe, cell, "COMBIN(8,2)", 28.0, 0);
         assertDouble(fe, cell, "COMBIN(8.9,2.9)", 28.0, 0);
         assertDouble(fe, cell, "COMBIN(0,0)", 1.0, 0);
+        // the product of the numbers from k + 1 to n is too large for a double, but the result is not
+        assertDouble(fe, cell, "COMBIN(286,140)/5.504480302198117E84", 1.0, 1e-12);
+        assertDouble(fe, cell, "COMBIN(1000,829)/1.5880893474845774E197", 1.0, 1e-12);
+        assertDouble(fe, cell, "COMBIN(1029,514)/1.429820686498904E308", 1.0, 1e-12);
+        assertError(fe, cell, "COMBIN(1030,515)", FormulaError.NUM);
+        assertError(fe, cell, "COMBIN(2000000000,1000000000)", FormulaError.NUM);
         assertError(fe, cell, "COMBIN(-1,2)", FormulaError.NUM);
         assertError(fe, cell, "COMBIN(8,-2)", FormulaError.NUM);
         assertError(fe, cell, "COMBIN(2,8)", FormulaError.NUM);

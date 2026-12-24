@@ -199,6 +199,7 @@ final class TestEngineeringFunctions {
             () -> number("COMBINA(4,3)", 20),
             () -> number("COMBINA(10,3)", 220),
             () -> number("COMBINA(2,3)", 4),
+            () -> number("COMBINA(516,514)/1.429820686498904E308", 1),
             () -> number("ACOT(2)", 0.463647609000806),
             () -> number("ACOT(-2)", 2.67794504458899),
             () -> number("ACOTH(6)", 0.168236118310606),
