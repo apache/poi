@@ -360,7 +360,8 @@ public class ExcelExtractor implements POIOLE2TextExtractor, org.apache.poi.ss.e
                                             double nVal = cell.getNumericCellValue();
                                             short df = style.getDataFormat();
                                             String dfs = style.getDataFormatString();
-                                            text.append(_formatter.formatRawCellContents(nVal, df, dfs));
+                                            text.append(_formatter.formatRawCellContents(nVal, df, dfs,
+                                                    _wb.getInternalWorkbook().isUsing1904DateWindowing()));
                                             break;
                                         case BOOLEAN:
                                             text.append(cell.getBooleanCellValue());
