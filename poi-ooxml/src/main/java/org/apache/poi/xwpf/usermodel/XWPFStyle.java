@@ -17,6 +17,8 @@
 
 package org.apache.poi.xwpf.usermodel;
 
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPPr;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTRPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTStyle;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STStyleType;
 
@@ -117,6 +119,35 @@ public class XWPFStyle {
             return ctStyle.getNext().getVal();
         else
             return null;
+    }
+
+    /**
+     * Gets the run properties that this style gives: its own, those of the styles it is based
+     * on where it has not its own, and those of the document defaults where none of them has.
+     * The styles it is based on and the document defaults are only known if this style was
+     * made with its {@link XWPFStyles}, as the styles of a document are.
+     *
+     * @return the run properties, as a new object that is not part of the document: changes
+     *         to it change nothing
+     * @see XWPFRun#getEffectiveRunProperties()
+     * @since 6.1.0
+     */
+    public CTRPr getEffectiveRunProperties() {
+        return XWPFStyleResolver.runProperties(this);
+    }
+
+    /**
+     * Gets the paragraph properties that this style gives: its own, those of the styles it is
+     * based on where it has not its own, and those of the document defaults where none of
+     * them has.
+     *
+     * @return the paragraph properties, as a new object that is not part of the document:
+     *         changes to it change nothing
+     * @see XWPFParagraph#getEffectiveParagraphProperties()
+     * @since 6.1.0
+     */
+    public CTPPr getEffectiveParagraphProperties() {
+        return XWPFStyleResolver.paragraphProperties(this);
     }
 
     public String getName() {

@@ -1943,6 +1943,189 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
     }
 
     /**
+     * Gets the run properties that apply to this run: its own, and where it has not its own,
+     * those of its character style, of the style of its paragraph, of the style of the table
+     * it is in, and of the document defaults, in that order. A style has the properties of
+     * the styles it is based on, and a paragraph that names no style has the default
+     * paragraph style.
+     * <p>
+     * Properties that are toggles, such as bold and italic, are not replaced from style to
+     * style but combined: bold text of a character style in a paragraph whose style is bold
+     * is not bold (ECMA-376 Part 1, 17.7.3).
+     * <p>
+     * Not taken into account are the conditional formats of a table style (first row, banded
+     * rows and so on). Fonts and colours that refer to the theme are left as they are:
+     * {@link #getEffectiveFontFamily(FontCharRange)} gives the font of the theme.
+     * <p>
+     * This is the order of ECMA-376 (Part 1, 17.7.2). For text in a table that has a style,
+     * Word can show something else: Word for the web lets a size, colour or font of the
+     * document defaults count more than that of the table style, and [MS-DOCX] describes an
+     * exception for the font size of a table style in documents of older versions of Word.
+     * Neither is taken into account here.
+     * <p>
+     * The properties are worked out at each call, so where several are needed, it is cheaper
+     * to call this once than to call several of the methods for a single property.
+     *
+     * @return the run properties, as a new object that is not part of the document: changes
+     *         to it change nothing. Its elements are not in the order of the schema.
+     * @see XWPFParagraph#getEffectiveParagraphProperties()
+     * @since 6.1.0
+     */
+    public CTRPr getEffectiveRunProperties() {
+        return XWPFStyleResolver.runProperties(this);
+    }
+
+    /**
+     * @return a run that is not part of the document, with the properties that apply to this
+     *         run as its own
+     */
+    private XWPFRun effective() {
+        CTR ctr = CTR.Factory.newInstance();
+        ctr.setRPr(getEffectiveRunProperties());
+        return new XWPFRun(ctr, parent);
+    }
+
+    /**
+     * Whether the text of this run is bold, whether that is set on the run or comes from a
+     * style or the document defaults.
+     *
+     * @return {@code true} if characters that are not of a complex script are bold
+     * @see #isBold()
+     * @see #getEffectiveRunProperties()
+     * @since 6.1.0
+     */
+    public boolean isEffectiveBold() {
+        return effective().isBold();
+    }
+
+    /**
+     * Whether the text of this run is italic, whether that is set on the run or comes from a
+     * style or the document defaults.
+     *
+     * @return {@code true} if characters that are not of a complex script are italic
+     * @see #isItalic()
+     * @see #getEffectiveRunProperties()
+     * @since 6.1.0
+     */
+    public boolean isEffectiveItalic() {
+        return effective().isItalic();
+    }
+
+    /**
+     * Whether the text of this run is struck through with a single line, whether that is set
+     * on the run or comes from a style or the document defaults.
+     *
+     * @see #isStrikeThrough()
+     * @see #getEffectiveRunProperties()
+     * @since 6.1.0
+     */
+    public boolean isEffectiveStrikeThrough() {
+        return effective().isStrikeThrough();
+    }
+
+    /**
+     * Gets the underline of the text of this run, whether it is set on the run or comes from
+     * a style or the document defaults.
+     *
+     * @return the underline, {@link UnderlinePatterns#NONE} if none is set anywhere
+     * @see #getUnderline()
+     * @see #getEffectiveRunProperties()
+     * @since 6.1.0
+     */
+    public UnderlinePatterns getEffectiveUnderline() {
+        return effective().getUnderline();
+    }
+
+    /**
+     * Gets the colour of the text of this run, whether it is set on the run or comes from a
+     * style or the document defaults.
+     *
+     * @return the colour as {@link #getColor()} gives it, usually six hexadecimal digits or
+     *         {@code auto}; {@code null} if none is set anywhere
+     * @see #getEffectiveRunProperties()
+     * @since 6.1.0
+     */
+    public String getEffectiveColor() {
+        return effective().getColor();
+    }
+
+    /**
+     * Gets the size of the font of this run, whether it is set on the run or comes from a
+     * style or the document defaults.
+     *
+     * @return the size in points; 10 if none is set anywhere, which is the size that the
+     *         format gives text without one
+     * @see #getFontSizeAsDouble()
+     * @see #getEffectiveRunProperties()
+     * @since 6.1.0
+     */
+    public Double getEffectiveFontSizeAsDouble() {
+        Double size = effective().getFontSizeAsDouble();
+        return size == null ? Double.valueOf(10) : size;
+    }
+
+    /**
+     * Gets the font of this run for characters in the ASCII range, whether it is set on the
+     * run or comes from a style, the document defaults or the theme.
+     *
+     * @return the name of the font, {@code null} if none is set anywhere
+     * @see #getEffectiveFontFamily(FontCharRange)
+     * @since 6.1.0
+     */
+    public String getEffectiveFontFamily() {
+        return getEffectiveFontFamily(null);
+    }
+
+    /**
+     * Gets the font of this run for a range of characters, whether it is set on the run or
+     * comes from a style, the document defaults or the theme. Where the font is one of the
+     * theme, as it is for the body text and the headings of the documents that Word makes,
+     * this is the font that the theme of the document has for it.
+     *
+     * @param fcr the range of characters, {@code null} for the ASCII range
+     * @return the name of the font; {@code null} if none is set anywhere, or if it is a font
+     *         of the theme that the theme does not name, as is common for East Asian and
+     *         complex script text, where the application chooses one for the language
+     * @see #getFontFamily(FontCharRange)
+     * @see #getEffectiveRunProperties()
+     * @since 6.1.0
+     */
+    public String getEffectiveFontFamily(FontCharRange fcr) {
+        CTRPr pr = getEffectiveRunProperties();
+        if (pr.sizeOfRFontsArray() == 0) {
+            return null;
+        }
+        CTFonts fonts = pr.getRFontsArray(0);
+        STTheme.Enum themeFont;
+        String font;
+        switch (fcr == null ? FontCharRange.ascii : fcr) {
+            case cs -> {
+                themeFont = fonts.getCstheme();
+                font = fonts.getCs();
+            }
+            case eastAsia -> {
+                themeFont = fonts.getEastAsiaTheme();
+                font = fonts.getEastAsia();
+            }
+            case hAnsi -> {
+                themeFont = fonts.getHAnsiTheme();
+                font = fonts.getHAnsi();
+            }
+            default -> {
+                themeFont = fonts.getAsciiTheme();
+                font = fonts.getAscii();
+            }
+        }
+        // a font of the theme is used in place of the one that is named
+        if (themeFont == null) {
+            return font;
+        }
+        XWPFDocument doc = getDocument();
+        XWPFTheme theme = doc == null ? null : doc.getTheme();
+        return theme == null ? font : theme.getFont(themeFont, doc.getSettings());
+    }
+
+    /**
      * Get the run properties for the run.
      *
      * @param create If true, create the properties, if false, do not.
