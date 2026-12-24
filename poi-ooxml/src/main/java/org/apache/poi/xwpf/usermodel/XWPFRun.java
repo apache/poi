@@ -1957,6 +1957,12 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
      * rows and so on). Fonts and colours that refer to the theme are left as they are:
      * {@link #getEffectiveFontFamily(FontCharRange)} gives the font of the theme.
      * <p>
+     * This is the order of ECMA-376 (Part 1, 17.7.2). For text in a table that has a style,
+     * Word can show something else: Word for the web lets a size, colour or font of the
+     * document defaults count more than that of the table style, and [MS-DOCX] describes an
+     * exception for the font size of a table style in documents of older versions of Word.
+     * Neither is taken into account here.
+     * <p>
      * The properties are worked out at each call, so where several are needed, it is cheaper
      * to call this once than to call several of the methods for a single property.
      *
