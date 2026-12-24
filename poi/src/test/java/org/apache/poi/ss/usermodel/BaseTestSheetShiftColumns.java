@@ -164,6 +164,24 @@ public abstract class BaseTestSheetShiftColumns {
     }
 
     @Test
+    void testShiftLeftFromBeyondEndOfRow() throws IOException {
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = wb.createSheet();
+            Row row = sheet.createRow(0);
+            row.createCell(0).setCellValue("keep");
+            row.createCell(1).setCellValue("overwrite");
+
+            sheet.shiftColumns(6, 8, -5);
+            assertNull(row.getCell(1));
+            try (Workbook read = getReadBackWorkbook(wb)) {
+                Row saved = read.getSheetAt(0).getRow(0);
+                assertEquals("keep", saved.getCell(0).getStringCellValue());
+                assertNull(saved.getCell(1));
+            }
+        }
+    }
+
+    @Test
     protected void testShiftHyperlinks() throws IOException {
         Workbook wb = _testDataProvider.createWorkbook();
         Sheet sheet = wb.createSheet("test");

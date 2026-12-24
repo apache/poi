@@ -763,18 +763,19 @@ public final class HSSFRow implements Row, Comparable<HSSFRow> {
     @Override
     public void shiftCellsLeft(int firstShiftColumnIndex, int lastShiftColumnIndex, int step) {
         RowShifter.validateShiftLeftParameters(firstShiftColumnIndex, lastShiftColumnIndex, step);
-
-        for (int columnIndex = firstShiftColumnIndex; columnIndex <= lastShiftColumnIndex; columnIndex++){
-            HSSFCell cell = getCell(columnIndex);
-            if(cell != null){
-                cells[columnIndex-step] = null;
-                moveCell(cell, (short)(columnIndex-step));
-            } else {
-                cells[columnIndex-step] = null;
-            }
+        if (step == 0) {
+            return;
         }
-        for (int columnIndex = lastShiftColumnIndex-step+1; columnIndex <= lastShiftColumnIndex; columnIndex++) {
-            cells[columnIndex] = null;
+
+        int lastTarget = Math.min(lastShiftColumnIndex - step, cells.length - 1);
+        for (int target = firstShiftColumnIndex - step; target <= lastTarget; target++) {
+            HSSFCell cell = retrieveCell(target + step);
+            if (cells[target] != null) {
+                removeCell(cells[target]);
+            }
+            if (cell != null) {
+                moveCell(cell, (short) target);
+            }
         }
     }
 

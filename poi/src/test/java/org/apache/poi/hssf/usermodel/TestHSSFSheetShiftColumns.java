@@ -49,38 +49,9 @@ class TestHSSFSheetShiftColumns extends BaseTestSheetShiftColumns {
 
     @Override
     @Disabled("see <https://bz.apache.org/bugzilla/show_bug.cgi?id=62030>")
-    protected void shiftMergedColumnsToMergedColumnsLeft() {
-        // This override is used only in order to test failing for HSSF. Please remove method after code is fixed on hssf,
-        // so that original method from BaseTestSheetShiftColumns can be executed.
-    }
-
-    @Override
-    @Disabled("see <https://bz.apache.org/bugzilla/show_bug.cgi?id=62030>")
-    protected void shiftMergedColumnsToMergedColumnsRight() {
-        // This override is used only in order to test failing for HSSF. Please remove method after code is fixed on hssf,
-        // so that original method from BaseTestSheetShiftColumns can be executed.
-    }
-
-    @Override
-    @Disabled("see <https://bz.apache.org/bugzilla/show_bug.cgi?id=62030>")
-    protected void testBug54524() {
-        // This override is used only in order to test failing for HSSF. Please remove method after code is fixed on hssf,
-        // so that original method from BaseTestSheetShiftColumns can be executed.
-    }
-
-    @Override
-    @Disabled("see <https://bz.apache.org/bugzilla/show_bug.cgi?id=62030>")
     protected void testCommentsShifting() {
         // This override is used only in order to test failing for HSSF. Please remove method after code is fixed on hssf,
         // so that original method from BaseTestSheetShiftColumns can be executed.
-    }
-
-    @Override
-    @Disabled("see <https://bz.apache.org/bugzilla/show_bug.cgi?id=62030>")
-    protected void testShiftWithMergedRegions() {
-        // This override is used only in order to test failing for HSSF. Please remove method after code is fixed on hssf,
-        // so that original method from BaseTestSheetShiftColumns can be executed.
-        // After removing, you can re-add 'final' keyword to specification of original method.
     }
 
     @Override
