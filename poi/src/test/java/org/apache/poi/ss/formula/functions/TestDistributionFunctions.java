@@ -148,6 +148,35 @@ final class TestDistributionFunctions {
         exact("GAMMALN.PRECISE(0.1)", 2.252712651734206);
     }
 
+    /** the expected values are the ones of Excel, which shows 15 digits */
+    @Test
+    void testGammaLargeArguments() {
+        exact("GAMMA(139.5)", 8.14861879182775E237);
+        exact("GAMMA(141.5)", 1.59710891165126E242);
+        exact("GAMMA(142.5)", 2.25990910998653E244);
+        exact("GAMMA(150.5)", 4.66107262709738E261);
+        exact("GAMMA(171)", 7.25741561530800E306);
+        exact("GAMMA(171.6)", 1.58589690966725E308);
+        exact("GAMMA(171.62)", 1.75768267899780E308);
+        exact("GAMMA(171.6243)", 1.79698185749571E308);
+        error(FormulaError.NUM, "GAMMA(171.6244)", "GAMMA(171.7)", "GAMMA(172)", "GAMMA(1E300)");
+
+        exact("GAMMA(-141.5)", 1.39014115200788E-244);
+        exact("GAMMA(-142.5)", -9.75537650531849E-247);
+        exact("GAMMA(-145.3)", 1.08271678865157E-252);
+        exact("GAMMA(-150.5)", -4.47844765815064E-264);
+        exact("GAMMA(-160.5)", -5.25554644700783E-286);
+        exact("GAMMA(-165.2)", 3.54655309739070E-296);
+        exact("GAMMA(-170.5)", -3.31273952153861E-308);
+        exact("GAMMA(-170.99)", -8.48468759891065E-308);
+        // too close to zero for Excel, which has no subnormal numbers
+        check("GAMMA(-170.6)", 0, 0);
+        check("GAMMA(-171.2)", 0, 0);
+        check("GAMMA(-171.5)", 0, 0);
+        check("GAMMA(-180.5)", 0, 0);
+        error(FormulaError.NUM, "GAMMA(-141)", "GAMMA(-171)", "GAMMA(-200)");
+    }
+
     @Test
     void testInverses() {
         for (String p : new String[]{"1E-50", "0.001", "0.3", "0.5", "0.8", "0.9999"}) {

@@ -215,7 +215,7 @@ public final class DistributionFunctions {
     public static final StatisticalFunction GAMMA = function(1, 1, args -> {
         double x = args.number(0);
         check(x > 0 || x != Math.floor(x));
-        return Gamma.gamma(x);
+        return gamma(x);
     });
     public static final StatisticalFunction GAMMALN = function(1, 1, args -> Gamma.logGamma(args.positive(0)));
     public static final StatisticalFunction GAMMA_DIST = function(4, 4, args -> {
@@ -325,6 +325,34 @@ public final class DistributionFunctions {
         return args.bool(3) ? -Math.expm1(-power)
                 : shape / scale * Math.pow(x / scale, shape - 1) * Math.exp(-power);
     });
+
+    /**
+     * commons-math already returns infinity for arguments from about 142, and so 0 for arguments below about -142.
+     * Excel has results up to 171.6243, and down to -170.99.
+     */
+    private static double gamma(double x) {
+        if (x >= 172) {
+            return Double.POSITIVE_INFINITY;
+        }
+        if (x < -140) {
+            // gamma(x) = -pi / (x * sin(pi * x) * gamma(-x)), and sin(pi * x) only depends on the distance to a whole number
+            double nearest = Math.rint(x);
+            double sine = Math.sin(Math.PI * (x - nearest));
+            if (nearest % 2 != 0) {
+                sine = -sine;
+            }
+            // 0 where gamma(-x) is too large: Excel has 0 there too, as it has for all results below the normal numbers
+            return -Math.PI / (x * sine * gamma(-x));
+        }
+        // gamma(x) = (x - 1) * gamma(x - 1)
+        double reduced = x;
+        double factor = 1;
+        while (reduced > 140) {
+            reduced--;
+            factor *= reduced;
+        }
+        return factor * Gamma.gamma(reduced);
+    }
 
     private static StatisticalFunction function(int minArgs, int maxArgs, Calculation calculation) {
         return new StatisticalFunction(minArgs, maxArgs, calculation);
