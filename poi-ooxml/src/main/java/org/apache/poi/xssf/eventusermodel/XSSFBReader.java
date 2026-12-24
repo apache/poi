@@ -98,6 +98,28 @@ public class XSSFBReader extends XSSFReader {
     }
 
     /**
+     * Reads the flag from the {@link XSSFBRecordType#BrtWbProp} record.
+     *
+     * @since 6.1.0
+     */
+    @Override
+    public boolean isDate1904() throws IOException {
+        boolean[] date1904 = new boolean[1];
+        try (InputStream is = workbookPart.getInputStream()) {
+            new XSSFBParser(is) {
+                @Override
+                public void handleRecord(int recordType, byte[] data) {
+                    //f1904 is the first bit of the record's flags
+                    if (recordType == XSSFBRecordType.BrtWbProp.getId() && data.length > 0) {
+                        date1904[0] = (data[0] & 0x01) == 0x01;
+                    }
+                }
+            }.parse();
+        }
+        return date1904[0];
+    }
+
+    /**
      * Returns an Iterator which will let you get at all the
      *  different Sheets in turn.
      * Each sheet's InputStream is only opened when fetched

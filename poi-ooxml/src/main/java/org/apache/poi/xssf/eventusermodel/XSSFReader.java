@@ -240,6 +240,35 @@ public class XSSFReader {
     }
 
     /**
+     * Whether the workbook uses the 1904 date system: the <code>date1904</code>
+     * attribute of &lt;workbookPr&gt;.
+     *
+     * @return <code>true</code> if dates count from 1904, <code>false</code> if they
+     *  count from 1900
+     * @throws IOException when there's a problem with the workbook part's stream
+     * @since 6.1.0
+     */
+    public boolean isDate1904() throws IOException {
+        boolean[] date1904 = new boolean[1];
+        try (InputStream stream = workbookPart.getInputStream()) {
+            XMLReader xmlReader = XMLHelper.newXMLReader();
+            xmlReader.setContentHandler(new DefaultHandler() {
+                @Override
+                public void startElement(String uri, String localName, String qName, Attributes attrs) {
+                    if ("workbookPr".equals(localName)) {
+                        String value = attrs.getValue("date1904");
+                        date1904[0] = "1".equals(value) || "true".equals(value);
+                    }
+                }
+            });
+            xmlReader.parse(new InputSource(stream));
+        } catch (ParserConfigurationException | SAXException e) {
+            throw new POIXMLException(e);
+        }
+        return date1904[0];
+    }
+
+    /**
      * Returns an InputStream to read the contents of the
      * specified Sheet.
      *

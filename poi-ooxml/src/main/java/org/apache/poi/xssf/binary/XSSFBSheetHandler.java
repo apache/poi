@@ -110,11 +110,29 @@ public class XSSFBSheetHandler extends XSSFBParser {
                              XSSFSheetXMLHandler.SheetContentsHandler sheetContentsHandler,
                              DataFormatter dataFormatter,
                              boolean formulasNotResults) {
+        this(is, styles, comments, strings, sheetContentsHandler, dataFormatter,
+                formulasNotResults, false);
+    }
+
+    /**
+     * @param date1904 whether the workbook uses the 1904 date system, see
+     *     {@link org.apache.poi.xssf.eventusermodel.XSSFBReader#isDate1904()}
+     * @since 6.1.0
+     */
+    public XSSFBSheetHandler(InputStream is,
+                             XSSFBStylesTable styles,
+                             XSSFBCommentsTable comments,
+                             SharedStrings strings,
+                             XSSFSheetXMLHandler.SheetContentsHandler sheetContentsHandler,
+                             DataFormatter dataFormatter,
+                             boolean formulasNotResults,
+                             boolean date1904) {
         super(is);
         this.styles = styles;
         this.comments = comments;
         this.stringsTable = strings;
-        this.handler = new XSSFBSheetContentsHandlerWrapper(sheetContentsHandler, dataFormatter);
+        this.handler = new XSSFBSheetContentsHandlerWrapper(sheetContentsHandler, dataFormatter,
+                date1904);
         this.formulasNotResults = formulasNotResults;
     }
 
@@ -523,6 +541,7 @@ public class XSSFBSheetHandler extends XSSFBParser {
     private final class XSSFBSheetContentsHandlerWrapper implements XSSFBSheetContentsHandler {
         private final XSSFSheetXMLHandler.SheetContentsHandler delegate;
         private final DataFormatter dataFormatter;
+        private final boolean date1904;
 
         /**
          * Creates a wrapper that forwards events to the XML sheet handler while formatting numeric
@@ -532,9 +551,11 @@ public class XSSFBSheetHandler extends XSSFBParser {
          * @param dataFormatter formatter used for numeric and date cell rendering
          */
         XSSFBSheetContentsHandlerWrapper(
-            XSSFSheetXMLHandler.SheetContentsHandler delegate, DataFormatter dataFormatter) {
+            XSSFSheetXMLHandler.SheetContentsHandler delegate, DataFormatter dataFormatter,
+            boolean date1904) {
             this.delegate = delegate;
             this.dataFormatter = dataFormatter;
+            this.date1904 = date1904;
         }
 
         @Override
@@ -556,7 +577,7 @@ public class XSSFBSheetHandler extends XSSFBParser {
         public void doubleCell(
             String cellReference, double value, Comment comment, ExcelNumberFormat nf) {
             String formattedValue =
-                dataFormatter.formatRawCellContents(value, nf.getIdx(), nf.getFormat());
+                dataFormatter.formatRawCellContents(value, nf.getIdx(), nf.getFormat(), date1904);
             delegate.cell(cellReference, formattedValue, comment);
         }
 

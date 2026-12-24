@@ -107,7 +107,8 @@ public class XSSFBEventBasedExcelExtractor extends XSSFEventBasedExcelExtractor 
 
         XSSFBSheetHandler xssfbSheetHandler = new XSSFBSheetHandler(
                 sheetInputStream,
-                styles, comments, strings, sheetContentsExtractor, formatter, getFormulasNotResults()
+                styles, comments, strings, sheetContentsExtractor, formatter, getFormulasNotResults(),
+                date1904
         );
         xssfbSheetHandler.parse();
     }
@@ -120,6 +121,7 @@ public class XSSFBEventBasedExcelExtractor extends XSSFEventBasedExcelExtractor 
             XSSFBSharedStringsTable strings = new XSSFBSharedStringsTable(getPackage());
             XSSFBReader xssfbReader = new XSSFBReader(getPackage());
             XSSFBStylesTable styles = xssfbReader.getXSSFBStylesTable();
+            date1904 = xssfbReader.isDate1904();
             XSSFBReader.SheetIterator iter = (XSSFBReader.SheetIterator) xssfbReader.getSheetsData();
 
             StringBuilder text = new StringBuilder(64);

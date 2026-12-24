@@ -76,9 +76,10 @@ public enum XSSFBRecordType {
 
     BrtAbsPath15(2071), //Excel 2013 path where the file was stored in wbpart
 
+    BrtWbProp(153), //workbook properties, including the 1904 date system bit
+
     //TODO -- implement these as needed
     //BrtFileVersion(128), //file version
-    //BrtWbProp(153), //Workbook prop contains 1904/1900-date based bit
     Unimplemented(-1);
 
     private static final Map<Integer, XSSFBRecordType> TYPE_MAP =
