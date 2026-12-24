@@ -21,6 +21,7 @@ package org.apache.poi.xssf.usermodel;
 import java.io.IOException;
 
 import org.apache.poi.ss.usermodel.BaseTestSheetShiftColumns;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -70,6 +71,39 @@ class TestXSSFSheetShiftColumns extends BaseTestSheetShiftColumns {
             sheet.shiftColumns(2, 5, -1);
             assertEquals(2, sheet.getNumMergedRegions());
         }
+    }
+
+    @Test
+    void shiftKeepsColumnsBetweenSourceAndTarget() throws IOException {
+        // source G, target B
+        checkShift(6, 6, -5, "A1=0 B1=6 C1=2 D1=3 E1=4 F1=5 H1=7");
+        // source B:C, target F:G
+        checkShift(1, 2, 4, "A1=0 D1=3 E1=4 F1=1 G1=2 H1=7");
+        // source and target overlap
+        checkShift(2, 5, -1, "A1=0 B1=2 C1=3 D1=4 E1=5 G1=6 H1=7");
+        checkShift(1, 4, 2, "A1=0 D1=1 E1=2 F1=3 G1=4 H1=7");
+    }
+
+    private static void checkShift(int start, int end, int n, String expected) throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            Row row = wb.createSheet().createRow(0);
+            for (int c = 0; c < 8; c++) {
+                row.createCell(c).setCellValue(Integer.toString(c));
+            }
+            wb.getSheetAt(0).shiftColumns(start, end, n);
+            assertEquals(expected, describeFirstRow(wb));
+            try (XSSFWorkbook wbBack = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                assertEquals(expected, describeFirstRow(wbBack));
+            }
+        }
+    }
+
+    private static String describeFirstRow(XSSFWorkbook wb) {
+        StringBuilder sb = new StringBuilder();
+        for (Cell cell : wb.getSheetAt(0).getRow(0)) {
+            sb.append(cell.getAddress()).append('=').append(cell).append(' ');
+        }
+        return sb.toString().trim();
     }
 
     @Test

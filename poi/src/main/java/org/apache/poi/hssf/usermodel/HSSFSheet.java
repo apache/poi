@@ -1856,10 +1856,13 @@ public final class HSSFSheet implements Sheet {
      * @param startColumn   the column to start shifting
      * @param endColumn     the column to end shifting
      * @param n             the number of columns to shift
+     * @throws IllegalStateException if a cell that would be moved or overwritten is part of a multi-cell array formula;
+     *                               the sheet is not changed in this case
      */
     @Beta
     @Override
     public void shiftColumns(int startColumn, int endColumn, int n){
+        checkArrayFormulasForColumnShift(startColumn, endColumn, n);
         HSSFColumnShifter columnShifter = new HSSFColumnShifter(this);
         columnShifter.shiftColumns(startColumn, endColumn, n);
         columnShifter.shiftDrawingAnchors(startColumn, endColumn, n);
@@ -1871,6 +1874,28 @@ public final class HSSFSheet implements Sheet {
                 externSheetIndex, sheetName, startColumn, endColumn, n, SpreadsheetVersion.EXCEL97);
         updateFormulasForShift(formulaShifter);
         // add logic for hyperlinks etc, like in shiftRows()
+    }
+
+    /**
+     * Checks all rows before the first cell is moved, so that a shift that is not allowed does not leave
+     * the sheet with only some of its rows shifted.
+     */
+    private void checkArrayFormulasForColumnShift(int startColumn, int endColumn, int n) {
+        if (n == 0) {
+            return;
+        }
+        for (Row row : this) {
+            for (Cell cell : row) {
+                int column = cell.getColumnIndex();
+                boolean moved = column >= startColumn && column <= endColumn;
+                boolean overwritten = column >= startColumn + n && column <= endColumn + n;
+                if ((moved || overwritten) && cell.isPartOfArrayFormulaGroup()
+                        && cell.getArrayFormulaRange().getNumberOfCells() > 1) {
+                    throw new IllegalStateException("Cell " + cell.getAddress().formatAsString()
+                            + " is part of a multi-cell array formula. You cannot change part of an array.");
+                }
+            }
+        }
     }
 
     protected void insertChartRecords(List<Record> records) {

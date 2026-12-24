@@ -790,8 +790,9 @@ public class XSSFRow implements Row, Comparable<XSSFRow> {
         for (int columnIndex = lastShiftColumnIndex; columnIndex >= firstShiftColumnIndex; columnIndex--){ // process cells backwards, because of shifting
             shiftCell(columnIndex, step);
         }
-        for (int columnIndex = firstShiftColumnIndex; columnIndex <= firstShiftColumnIndex+step-1; columnIndex++)
-        {
+        // clear the vacated columns, but not the columns between the shifted range and its target
+        final int lastVacated = Math.min(lastShiftColumnIndex, firstShiftColumnIndex+step-1);
+        for (int columnIndex = firstShiftColumnIndex; columnIndex <= lastVacated; columnIndex++) {
             _cells.remove(columnIndex);
             XSSFCell targetCell = getCell(columnIndex);
             if(targetCell != null) {
@@ -813,7 +814,9 @@ public class XSSFRow implements Row, Comparable<XSSFRow> {
         for (int columnIndex = firstShiftColumnIndex; columnIndex <= lastShiftColumnIndex; columnIndex++){
             shiftCell(columnIndex, -step);
         }
-        for (int columnIndex = lastShiftColumnIndex-step+1; columnIndex <= lastShiftColumnIndex; columnIndex++){
+        // clear the vacated columns, but not the columns between the shifted range and its target
+        final int firstVacated = Math.max(firstShiftColumnIndex, lastShiftColumnIndex-step+1);
+        for (int columnIndex = firstVacated; columnIndex <= lastShiftColumnIndex; columnIndex++){
             _cells.remove(columnIndex);
             XSSFCell targetCell = getCell(columnIndex);
             if(targetCell != null) {

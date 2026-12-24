@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -37,7 +38,9 @@ import org.apache.poi.hssf.record.aggregates.FormulaRecordAggregate;
 import org.apache.poi.hssf.record.aggregates.RowRecordsAggregate;
 import org.apache.poi.hssf.record.aggregates.SharedValueManager;
 import org.apache.poi.ss.usermodel.BaseTestSheetUpdateArrayFormulas;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellRange;
+import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.junit.jupiter.api.Test;
 
@@ -114,5 +117,59 @@ final class TestHSSFSheetUpdateArrayFormulas extends BaseTestSheetUpdateArrayFor
             SharedValueManager svm = POITestCase.getFieldValue(RowRecordsAggregate.class, rra, SharedValueManager.class, "_sharedValueManager");
             assertNull(svm.getArrayRecord(4, 1), "Array record was not cleaned up properly.");
         }
+    }
+
+    @Test
+    void shiftColumnsOverMultiCellArrayFormulaChangesNothing() throws IOException {
+        // the array is overwritten
+        checkArrayFormulaBlocksShift("A2:B2", 2, 3, -1);
+        checkArrayFormulaBlocksShift("E2:F2", 2, 3, 2);
+        // the array is moved, or partly moved
+        checkArrayFormulaBlocksShift("C2:D2", 2, 3, 1);
+        checkArrayFormulaBlocksShift("D2:E2", 2, 3, -1);
+    }
+
+    @Test
+    void shiftColumnsNextToMultiCellArrayFormula() throws IOException {
+        try (HSSFWorkbook wb = createArrayFormulaWorkbook("A2:B2")) {
+            HSSFSheet sheet = wb.getSheetAt(0);
+            sheet.shiftColumns(3, 4, -1);
+            assertEquals(3, sheet.getRow(0).getCell(2).getNumericCellValue());
+            assertEquals(13, sheet.getRow(1).getCell(2).getNumericCellValue());
+            assertEquals("A2:B2", sheet.getRow(1).getCell(0).getArrayFormulaRange().formatAsString());
+        }
+    }
+
+    private static void checkArrayFormulaBlocksShift(String range, int start, int end, int n) throws IOException {
+        try (HSSFWorkbook wb = createArrayFormulaWorkbook(range)) {
+            HSSFSheet sheet = wb.getSheetAt(0);
+            String before = describe(sheet);
+            assertThrows(IllegalStateException.class, () -> sheet.shiftColumns(start, end, n));
+            assertEquals(before, describe(sheet));
+        }
+    }
+
+    /** The array formula is in the second row, so the first row is shifted before it is reached. */
+    private static HSSFWorkbook createArrayFormulaWorkbook(String range) {
+        HSSFWorkbook wb = new HSSFWorkbook();
+        HSSFSheet sheet = wb.createSheet();
+        for (int r = 0; r < 3; r++) {
+            Row row = sheet.createRow(r);
+            for (int c = 0; c < 8; c++) {
+                row.createCell(c).setCellValue(10 * r + c);
+            }
+        }
+        sheet.setArrayFormula("G1:H1*2", CellRangeAddress.valueOf(range));
+        return wb;
+    }
+
+    private static String describe(HSSFSheet sheet) {
+        StringBuilder sb = new StringBuilder();
+        for (Row row : sheet) {
+            for (Cell cell : row) {
+                sb.append(cell.getAddress()).append('=').append(cell).append(' ');
+            }
+        }
+        return sb.toString();
     }
 }
