@@ -30,6 +30,7 @@ import org.openxmlformats.schemas.drawingml.x2006.main.CTColorScheme;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTFontCollection;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTOfficeStyleSheet;
 import org.openxmlformats.schemas.drawingml.x2006.main.CTSupplementalFont;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTextFont;
 import org.openxmlformats.schemas.drawingml.x2006.main.ThemeDocument;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.*;
 
@@ -170,6 +171,96 @@ public class XWPFTheme extends POIXMLDocumentPart {
     public String getMinorFontForScript(String script) {
         CTFontCollection minorFonts = getMinorFonts();
         return minorFonts == null ? null : getFontTypeface(minorFonts, script);
+    }
+
+    /**
+     * Gets the font that the theme has for a theme font of run properties, as
+     * {@code w:asciiTheme="minorHAnsi"} names one.
+     * <p>
+     * For the East Asian and the complex script fonts, a theme usually has no single font but
+     * one for each script. Which script applies is said by the theme font languages of the
+     * settings of the document ({@code w:themeFontLang}); without them, and for a language
+     * whose script is not known here, there is no font to give.
+     *
+     * @param themeFont the theme font, such as {@code STTheme.MINOR_H_ANSI}
+     * @param settings the settings of the document, can be {@code null}
+     * @return the name of the font, {@code null} if the theme has none for it
+     * @see XWPFRun#getEffectiveFontFamily(FontCharRange)
+     * @since 6.1.0
+     */
+    public String getFont(STTheme.Enum themeFont, XWPFSettings settings) {
+        if (themeFont == null) {
+            return null;
+        }
+        String name = themeFont.toString();
+        CTFontCollection fonts = name.startsWith("major") ? getMajorFonts() : getMinorFonts();
+        if (fonts == null) {
+            return null;
+        }
+        boolean eastAsia = name.endsWith("EastAsia");
+        boolean bidi = name.endsWith("Bidi");
+        if (!eastAsia && !bidi) {
+            return fonts.getLatin() == null ? null : emptyToNull(fonts.getLatin().getTypeface());
+        }
+        CTTextFont font = eastAsia ? fonts.getEa() : fonts.getCs();
+        String typeface = font == null ? null : emptyToNull(font.getTypeface());
+        if (typeface != null) {
+            return typeface;
+        }
+        CTLanguage lang = settings == null || settings.getCTSettings() == null
+                || !settings.getCTSettings().isSetThemeFontLang() ? null : settings.getCTSettings().getThemeFontLang();
+        String tag = lang == null ? null : (eastAsia ? lang.getEastAsia() : lang.getBidi());
+        String script = scriptOf(tag);
+        return script == null ? null : emptyToNull(getFontTypeface(fonts, script));
+    }
+
+    private static String emptyToNull(String value) {
+        return value == null || value.isEmpty() ? null : value;
+    }
+
+    /**
+     * @return the script of the fonts of a theme for a language tag such as {@code ja-JP},
+     *         {@code null} if it is not known
+     */
+    private static String scriptOf(String languageTag) {
+        if (languageTag == null || languageTag.isEmpty()) {
+            return null;
+        }
+        java.util.Locale locale = java.util.Locale.forLanguageTag(languageTag);
+        String language = locale.getLanguage();
+        return switch (language) {
+            case "ja" -> "Jpan";
+            case "ko" -> "Hang";
+            case "zh" -> {
+                String region = locale.getCountry();
+                boolean traditional = "Hant".equals(locale.getScript())
+                        || region.equals("TW") || region.equals("HK") || region.equals("MO");
+                yield traditional ? "Hant" : "Hans";
+            }
+            case "ar", "fa", "ur", "ps", "sd", "ku" -> "Arab";
+            case "he", "iw", "yi", "ji" -> "Hebr";
+            case "th" -> "Thai";
+            case "hi", "mr", "ne", "sa", "kok" -> "Deva";
+            case "bn", "as" -> "Beng";
+            case "gu" -> "Gujr";
+            case "pa" -> "Guru";
+            case "ta" -> "Taml";
+            case "te" -> "Telu";
+            case "kn" -> "Knda";
+            case "ml" -> "Mlym";
+            case "or" -> "Orya";
+            case "si" -> "Sinh";
+            case "km" -> "Khmr";
+            case "lo" -> "Laoo";
+            case "bo" -> "Tibt";
+            case "mn" -> "Mong";
+            case "am", "ti" -> "Ethi";
+            case "syr" -> "Syrc";
+            case "dv" -> "Thaa";
+            case "ug" -> "Uigh";
+            case "vi" -> "Viet";
+            default -> null;
+        };
     }
 
     private CTFontCollection getMajorFonts() {

@@ -1490,6 +1490,139 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
     }
 
     /**
+     * Gets the paragraph properties that apply to this paragraph: its own, and where it has
+     * not its own, those of its paragraph style, of the style of the table it is in, and of
+     * the document defaults, in that order. A style has the properties of the styles it is
+     * based on, and a paragraph that names no style has the default paragraph style.
+     * <p>
+     * Not taken into account are the conditional formats of a table style (first row, banded
+     * rows and so on) and the properties that a numbering level gives the paragraphs of a
+     * list, such as their indentation.
+     *
+     * @return the paragraph properties, as a new object that is not part of the document:
+     *         changes to it change nothing. Its elements are not in the order of the schema.
+     * @see #getCTPPr()
+     * @since 6.1.0
+     */
+    public CTPPr getEffectiveParagraphProperties() {
+        return XWPFStyleResolver.paragraphProperties(this);
+    }
+
+    /**
+     * @return a paragraph that is not part of the document, with the properties that apply
+     *         to this paragraph as its own
+     */
+    private XWPFParagraph effective() {
+        CTP ctp = CTP.Factory.newInstance();
+        ctp.setPPr(getEffectiveParagraphProperties());
+        return new XWPFParagraph(ctp, part);
+    }
+
+    /**
+     * Gets the alignment that applies to this paragraph, whether it is set on the paragraph
+     * or comes from a style or the document defaults.
+     *
+     * @return the alignment, {@link ParagraphAlignment#LEFT} if none is set anywhere
+     * @see #getAlignment()
+     * @see #getEffectiveParagraphProperties()
+     * @since 6.1.0
+     */
+    public ParagraphAlignment getEffectiveAlignment() {
+        return effective().getAlignment();
+    }
+
+    /**
+     * Gets the spacing before this paragraph that applies, whether it is set on the paragraph
+     * or comes from a style or the document defaults.
+     *
+     * @return the spacing in twentieths of a point, -1 if none is set anywhere
+     * @see #getSpacingBefore()
+     * @see #getEffectiveParagraphProperties()
+     * @since 6.1.0
+     */
+    public int getEffectiveSpacingBefore() {
+        return effective().getSpacingBefore();
+    }
+
+    /**
+     * Gets the spacing after this paragraph that applies, whether it is set on the paragraph
+     * or comes from a style or the document defaults.
+     *
+     * @return the spacing in twentieths of a point, -1 if none is set anywhere
+     * @see #getSpacingAfter()
+     * @see #getEffectiveParagraphProperties()
+     * @since 6.1.0
+     */
+    public int getEffectiveSpacingAfter() {
+        return effective().getSpacingAfter();
+    }
+
+    /**
+     * Gets the spacing between the lines of this paragraph that applies, whether it is set on
+     * the paragraph or comes from a style or the document defaults.
+     *
+     * @return the spacing as {@link #getSpacingBetween()} gives it, -1 if none is set anywhere
+     * @see #getEffectiveParagraphProperties()
+     * @since 6.1.0
+     */
+    public double getEffectiveSpacingBetween() {
+        return effective().getSpacingBetween();
+    }
+
+    /**
+     * Gets the left indentation that applies to this paragraph, whether it is set on the
+     * paragraph or comes from a style or the document defaults. The indentation that a
+     * numbering level gives a paragraph of a list is not taken into account.
+     *
+     * @return the indentation in twentieths of a point, -1 if none is set anywhere
+     * @see #getIndentationLeft()
+     * @see #getEffectiveParagraphProperties()
+     * @since 6.1.0
+     */
+    public int getEffectiveIndentationLeft() {
+        return effective().getIndentationLeft();
+    }
+
+    /**
+     * Gets the right indentation that applies to this paragraph, whether it is set on the
+     * paragraph or comes from a style or the document defaults.
+     *
+     * @return the indentation in twentieths of a point, -1 if none is set anywhere
+     * @see #getIndentationRight()
+     * @see #getEffectiveParagraphProperties()
+     * @since 6.1.0
+     */
+    public int getEffectiveIndentationRight() {
+        return effective().getIndentationRight();
+    }
+
+    /**
+     * Gets the indentation of the first line that applies to this paragraph, whether it is
+     * set on the paragraph or comes from a style or the document defaults.
+     *
+     * @return the indentation in twentieths of a point, -1 if none is set anywhere
+     * @see #getIndentationFirstLine()
+     * @see #getEffectiveParagraphProperties()
+     * @since 6.1.0
+     */
+    public int getEffectiveIndentationFirstLine() {
+        return effective().getIndentationFirstLine();
+    }
+
+    /**
+     * Gets the hanging indentation that applies to this paragraph, whether it is set on the
+     * paragraph or comes from a style or the document defaults.
+     *
+     * @return the indentation in twentieths of a point, -1 if none is set anywhere
+     * @see #getIndentationHanging()
+     * @see #getEffectiveParagraphProperties()
+     * @since 6.1.0
+     */
+    public int getEffectiveIndentationHanging() {
+        return effective().getIndentationHanging();
+    }
+
+    /**
      * Get a <b>copy</b> of the currently used CTPPr, if none is used, return
      * a new instance.
      */
