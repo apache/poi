@@ -240,7 +240,8 @@ public class XSSFExcelExtractor
 
             if (cs != null && cs.getDataFormatString() != null) {
                 String contents = formatter.formatRawCellContents(
-                        cell.getNumericCellValue(), cs.getDataFormat(), cs.getDataFormatString());
+                        cell.getNumericCellValue(), cs.getDataFormat(), cs.getDataFormatString(),
+                        workbook.isDate1904());
                 checkMaxTextSize(text, contents);
                 text.append(contents);
                 return;

@@ -30,6 +30,8 @@ import java.util.Locale;
 import org.apache.poi.POIDataSamples;
 import org.apache.poi.hssf.HSSFTestDataSamples;
 import org.apache.poi.hssf.record.crypto.Biff8EncryptionKey;
+import org.apache.poi.hssf.usermodel.HSSFCell;
+import org.apache.poi.hssf.usermodel.HSSFRow;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.poifs.filesystem.DirectoryNode;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
@@ -417,6 +419,24 @@ final class TestExcelExtractor {
             // so we expect both here
             assertTrue(e.getMessage().contains("Provided formula is too complex") ||
                     e.getMessage().contains("Did not have a ExtendedFormatRecord"));
+        }
+    }
+
+    @Test
+    void testDate1904() throws IOException {
+        // A1 holds 2000-01-01 in both workbooks, with a different serial number
+        for (String file : new String[] {"1900DateWindowing.xls", "1904DateWindowing.xls"}) {
+            try (HSSFWorkbook wb = HSSFTestDataSamples.openSampleWorkbook(file)) {
+                HSSFRow row = wb.getSheetAt(0).getRow(0);
+                HSSFCell formula = row.createCell(1);
+                formula.setCellFormula("A1+1");
+                formula.setCellStyle(row.getCell(0).getCellStyle());
+                wb.getCreationHelper().createFormulaEvaluator().evaluateAll();
+                try (ExcelExtractor extractor = new ExcelExtractor(wb)) {
+                    extractor.setCloseFilesystem(false);
+                    assertContains(file, extractor.getText(), "1/1/00\t1/2/00");
+                }
+            }
         }
     }
 }
