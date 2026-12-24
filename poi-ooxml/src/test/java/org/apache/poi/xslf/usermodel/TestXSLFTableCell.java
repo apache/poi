@@ -25,10 +25,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Color;
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
+import org.apache.poi.sl.draw.DrawPaint;
 import org.apache.poi.sl.usermodel.PaintStyle;
 import org.apache.poi.xslf.XSLFTestDataSamples;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.drawingml.x2006.main.CTTableProperties;
 
 class TestXSLFTableCell
 {
@@ -242,6 +245,108 @@ class TestXSLFTableCell
             assertInstanceOf(PaintStyle.SolidPaint.class, fontColor);
             assertEquals(Color.black, ((PaintStyle.SolidPaint) fontColor).getSolidColor().getColor());
         }
+    }
+
+    /**
+     * The fills and the text of the cells of tables that have the styles of PowerPoint, as
+     * PowerPoint shows them: "B" is bold text, then the colour of the text and that of the cell.
+     */
+    @Test
+    void tableStyleParts() throws IOException {
+        try (XMLSlideShow ppt = XSLFTestDataSamples.openSampleDocument("bug64693.pptx")) {
+            // Light Style 1: the bands of rows go through the first and the last column, and
+            // the cells of the other rows have the bands of columns
+            String bandH = "1D1D1A on 1D1D1A/51";
+            String noFill = "1D1D1A on none";
+            assertTable(ppt, "{9D7B26C5-4107-4FEC-AEDC-1716B250A1EF}", true, true, true, new String[][]{
+                {"B " + noFill, "B " + noFill, "B " + noFill, "B " + noFill, "B " + noFill},
+                {"B " + bandH, bandH, bandH, bandH, "B " + bandH},
+                {"B " + noFill, bandH, noFill, bandH, "B " + noFill},
+                {"B " + bandH, bandH, bandH, bandH, "B " + bandH},
+                {"B " + noFill, "B " + noFill, "B " + noFill, "B " + noFill, "B " + noFill},
+            });
+
+            // Medium Style 3 - Accent 4: a row counts more than a column, a corner has its own
+            // text, and a part that has no colour for its text leaves that of the whole table
+            String head = "B 666666 on FCC800/255";
+            String last = "B 1D1D1A on 666666/255";
+            String band = "1D1D1A on E7E7E7/255";
+            String whole = "1D1D1A on 666666/255";
+            assertTable(ppt, "{EB9631B5-78F2-41C9-869B-9F39066F8104}", true, true, true, new String[][]{
+                {head, head, head, head, head},
+                {head, band, band, band, head},
+                {head, band, whole, band, head},
+                {head, band, band, band, head},
+                {last, last, last, last, last},
+            });
+
+            // the same without the first and the last row and without the bands of rows
+            assertTable(ppt, "{EB9631B5-78F2-41C9-869B-9F39066F8104}", false, false, true, new String[][]{
+                {head, band, whole, band, head},
+                {head, band, whole, band, head},
+                {head, band, whole, band, head},
+                {head, band, whole, band, head},
+                {head, band, whole, band, head},
+            });
+
+            // and with the bands of rows alone: the first band is the first row
+            assertTable(ppt, "{EB9631B5-78F2-41C9-869B-9F39066F8104}", false, true, false, new String[][]{
+                {band, band, band, band, band},
+                {whole, whole, whole, whole, whole},
+                {band, band, band, band, band},
+                {whole, whole, whole, whole, whole},
+                {band, band, band, band, band},
+            });
+
+            // text that says itself what it is does not ask the style of the table
+            XSLFTable table = createTable(ppt, "{EB9631B5-78F2-41C9-869B-9F39066F8104}", true, true, true);
+            XSLFTextRun run = table.getCell(0, 0).getTextParagraphs().get(0).getTextRuns().get(0);
+            run.setBold(false);
+            run.setFontColor(Color.BLUE);
+            assertEquals("0000FF on FCC800/255", describe(table.getCell(0, 0)));
+        }
+    }
+
+    private static XSLFTable createTable(XMLSlideShow ppt, String styleId, boolean rows, boolean bandRows,
+            boolean columns) {
+        XSLFTable table = ppt.createSlide().createTable(5, 5);
+        CTTableProperties pr = table.getCTTable().getTblPr();
+        pr.setTableStyleId(styleId);
+        pr.setFirstRow(rows);
+        pr.setLastRow(rows);
+        pr.setBandRow(bandRows);
+        pr.setFirstCol(columns);
+        pr.setLastCol(columns);
+        pr.setBandCol(columns);
+        for (int r = 0; r < 5; r++) {
+            for (int c = 0; c < 5; c++) {
+                table.getCell(r, c).setText("r" + r + "c" + c);
+            }
+        }
+        return table;
+    }
+
+    private static void assertTable(XMLSlideShow ppt, String styleId, boolean rows, boolean bandRows,
+            boolean columns, String[][] expected) {
+        XSLFTable table = createTable(ppt, styleId, rows, bandRows, columns);
+        for (int r = 0; r < 5; r++) {
+            for (int c = 0; c < 5; c++) {
+                assertEquals(expected[r][c], describe(table.getCell(r, c)), "row " + r + ", column " + c);
+            }
+        }
+    }
+
+    private static String describe(XSLFTableCell cell) {
+        XSLFTextRun run = cell.getTextParagraphs().get(0).getTextRuns().get(0);
+        assertFalse(run.isItalic());
+        Color text = ((PaintStyle.SolidPaint) run.getFontColor()).getSolidColor().getColor();
+        String fill = "none";
+        if (cell.getFillStyle().getPaint() instanceof PaintStyle.SolidPaint paint) {
+            Color color = DrawPaint.applyColorTransform(paint.getSolidColor());
+            fill = String.format(Locale.ROOT, "%06X/%d", color.getRGB() & 0xFFFFFF, color.getAlpha());
+        }
+        return (run.isBold() ? "B " : "") + String.format(Locale.ROOT, "%06X", text.getRGB() & 0xFFFFFF)
+            + " on " + fill;
     }
 
 }
