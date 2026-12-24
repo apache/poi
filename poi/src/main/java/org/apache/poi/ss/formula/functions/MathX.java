@@ -449,19 +449,23 @@ final class MathX {
      * @param k
      */
     public static double nChooseK(int n, int k) {
-        double d = 1;
-        if (k < 0 || n < k) {
-            d= Double.NaN;
-        }
-        else {
-            int minnk = Math.min(n-k, k);
-            int maxnk = Math.max(n-k, k);
-            for (int i=maxnk; i<n; i++) {
-                d *= i+1;
-            }
-            d /= factorial(minnk);
-        }
+        return nChooseK((double) n, (double) k);
+    }
 
-        return d;
+    /** like {@link #nChooseK(int, int)}, for whole numbers that might be beyond the int range */
+    static double nChooseK(double n, double k) {
+        if (k < 0 || n < k) {
+            return Double.NaN;
+        }
+        double smaller = Math.min(k, n - k);
+        double result = 1;
+        // as this at least doubles each time, there are never many steps before the result is too large
+        for (double i = 1; i <= smaller && !Double.isInfinite(result); i++) {
+            double factor = n - smaller + i;
+            double product = result * factor;
+            // divide first if only the product is too large
+            result = Double.isInfinite(product) ? result / i * factor : product / i;
+        }
+        return result;
     }
 }

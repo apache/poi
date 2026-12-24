@@ -84,7 +84,7 @@ public final class EngineeringFunctions {
                 double number = ExcelArithmetic.truncate(EngineeringArgs.strictNumber(value));
                 check(number >= 0);
                 state[0] += number;
-                state[1] *= combinations(state[0], number);
+                state[1] *= MathX.nChooseK(state[0], number);
             });
         }
         return state[1];
@@ -98,7 +98,7 @@ public final class EngineeringFunctions {
             check(k == 0);
             return 1;
         }
-        return combinations(n + k - 1, k);
+        return MathX.nChooseK(n + k - 1, k);
     });
 
     public static final FreeRefFunction MUNIT = function(1, 1, args -> {
@@ -116,17 +116,6 @@ public final class EngineeringFunctions {
 
     private EngineeringFunctions() {
         // no instances of this class
-    }
-
-    /** in how many ways k of n can be chosen */
-    private static double combinations(double n, double k) {
-        double smaller = Math.min(k, n - k);
-        double result = 1;
-        // as this at least doubles each time, there are never many steps before the result is too large
-        for (double i = 1; i <= smaller && !Double.isInfinite(result); i++) {
-            result = result * (n - smaller + i) / i;
-        }
-        return result;
     }
 
     private static FreeRefFunction oneNumber(DoubleUnaryOperator operator) {

@@ -146,6 +146,10 @@ final class TestDistributionFunctions {
         exact("ERFC.PRECISE(5)", 1.537459794428035e-12);
         exact("GAMMALN(1E-300)", 690.7755278982137);
         exact("GAMMALN.PRECISE(0.1)", 2.252712651734206);
+        exact("GAMMA(139.5)", 8.14861879182775E237);
+        exact("GAMMA(150.5)", 4.661072627097378E261);
+        exact("GAMMA(171)", 7.257415615307994E306);
+        exact("GAMMA(171.6)", 1.5858969096672565E308);
     }
 
     @Test
