@@ -1850,6 +1850,7 @@ public final class HSSFSheet implements Sheet {
     /**
      * Shifts columns in range [startColumn, endColumn] for n places to the right.
      * For n &lt; 0, it will shift columns left.
+     * Moves merged regions fully contained in the shifted columns and removes overwritten regions.
      * Additionally adjusts formulas and moves the shapes in the sheet's drawing (pictures, charts, ...)
      * whose top-left anchor is in one of the shifted columns.
      * Probably should also process other features (hyperlinks, comments...) in the way analog to shiftRows method
@@ -1865,6 +1866,7 @@ public final class HSSFSheet implements Sheet {
         checkArrayFormulasForColumnShift(startColumn, endColumn, n);
         HSSFColumnShifter columnShifter = new HSSFColumnShifter(this);
         columnShifter.shiftColumns(startColumn, endColumn, n);
+        columnShifter.shiftMergedRegions(startColumn, endColumn, n);
         columnShifter.shiftDrawingAnchors(startColumn, endColumn, n);
 
         int sheetIndex = _workbook.getSheetIndex(this);

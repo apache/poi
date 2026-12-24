@@ -53,6 +53,9 @@ public abstract class RowShifter extends BaseRowColShifter {
     @Override
     public List<CellRangeAddress> shiftMergedRegions(int startRow, int endRow, int n) {
         List<CellRangeAddress> shiftedRegions = new ArrayList<>();
+        if (n == 0) {
+            return shiftedRegions;
+        }
         Set<Integer> removedIndices = new HashSet<>();
         //move merged regions completely if they fall within the new region boundaries when they are shifted
         int size = sheet.getNumMergedRegions();
@@ -103,14 +106,14 @@ public abstract class RowShifter extends BaseRowColShifter {
         // rows that are moved along
         final CellRangeAddress overwrite;
         if (n > 0) {
-            // area is moved down => overwritten area is [endRow + n - movedRows, endRow + n]
-            final int firstRow = Math.max(endRow + 1, endRow + n - movedRows);
+            // area is moved down => overwritten area is [endRow + n - movedRows + 1, endRow + n]
+            final int firstRow = Math.max(endRow + 1, endRow + n - movedRows + 1);
             final int lastRow = endRow + n;
             overwrite = new CellRangeAddress(firstRow, lastRow, merged.getFirstColumn(), merged.getLastColumn());
         } else {
-            // area is moved up => overwritten area is [startRow + n, startRow + n + movedRows]
+            // area is moved up => overwritten area is [startRow + n, startRow + n + movedRows - 1]
             final int firstRow = startRow + n;
-            final int lastRow = Math.min(startRow - 1, startRow + n + movedRows);
+            final int lastRow = Math.min(startRow - 1, startRow + n + movedRows - 1);
             overwrite = new CellRangeAddress(firstRow, lastRow, merged.getFirstColumn(), merged.getLastColumn());
         }
 
