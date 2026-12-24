@@ -85,6 +85,32 @@ final class TestFormatTrackingHSSFListener {
         assertEquals(HSSFDataFormat.getBuiltinFormat((short) 14), listener.getFormatString(14));
     }
 
+    @Test
+    void testDate1904() throws Exception {
+        // A1 holds 2000-01-01 in both workbooks, with a different serial number
+        processFile("1900DateWindowing.xls");
+        assertFalse(listener.isDate1904());
+        NumberRecord date1900 = firstNumber();
+        assertEquals(36526, date1900.getValue());
+        String formatted = listener.formatNumberDateCell(date1900);
+        assertEquals("1/1/00", formatted);
+
+        processFile("1904DateWindowing.xls");
+        assertTrue(listener.isDate1904());
+        NumberRecord date1904 = firstNumber();
+        assertEquals(35064, date1904.getValue());
+        assertEquals(formatted, listener.formatNumberDateCell(date1904));
+    }
+
+    private NumberRecord firstNumber() {
+        for (org.apache.poi.hssf.record.Record r : mockListen._records) {
+            if (r instanceof NumberRecord nr) {
+                return nr;
+            }
+        }
+        throw new IllegalStateException("no number record");
+    }
+
     /**
      * Ensure that all number and formula records can be
      *  turned into strings without problems.
