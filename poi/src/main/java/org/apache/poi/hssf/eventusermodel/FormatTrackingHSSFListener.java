@@ -26,6 +26,7 @@ import java.util.Map;
 import org.apache.logging.log4j.Logger;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.hssf.record.CellValueRecordInterface;
+import org.apache.poi.hssf.record.DateWindow1904Record;
 import org.apache.poi.hssf.record.ExtendedFormatRecord;
 import org.apache.poi.hssf.record.FormatRecord;
 import org.apache.poi.hssf.record.FormulaRecord;
@@ -50,6 +51,7 @@ public class FormatTrackingHSSFListener implements HSSFListener {
     private final Map<Integer, FormatRecord> _customFormatRecords = new HashMap<>();
     private final List<ExtendedFormatRecord> _xfRecords = new ArrayList<>();
     private boolean _useFileFormatsForBuiltinIndexes;
+    private boolean _date1904;
 
     /**
      * Creates a format tracking wrapper around the given listener, using
@@ -144,6 +146,21 @@ public class FormatTrackingHSSFListener implements HSSFListener {
         if (record instanceof ExtendedFormatRecord xr) {
             _xfRecords.add(xr);
         }
+        if (record instanceof DateWindow1904Record dr) {
+            _date1904 = dr.getWindowing() == 1;
+        }
+    }
+
+    /**
+     * Whether the workbook uses the 1904 date system, as its {@link DateWindow1904Record}
+     * says. The record comes before the cells of the workbook, and
+     * {@link #formatNumberDateCell(CellValueRecordInterface)} formats dates accordingly.
+     *
+     * @return {@code true} if a record for the 1904 date system has been processed
+     * @since 6.1.0
+     */
+    public boolean isDate1904() {
+        return _date1904;
     }
 
     /**
@@ -177,7 +194,7 @@ public class FormatTrackingHSSFListener implements HSSFListener {
         }
         // Format, using the nice new
         // HSSFDataFormatter to do the work for us
-        return _formatter.formatRawCellContents(value, formatIndex, formatString);
+        return _formatter.formatRawCellContents(value, formatIndex, formatString, _date1904);
     }
 
     /**

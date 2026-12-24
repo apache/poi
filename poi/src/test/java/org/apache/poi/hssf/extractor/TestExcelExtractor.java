@@ -173,6 +173,17 @@ final class TestExcelExtractor {
     }
 
     @Test
+    void testEventExtractorDate1904() throws Exception {
+        // A1 holds 2000-01-01 in both workbooks, with a different serial number
+        for (String file : new String[] {"1900DateWindowing.xls", "1904DateWindowing.xls"}) {
+            try (POIFSFileSystem fs = new POIFSFileSystem(HSSFTestDataSamples.getSampleFile(file));
+                 EventBasedExcelExtractor extractor = new EventBasedExcelExtractor(fs)) {
+                assertContains(extractor.getText(), "1/1/00");
+            }
+        }
+    }
+
+    @Test
     void testWithComments() throws IOException {
         try (ExcelExtractor extractor = createExtractor("SimpleWithComments.xls")) {
             extractor.setIncludeSheetNames(false);
