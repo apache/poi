@@ -104,6 +104,9 @@ public class XSSFBReader extends XSSFReader {
      */
     @Override
     public boolean isDate1904() throws IOException {
+        if (workbookPart == null) {
+            throw new IOException("Cannot read the date system with missing package part for workbook");
+        }
         try (InputStream is = workbookPart.getInputStream()) {
             Date1904Extractor d = new Date1904Extractor(is);
             d.parse();

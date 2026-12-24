@@ -24,7 +24,6 @@ import org.apache.poi.xssf.eventusermodel.ReadOnlySharedStringsTable;
 import org.apache.poi.xssf.eventusermodel.XSSFSheetXMLHandler;
 import org.apache.poi.xssf.eventusermodel.XSSFSheetXMLHandler.SheetContentsHandler;
 import org.apache.poi.ss.usermodel.Comment;
-import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTSheet;
@@ -55,8 +54,7 @@ public class HybridStreaming {
 
             // Having avoided a DOM-based parse of the sheet, we can stream it instead.
             ReadOnlySharedStringsTable strings = new ReadOnlySharedStringsTable(workbook.getPackage());
-            new XSSFSheetXMLHandler(workbook.getStylesSource(), null, strings, createSheetContentsHandler(),
-                    new DataFormatter(), false, workbook.isDate1904());
+            new XSSFSheetXMLHandler(workbook.getStylesSource(), strings, createSheetContentsHandler(), false);
             workbook.close();
         }
     }
