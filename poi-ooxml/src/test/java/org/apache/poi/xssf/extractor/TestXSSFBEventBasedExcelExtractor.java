@@ -30,12 +30,16 @@ import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.xssf.XSSFTestDataSamples;
 import org.apache.poi.xssf.binary.XSSFBRecordType;
+import org.apache.poi.xssf.binary.XSSFBSharedStringsTable;
 import org.apache.poi.xssf.eventusermodel.XSSFBReader;
 import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -177,6 +181,17 @@ class TestXSSFBEventBasedExcelExtractor {
                 // 1462 days later
                 assertContains(extractor.getText(), "1/13/17");
             }
+        }
+        // processSheet reads the date system itself, it does not rely on getText
+        try (OPCPackage pkg = OPCPackage.open(bos.toInputStream());
+             XSSFBEventBasedExcelExtractor extractor = new XSSFBEventBasedExcelExtractor(pkg)) {
+            XSSFBReader reader = new XSSFBReader(pkg);
+            List<String> cells = new ArrayList<>();
+            try (InputStream stream = reader.getSheetsData().next()) {
+                extractor.processSheet(TestXSSFEventBasedExcelExtractor.cellCollector(cells),
+                        reader.getXSSFBStylesTable(), null, new XSSFBSharedStringsTable(pkg), stream);
+            }
+            assertTrue(cells.contains("1/13/17"), cells.toString());
         }
     }
 

@@ -77,8 +77,8 @@ public class XSSFEventBasedExcelExtractor
     protected boolean concatenatePhoneticRuns = true;
 
     private boolean doCloseFilesystem = true;
-    // the workbook's date system, read before its sheets
-    boolean date1904;
+    // the workbook's date system, read when the first sheet is processed
+    private Boolean date1904;
 
     public XSSFEventBasedExcelExtractor(String path) throws XmlException, OpenXML4JException, IOException {
         this(OPCPackage.open(path));
@@ -244,12 +244,32 @@ public class XSSFEventBasedExcelExtractor
             XMLReader sheetParser = XMLHelper.newXMLReader();
             ContentHandler handler = new XSSFSheetXMLHandler(
                     styles, comments, strings, sheetContentsExtractor, formatter, formulasNotResults,
-                    date1904);
+                    isDate1904());
             sheetParser.setContentHandler(handler);
             sheetParser.parse(sheetSource);
         } catch (ParserConfigurationException e) {
             throw new IllegalStateException("SAX parser appears to be broken - " + e.getMessage());
         }
+    }
+
+    /**
+     * Whether the workbook uses the 1904 date system. Read from the package the first
+     * time it is needed, so that {@code processSheet} does not depend on {@link #getText()}.
+     */
+    boolean isDate1904() throws IOException {
+        if (date1904 == null) {
+            try {
+                date1904 = readDate1904();
+            } catch (OpenXML4JException e) {
+                throw new IOException("Failed to read the date system of the workbook", e);
+            }
+        }
+        return date1904;
+    }
+
+    boolean readDate1904() throws IOException, OpenXML4JException {
+        // a caller of processSheet may have opened a strict OOXML package itself
+        return new XSSFReader(container, true).isDate1904();
     }
 
     protected SharedStrings createSharedStringsTable(XSSFReader xssfReader, OPCPackage container)
@@ -265,7 +285,6 @@ public class XSSFEventBasedExcelExtractor
             XSSFReader xssfReader = new XSSFReader(container);
             SharedStrings strings = createSharedStringsTable(xssfReader, container);
             StylesTable styles = xssfReader.getStylesTable();
-            date1904 = xssfReader.isDate1904();
             XSSFReader.SheetIterator iter = (XSSFReader.SheetIterator) xssfReader.getSheetsData();
             StringBuilder text = new StringBuilder(64);
             SheetTextExtractor sheetExtractor = new SheetTextExtractor();
