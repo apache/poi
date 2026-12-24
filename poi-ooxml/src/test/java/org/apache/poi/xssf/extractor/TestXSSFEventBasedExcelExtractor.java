@@ -25,6 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,10 +40,13 @@ import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.Comment;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.xssf.XSSFTestDataSamples;
+import org.apache.poi.xssf.eventusermodel.ReadOnlySharedStringsTable;
 import org.apache.poi.xssf.eventusermodel.XSSFReader;
+import org.apache.poi.xssf.eventusermodel.XSSFSheetXMLHandler.SheetContentsHandler;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorkbook;
@@ -428,8 +435,36 @@ class TestXSSFEventBasedExcelExtractor {
                 assertContains(extractor.getText(), "2013-01-01\t2013-01-02");
             }
         }
+        // processSheet reads the date system itself, it does not rely on getText
+        try (OPCPackage pkg = OPCPackage.open(bos.toInputStream());
+             XSSFEventBasedExcelExtractor extractor = new XSSFEventBasedExcelExtractor(pkg)) {
+            XSSFReader reader = new XSSFReader(pkg);
+            List<String> cells = new ArrayList<>();
+            try (InputStream stream = reader.getSheetsData().next()) {
+                extractor.processSheet(cellCollector(cells), reader.getStylesTable(), null,
+                        new ReadOnlySharedStringsTable(pkg), stream);
+            }
+            assertEquals(Arrays.asList("2013-01-01", "2013-01-02"), cells);
+        }
         try (OPCPackage pkg = XSSFTestDataSamples.openSamplePackage("sample.xlsx")) {
             assertFalse(new XSSFReader(pkg).isDate1904());
         }
+    }
+
+    static SheetContentsHandler cellCollector(List<String> cells) {
+        return new SheetContentsHandler() {
+            @Override
+            public void startRow(int rowNum) {
+            }
+
+            @Override
+            public void endRow(int rowNum) {
+            }
+
+            @Override
+            public void cell(String cellReference, String formattedValue, Comment comment) {
+                cells.add(formattedValue);
+            }
+        };
     }
 }

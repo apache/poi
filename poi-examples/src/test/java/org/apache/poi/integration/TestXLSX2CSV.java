@@ -32,11 +32,15 @@ import org.apache.poi.examples.xssf.eventusermodel.XLSX2CSV;
 import org.apache.poi.openxml4j.exceptions.InvalidOperationException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackageAccess;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.xssf.XSSFTestDataSamples;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorkbook;
 
 import net.bytebuddy.utility.RandomString;
 
@@ -99,6 +103,29 @@ public class TestXLSX2CSV {
         String output = outputBytes.toString(StandardCharsets.UTF_8);
         assertContains(output, "\"Lorem\",111");
         assertContains(output, ",\"hello, xssf\",,\"hello, xssf\"");
+    }
+
+    @Test
+    public void testDate1904() throws Exception {
+        final UnsynchronizedByteArrayOutputStream workbookBytes = UnsynchronizedByteArrayOutputStream.builder().get();
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            CTWorkbook ctWorkbook = wb.getCTWorkbook();
+            (ctWorkbook.isSetWorkbookPr() ? ctWorkbook.getWorkbookPr() : ctWorkbook.addNewWorkbookPr())
+                    .setDate1904(true);
+            CellStyle style = wb.createCellStyle();
+            style.setDataFormat(wb.createDataFormat().getFormat("yyyy-mm-dd"));
+            Cell cell = wb.createSheet("Sheet1").createRow(0).createCell(0);
+            cell.setCellValue(39813);
+            cell.setCellStyle(style);
+            wb.write(workbookBytes);
+        }
+
+        final UnsynchronizedByteArrayOutputStream outputBytes = UnsynchronizedByteArrayOutputStream.builder().get();
+        PrintStream out = new PrintStream(outputBytes, true, StandardCharsets.UTF_8.name());
+        try (OPCPackage p = OPCPackage.open(workbookBytes.toInputStream())) {
+            new XLSX2CSV(p, out, -1).process();
+        }
+        assertContains(outputBytes.toString(StandardCharsets.UTF_8), "2013-01-01");
     }
 
     @Test

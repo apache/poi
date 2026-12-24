@@ -245,10 +245,14 @@ public class XSSFReader {
      *
      * @return <code>true</code> if dates count from 1904, <code>false</code> if they
      *  count from 1900
-     * @throws IOException when there's a problem with the workbook part's stream
+     * @throws IOException when there's a problem with the workbook part's stream,
+     *  or the package has no workbook part
      * @since 6.1.0
      */
     public boolean isDate1904() throws IOException {
+        if (workbookPart == null) {
+            throw new IOException("Cannot read the date system with missing package part for workbook");
+        }
         boolean[] date1904 = new boolean[1];
         try (InputStream stream = workbookPart.getInputStream()) {
             XMLReader xmlReader = XMLHelper.newXMLReader();

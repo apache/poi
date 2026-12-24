@@ -39,6 +39,7 @@ import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.apache.poi.openxml4j.exceptions.OpenXML4JException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.openxml4j.opc.PackageAccess;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackagePartName;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
@@ -686,6 +687,18 @@ public final class TestXSSFReader {
         }
 
         return Base64.getEncoder().encodeToString(md.digest());
+    }
+
+    @Test
+    void testDate1904WithoutWorkbookPart() throws IOException, OpenXML4JException {
+        // the package has no workbook part
+        try (OPCPackage pkg = OPCPackage.open(
+                XSSFTestDataSamples.getSampleFile("deep-data.xlsx"), PackageAccess.READ)) {
+            IOException e = assertThrows(IOException.class, () -> new XSSFReader(pkg).isDate1904());
+            assertContains(e.getMessage(), "missing package part for workbook");
+            e = assertThrows(IOException.class, () -> new XSSFBReader(pkg).isDate1904());
+            assertContains(e.getMessage(), "missing package part for workbook");
+        }
     }
 
     @Test

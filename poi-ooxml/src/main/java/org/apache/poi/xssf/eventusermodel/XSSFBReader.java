@@ -104,19 +104,14 @@ public class XSSFBReader extends XSSFReader {
      */
     @Override
     public boolean isDate1904() throws IOException {
-        boolean[] date1904 = new boolean[1];
-        try (InputStream is = workbookPart.getInputStream()) {
-            new XSSFBParser(is) {
-                @Override
-                public void handleRecord(int recordType, byte[] data) {
-                    //f1904 is the first bit of the record's flags
-                    if (recordType == XSSFBRecordType.BrtWbProp.getId() && data.length > 0) {
-                        date1904[0] = (data[0] & 0x01) == 0x01;
-                    }
-                }
-            }.parse();
+        if (workbookPart == null) {
+            throw new IOException("Cannot read the date system with missing package part for workbook");
         }
-        return date1904[0];
+        try (InputStream is = workbookPart.getInputStream()) {
+            Date1904Extractor d = new Date1904Extractor(is);
+            d.parse();
+            return d.isDate1904();
+        }
     }
 
     /**
@@ -236,6 +231,30 @@ public class XSSFBReader extends XSSFReader {
          */
         String getPath() {
             return path;
+        }
+    }
+
+    private static class Date1904Extractor extends XSSFBParser {
+        private static final SparseBitSet RECORDS = new SparseBitSet();
+        static {
+            RECORDS.set(XSSFBRecordType.BrtWbProp.getId());
+        }
+        private boolean date1904;
+
+        Date1904Extractor(InputStream is) {
+            super(is, RECORDS);
+        }
+
+        @Override
+        public void handleRecord(int recordType, byte[] data) throws XSSFBParseException {
+            //f1904 is the first bit of the record's flags
+            if (recordType == XSSFBRecordType.BrtWbProp.getId() && data.length > 0) {
+                date1904 = (data[0] & 0x01) == 0x01;
+            }
+        }
+
+        boolean isDate1904() {
+            return date1904;
         }
     }
 
