@@ -21,6 +21,9 @@ package org.apache.poi.xslf.usermodel;
 
 import java.awt.Color;
 import java.awt.geom.Rectangle2D;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.function.BiConsumer;
 
 import org.apache.poi.sl.draw.DrawPaint;
@@ -545,17 +548,19 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
             }
         }
 
-        CTTablePartStyle tps = getTablePartStyle(null);
-        if (tps == null || !tps.isSetTcStyle() ||
-                (!tps.getTcStyle().isSetFill() && !tps.getTcStyle().isSetFillRef())) {
-            tps = getTablePartStyle(TablePartStyle.wholeTbl);
-            if (tps == null || !tps.isSetTcStyle()) {
-                return null;
+        // the fill of the part of the table style that is nearest to the cell and has one
+        CTTableStyleCellStyle tcStyle = null;
+        for (CTTablePartStyle tps : getTablePartStyles()) {
+            if (tps.isSetTcStyle() && (tps.getTcStyle().isSetFill() || tps.getTcStyle().isSetFillRef())) {
+                tcStyle = tps.getTcStyle();
+                break;
             }
+        }
+        if (tcStyle == null) {
+            return null;
         }
 
         XMLSlideShow slideShow = sheet.getSlideShow();
-        CTTableStyleCellStyle tcStyle = tps.getTcStyle();
         if (tcStyle.isSetFill()) {
             props = tcStyle.getFill();
         } else if (tcStyle.isSetFillRef()) {
@@ -576,65 +581,74 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
     }
 
     /**
-     * Retrieves the part style depending on the location of this cell
+     * Gets the parts of the table style that apply to this cell, by where it is in the table
+     * and by the options of the table. A cell has what the first of them says, and what that
+     * one does not say, of the next: a cell of the first column of a banded row has the bold
+     * text of the first column and the fill of the band.
      *
-     * @param tablePartStyle
-     *            the part to be returned, usually this is null and only set
-     *            when used as a helper method
-     * @return the table part style
+     * @return the parts that the table style has, the one that counts most first and the one
+     *         for the whole table last; empty if the table has no style
      */
-    private CTTablePartStyle getTablePartStyle(TablePartStyle tablePartStyle) {
+    private List<CTTablePartStyle> getTablePartStyles() {
         CTTable ct = table.getCTTable();
-        if (!ct.isSetTblPr()) {
-            return null;
+        XSLFTableStyle tabStyle = ct.isSetTblPr() ? table.getTableStyle() : null;
+        if (tabStyle == null) {
+            return Collections.emptyList();
         }
 
         CTTableProperties pr = ct.getTblPr();
         boolean bandRow = (pr.isSetBandRow() && pr.getBandRow());
-        boolean firstRow = (pr.isSetFirstRow() && pr.getFirstRow());
-        boolean lastRow = (pr.isSetLastRow() && pr.getLastRow());
         boolean bandCol = (pr.isSetBandCol() && pr.getBandCol());
-        boolean firstCol = (pr.isSetFirstCol() && pr.getFirstCol());
-        boolean lastCol = (pr.isSetLastCol() && pr.getLastCol());
+        boolean hasFirstRow = (pr.isSetFirstRow() && pr.getFirstRow());
+        boolean hasLastRow = (pr.isSetLastRow() && pr.getLastRow());
+        boolean hasFirstCol = (pr.isSetFirstCol() && pr.getFirstCol());
+        boolean hasLastCol = (pr.isSetLastCol() && pr.getLastCol());
+        boolean inFirstRow = hasFirstRow && row == 0;
+        // a table of one row has a first row, not a last one
+        boolean inLastRow = hasLastRow && !inFirstRow && row == table.getNumberOfRows() - 1;
+        boolean inFirstCol = hasFirstCol && col == 0;
+        boolean inLastCol = hasLastCol && !inFirstCol && col == table.getNumberOfColumns() - 1;
 
-        TablePartStyle tps;
-        if (tablePartStyle != null) {
-            tps = tablePartStyle;
-        } else if (row == 0 && firstRow) {
-            tps = TablePartStyle.firstRow;
-        } else if (row == table.getNumberOfRows() - 1 && lastRow) {
-            tps = TablePartStyle.lastRow;
-        } else if (col == 0 && firstCol) {
-            tps = TablePartStyle.firstCol;
-        } else if (col == table.getNumberOfColumns() - 1 && lastCol) {
-            tps = TablePartStyle.lastCol;
-        } else {
-            tps = TablePartStyle.wholeTbl;
+        List<TablePartStyle> parts = new ArrayList<>();
+        if (inFirstRow && inFirstCol) {
+            parts.add(TablePartStyle.nwCell);
+        } else if (inFirstRow && inLastCol) {
+            parts.add(TablePartStyle.neCell);
+        } else if (inLastRow && inFirstCol) {
+            parts.add(TablePartStyle.swCell);
+        } else if (inLastRow && inLastCol) {
+            parts.add(TablePartStyle.seCell);
+        }
+        if (inFirstRow) {
+            parts.add(TablePartStyle.firstRow);
+        } else if (inLastRow) {
+            parts.add(TablePartStyle.lastRow);
+        }
+        if (inFirstCol) {
+            parts.add(TablePartStyle.firstCol);
+        } else if (inLastCol) {
+            parts.add(TablePartStyle.lastCol);
+        }
+        // the bands are counted without the first row or column, which is not in one, nor is
+        // the last. A band of rows goes through the first and the last column.
+        if (bandRow && !inFirstRow && !inLastRow) {
+            int band = row - (hasFirstRow ? 1 : 0);
+            parts.add((band & 1) == 0 ? TablePartStyle.band1H : TablePartStyle.band2H);
+        }
+        if (bandCol && !inFirstCol && !inLastCol) {
+            int band = col - (hasFirstCol ? 1 : 0);
+            parts.add((band & 1) == 0 ? TablePartStyle.band1V : TablePartStyle.band2V);
+        }
+        parts.add(TablePartStyle.wholeTbl);
 
-            int br = row + (firstRow ? 1 : 0);
-            int bc = col + (firstCol ? 1 : 0);
-            if (bandRow) {
-                if ((br & 1) == 0) {
-                    tps = TablePartStyle.band1H;
-                } else {
-                    tps = TablePartStyle.band2H;
-                }
-            } else if (bandCol) {
-                if ((bc & 1) == 0) {
-                    tps = TablePartStyle.band1V;
-                } else {
-                    tps = TablePartStyle.band2V;
-                }
+        List<CTTablePartStyle> styles = new ArrayList<>();
+        for (TablePartStyle part : parts) {
+            CTTablePartStyle style = tabStyle.getTablePartStyle(part);
+            if (style != null) {
+                styles.add(style);
             }
         }
-
-        XSLFTableStyle tabStyle = table.getTableStyle();
-        if (tabStyle == null) {
-            return null;
-        }
-
-        CTTablePartStyle part = tabStyle.getTablePartStyle(tps);
-        return (part == null) ? tabStyle.getTablePartStyle(TablePartStyle.wholeTbl) : part;
+        return styles;
     }
 
     void setGridSpan(int gridSpan_) {
@@ -833,96 +847,86 @@ public class XSLFTableCell extends XSLFTextShape implements TableCell<XSLFShape,
 
         @Override
         public PaintStyle getFontColor() {
-            CTTableStyleTextStyle txStyle = getTextStyle();
-            if (!containsColor(txStyle)) {
-                txStyle = getFallbackTextStyle();
-            }
-            if (txStyle == null) {
-                // No table styling, so just use the text run output
+            final CTTextCharacterProperties props = this.getRPr(false);
+            final XSLFFillProperties fp = XSLFPropertiesDelegate.getFillDelegate(props);
+            if (fp != null && (fp.isSetSolidFill() || fp.isSetGradFill() || fp.isSetPattFill())) {
+                // If this run has style set locally, then it overrides table cell style.
                 return super.getFontColor();
-            } else {
-                final CTTextCharacterProperties props = this.getRPr(false);
-                final XSLFFillProperties fp = XSLFPropertiesDelegate.getFillDelegate(props);
-                if (fp != null && (fp.isSetSolidFill() || fp.isSetGradFill() || fp.isSetPattFill())) {
-                    // If this run has style set locally, then it overrides table cell style.
-                    return super.getFontColor();
-                } else {
-                    // Otherwise just use the properties from the table cell style.
-                    CTSchemeColor phClr = null;
-                    CTFontReference fontRef = txStyle.getFontRef();
-                    if (fontRef != null) {
-                        phClr = fontRef.getSchemeClr();
-                    }
+            }
+            // Otherwise the colour of the part of the table style that is nearest and has one
+            for (CTTableStyleTextStyle txStyle : getTextStyles()) {
+                if (!containsColor(txStyle)) {
+                    continue;
+                }
+                CTSchemeColor phClr = null;
+                CTFontReference fontRef = txStyle.getFontRef();
+                if (fontRef != null) {
+                    phClr = fontRef.getSchemeClr();
+                }
 
-                    XSLFTheme theme = getSheet().getTheme();
-                    try {
-                        final XSLFColor c = new XSLFColor(txStyle, theme, phClr, getSheet());
-                        return DrawPaint.createSolidPaint(c.getColorStyle());
-                    } catch (IllegalArgumentException e) {
-                        return super.getFontColor();
-                    }
+                XSLFTheme theme = getSheet().getTheme();
+                try {
+                    final XSLFColor c = new XSLFColor(txStyle, theme, phClr, getSheet());
+                    return DrawPaint.createSolidPaint(c.getColorStyle());
+                } catch (IllegalArgumentException e) {
+                    return super.getFontColor();
                 }
             }
+            // No table styling, so just use the text run output
+            return super.getFontColor();
         }
 
         @Override
         public boolean isBold() {
-            CTTableStyleTextStyle txStyle = getTextStyle();
-            if (txStyle == null) {
-                // No table styling, so just use the text run output
-                return super.isBold();
-            } else {
-                final CTTextCharacterProperties rPr = super.getRPr(false);
-                if (rPr != null && rPr.isSetB()) {
-                    // If this run has bold set locally, then it overrides table cell style.
-                    return rPr.getB();
-                } else {
-                    // Otherwise just use the properties from the table cell style.
-                    return txStyle.isSetB() && txStyle.getB().intValue() == STOnOffStyleType.INT_ON;
+            final CTTextCharacterProperties rPr = super.getRPr(false);
+            if (rPr != null && rPr.isSetB()) {
+                // If this run has bold set locally, then it overrides table cell style.
+                return rPr.getB();
+            }
+            List<CTTableStyleTextStyle> txStyles = getTextStyles();
+            for (CTTableStyleTextStyle txStyle : txStyles) {
+                // "def" is for a part that does not say
+                if (txStyle.isSetB() && txStyle.getB().intValue() != STOnOffStyleType.INT_DEF) {
+                    return txStyle.getB().intValue() == STOnOffStyleType.INT_ON;
                 }
             }
+            // No table styling, so just use the text run output
+            return txStyles.isEmpty() && super.isBold();
         }
 
         @Override
         public boolean isItalic() {
-            CTTableStyleTextStyle txStyle = getTextStyle();
-            if (txStyle == null) {
-                // No table styling, so just use the text run output
-                return super.isItalic();
-            } else {
-                final CTTextCharacterProperties rPr = super.getRPr(false);
-                if (rPr != null && rPr.isSetI()) {
-                    // If this run has italic set locally, then it overrides table cell style.
-                    return rPr.getI();
-                } else {
-                    // Otherwise just use the properties from the table cell style.
-                    return txStyle.isSetI() && txStyle.getI().intValue() == STOnOffStyleType.INT_ON;
+            final CTTextCharacterProperties rPr = super.getRPr(false);
+            if (rPr != null && rPr.isSetI()) {
+                // If this run has italic set locally, then it overrides table cell style.
+                return rPr.getI();
+            }
+            List<CTTableStyleTextStyle> txStyles = getTextStyles();
+            for (CTTableStyleTextStyle txStyle : txStyles) {
+                if (txStyle.isSetI() && txStyle.getI().intValue() != STOnOffStyleType.INT_DEF) {
+                    return txStyle.getI().intValue() == STOnOffStyleType.INT_ON;
                 }
             }
+            return txStyles.isEmpty() && super.isItalic();
         }
 
         private boolean containsColor(CTTableStyleTextStyle tcTxStyle) {
-            if (tcTxStyle == null) {
-                return false;
-            }
-            if (!tcTxStyle.isSetHslClr() && !tcTxStyle.isSetPrstClr() && !tcTxStyle.isSetSchemeClr()
-                    && !tcTxStyle.isSetScrgbClr() && !tcTxStyle.isSetSrgbClr() && !tcTxStyle.isSetSysClr()) {
-                return false;
-            }
-            return true;
+            return tcTxStyle.isSetHslClr() || tcTxStyle.isSetPrstClr() || tcTxStyle.isSetSchemeClr()
+                    || tcTxStyle.isSetScrgbClr() || tcTxStyle.isSetSrgbClr() || tcTxStyle.isSetSysClr();
         }
 
-        private CTTableStyleTextStyle getTextStyle() {
-            CTTablePartStyle tps = getTablePartStyle(null);
-            if (tps == null || !tps.isSetTcTxStyle()) {
-                return getFallbackTextStyle();
+        /**
+         * @return the text styles of the parts of the table style that apply to the cell, the
+         *         one that counts most first
+         */
+        private List<CTTableStyleTextStyle> getTextStyles() {
+            List<CTTableStyleTextStyle> txStyles = new ArrayList<>();
+            for (CTTablePartStyle tps : getTablePartStyles()) {
+                if (tps.isSetTcTxStyle()) {
+                    txStyles.add(tps.getTcTxStyle());
+                }
             }
-            return tps.getTcTxStyle();
-        }
-
-        private CTTableStyleTextStyle getFallbackTextStyle() {
-            CTTablePartStyle tps = getTablePartStyle(TablePartStyle.wholeTbl);
-            return (tps == null) ? null : tps.getTcTxStyle();
+            return txStyles;
         }
     }
 }
