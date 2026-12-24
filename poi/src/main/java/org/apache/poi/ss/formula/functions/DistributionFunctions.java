@@ -326,10 +326,23 @@ public final class DistributionFunctions {
                 : shape / scale * Math.pow(x / scale, shape - 1) * Math.exp(-power);
     });
 
-    /** commons-math already returns infinity for arguments from about 142, but the result fits into a double up to 171.6 */
+    /**
+     * commons-math already returns infinity for arguments from about 142, and so 0 for arguments below about -142.
+     * Excel has results up to 171.6243, and down to -170.99.
+     */
     private static double gamma(double x) {
         if (x >= 172) {
             return Double.POSITIVE_INFINITY;
+        }
+        if (x < -140) {
+            // gamma(x) = -pi / (x * sin(pi * x) * gamma(-x)), and sin(pi * x) only depends on the distance to a whole number
+            double nearest = Math.rint(x);
+            double sine = Math.sin(Math.PI * (x - nearest));
+            if (nearest % 2 != 0) {
+                sine = -sine;
+            }
+            // 0 where gamma(-x) is too large: Excel has 0 there too, as it has for all results below the normal numbers
+            return -Math.PI / (x * sine * gamma(-x));
         }
         // gamma(x) = (x - 1) * gamma(x - 1)
         double reduced = x;

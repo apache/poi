@@ -366,12 +366,25 @@ final class TestNumericFunction {
         assertDouble(fe, cell, "COMBIN(8,2)", 28.0, 0);
         assertDouble(fe, cell, "COMBIN(8.9,2.9)", 28.0, 0);
         assertDouble(fe, cell, "COMBIN(0,0)", 1.0, 0);
-        // the product of the numbers from k + 1 to n is too large for a double, but the result is not
-        assertDouble(fe, cell, "COMBIN(286,140)/5.504480302198117E84", 1.0, 1e-12);
-        assertDouble(fe, cell, "COMBIN(1000,829)/1.5880893474845774E197", 1.0, 1e-12);
-        assertDouble(fe, cell, "COMBIN(1029,514)/1.429820686498904E308", 1.0, 1e-12);
+        // the product of the numbers from k + 1 to n is too large for a double, but the result is not.
+        // The expected values are the ones of Excel, which shows 15 digits
+        assertDouble(fe, cell, "COMBIN(286,140)/5.50448030219811E84", 1.0, 1e-12);
+        assertDouble(fe, cell, "COMBIN(1000,829)/1.58808934748457E197", 1.0, 1e-12);
+        assertDouble(fe, cell, "COMBIN(1029,514)/1.42982068649890E308", 1.0, 1e-12);
+        assertDouble(fe, cell, "COMBIN(400,200)/1.02952500135414E119", 1.0, 1e-12);
+        assertDouble(fe, cell, "COMBIN(1E9,35)/9.67758720046573E274", 1.0, 1e-12);
+        assertDouble(fe, cell, "COMBIN(100000,60)/1.18069197996257E218", 1.0, 1e-12);
+        assertDouble(fe, cell, "COMBIN(5000,100)/3.12007123622649E211", 1.0, 1e-12);
         assertError(fe, cell, "COMBIN(1030,515)", FormulaError.NUM);
         assertError(fe, cell, "COMBIN(2000000000,1000000000)", FormulaError.NUM);
+        // Excel has no result from 2147483647
+        assertDouble(fe, cell, "COMBIN(2147483646,1)", 2147483646.0, 0);
+        assertDouble(fe, cell, "COMBIN(2147483646.9,1)", 2147483646.0, 0);
+        assertDouble(fe, cell, "ROUND(COMBIN(2147483646,2)/1E13,0)", 230584.0, 0);
+        assertError(fe, cell, "COMBIN(2147483647,0)", FormulaError.NUM);
+        assertError(fe, cell, "COMBIN(2147483647,1)", FormulaError.NUM);
+        assertError(fe, cell, "COMBIN(2147483647,2)", FormulaError.NUM);
+        assertError(fe, cell, "COMBIN(2147483648,2)", FormulaError.NUM);
         assertError(fe, cell, "COMBIN(-1,2)", FormulaError.NUM);
         assertError(fe, cell, "COMBIN(8,-2)", FormulaError.NUM);
         assertError(fe, cell, "COMBIN(2,8)", FormulaError.NUM);

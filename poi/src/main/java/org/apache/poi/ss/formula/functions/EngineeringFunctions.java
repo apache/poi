@@ -84,6 +84,8 @@ public final class EngineeringFunctions {
                 double number = ExcelArithmetic.truncate(EngineeringArgs.strictNumber(value));
                 check(number >= 0);
                 state[0] += number;
+                // Excel has no result if the factorial of the sum is too large, whatever the result would be
+                check(state[0] <= 170);
                 state[1] *= MathX.nChooseK(state[0], number);
             });
         }
@@ -93,7 +95,8 @@ public final class EngineeringFunctions {
     public static final FreeRefFunction COMBINA = numberFunction(2, 2, args -> {
         double n = ExcelArithmetic.truncate(args.number(0));
         double k = ExcelArithmetic.truncate(args.number(1));
-        check(n >= 0 && k >= 0 && n <= Integer.MAX_VALUE && k <= Integer.MAX_VALUE);
+        // the limit is the one of COMBIN(n + k - 1, k)
+        check(n >= 0 && k >= 0 && n + k - 1 < Integer.MAX_VALUE);
         if (n == 0) {
             check(k == 0);
             return 1;

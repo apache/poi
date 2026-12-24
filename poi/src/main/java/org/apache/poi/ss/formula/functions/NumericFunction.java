@@ -158,7 +158,8 @@ public abstract class NumericFunction implements Function {
         // Excel truncates both arguments, on its 15-digit view
         double n = ExcelArithmetic.truncate(d0);
         double k = ExcelArithmetic.truncate(d1);
-        if (Math.abs(n) > Integer.MAX_VALUE || Math.abs(k) > Integer.MAX_VALUE) {
+        // Excel: COMBIN(2147483646,1) is a number, COMBIN(2147483647,1) and COMBIN(2147483647,0) are #NUM!
+        if (Math.abs(n) >= Integer.MAX_VALUE || Math.abs(k) >= Integer.MAX_VALUE) {
             return ErrorEval.NUM_ERROR;
         }
         return MathX.nChooseK((int) n, (int) k);
