@@ -33,6 +33,8 @@ import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.XSSFITestDataProvider;
 import org.apache.poi.xssf.XSSFTestDataSamples;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTHyperlink;
 
 import java.io.IOException;
@@ -1038,6 +1040,103 @@ public final class TestXSSFHyperlink extends BaseTestHyperlink {
                 assertEquals(1, hyperlinkTargets(wb2.getSheetAt(0)).size());
                 assertEquals("https://example.com/one", wb2.getSheetAt(0).getHyperlink(0, 0).getAddress());
             }
+        }
+    }
+
+    /** The digits are the rows whose hyperlink is removed, + adds a hyperlink in row 9 afterwards. */
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "1", "3", "02", "012", "0123", "0+", "13+", "0123+"})
+    void testWriteTwiceAfterRemovingLoadedHyperlinks(String changes) throws IOException {
+        try (XSSFWorkbook wb = createWithHyperlinks(4);
+             XSSFWorkbook loaded = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+            XSSFSheet sheet = loaded.getSheetAt(0);
+            for (int row = 0; row < 4; row++) {
+                if (changes.contains(String.valueOf(row))) {
+                    sheet.removeHyperlink(row, 0);
+                }
+            }
+            if (changes.contains("+")) {
+                addHyperlink(sheet, 9);
+            }
+            List<String> expected = describeHyperlinks(sheet);
+
+            for (int i = 0; i < 3; i++) {
+                assertWritten(expected, loaded);
+                assertEquals(expected, describeHyperlinks(sheet), "hyperlinks still usable after writing");
+            }
+
+            // the hyperlinks can still be changed
+            for (XSSFHyperlink link : sheet.getHyperlinkList()) {
+                link.setCellReference("C" + (link.getFirstRow() + 1));
+                link.setLabel("changed");
+            }
+            List<String> changed = describeHyperlinks(sheet);
+            assertEquals(expected.size(), changed.stream().filter(s -> s.matches("C.*changed")).count());
+            assertWritten(changed, loaded);
+        }
+    }
+
+    @Test
+    void testBeanStaysConnectedAfterRemovingAnotherHyperlinkAndWriting() throws IOException {
+        try (XSSFWorkbook wb = createWithHyperlinks(3);
+             XSSFWorkbook loaded = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+            XSSFSheet sheet = loaded.getSheetAt(0);
+            CTHyperlink bean = sheet.getHyperlink(2, 0).getCTHyperlink();
+            sheet.removeHyperlink(0, 0);
+            XSSFTestDataSamples.writeOutAndReadBack(loaded).close();
+
+            bean.setDisplay("changed");
+            assertEquals("changed", sheet.getHyperlink(2, 0).getLabel());
+            assertWritten(describeHyperlinks(sheet), loaded);
+        }
+    }
+
+    @Test
+    void testWriteTwiceAfterMovingLoadedHyperlinkOrCloningSheet() throws IOException {
+        try (XSSFWorkbook wb = createWithHyperlinks(4);
+             XSSFWorkbook loaded = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+            XSSFSheet sheet = loaded.getSheetAt(0);
+            // leaves a copy in the place of the moved hyperlink
+            loaded.createSheet().addHyperlink(sheet.getHyperlink(1, 0));
+            sheet.removeHyperlink(0, 0);
+            List<String> expected = describeHyperlinks(sheet);
+
+            // cloning writes the sheet too
+            assertEquals(expected, describeHyperlinks(loaded.cloneSheet(0)));
+            for (int i = 0; i < 2; i++) {
+                assertEquals(expected, describeHyperlinks(sheet));
+                assertWritten(expected, loaded);
+            }
+        }
+    }
+
+    private static XSSFWorkbook createWithHyperlinks(int count) {
+        XSSFWorkbook wb = new XSSFWorkbook();
+        XSSFSheet sheet = wb.createSheet();
+        for (int row = 0; row < count; row++) {
+            addHyperlink(sheet, row);
+        }
+        return wb;
+    }
+
+    private static void addHyperlink(XSSFSheet sheet, int row) {
+        XSSFHyperlink link = sheet.getWorkbook().getCreationHelper().createHyperlink(HyperlinkType.URL);
+        link.setAddress("https://example.com/" + row);
+        link.setLabel("label " + row);
+        sheet.createRow(row).createCell(0).setHyperlink(link);
+    }
+
+    private static List<String> describeHyperlinks(XSSFSheet sheet) {
+        List<String> links = new ArrayList<>();
+        for (XSSFHyperlink link : sheet.getHyperlinkList()) {
+            links.add(link.getCellRef() + " " + link.getAddress() + " " + link.getLabel());
+        }
+        return links;
+    }
+
+    private static void assertWritten(List<String> expected, XSSFWorkbook wb) throws IOException {
+        try (XSSFWorkbook readBack = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+            assertEquals(expected, describeHyperlinks(readBack.getSheetAt(0)));
         }
     }
 
