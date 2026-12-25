@@ -24,20 +24,31 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.mock;
 
 import java.awt.font.FontRenderContext;
+import java.awt.font.TextAttribute;
+import java.awt.font.TextLayout;
+import java.awt.geom.Rectangle2D;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.util.ExceptionUtil;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.stubbing.Answer;
 
 /**
@@ -136,6 +147,93 @@ final class TestSheetUtil {
             assertTrue(width > 0);
             //noinspection deprecation
             assertEquals(width, SheetUtil.getCellWidth(cell, 1, null, true));
+        }
+    }
+
+    @ParameterizedTest
+    // the Noto fonts have special forms for single digits between other characters
+    @ValueSource(strings = {"Arial", "Noto Serif CJK JP", "Noto Sans CJK JP"})
+    void testGetCellWidthIsWidthOfLaidOutText(String fontName) throws IOException {
+        final String[] texts = {
+            // measured without laying out the text
+            "Smith, John 42", "user1@example.com", "-1,234.56", "2026-12-24 10:30", " 100% ", "Gr\u00F6\u00DFe \u0141\u00F3d\u017A",
+            "\u041C\u043E\u0441\u043A\u0432\u0430", "\u6771\u4EAC\u30BF\u30EF\u30FC", "\uC11C\uC6B8",
+            // some fonts have ligatures or special forms for these
+            "a1b", "Row 1", "a -> b", "=>", "1920x1080", "3*4",
+            // these need to be laid out
+            "\t1", "soft\u00ADhyphen", "\u05E9\u05DC\u05D5\u05DD 12", "e\u0301", "\uD83D\uDE00"
+        };
+        try (Workbook wb = new HSSFWorkbook()) {
+            final Cell cell = wb.createSheet().createRow(0).createCell(0);
+            for (int i = 0; i < 8; i++) {
+                final Font font = wb.createFont();
+                font.setFontName(fontName);
+                font.setFontHeightInPoints((short) (8 + i));
+                font.setBold((i & 1) != 0);
+                font.setItalic((i & 2) != 0);
+                font.setUnderline((i & 4) != 0 ? Font.U_SINGLE : Font.U_NONE);
+                assumeTrue(SheetUtil.canComputeColumnWidth(font));
+
+                final CellStyle style = wb.createCellStyle();
+                style.setFont(font);
+                cell.setCellStyle(style);
+                for (String text : texts) {
+                    cell.setCellValue(text);
+                    assertEquals(getLaidOutWidth(text + '0', font), SheetUtil.getCellWidth(cell, 1.0f, null, true), 0.01,
+                            () -> "Width of '" + text + "' in " + font);
+                }
+            }
+        }
+    }
+
+    private static double getLaidOutWidth(String text, Font font) {
+        final Map<TextAttribute, Object> attributes = new HashMap<>();
+        attributes.put(TextAttribute.FAMILY, font.getFontName());
+        attributes.put(TextAttribute.SIZE, (float) font.getFontHeightInPoints());
+        if (font.getBold()) {
+            attributes.put(TextAttribute.WEIGHT, TextAttribute.WEIGHT_BOLD);
+        }
+        if (font.getItalic()) {
+            attributes.put(TextAttribute.POSTURE, TextAttribute.POSTURE_OBLIQUE);
+        }
+        if (font.getUnderline() == Font.U_SINGLE) {
+            attributes.put(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON);
+        }
+        final Rectangle2D bounds = new TextLayout(text, attributes, SheetUtil.getFontRenderContext()).getBounds();
+        return bounds.getX() + bounds.getWidth();
+    }
+
+    @Test
+    void testGetColumnWidthWithManyMergedRegions() throws IOException {
+        try (Workbook wb = new HSSFWorkbook()) {
+            final Sheet sheet = wb.createSheet();
+            for (int i = 0; i < 60; i++) {
+                final Row row = sheet.createRow(i);
+                for (int j = 0; j < 6; j++) {
+                    // the widest cells of the columns are in different rows and some of them are merged
+                    row.createCell(j).setCellValue(String.join("", Collections.nCopies((i * 7 + j * 11) % 37, "m")));
+                }
+            }
+            // in no particular order
+            for (String ref : new String[]{"C41:D50", "A1:A3", "A5:B5", "A20:A39", "A6:A9", "B30:C31", "E1:F60", "B7:B8"}) {
+                sheet.addMergedRegion(CellRangeAddress.valueOf(ref));
+            }
+
+            final DataFormatter formatter = new DataFormatter();
+            final float charWidth = SheetUtil.getDefaultCharWidthAsFloat(wb);
+            for (int column = 0; column < 6; column++) {
+                for (boolean useMergedCells : new boolean[]{false, true}) {
+                    for (int firstRow : new int[]{0, 7, 25}) {
+                        double expected = -1;
+                        for (int i = firstRow; i < 60; i++) {
+                            expected = Math.max(expected,
+                                    SheetUtil.getCellWidth(sheet.getRow(i).getCell(column), charWidth, formatter, useMergedCells));
+                        }
+                        assertEquals(expected, SheetUtil.getColumnWidth(sheet, column, useMergedCells, firstRow, 59),
+                                "column " + column + " from row " + firstRow + ", useMergedCells: " + useMergedCells);
+                    }
+                }
+            }
         }
     }
 

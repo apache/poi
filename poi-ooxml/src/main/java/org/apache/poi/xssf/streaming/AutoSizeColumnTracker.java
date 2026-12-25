@@ -21,6 +21,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
@@ -31,6 +32,8 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.MergedRegionsByRow;
 import org.apache.poi.ss.util.SheetUtil;
 import org.apache.poi.util.Internal;
 
@@ -62,6 +65,9 @@ import org.apache.poi.util.Internal;
     private boolean trackAllColumns;
     // arbitraryExtraWidth is the extra width added to the best-fit column width (since POI 5.4.0)
     private double arbitraryExtraWidth = 0.0d;
+    // the merged regions of the sheet, null if they have to be read from the sheet
+    private MergedRegionsByRow mergedRegions;
+    private int lastRowNum;
 
     /**
      * Tuple to store the column widths considering and not considering merged cells
@@ -322,6 +328,10 @@ import org.apache.poi.util.Internal;
     public void updateColumnWidths(Row row) {
         // track new columns
         implicitlyTrackColumnsInRow(row);
+        if (maxColumnWidths.isEmpty()) {
+            return;
+        }
+        final List<CellRangeAddress> mergedRegionsInRow = getMergedRegionsInRow(row);
         
         // update the widths
         // for-loop over the shorter of the number of cells in the row and the number of tracked columns
@@ -335,12 +345,9 @@ import org.apache.poi.util.Internal;
                 // FIXME: if cell belongs to a merged region, some of the merged region may have fallen outside of the random access window
                 // In this case, getting the column width may result in an error. Need to gracefully handle this.
 
-                // FIXME: Most cells are not merged, so calling getCellWidth twice re-computes the same value twice.
-                // Need to rewrite this to avoid unnecessary computation if this proves to be a performance bottleneck.
-
                 if (cell != null) {
                     final ColumnWidthPair pair = e.getValue();
-                    updateColumnWidth(cell, pair);
+                    updateColumnWidth(cell, pair, mergedRegionsInRow);
                 }
             }
         }
@@ -352,12 +359,9 @@ import org.apache.poi.util.Internal;
                 // FIXME: if cell belongs to a merged region, some of the merged region may have fallen outside of the random access window
                 // In this case, getting the column width may result in an error. Need to gracefully handle this.
 
-                // FIXME: Most cells are not merged, so calling getCellWidth twice re-computes the same value twice.
-                // Need to rewrite this to avoid unnecessary computation if this proves to be a performance bottleneck.
-
                 if (maxColumnWidths.containsKey(column)) {
                     final ColumnWidthPair pair = maxColumnWidths.get(column);
-                    updateColumnWidth(cell, pair);
+                    updateColumnWidth(cell, pair, mergedRegionsInRow);
                 }
             }
         }
@@ -388,13 +392,46 @@ import org.apache.poi.util.Internal;
      *
      * @param cell the cell to compute the best fit width on
      * @param pair the column width pair to update
+     * @param mergedRegionsInRow the merged regions that contain cells of the cell's row
      * @since 3.14beta1
      */
-    private void updateColumnWidth(final Cell cell, final ColumnWidthPair pair) {
-        final double unmergedWidth =
-                SheetUtil.getCellWidth(cell, defaultCharWidth, dataFormatter, false);
+    private void updateColumnWidth(final Cell cell, final ColumnWidthPair pair,
+                                   final List<CellRangeAddress> mergedRegionsInRow) {
         final double mergedWidth =
-                SheetUtil.getCellWidth(cell, defaultCharWidth, dataFormatter, true);
+                SheetUtil.getCellWidth(cell, defaultCharWidth, dataFormatter, true, mergedRegionsInRow);
+        // both widths are the same if no cell of the row is merged
+        final double unmergedWidth = mergedRegionsInRow.isEmpty() ? mergedWidth :
+                SheetUtil.getCellWidth(cell, defaultCharWidth, dataFormatter, false, mergedRegionsInRow);
         pair.setMaxColumnWidths(unmergedWidth, mergedWidth);
+    }
+
+    /**
+     * Rows are flushed from top to bottom, so the merged regions only have to be read from the sheet
+     * once, instead of for each cell.
+     */
+    private List<CellRangeAddress> getMergedRegionsInRow(final Row row) {
+        if (mergedRegions == null || row.getRowNum() < lastRowNum) {
+            mergedRegions = new MergedRegionsByRow();
+            row.getSheet().getMergedRegions().forEach(mergedRegions::add);
+        }
+        lastRowNum = row.getRowNum();
+        return mergedRegions.get(lastRowNum);
+    }
+
+    /**
+     * Has to be called after a merged region was added to the sheet.
+     */
+    void mergedRegionAdded(final CellRangeAddress region) {
+        if (mergedRegions != null) {
+            mergedRegions.add(region.copy());
+        }
+    }
+
+    /**
+     * Has to be called after merged regions were removed from the sheet.
+     */
+    void mergedRegionsRemoved() {
+        // read the remaining ones again when they are needed
+        mergedRegions = null;
     }
 }

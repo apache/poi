@@ -435,7 +435,11 @@ public class SXSSFSheet implements Sheet, OoxmlSheetExtensions {
      */
     @Override
     public int addMergedRegion(CellRangeAddress region) {
-        return _sh.addMergedRegion(region);
+        final int index = _sh.addMergedRegion(region);
+        if (_autoSizeColumnTracker != null) {
+            _autoSizeColumnTracker.mergedRegionAdded(region);
+        }
+        return index;
     }
 
     /**
@@ -446,7 +450,11 @@ public class SXSSFSheet implements Sheet, OoxmlSheetExtensions {
      */
     @Override
     public int addMergedRegionUnsafe(CellRangeAddress region) {
-        return _sh.addMergedRegionUnsafe(region);
+        final int index = _sh.addMergedRegionUnsafe(region);
+        if (_autoSizeColumnTracker != null) {
+            _autoSizeColumnTracker.mergedRegionAdded(region);
+        }
+        return index;
     }
 
     /**
@@ -505,6 +513,9 @@ public class SXSSFSheet implements Sheet, OoxmlSheetExtensions {
     @Override
     public void removeMergedRegion(int index) {
         _sh.removeMergedRegion(index);
+        if (_autoSizeColumnTracker != null) {
+            _autoSizeColumnTracker.mergedRegionsRemoved();
+        }
     }
 
     /**
@@ -515,6 +526,9 @@ public class SXSSFSheet implements Sheet, OoxmlSheetExtensions {
     @Override
     public void removeMergedRegions(Collection<Integer> indices) {
         _sh.removeMergedRegions(indices);
+        if (_autoSizeColumnTracker != null) {
+            _autoSizeColumnTracker.mergedRegionsRemoved();
+        }
     }
 
     /**

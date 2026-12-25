@@ -18,14 +18,18 @@
 package org.apache.poi.ss.util;
 
 import java.awt.font.FontRenderContext;
+import java.awt.font.GlyphVector;
 import java.awt.font.TextAttribute;
 import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.text.AttributedString;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -213,14 +217,11 @@ public class SheetUtil {
                 for (String line : lines) {
                     String txt = line + defaultChar;
 
-                    AttributedString str = new AttributedString(txt);
-                    WithJavaDesktop.modifyAttributedString(str, font, 0, txt.length());
-
                     /*if (rt.numFormattingRuns() > 0) {
                         // TODO: support rich text fragments
                     }*/
 
-                    width = WithJavaDesktop.getCellWidth(defaultCharWidth, colspan, style, width, str);
+                    width = WithJavaDesktop.getCellWidth(defaultCharWidth, colspan, style, width, txt, font);
                 }
             }
         } else {
@@ -237,10 +238,7 @@ public class SheetUtil {
             }
             if(sval != null) {
                 String txt = sval + defaultChar;
-                AttributedString str = new AttributedString(txt);
-                WithJavaDesktop.modifyAttributedString(str, font, 0, txt.length());
-
-                width = WithJavaDesktop.getCellWidth(defaultCharWidth, colspan, style, width, str);
+                width = WithJavaDesktop.getCellWidth(defaultCharWidth, colspan, style, width, txt, font);
             }
         }
         return width;
@@ -253,6 +251,16 @@ public class SheetUtil {
         private static FontRenderContext fontRenderContext = new FontRenderContext(null, true, true);
 
         /**
+         * Digits next to letters, spaces and punctuation marks, to find fonts with special forms for them
+         */
+        private static final String SINGLE_DIGITS = "a0b1c2d3e4f5g6h7i8j9k 0 1 2.3-4:5/6,7 8%9 A0";
+
+        /**
+         * By PostScript name of the font, so that there are no more entries than installed fonts
+         */
+        private static final Map<String, Boolean> SAME_DIGITS_EVERYWHERE = new ConcurrentHashMap<>();
+
+        /**
          * Calculate the best-fit width for a cell
          * If a merged cell spans multiple columns, evenly distribute the column width among those columns
          *
@@ -260,21 +268,37 @@ public class SheetUtil {
          * @param colspan the number of columns that is spanned by the cell (1 if the cell is not part of a merged region)
          * @param style the cell style, which contains text rotation and indention information needed to compute the cell width
          * @param minWidth the minimum best-fit width. This algorithm will only return values greater than or equal to the minimum width.
-         * @param str the text contained in the cell
+         * @param txt the text contained in the cell
+         * @param font the font of the cell
          * @return the best fit cell width
          */
         private static double getCellWidth(float defaultCharWidth, final int colspan,
-                final CellStyle style, final double minWidth, final AttributedString str) {
-            TextLayout layout;
+                final CellStyle style, final double minWidth, final String txt, final Font font) {
+            final Rectangle2D bounds;
             try {
-                layout = new TextLayout(str.getIterator(), fontRenderContext);
+                bounds = getTextBounds(txt, font, style);
             } catch (Throwable t) {
                 if (shouldIgnoreMissingFontSystem(t)) {
-                    return FAILOVER_FUNCTION.apply(defaultCharWidth, colspan, style, minWidth, str);
+                    return FAILOVER_FUNCTION.apply(defaultCharWidth, colspan, style, minWidth, new AttributedString(txt, getTextAttributes(font)));
                 }
                 throw t;
             }
-            final Rectangle2D bounds;
+            // frameWidth accounts for leading spaces which is excluded from bounds.getWidth()
+            final double frameWidth = bounds.getX() + bounds.getWidth();
+            return Math.max(minWidth, ((frameWidth / colspan) / defaultCharWidth) + style.getIndention());
+        }
+
+        private static Rectangle2D getTextBounds(String txt, Font font, CellStyle style) {
+            if (style.getRotation() == 0 && font.getUnderline() != Font.U_SINGLE && isSimpleText(txt)) {
+                // Laying out the text takes most of the time of auto-sizing a column. Text that doesn't
+                // need it can be measured about 10 times faster, with the same result.
+                final java.awt.Font awtFont = java.awt.Font.getFont(getTextAttributes(font));
+                if (awtFont.canDisplayUpTo(txt) == -1 && hasSameDigitsEverywhere(awtFont)) {
+                    return awtFont.createGlyphVector(fontRenderContext, txt).getVisualBounds();
+                }
+            }
+
+            final TextLayout layout = new TextLayout(new AttributedString(txt, getTextAttributes(font)).getIterator(), fontRenderContext);
             if (style.getRotation() != 0) {
                 /*
                  * Transform the text using a scale so that its height is increased by a multiple of the leading,
@@ -287,13 +311,57 @@ public class SheetUtil {
                 trans.concatenate(
                         AffineTransform.getScaleInstance(1, fontHeightMultiple)
                 );
-                bounds = layout.getOutline(trans).getBounds();
-            } else {
-                bounds = layout.getBounds();
+                return layout.getOutline(trans).getBounds();
             }
-            // frameWidth accounts for leading spaces which is excluded from bounds.getWidth()
-            final double frameWidth = bounds.getX() + bounds.getWidth();
-            return Math.max(minWidth, ((frameWidth / colspan) / defaultCharWidth) + style.getIndention());
+            return layout.getBounds();
+        }
+
+        /**
+         * Some fonts, such as Noto Serif CJK, show a single digit between other characters with another glyph,
+         * which can have another width. This only happens when the text is laid out.
+         */
+        private static boolean hasSameDigitsEverywhere(java.awt.Font awtFont) {
+            return SAME_DIGITS_EVERYWHERE.computeIfAbsent(awtFont.getPSName(), name -> {
+                final GlyphVector plain = awtFont.createGlyphVector(fontRenderContext, SINGLE_DIGITS);
+                final GlyphVector laidOut = awtFont.layoutGlyphVector(fontRenderContext, SINGLE_DIGITS.toCharArray(),
+                        0, SINGLE_DIGITS.length(), java.awt.Font.LAYOUT_LEFT_TO_RIGHT);
+                return Arrays.equals(plain.getGlyphCodes(0, plain.getNumGlyphs(), null),
+                        laidOut.getGlyphCodes(0, laidOut.getNumGlyphs(), null));
+            });
+        }
+
+        /**
+         * Whether fonts show the text as one glyph per character, side by side: letters and digits of
+         * scripts that need no shaping, spaces and single punctuation marks. Some fonts have special
+         * forms for sequences such as {@code ->}, {@code 3x4} or {@code 3*4}, so these aren't simple.
+         */
+        private static boolean isSimpleText(String txt) {
+            boolean afterDigit = false;
+            boolean afterPunctuation = false;
+            for (int i = 0; i < txt.length(); i++) {
+                final char c = txt.charAt(i);
+                final boolean punctuation = c > ' ' && c < 0x7F && !Character.isLetterOrDigit(c);
+                if (punctuation) {
+                    if (afterPunctuation || c == '*') {
+                        return false;
+                    }
+                } else if (c != ' ' && !isSimpleLetterOrDigit(c)) {
+                    return false;
+                } else if (afterDigit && (c == 'x' || c == 'X')) {
+                    return false;
+                }
+                afterPunctuation = punctuation;
+                afterDigit = c >= '0' && c <= '9';
+            }
+            return true;
+        }
+
+        private static boolean isSimpleLetterOrDigit(char c) {
+            return Character.isLetterOrDigit(c)
+                    && (c < 0x180                       // Latin
+                    || (c >= 0x400 && c < 0x530)        // Cyrillic
+                    || (c >= 0x3040 && c < 0xA000)      // Kana, Han
+                    || (c >= 0xAC00 && c < 0xD7A4));    // Hangul
         }
 
         private static float getDefaultCharWidthAsFloat(AttributedString str) {
@@ -305,11 +373,17 @@ public class SheetUtil {
          * Copy text attributes from the supplied Font to Java2D AttributedString
          */
         private static void modifyAttributedString(AttributedString str, Font font, final int startIdx, final int endIdx) {
-            str.addAttribute(TextAttribute.FAMILY, font.getFontName(), startIdx, endIdx);
-            str.addAttribute(TextAttribute.SIZE, (float) font.getFontHeightInPoints());
-            if (font.getBold()) str.addAttribute(TextAttribute.WEIGHT, TextAttribute.WEIGHT_BOLD, startIdx, endIdx);
-            if (font.getItalic() ) str.addAttribute(TextAttribute.POSTURE, TextAttribute.POSTURE_OBLIQUE, startIdx, endIdx);
-            if (font.getUnderline() == Font.U_SINGLE ) str.addAttribute(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON, startIdx, endIdx);
+            str.addAttributes(getTextAttributes(font), startIdx, endIdx);
+        }
+
+        private static Map<TextAttribute, Object> getTextAttributes(Font font) {
+            final Map<TextAttribute, Object> attributes = new HashMap<>();
+            attributes.put(TextAttribute.FAMILY, font.getFontName());
+            attributes.put(TextAttribute.SIZE, (float) font.getFontHeightInPoints());
+            if (font.getBold()) attributes.put(TextAttribute.WEIGHT, TextAttribute.WEIGHT_BOLD);
+            if (font.getItalic()) attributes.put(TextAttribute.POSTURE, TextAttribute.POSTURE_OBLIQUE);
+            if (font.getUnderline() == Font.U_SINGLE) attributes.put(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON);
+            return attributes;
         }
 
         private static boolean canComputeColumnWidth(Font font, AttributedString str) {
@@ -349,12 +423,17 @@ public class SheetUtil {
         DataFormatter formatter = new DataFormatter();
         float defaultCharWidth = getDefaultCharWidthAsFloat(sheet.getWorkbook());
 
-        List<CellRangeAddress> mergedRegions = sheet.getMergedRegions();
+        MergedRegionsByRow mergedRegions = new MergedRegionsByRow();
+        for (CellRangeAddress region : sheet.getMergedRegions()) {
+            if (region.containsColumn(column)) {
+                mergedRegions.add(region);
+            }
+        }
         double width = -1;
         for (int rowIdx = firstRow; rowIdx <= lastRow; ++rowIdx) {
             Row row = sheet.getRow(rowIdx);
             if( row != null ) {
-                double cellWidth = getColumnWidthForRow(row, column, defaultCharWidth, formatter, useMergedCells, mergedRegions);
+                double cellWidth = getColumnWidthForRow(row, column, defaultCharWidth, formatter, useMergedCells, mergedRegions.get(rowIdx));
                 width = Math.max(width, cellWidth);
             }
         }
