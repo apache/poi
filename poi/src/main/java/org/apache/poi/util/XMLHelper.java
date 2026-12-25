@@ -324,17 +324,18 @@ public final class XMLHelper {
     private static int getDepthOfChildNodes(final Node node, final int maxSupportedDepth,
                                             final int nodeDepth) throws POIException {
         final int currentDepth = nodeDepth + 1;
+        // checked on the way down, so that this method doesn't itself go deeper than the limit
+        if (currentDepth > maxSupportedDepth) {
+            throw new POIException(String.format(Locale.ROOT,
+                    "Node depth exceeds maximum supported depth of %s" ,
+                    maxSupportedDepth));
+        }
         int maxDepth = currentDepth;
         Node child = node.getFirstChild();
         while (child != null) {
             int childDepth = getDepthOfChildNodes(child, maxSupportedDepth, currentDepth);
             if (childDepth > maxDepth) {
                 maxDepth = childDepth;
-                if (maxDepth > maxSupportedDepth) {
-                    throw new POIException(String.format(Locale.ROOT,
-                            "Node depth exceeds maximum supported depth of %s" ,
-                            maxSupportedDepth));
-                }
             }
             child = child.getNextSibling();
         }
