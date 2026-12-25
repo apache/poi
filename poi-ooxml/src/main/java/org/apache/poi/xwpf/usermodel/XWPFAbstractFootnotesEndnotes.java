@@ -89,6 +89,14 @@ public abstract class XWPFAbstractFootnotesEndnotes extends POIXMLDocumentPart {
         return note;
     }
 
+    /**
+     * @return a number that goes up by one with each note that is added to or removed from the
+     *      list of notes, -1 if a subclass has set a list of its own
+     */
+    int changeCount() {
+        return listFootnote instanceof NoteList list ? list.changeCount() : -1;
+    }
+
     private void indexNotes(NoteList list) {
         Map<Integer, XWPFAbstractFootnoteEndnote> byId = new HashMap<>();
         for (XWPFAbstractFootnoteEndnote note : list) {
