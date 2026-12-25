@@ -409,6 +409,40 @@ final class TestCellReference {
     }
 
     @Test
+    void isRowWithinRangeOutsideIntAndLong() {
+        String[] rows = {
+            // around the int range, 1 based and 0 based
+            "2147483647", "2147483648", "2147483649", "-2147483647", "-2147483648", "-2147483649", "-4000000000",
+            // around the long range
+            "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809",
+            "-12345678901234567890", "+12345678901234567890", "99999999999999999999999999999999999999",
+            // not a row either
+            "-1", "-0", "+0", "000000000000000000000000000000",
+        };
+        for (SpreadsheetVersion version : SpreadsheetVersion.values()) {
+            for (String row : rows) {
+                assertFalse(CellReference.isRowWithinRange(row, version), row);
+            }
+            // leading zeros and a sign don't change the row
+            assertTrue(CellReference.isRowWithinRange("000000000000000000000000000001", version));
+            assertTrue(CellReference.isRowWithinRange("+1", version));
+            assertTrue(CellReference.isRowWithinRange("+" + version.getMaxRows(), version));
+            assertFalse(CellReference.isRowWithinRange("0000000000000000000000" + (version.getMaxRows() + 1), version));
+        }
+    }
+
+    @Test
+    void isRowWithinRangeNotAnInteger() {
+        for (String row : new String[]{"", "+", "-", "++1", "1.0", "1e3", " 1", "1 ", "12a", "0x10",
+                "123456789012345678901234567890a", "12345678901234567890.5"}) {
+            assertThrows(NumberFormatException.class,
+                () -> CellReference.isRowWithinRange(row, SpreadsheetVersion.EXCEL2007), row);
+        }
+        assertThrows(NumberFormatException.class,
+            () -> CellReference.isRowWithinRange(null, SpreadsheetVersion.EXCEL2007));
+    }
+
+    @Test
     void isRowWithinRangeNonInteger_Alpha() {
         String rowNum = "NotANumber";
         assertThrows(NumberFormatException.class, () -> CellReference.isRowWithinRange(rowNum, SpreadsheetVersion.EXCEL2007));

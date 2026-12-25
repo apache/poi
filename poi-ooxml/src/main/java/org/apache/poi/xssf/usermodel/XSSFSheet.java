@@ -3973,19 +3973,28 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     }
 
     /**
-     * Remove the beans of removed hyperlinks that come before a bean which is still used. Otherwise
-     * setHyperlinkArray replaces the used ones by copies, which disconnects them from their hyperlinks.
+     * Remove the beans of removed hyperlinks. Otherwise setHyperlinkArray replaces the used ones that
+     * come after them by copies, which disconnects them from their hyperlinks.
+     * <p>
+     * They are removed with a cursor, in one pass: removing them by index takes a scan of the beans
+     * for each one.
      */
     private void removeLeftoverHyperlinkBeans(CTHyperlink[] used) {
-        Set<CTHyperlink> usedBeans = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<XmlObject> usedBeans = Collections.newSetFromMap(new IdentityHashMap<>());
         Collections.addAll(usedBeans, used);
-        CTHyperlink[] current = worksheet.getHyperlinks().getHyperlinkArray();
-        boolean beforeUsed = false;
-        for (int i = current.length - 1; i >= 0; i--) {
-            if (usedBeans.contains(current[i])) {
-                beforeUsed = true;
-            } else if (beforeUsed) {
-                worksheet.getHyperlinks().removeHyperlink(i);
+        try (XmlCursor cursor = worksheet.getHyperlinks().newCursor()) {
+            boolean atBean = cursor.toFirstChild();
+            while (atBean) {
+                if (usedBeans.contains(cursor.getObject())) {
+                    atBean = cursor.toNextSibling();
+                } else {
+                    // leaves the cursor at what came after the removed bean
+                    cursor.removeXml();
+                    while (!cursor.isStart() && !cursor.isEnd() && !cursor.isEnddoc()) {
+                        cursor.toNextToken();
+                    }
+                    atBean = cursor.isStart();
+                }
             }
         }
     }
@@ -4226,8 +4235,8 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             }
             removeLeftoverHyperlinkBeans(ctHls);
             worksheet.getHyperlinks().setHyperlinkArray(ctHls);
-            // setting the array can disconnect the XML of hyperlinks that follow a removed one, and
-            // lookups have to treat such a hyperlink the same whether the index was built before or not
+            // The beans of the hyperlinks are kept, so the index would still be right. It is dropped all
+            // the same, so that lookups don't depend on that.
             onHyperlinksChanged();
         }
         else {

@@ -32,6 +32,7 @@ import org.apache.poi.ss.util.CellAddress;
 import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.XSSFITestDataProvider;
 import org.apache.poi.xssf.XSSFTestDataSamples;
+import org.apache.xmlbeans.XmlCursor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -1107,6 +1108,48 @@ public final class TestXSSFHyperlink extends BaseTestHyperlink {
                 assertEquals(expected, describeHyperlinks(sheet));
                 assertWritten(expected, loaded);
             }
+        }
+    }
+
+    @Test
+    void testWriteTwiceAfterRemovingLoadedHyperlinksWithOtherXmlBetweenThem() throws IOException {
+        try (XSSFWorkbook wb = createWithHyperlinks(6);
+             XSSFWorkbook loaded = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+            XSSFSheet sheet = loaded.getSheetAt(0);
+            // a comment and text before each hyperlink and after the last one, as a file can have them
+            try (XmlCursor cursor = sheet.getCTWorksheet().getHyperlinks().newCursor()) {
+                cursor.toFirstChild();
+                do {
+                    cursor.insertComment("comment");
+                    cursor.insertChars("\n  ");
+                } while (cursor.toNextSibling());
+                cursor.toParent();
+                cursor.toEndToken();
+                cursor.insertComment("last");
+                cursor.insertChars("\n");
+            }
+            CTHyperlink kept = sheet.getHyperlink(5, 0).getCTHyperlink();
+
+            for (int row : new int[]{0, 1, 3, 4}) {
+                sheet.removeHyperlink(row, 0);
+            }
+            addHyperlink(sheet, 9);
+            List<String> expected = describeHyperlinks(sheet);
+            assertEquals(3, expected.size());
+
+            for (int i = 0; i < 3; i++) {
+                assertWritten(expected, loaded);
+                assertEquals(expected, describeHyperlinks(sheet));
+                assertEquals(3, sheet.getCTWorksheet().getHyperlinks().sizeOfHyperlinkArray());
+            }
+            kept.setDisplay("changed");
+            assertEquals("changed", sheet.getHyperlink(5, 0).getLabel());
+
+            for (int row : new int[]{2, 5, 9}) {
+                sheet.removeHyperlink(row, 0);
+            }
+            assertWritten(new ArrayList<>(), loaded);
+            assertWritten(new ArrayList<>(), loaded);
         }
     }
 
