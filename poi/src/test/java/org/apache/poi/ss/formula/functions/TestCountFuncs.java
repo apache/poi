@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import static org.apache.poi.ss.util.Utils.addRow;
 import static org.apache.poi.ss.util.Utils.assertDouble;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -385,6 +386,31 @@ final class TestCountFuncs {
             // (the error in A4 would propagate into the sum, as it does in Excel)
             assertDouble(fe, cell, "SUMIF(A1:A3,\"<>\",A1:A3)", 1);
             assertDouble(fe, cell, "SUMIFS(A1:A3,A1:A3,\"<>a\")", 1);
+        }
+    }
+
+    /**
+     * A criteria that is left out is treated as 0, as a criteria that is a blank cell is
+     */
+    @Test
+    void testOmittedCriteriaIsZero() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet("Sheet1");
+            addRow(sheet, 0, 0, 5);
+            addRow(sheet, 1, "a", 7);
+            addRow(sheet, 2, 3, 11);
+            addRow(sheet, 3, 0, 13);
+            addRow(sheet, 4);
+            HSSFCell cell = sheet.createRow(5).createCell(3);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            assertDouble(fe, cell, "COUNTIF(A1:A5,)", 2);
+            assertDouble(fe, cell, "COUNTIFS(A1:A5,)", 2);
+            assertDouble(fe, cell, "SUMIF(A1:A5,,B1:B5)", 18);
+            assertDouble(fe, cell, "SUMIFS(B1:B5,A1:A5,)", 18);
+            assertDouble(fe, cell, "AVERAGEIF(A1:A5,,B1:B5)", 9);
+            assertDouble(fe, cell, "AVERAGEIFS(B1:B5,A1:A5,)", 9);
+            assertDouble(fe, cell, "MINIFS(B1:B5,A1:A5,)", 5);
+            assertDouble(fe, cell, "MAXIFS(B1:B5,A1:A5,)", 13);
         }
     }
 
