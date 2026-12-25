@@ -21,6 +21,7 @@ import static org.apache.poi.POITestCase.assertContains;
 import static org.apache.poi.POITestCase.assertStartsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -29,6 +30,8 @@ import java.util.Locale;
 
 import org.apache.poi.POIDataSamples;
 import org.apache.poi.hssf.HSSFTestDataSamples;
+import org.apache.poi.hssf.model.InternalSheet;
+import org.apache.poi.hssf.record.EscherAggregate;
 import org.apache.poi.hssf.record.crypto.Biff8EncryptionKey;
 import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFRow;
@@ -206,6 +209,21 @@ final class TestExcelExtractor {
                             "3\tthree Comment by Yegor Kozlov: Yegor Kozlov: third cell\n",
                     extractor.getText()
             );
+        }
+    }
+
+    @Test
+    void testCommentsOnlyReadIfIncluded() throws IOException {
+        try (ExcelExtractor extractor = createExtractor("SimpleWithComments.xls")) {
+            InternalSheet sheet = extractor.getDocument().getSheetAt(0).getSheet();
+
+            // looking up a comment aggregates the drawing records of the sheet
+            extractor.getText();
+            assertNull(sheet.findFirstRecordBySid(EscherAggregate.sid));
+
+            extractor.setIncludeCellComments(true);
+            extractor.getText();
+            assertNotNull(sheet.findFirstRecordBySid(EscherAggregate.sid));
         }
     }
 
