@@ -128,6 +128,10 @@ final class PercentRankExcFunction implements FreeRefFunction {
         }
         double count = numbers.size() + 1;
         if (closestMatchBelow == x) {
+            if (numbers.size() == 1) {
+                // Excel gives 1 for the only number
+                return new NumberEval(1);
+            }
             BigDecimal result = BigDecimal.valueOf((lessThanCount + 1) / count);
             return new NumberEval(PercentRank.round(result, significance));
         }

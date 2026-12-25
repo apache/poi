@@ -119,10 +119,12 @@ public final class PercentRank implements Function {
             return ErrorEval.NA;
         }
         if (closestMatchBelow == x) {
-            if (lessThanCount + greaterThanCount == 0) {
-                return new NumberEval(0);
+            if (numbers.size() == 1) {
+                // Excel gives 1 for the only number
+                return new NumberEval(1);
             }
-            BigDecimal result = BigDecimal.valueOf((double)lessThanCount / (double)(lessThanCount + greaterThanCount));
+            // equal numbers have the rank of the first of them: PERCENTRANK({1,2,2,3},2) is 1/3
+            BigDecimal result = BigDecimal.valueOf((double)lessThanCount / (double)(numbers.size() - 1));
             return new NumberEval(round(result, significance));
         }
         // x is between two neighbours in the sorted numbers, equal numbers have a position each
