@@ -403,6 +403,12 @@ final class TestCellReference {
     }
 
     @Test
+    void isRowWithinRangeNonInteger_TooLarge() {
+        String rowNum = "12345678901234567890";
+        assertFalse(CellReference.isRowWithinRange(rowNum, SpreadsheetVersion.EXCEL2007));
+    }
+
+    @Test
     void isRowWithinRangeNonInteger_Alpha() {
         String rowNum = "NotANumber";
         assertThrows(NumberFormatException.class, () -> CellReference.isRowWithinRange(rowNum, SpreadsheetVersion.EXCEL2007));
