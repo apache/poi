@@ -158,8 +158,19 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         return nextId;
     }
 
+    /**
+     * @return whether a shape id is one that the ids in use are kept for: not the highest
+     *      {@code int}, which the set of ids doesn't take and which is never the next free one
+     */
+    private static boolean isShapeIdToKeep(final int shapeId) {
+        return shapeId >= 0 && shapeId < Integer.MAX_VALUE;
+    }
+
     @SuppressWarnings("WeakerAccess")
     protected void registerShapeId(final int shapeId) {
+        if (!isShapeIdToKeep(shapeId)) {
+            return;
+        }
         if (shapeIds.get(shapeId)) {
             LOG.atWarn().log("shape id {} has been already used.", box(shapeId));
         }
@@ -168,6 +179,9 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
 
     @SuppressWarnings("WeakerAccess")
     protected void deregisterShapeId(final int shapeId) {
+        if (!isShapeIdToKeep(shapeId)) {
+            return;
+        }
         if (!shapeIds.get(shapeId)) {
             LOG.atWarn().log("shape id {} hasn't been registered.", box(shapeId));
         }

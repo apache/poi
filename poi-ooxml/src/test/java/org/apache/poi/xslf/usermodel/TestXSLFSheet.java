@@ -25,6 +25,7 @@ import java.util.List;
 
 import org.apache.poi.xslf.XSLFTestDataSamples;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
 
 /**
  * test common properties for sheets (slides, masters, layouts, etc.)
@@ -117,4 +118,35 @@ class TestXSLFSheet {
         }
     }
 
+    @Test
+    void testShapeWithHighestId() throws IOException {
+        try (XMLSlideShow ppt1 = new XMLSlideShow()) {
+            XSLFSlide slide1 = ppt1.createSlide();
+            slide1.createTextBox().setText("first");
+            XSLFTextBox box = slide1.createTextBox();
+            box.setText("second");
+            ((CTShape) box.getXmlObject()).getNvSpPr().getCNvPr().setId(Integer.MAX_VALUE);
+
+            try (XMLSlideShow ppt2 = writeOutAndReadBack(ppt1)) {
+                XSLFSlide slide2 = ppt2.getSlides().get(0);
+                List<XSLFShape> shapes = slide2.getShapes();
+                assertEquals(2, shapes.size());
+                assertEquals(Integer.MAX_VALUE, shapes.get(1).getShapeId());
+                assertEquals("second", ((XSLFTextBox) shapes.get(1)).getText());
+
+                // other shapes get ids as they would without it
+                int firstId = shapes.get(0).getShapeId();
+                XSLFTextBox added = slide2.createTextBox();
+                assertNotEquals(firstId, added.getShapeId());
+                assertTrue(added.getShapeId() > 0 && added.getShapeId() < 100, "id " + added.getShapeId());
+
+                // and the shape can be removed
+                assertTrue(slide2.removeShape(shapes.get(1)));
+                assertEquals(2, slide2.getShapes().size());
+                try (XMLSlideShow ppt3 = writeOutAndReadBack(ppt2)) {
+                    assertEquals(2, ppt3.getSlides().get(0).getShapes().size());
+                }
+            }
+        }
+    }
 }
