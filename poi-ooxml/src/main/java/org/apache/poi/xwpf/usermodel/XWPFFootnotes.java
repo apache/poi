@@ -150,6 +150,7 @@ public class XWPFFootnotes extends XWPFAbstractFootnotesEndnotes {
         } catch (XmlException e) {
             throw new POIXMLException();
         }
+        XWPFDocument.checkNodeDepth(ctFootnotes);
 
         for (CTFtnEdn note : ctFootnotes.getFootnoteArray()) {
             listFootnote.add(new XWPFFootnote(note, this));

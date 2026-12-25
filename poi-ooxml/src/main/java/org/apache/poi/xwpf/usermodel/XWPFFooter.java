@@ -93,6 +93,7 @@ public class XWPFFooter extends XWPFHeaderFooter {
         try (InputStream is = getPackagePart().getInputStream()) {
             ftrDocument = FtrDocument.Factory.parse(is, DEFAULT_XML_OPTIONS);
             headerFooter = ftrDocument.getFtr();
+            XWPFDocument.checkNodeDepth(headerFooter);
             // parse the document with cursor and add
             // the XmlObject to its lists
             try (XmlCursor cursor = headerFooter.newCursor()) {
