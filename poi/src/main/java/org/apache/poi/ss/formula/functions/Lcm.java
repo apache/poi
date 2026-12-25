@@ -21,13 +21,7 @@ import org.apache.commons.math3.util.ArithmeticUtils;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
-import org.apache.poi.ss.formula.eval.NumberEval;
-import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
-import org.apache.poi.ss.util.ExcelArithmetic;
-
-import java.util.ArrayList;
-
 
 /**
  * Implementation for Excel LCM() function.
@@ -47,59 +41,23 @@ public class Lcm implements FreeRefFunction {
 
     private static final long MAX_OUTPUT = (long)Math.pow(2, 53);
 
+    private static final FreeRefFunction FUNCTION = EngineeringArgs.numberFunction(1, 255, args -> {
+        long result = 1;
+        // a number beyond 2^53 cannot be a factor of a result that is within it, and does not fit in a long
+        for (long number : args.wholeNumbers(MAX_OUTPUT)) {
+            try {
+                result = ArithmeticUtils.lcm(result, number);
+            } catch (MathArithmeticException e) {
+                // the multiple does not fit in a long
+                throw new EvaluationException(ErrorEval.NUM_ERROR);
+            }
+            EngineeringArgs.check(result <= MAX_OUTPUT);
+        }
+        return result;
+    });
+
     @Override
     public ValueEval evaluate(ValueEval[] args, OperationEvaluationContext ec) {
-        if (args.length < 1) {
-            return ErrorEval.VALUE_INVALID;
-        } else if (args.length == 1) {
-            try {
-                ValueEval v1 = OperandResolver.getSingleValue(args[0], ec.getRowIndex(), ec.getColumnIndex());
-                double d = OperandResolver.coerceValueToDouble(v1);
-                if (isInvalidInput(d)) {
-                    return ErrorEval.NUM_ERROR;
-                }
-                return new NumberEval(ExcelArithmetic.truncate(d));
-            } catch (EvaluationException ee) {
-                return ee.getErrorEval();
-            }
-        } else {
-            try {
-                ArrayList<Long> evals = new ArrayList<>();
-                boolean outOfRange = false;
-                for (ValueEval arg : args) {
-                    ValueEval ve = OperandResolver.getSingleValue(arg, ec.getRowIndex(), ec.getColumnIndex());
-                    double d = OperandResolver.coerceValueToDouble(ve);
-                    if (isInvalidInput(d)) {
-                        // not returned yet: an error or a text in a later argument comes before it, as in Excel
-                        outOfRange = true;
-                    } else {
-                        evals.add((long) ExcelArithmetic.truncate(d));
-                    }
-                }
-                if (outOfRange) {
-                    return ErrorEval.NUM_ERROR;
-                }
-                long result = evals.get(0);
-                for (int i = 1; i < evals.size(); i++) {
-                    try {
-                        result = ArithmeticUtils.lcm(result, evals.get(i));
-                    } catch (MathArithmeticException e) {
-                        // the multiple does not fit in a long
-                        return ErrorEval.NUM_ERROR;
-                    }
-                    if (result > MAX_OUTPUT) {
-                        return ErrorEval.NUM_ERROR;
-                    }
-                }
-                return new NumberEval(result);
-            } catch (EvaluationException ee) {
-                return ee.getErrorEval();
-            }
-        }
-    }
-
-    private boolean isInvalidInput(double d) {
-        // a number beyond 2^53 cannot be a factor of a result that is within it, and does not fit in a long
-        return d < 0 || d > MAX_OUTPUT;
+        return FUNCTION.evaluate(args, ec);
     }
 }
