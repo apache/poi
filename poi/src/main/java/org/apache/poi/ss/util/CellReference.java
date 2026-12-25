@@ -349,7 +349,10 @@ public class CellReference implements GenericRecord {
      * Determines whether {@code rowStr} is a valid row number for a given SpreadsheetVersion.
      * @param rowStr  the numeric portion of an A1-style cell reference (1-based index)
      * @param ssVersion  the spreadsheet version
-     * @throws NumberFormatException if rowStr is not parseable as an integer
+     * @return whether the row is one of the sheet, {@code false} for any other integer, however
+     *  large or small
+     * @throws NumberFormatException if rowStr is not an integer, i.e. decimal digits with an
+     *  optional sign
      */
     public static boolean isRowWithinRange(String rowStr, SpreadsheetVersion ssVersion) {
         final long rowNum;
