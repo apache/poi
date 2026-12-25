@@ -16,6 +16,7 @@
 ==================================================================== */
 package org.apache.poi.ss.formula.atp;
 
+import static org.apache.poi.ss.util.Utils.assertError;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,6 +24,7 @@ import org.apache.poi.hssf.HSSFTestDataSamples;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.apache.poi.ss.usermodel.FormulaEvaluator;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -157,6 +159,16 @@ class TestRandBetween {
         evaluator.evaluateFormulaCell(formulaCell);
         assertEquals(CellType.ERROR, formulaCell.getCachedFormulaResultType());
         assertEquals(ErrorEval.VALUE_INVALID.getErrorCode(), formulaCell.getErrorCellValue());
+    }
+
+    /**
+     * Check that an error in an argument is the result
+     */
+    @Test
+    void testRandBetweenArgumentError() {
+        assertError(evaluator, formulaCell, "RANDBETWEEN(NA(),1)", FormulaError.NA);
+        assertError(evaluator, formulaCell, "RANDBETWEEN(1,1/0)", FormulaError.DIV0);
+        assertError(evaluator, formulaCell, "RANDBETWEEN(NA(),1/0)", FormulaError.NA);
     }
 
     /**

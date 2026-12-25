@@ -18,6 +18,7 @@ package org.apache.poi.ss.formula.functions;
 
 import static org.apache.poi.ss.util.Utils.addRow;
 import static org.apache.poi.ss.util.Utils.assertDouble;
+import static org.apache.poi.ss.util.Utils.assertError;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.poi.hssf.usermodel.HSSFCell;
@@ -28,6 +29,7 @@ import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -92,6 +94,20 @@ class TestQuotient {
         confirmValueError("denominator is nonnumeric", "", "ABCD", ErrorEval.VALUE_INVALID);
 
         confirmValueError("dividing by zero", "3.14159", "0", ErrorEval.DIV_ZERO);
+    }
+
+    @Test
+    void testArgumentErrorIsPassedOn() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFCell cell = wb.createSheet().createRow(0).createCell(0);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            assertError(fe, cell, "QUOTIENT(1/0,2)", FormulaError.DIV0);
+            assertError(fe, cell, "QUOTIENT(NA(),2)", FormulaError.NA);
+            assertError(fe, cell, "QUOTIENT(5,NA())", FormulaError.NA);
+            assertError(fe, cell, "QUOTIENT(5,SQRT(-1))", FormulaError.NUM);
+            assertError(fe, cell, "QUOTIENT(NA(),1/0)", FormulaError.NA);
+            assertDouble(fe, cell, "IFNA(QUOTIENT(NA(),2),7)", 7);
+        }
     }
 
     @Test

@@ -74,4 +74,16 @@ final class TestPoissonDist {
         }
     }
 
+    @Test
+    void testArgumentErrorIsPassedOn() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFCell cell = wb.createSheet().createRow(0).createCell(0);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            assertError(fe, cell, "POISSON(NA(),5,TRUE)", FormulaError.NA);
+            assertError(fe, cell, "POISSON.DIST(1/0,5,FALSE)", FormulaError.DIV0);
+            assertError(fe, cell, "POISSON.DIST(2,NA(),TRUE)", FormulaError.NA);
+            assertError(fe, cell, "POISSON.DIST(0,0,NA())", FormulaError.NA);
+        }
+    }
+
 }
