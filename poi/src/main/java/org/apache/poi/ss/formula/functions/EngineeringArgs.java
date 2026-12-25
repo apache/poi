@@ -17,6 +17,9 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
@@ -142,11 +145,17 @@ final class EngineeringArgs {
      * Calls the consumer with each value of an argument that may be an array or a range, except the blank cells.
      */
     void forEach(int index, ValueConsumer consumer) throws EvaluationException {
+        forEach(index, false, consumer);
+    }
+
+    private void forEach(int index, boolean blankInRangeIsZero, ValueConsumer consumer) throws EvaluationException {
         ValueEval arg = args[index];
         if (arg instanceof TwoDEval area) {
+            boolean blankIsZero = blankInRangeIsZero && (area.getHeight() > 1 || area.getWidth() > 1);
             for (int r = 0; r < area.getHeight(); r++) {
                 for (int c = 0; c < area.getWidth(); c++) {
-                    accept(area.getValue(r, c), consumer);
+                    ValueEval value = area.getValue(r, c);
+                    accept(blankIsZero && value == BlankEval.instance ? NumberEval.ZERO : value, consumer);
                 }
             }
         } else if (arg instanceof RefEval ref) {
@@ -156,6 +165,32 @@ final class EngineeringArgs {
         } else {
             accept(arg, consumer);
         }
+    }
+
+    /**
+     * The numbers of all arguments without their fractions, for GCD and LCM. In a range of more than one cell,
+     * a blank cell is 0. A reference to a single blank cell is left out, as an empty argument is.
+     *
+     * @throws EvaluationException with the first error or text among the arguments, otherwise with #NUM! if a number
+     *      is negative or larger than max, or with #VALUE! if there is no number
+     */
+    List<Long> wholeNumbers(long max) throws EvaluationException {
+        List<Long> numbers = new ArrayList<>();
+        boolean[] outOfRange = new boolean[1];
+        for (int i = 0; i < args.length; i++) {
+            forEach(i, true, value -> {
+                double d = strictNumber(value);
+                if (d < 0 || d > max) {
+                    // not thrown yet: an error or a text in a later argument comes before it, as in Excel
+                    outOfRange[0] = true;
+                } else {
+                    numbers.add((long) ExcelArithmetic.truncate(d));
+                }
+            });
+        }
+        check(!outOfRange[0]);
+        check(!numbers.isEmpty(), ErrorEval.VALUE_INVALID);
+        return numbers;
     }
 
     private static void accept(ValueEval value, ValueConsumer consumer) throws EvaluationException {

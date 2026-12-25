@@ -17,16 +17,25 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.hssf.usermodel.HSSFCell;
+import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
+import org.apache.poi.hssf.usermodel.HSSFSheet;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 
+import static org.apache.poi.ss.util.Utils.addRow;
+import static org.apache.poi.ss.util.Utils.assertDouble;
+import static org.apache.poi.ss.util.Utils.assertError;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -97,6 +106,60 @@ final class TestGcd {
         assertEquals(ErrorEval.VALUE_INVALID, Gcd.instance.evaluate(new ValueEval[]{text, ErrorEval.NA}, ec));
         assertEquals(ErrorEval.NA, Gcd.instance.evaluate(new ValueEval[]{ErrorEval.NA, text}, ec));
         assertEquals(ErrorEval.NUM_ERROR, Gcd.instance.evaluate(new ValueEval[]{negative, new NumberEval(2)}, ec));
+    }
+
+    /**
+     * every cell of a range or an array counts, also when the formula stands in one of the rows of the range;
+     * the expected values are from Excel for the web
+     */
+    @Test
+    void testRange() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, 8);
+            addRow(sheet, 1, 6);
+            addRow(sheet, 2, 4);
+            addRow(sheet, 3);
+            addRow(sheet, 4, "abc", "6");
+            addRow(sheet, 5, true, 2.9);
+            addRow(sheet, 6, "6", -1);
+            addRow(sheet, 7);
+            sheet.getRow(7).createCell(1).setCellErrorValue(FormulaError.NA.getCode());
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            for (int row : new int[]{0, 2, 7}) {
+                HSSFCell cell = sheet.getRow(row).createCell(5);
+                assertDouble(fe, cell, "GCD(A1:A3)", 2);
+                assertDouble(fe, cell, "GCD(A1:A3,4)", 2);
+                assertDouble(fe, cell, "GCD({8,12})", 4);
+                assertError(fe, cell, "GCD({TRUE,2})", FormulaError.VALUE);
+                assertError(fe, cell, "GCD(B7:B8)", FormulaError.NA);
+                assertDouble(fe, cell, "GCD(B5:B6)", 2);
+                assertError(fe, cell, "GCD(B6:B7)", FormulaError.NUM);
+                assertError(fe, cell, "GCD(A1:A5)", FormulaError.VALUE);
+                assertError(fe, cell, "GCD(A6:A7)", FormulaError.VALUE);
+                assertError(fe, cell, "GCD(TRUE,2)", FormulaError.VALUE);
+            }
+        }
+    }
+
+    /**
+     * a blank cell is 0 in a range of more than one cell, and is left out as a reference of its own;
+     * the expected values are from Excel for the web
+     */
+    @Test
+    void testBlankCells() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, 8);
+            addRow(sheet, 1, 6);
+            addRow(sheet, 2, 4);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(5);
+            assertDouble(fe, cell, "GCD(A1:B4)", 2);
+            assertDouble(fe, cell, "GCD(A4:B4)", 0);
+            assertDouble(fe, cell, "GCD(A1,A2,A4)", 2);
+            assertError(fe, cell, "GCD(A4)", FormulaError.VALUE);
+        }
     }
 
     private static ValueEval invokeValue(List<Object> numberList) {
