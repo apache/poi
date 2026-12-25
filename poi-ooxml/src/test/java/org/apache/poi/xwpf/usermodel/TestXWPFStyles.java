@@ -19,10 +19,13 @@ package org.apache.poi.xwpf.usermodel;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import org.apache.poi.xwpf.XWPFTestDataSamples;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTFonts;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTLatentStyles;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTLsdException;
@@ -254,4 +257,126 @@ public final class TestXWPFStyles {
         }
     }
 
+
+    private static XWPFStyle addStyle(XWPFStyles styles, String id, String basedOn, String link, String next) {
+        CTStyle ctStyle = CTStyle.Factory.newInstance();
+        ctStyle.setStyleId(id);
+        if (basedOn != null) {
+            ctStyle.addNewBasedOn().setVal(basedOn);
+        }
+        if (link != null) {
+            ctStyle.addNewLink().setVal(link);
+        }
+        if (next != null) {
+            ctStyle.addNewNext().setVal(next);
+        }
+        XWPFStyle style = new XWPFStyle(ctStyle, styles);
+        styles.addStyle(style);
+        return style;
+    }
+
+    private static List<String> ids(List<XWPFStyle> styles) {
+        List<String> ids = new ArrayList<>();
+        for (XWPFStyle style : styles) {
+            ids.add(style.getStyleId());
+        }
+        return ids;
+    }
+
+    @Test
+    void testGetUsedStyleListOrder() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFStyles styles = doc.createStyles();
+            // the style a style is based on and the ones that one refers to, then its linked
+            // style and the ones of that, then its next style
+            addStyle(styles, "a", "b", "c", "d");
+            addStyle(styles, "b", "e", "d", "a");
+            addStyle(styles, "c", "c", "f", "missing");
+            addStyle(styles, "d", null, null, "g");
+            addStyle(styles, "e", "a", null, null);
+            addStyle(styles, "f", null, "b", null);
+            addStyle(styles, "g", null, null, null);
+            addStyle(styles, "unused", "a", "b", "c");
+            // a second style with an id is not the one that is found
+            addStyle(styles, "g", "unused", null, null);
+
+            assertEquals(Arrays.asList("a", "b", "e", "d", "g", "c", "f"),
+                    ids(styles.getUsedStyleList(styles.getStyle("a"))));
+            assertEquals(Arrays.asList("d", "g"), ids(styles.getUsedStyleList(styles.getStyle("d"))));
+            assertEquals(Arrays.asList("c", "f", "b", "e", "a", "d", "g"),
+                    ids(styles.getUsedStyleList(styles.getStyle("c"))));
+
+            // a style that is not one of the styles, and one without an id
+            XWPFStyle other = new XWPFStyle(CTStyle.Factory.newInstance(), styles);
+            assertEquals(Collections.singletonList(other), styles.getUsedStyleList(other));
+            other.getCTStyle().addNewBasedOn().setVal("d");
+            List<XWPFStyle> used = styles.getUsedStyleList(other);
+            assertSame(other, used.get(0));
+            assertEquals(Arrays.asList(null, "d", "g"), ids(used));
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void testGetUsedStyleListWithManyStyles() throws IOException {
+        int count = 50_000;
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFStyles styles = doc.createStyles();
+            CTStyles ctStyles = CTStyles.Factory.newInstance();
+            for (int i = 0; i < count; i++) {
+                CTStyle ctStyle = ctStyles.addNewStyle();
+                ctStyle.setStyleId("s" + i);
+                // each based on the one before it, with the first as next style
+                if (i > 0) {
+                    ctStyle.addNewBasedOn().setVal("s" + (i - 1));
+                }
+                ctStyle.addNewNext().setVal("s0");
+            }
+            styles.setStyles(ctStyles);
+
+            List<XWPFStyle> used = styles.getUsedStyleList(styles.getStyle("s" + (count - 1)));
+            assertEquals(count, used.size());
+            for (int i = 0; i < count; i++) {
+                assertEquals("s" + (count - 1 - i), used.get(i).getStyleId());
+            }
+            for (int i = 0; i < count; i++) {
+                assertSame(styles.getStyles().get(i), styles.getStyle("s" + i));
+            }
+        }
+    }
+
+    @Test
+    void testGetStyleAfterChanges() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFStyles styles = doc.createStyles();
+            XWPFStyle first = addStyle(styles, "first", null, null, null);
+            XWPFStyle second = addStyle(styles, "second", null, null, null);
+            assertSame(first, styles.getStyle("first"));
+            assertSame(second, styles.getStyle("second"));
+            assertNull(styles.getStyle("third"));
+            assertNull(styles.getStyle(null));
+            assertFalse(styles.styleExist("third"));
+
+            // a style added after a lookup
+            XWPFStyle third = addStyle(styles, "third", null, null, null);
+            assertSame(third, styles.getStyle("third"));
+
+            // an id set after a lookup
+            second.setStyleId("renamed");
+            assertSame(second, styles.getStyle("renamed"));
+            assertNull(styles.getStyle("second"));
+
+            // the first of two styles with an id
+            XWPFStyle fourth = addStyle(styles, "renamed", null, null, null);
+            assertSame(second, styles.getStyle("renamed"));
+
+            // a removed style
+            assertTrue(styles.removeStyle(styles.getStyles().indexOf(second)));
+            assertSame(fourth, styles.getStyle("renamed"));
+            assertTrue(styles.removeStyle(styles.getStyles().indexOf(fourth)));
+            assertNull(styles.getStyle("renamed"));
+            assertSame(first, styles.getStyle("first"));
+            assertSame(third, styles.getStyle("third"));
+        }
+    }
 }
