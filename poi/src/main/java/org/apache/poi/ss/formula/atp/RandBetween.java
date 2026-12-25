@@ -68,7 +68,7 @@ final class RandBetween implements FreeRefFunction{
                 return ErrorEval.NUM_ERROR;
             }
         } catch (EvaluationException e) {
-            return ErrorEval.VALUE_INVALID;
+            return e.getErrorEval();
         }
 
         bottom = Math.ceil(bottom);

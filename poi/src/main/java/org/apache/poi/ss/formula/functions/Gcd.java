@@ -59,7 +59,7 @@ public class Gcd implements FreeRefFunction {
                 }
                 return new NumberEval(ExcelArithmetic.truncate(d));
             } catch (EvaluationException ee) {
-                return ErrorEval.VALUE_INVALID;
+                return ee.getErrorEval();
             }
         } else {
             try {
@@ -78,7 +78,7 @@ public class Gcd implements FreeRefFunction {
                 }
                 return new NumberEval(result);
             } catch (EvaluationException ee) {
-                return ErrorEval.VALUE_INVALID;
+                return ee.getErrorEval();
             }
         }
     }

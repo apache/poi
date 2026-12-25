@@ -69,6 +69,18 @@ final class TestLcm {
         confirmInvalid(Arrays.asList(3, "num"));
     }
 
+    @Test
+    void testArgumentErrorIsPassedOn() {
+        final NumberEval two = new NumberEval(2);
+        for (ErrorEval error : new ErrorEval[]{ErrorEval.DIV_ZERO, ErrorEval.NA, ErrorEval.NUM_ERROR, ErrorEval.REF_INVALID}) {
+            assertEquals(error, Lcm.instance.evaluate(new ValueEval[]{error}, ec));
+            assertEquals(error, Lcm.instance.evaluate(new ValueEval[]{error, two}, ec));
+            assertEquals(error, Lcm.instance.evaluate(new ValueEval[]{two, error}, ec));
+        }
+        // the first error is the result
+        assertEquals(ErrorEval.NA, Lcm.instance.evaluate(new ValueEval[]{ErrorEval.NA, ErrorEval.DIV_ZERO}, ec));
+    }
+
     private static ValueEval invokeValue(List<Object> numberList) {
         ValueEval[] args = new ValueEval[numberList.size()];
         int i = 0;

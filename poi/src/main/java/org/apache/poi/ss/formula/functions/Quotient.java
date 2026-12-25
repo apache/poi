@@ -49,7 +49,7 @@ public class Quotient extends Fixed2ArgFunction implements FreeRefFunction {
             ValueEval ve = OperandResolver.getSingleValue(venumerator, srcRowIndex, srcColumnIndex);
             enumerator = OperandResolver.coerceValueToDouble(ve);
         } catch (EvaluationException e) {
-            return ErrorEval.VALUE_INVALID;
+            return e.getErrorEval();
         }
 
         double denominator;
@@ -57,7 +57,7 @@ public class Quotient extends Fixed2ArgFunction implements FreeRefFunction {
             ValueEval ve = OperandResolver.getSingleValue(vedenominator, srcRowIndex, srcColumnIndex);
             denominator = OperandResolver.coerceValueToDouble(ve);
         } catch (EvaluationException e) {
-            return ErrorEval.VALUE_INVALID;
+            return e.getErrorEval();
         }
 
         if (denominator == 0) {
