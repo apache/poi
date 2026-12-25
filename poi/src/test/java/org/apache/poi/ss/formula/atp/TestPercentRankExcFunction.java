@@ -21,6 +21,7 @@ import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
 import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellValue;
 import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
@@ -74,6 +75,151 @@ public class TestPercentRankExcFunction {
             confirmErrorResult(fe, cell, "PERCENTRANK.EXC(A2:A11,100)", FormulaError.NA);
             confirmErrorResult(fe, cell, "PERCENTRANK.EXC(B2:B11,100)", FormulaError.NUM);
             confirmErrorResult(fe, cell, "PERCENTRANK.EXC(A2:A11,8,0)", FormulaError.NUM);
+        }
+    }
+
+    @Test
+    void testZeroAndNegativeNumbers() throws IOException {
+        // subtracting the same number from the data and from x does not change the rank
+        for (int shift : new int[] {1, 4, 10, 20}) {
+            try (HSSFWorkbook wb = initWorkbook1()) {
+                for (int i = 1; i <= 10; i++) {
+                    Cell data = wb.getSheetAt(0).getRow(i).getCell(0);
+                    data.setCellValue(data.getNumericCellValue() - shift);
+                }
+                HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+                HSSFCell cell = wb.getSheetAt(0).getRow(0).createCell(100);
+                assertDouble(fe, cell, "PERCENTRANK.EXC(A2:A11," + (1 - shift) + ")", 0.09);
+                assertDouble(fe, cell, "PERCENTRANK.EXC(A2:A11," + (2 - shift) + ")", 0.363);
+                assertDouble(fe, cell, "PERCENTRANK.EXC(A2:A11," + (4 - shift) + ")", 0.545);
+                assertDouble(fe, cell, "PERCENTRANK.EXC(A2:A11," + (5 - shift) + ")", 0.568);
+                assertDouble(fe, cell, "PERCENTRANK.EXC(A2:A11," + (8 - shift) + ")", 0.636);
+                assertDouble(fe, cell, "PERCENTRANK.EXC(A2:A11," + (13 - shift) + ")", 0.909);
+                confirmErrorResult(fe, cell, "PERCENTRANK.EXC(A2:A11," + (0 - shift) + ")", FormulaError.NA);
+                confirmErrorResult(fe, cell, "PERCENTRANK.EXC(A2:A11," + (14 - shift) + ")", FormulaError.NA);
+            }
+        }
+    }
+
+    @Test
+    void testDuplicates() throws IOException {
+        // the expected values are results that Excel saved in a workbook
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            double[] data = {12, -1, 7.5, 56, 12, -4, 3};
+            for (int i = 0; i < data.length; i++) {
+                addRow(sheet, i, data[i]);
+            }
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(100);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A7,-4)", 0.125);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A7,3)", 0.375);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A7,10.5)", 0.583);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A7,40)", 0.829);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A7,56)", 0.875);
+            confirmErrorResult(fe, cell, "PERCENTRANK.EXC(A1:A7,-4.1)", FormulaError.NA);
+            confirmErrorResult(fe, cell, "PERCENTRANK.EXC(A1:A7,56.1)", FormulaError.NA);
+        }
+    }
+
+    @Test
+    void testEqualNumbers() throws IOException {
+        // all the expected values are results of Excel
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            double[] data = {1, 2, 2, 3};
+            for (int i = 0; i < data.length; i++) {
+                addRow(sheet, i, data[i]);
+            }
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(100);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A4,1)", 0.2);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A4,2)", 0.4);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A4,3)", 0.8);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A4,1.5)", 0.3);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A4,2.5)", 0.7);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A4,2.25)", 0.65);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A4,1.5,5)", 0.3);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A4,2.5,5)", 0.7);
+        }
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            double[] data = {1, 1, 2, 4, 4, 4, 7, 9, 9};
+            for (int i = 0; i < data.length; i++) {
+                addRow(sheet, i, data[i]);
+            }
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(100);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,1)", 0.1);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,2)", 0.3);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,4)", 0.4);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,7)", 0.7);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,9)", 0.8);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,1.5)", 0.25);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,3)", 0.35);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,5)", 0.633);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,8)", 0.75);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,1.2)", 0.22);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,6.9)", 0.696);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,4,5)", 0.4);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,1.5,5)", 0.25);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,5,5)", 0.63333);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,6.9,5)", 0.69666);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A9,9,5)", 0.8);
+        }
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            double[] data = {-4, -4, -1, 0, 0, 3};
+            for (int i = 0; i < data.length; i++) {
+                addRow(sheet, i, data[i]);
+            }
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(100);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,-4)", 0.142);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,-1)", 0.428);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,0)", 0.571);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,3)", 0.857);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,-2.5)", 0.357);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,-0.5)", 0.5);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,1.5)", 0.785);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,2)", 0.809);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,-1,5)", 0.42857);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,2,5)", 0.80952);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A6,1.5,5)", 0.78571);
+        }
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            double[] data = {5, 5, 5, 5};
+            for (int i = 0; i < data.length; i++) {
+                addRow(sheet, i, data[i]);
+            }
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(100);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A4,5)", 0.2);
+            confirmErrorResult(fe, cell, "PERCENTRANK.EXC(A1:A4,4)", FormulaError.NA);
+            confirmErrorResult(fe, cell, "PERCENTRANK.EXC(A1:A4,6)", FormulaError.NA);
+        }
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            double[] data = {5, 5};
+            for (int i = 0; i < data.length; i++) {
+                addRow(sheet, i, data[i]);
+            }
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(100);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A2,5)", 0.333);
+        }
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            double[] data = {5};
+            for (int i = 0; i < data.length; i++) {
+                addRow(sheet, i, data[i]);
+            }
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(100);
+            assertDouble(fe, cell, "PERCENTRANK.EXC(A1:A1,5)", 1);
+            confirmErrorResult(fe, cell, "PERCENTRANK.EXC(A1:A1,4)", FormulaError.NA);
+            confirmErrorResult(fe, cell, "PERCENTRANK.EXC(A1:A1,6)", FormulaError.NA);
         }
     }
 
