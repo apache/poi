@@ -57,7 +57,7 @@ public class Rept extends Fixed2ArgFunction  {
             ValueEval veTimes = OperandResolver.getSingleValue(number_times, srcRowIndex, srcColumnIndex);
             numberOfTime = OperandResolver.coerceValueToDouble(veTimes);
         } catch (EvaluationException e) {
-            return ErrorEval.VALUE_INVALID;
+            return e.getErrorEval();
         }
 
         // the count is truncated; a negative count, or a result longer than 32,767 characters, is #VALUE!

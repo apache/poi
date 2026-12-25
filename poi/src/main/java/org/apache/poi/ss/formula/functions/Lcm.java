@@ -60,18 +60,24 @@ public class Lcm implements FreeRefFunction {
                 }
                 return new NumberEval(ExcelArithmetic.truncate(d));
             } catch (EvaluationException ee) {
-                return ErrorEval.VALUE_INVALID;
+                return ee.getErrorEval();
             }
         } else {
             try {
                 ArrayList<Long> evals = new ArrayList<>();
+                boolean outOfRange = false;
                 for (ValueEval arg : args) {
                     ValueEval ve = OperandResolver.getSingleValue(arg, ec.getRowIndex(), ec.getColumnIndex());
                     double d = OperandResolver.coerceValueToDouble(ve);
                     if (isInvalidInput(d)) {
-                        return ErrorEval.NUM_ERROR;
+                        // not returned yet: an error or a text in a later argument comes before it, as in Excel
+                        outOfRange = true;
+                    } else {
+                        evals.add((long) ExcelArithmetic.truncate(d));
                     }
-                    evals.add((long) ExcelArithmetic.truncate(d));
+                }
+                if (outOfRange) {
+                    return ErrorEval.NUM_ERROR;
                 }
                 long result = evals.get(0);
                 for (int i = 1; i < evals.size(); i++) {
@@ -87,7 +93,7 @@ public class Lcm implements FreeRefFunction {
                 }
                 return new NumberEval(result);
             } catch (EvaluationException ee) {
-                return ErrorEval.VALUE_INVALID;
+                return ee.getErrorEval();
             }
         }
     }
