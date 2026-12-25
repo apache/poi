@@ -47,6 +47,7 @@ public class XSLFHandoutMaster extends XSLFSheet
         super(part);
         try (InputStream stream = getPackagePart().getInputStream()) {
             _slide = HandoutMasterDocument.Factory.parse(stream, DEFAULT_XML_OPTIONS).getHandoutMaster();
+            checkNodeDepth(_slide);
         }
     }
 

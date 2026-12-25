@@ -107,6 +107,9 @@ implements Slide<XSLFShape,XSLFTextParagraph> {
             throw new IOException(e);
         }
 
+        // before the XML is made into a slide, which takes a call per level as well
+        checkNodeDepth(_doc.getDocumentElement());
+
         SldDocument doc = SldDocument.Factory.parse(_doc, DEFAULT_XML_OPTIONS);
         _slide = doc.getSld();
     }

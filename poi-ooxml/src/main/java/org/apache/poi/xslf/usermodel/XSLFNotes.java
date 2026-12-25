@@ -58,6 +58,7 @@ implements Notes<XSLFShape,XSLFTextParagraph> {
         try (InputStream stream = getPackagePart().getInputStream()) {
             NotesDocument doc = NotesDocument.Factory.parse(stream, DEFAULT_XML_OPTIONS);
             _notes = doc.getNotes();
+            checkNodeDepth(_notes);
         }
     }
 
