@@ -26,6 +26,7 @@ import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.RefEval;
@@ -505,7 +506,7 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
 
     /**
      * Creates a criteria predicate object for the supplied criteria arg
-     * @return the predicate. A criteria arg that is a blank cell is treated as 0
+     * @return the predicate. A criteria arg that is a blank cell, or that is left out, is treated as 0
      */
     /* package */ static I_MatchPredicate createCriteriaPredicate(ValueEval arg, int srcRowIndex, int srcColumnIndex) {
 
@@ -524,7 +525,7 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
         if(evaluatedCriteriaArg instanceof ErrorEval errorEval) {
             return new ErrorMatcher(errorEval.getErrorCode(), CmpOp.OP_NONE);
         }
-        if(evaluatedCriteriaArg == BlankEval.instance) {
+        if(evaluatedCriteriaArg == BlankEval.instance || evaluatedCriteriaArg == MissingArgEval.instance) {
             return new NumberMatcher(0, CmpOp.OP_NONE);
         }
         throw new IllegalStateException("Unexpected type for criteria ("

@@ -103,7 +103,7 @@ final class ClippedAreas {
      */
     static long matchingCellsNotVisited(TwoDEval area, I_MatchPredicate predicate) {
         int rows = rowsNotVisited(area.getHeight(), area);
-        if (predicate == null || rows == 0) {
+        if (rows == 0) {
             return 0;
         }
         long result = 0;
