@@ -32,6 +32,7 @@ import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.XSSFITestDataProvider;
 import org.apache.poi.xssf.XSSFTestDataSamples;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCell;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCellFormula;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellFormulaType;
@@ -124,6 +125,39 @@ public final class TestXSSFSheetUpdateArrayFormulas extends BaseTestSheetUpdateA
                 assertFalse(readSheet.getRow(501).getCell(1).isPartOfArrayFormulaGroup());
                 assertTrue(readSheet.getRow(502).getCell(1).isPartOfArrayFormulaGroup());
                 assertTrue(readSheet.getRow(501).getCell(3).isPartOfArrayFormulaGroup());
+            }
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void testArrayFormulasWithTallRangesInFile() throws IOException {
+        // the range of an array formula is read as the file has it, also if it goes down the whole
+        // column or beyond the rows of a sheet
+        String[] lastRows = {"1048576", "20000000", "2147483647"};
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            XSSFSheet sheet = workbook.createSheet();
+            for (int row = 0; row < 30; row++) {
+                for (int col = 0; col < 100; col++) {
+                    sheet.setArrayFormula("1", new CellRangeAddress(row, row, col, col));
+                    String ref = new CellRangeAddress(row, row, col, col).formatAsString();
+                    sheet.getRow(row).getCell(col).getCTCell().getF().setRef(ref + ":" + ref.replaceAll("\\d+", lastRows[row % 3]));
+                }
+            }
+
+            try (XSSFWorkbook read = XSSFTestDataSamples.writeOutAndReadBack(workbook)) {
+                XSSFSheet readSheet = read.getSheetAt(0);
+                for (int row = 0; row < 30; row++) {
+                    for (int col = 0; col < 100; col++) {
+                        XSSFCell cell = readSheet.getRow(row).getCell(col);
+                        assertTrue(cell.isPartOfArrayFormulaGroup());
+                        // the range of row 0 holds the cells below it, so it is the one found
+                        assertSame(readSheet.getRow(0).getCell(col), readSheet.getFirstCellInArrayFormula(cell));
+                        assertEquals("1", cell.getCellFormula());
+                    }
+                }
+                assertFalse(readSheet.getRow(0).createCell(100).isPartOfArrayFormulaGroup());
+                assertTrue(readSheet.createRow(5000).createCell(0).isPartOfArrayFormulaGroup());
             }
         }
     }
