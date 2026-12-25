@@ -57,9 +57,12 @@ final class TestPowerEval {
 
     @Test
     void testNegativeDecimalValues() {
-        // Excel: a negative base with a non-integer exponent is #NUM!, the same as POWER(-27,1/3)
-        // (LibreOffice returns -3 here, which is probably where bug 62121's expectation came from)
-        confirmError(-27, (1/3.0));
+        // Excel: a negative base with a non-integer exponent is #NUM!, unless the exponent is 1 divided by an
+        // odd integer: (-27)^(1/3) is -3 and (-8)^(1/3) is -2 in Excel, as POWER(-27,1/3) and bug 62121 have it
+        assertEquals(-3, ((NumberEval) evaluate(-27, 1 / 3.0)).getNumberValue(), 1e-15);
+        confirm(-2, -8, 1 / 3.0);
+        confirm(-0.5, -8, -1 / 3.0);
+        confirmError(-8, 0.3333);
         confirmError(-8, 0.5);
         confirmError(-8, (2/3.0));
         confirmError(-8, (4/3.0));
@@ -119,8 +122,9 @@ final class TestPowerEval {
         HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
         CellValue cv = fe.evaluate(cell);
 
-        assertEquals(CellType.ERROR, cv.getCellType());
-        assertEquals(FormulaError.NUM.getCode(), cv.getErrorValue());
+        // the cube root, as in Excel
+        assertEquals(CellType.NUMERIC, cv.getCellType());
+        assertEquals(-3, cv.getNumberValue(), 1e-15);
     }
 
     /**
@@ -157,7 +161,10 @@ final class TestPowerEval {
         // so -2^0.5 is (-2)^0.5, which is #NUM! in Excel, not -(2^0.5)
         assertError(fe, cell, "-2^0.5", FormulaError.NUM);
         assertError(fe, cell, "(-2)^0.5", FormulaError.NUM);
-        assertError(fe, cell, "-27^(1/3)", FormulaError.NUM);
+        // and -27^(1/3) is (-27)^(1/3), the odd root that Excel has for a negative number
+        assertDouble(fe, cell, "-27^(1/3)", -3);
+        assertDouble(fe, cell, "-8^(1/3)", -2);
+        assertError(fe, cell, "-8^(2/3)", FormulaError.NUM);
         assertDouble(fe, cell, "0-2^0.5", -Math.pow(2, 0.5));
         assertDouble(fe, cell, "0-27^(1/3)", -3);
         assertDouble(fe, cell, "-(27^(1/3))", -3);

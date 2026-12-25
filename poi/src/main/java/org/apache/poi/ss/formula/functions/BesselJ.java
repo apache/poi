@@ -33,6 +33,11 @@ public final class BesselJ extends Fixed2ArgFunction implements FreeRefFunction 
 
     public static final FreeRefFunction instance = new BesselJ();
 
+    /** Excel has a result for the order 10,000,000 and #NUM! for 10,000,001 */
+    private static final double MAX_ORDER = 1e7;
+    private static final int LARGE_ORDER = 1000000;
+    private static final double MAX_X_OF_LARGE_ORDER = 1e4;
+
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg1, ValueEval arg2) {
         try {
@@ -47,7 +52,15 @@ public final class BesselJ extends Fixed2ArgFunction implements FreeRefFunction 
             if (orderDouble < 0 || orderDouble >= Integer.MAX_VALUE) {
                 return ErrorEval.NUM_ERROR;
             }
+            if (orderDouble > MAX_ORDER) {
+                return ErrorEval.NUM_ERROR;
+            }
             int order = orderDouble.intValue();
+            if (order > LARGE_ORDER) {
+                // commons-math would allocate an array of that many numbers for a result that is far below
+                // the smallest double: it takes x up to 10,000
+                return Math.abs(xval) > MAX_X_OF_LARGE_ORDER ? ErrorEval.NUM_ERROR : new NumberEval(0);
+            }
 
             double result;
             try {

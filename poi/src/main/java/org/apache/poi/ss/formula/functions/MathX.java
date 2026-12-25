@@ -335,6 +335,10 @@ final class MathX {
         if (Double.isNaN(d)) {
             return Double.NaN;
         }
+        if (d < 0) {
+            // also a number from -1 to 0, although it is truncated to 0
+            return Double.NaN;
+        }
         // Excel truncates a non-integer argument, on its 15-digit view
         double n = ExcelArithmetic.truncate(d);
         if (n >= 171) {
@@ -363,20 +367,23 @@ final class MathX {
      * @param n
      * @param d
      */
+    private static final double MAX_MOD_QUOTIENT = 1125900000000d;
+
     public static double mod(double n, double d) {
         if (d == 0) {
             return Double.NaN;
         }
         // Excel defines MOD(n, d) = n - d*INT(n/d), with INT acting on the 15-digit view
         double q = n / d;
-        if (Math.abs(q) < 0x1p52) {
-            double r = ExcelArithmetic.approxSub(n, Math.floor(ExcelArithmetic.approxValue(q)) * d);
-            if (!Double.isInfinite(r) && !Double.isNaN(r)) {
-                return r;
-            }
+        if (Math.abs(q) >= MAX_MOD_QUOTIENT) {
+            // Excel gives #NUM! from this quotient, which is about 2^50 / 1000
+            return Double.NaN;
         }
-        // the quotient is beyond the integer precision of a double, so Excel's formula cannot
-        // produce a meaningful remainder (Excel itself gives #NUM! here) - use the exact one
+        double r = ExcelArithmetic.approxSub(n, Math.floor(ExcelArithmetic.approxValue(q)) * d);
+        if (!Double.isInfinite(r) && !Double.isNaN(r)) {
+            return r;
+        }
+        // Excel's formula has no result - use the exact remainder
         if (sign(n) == sign(d)) {
             return n % d;
         }
@@ -432,9 +439,23 @@ final class MathX {
      * @param d
      */
     public static double tanh(double d) {
+        if (Math.abs(d) > 20) {
+            // the powers of e overflow from about 710, where Excel still has a result; from 20 it is 1 or -1
+            return Math.signum(d);
+        }
         double ePowX = Math.pow(Math.E, d);
         double ePowNegX = Math.pow(Math.E, -d);
         return (ePowX - ePowNegX) / (ePowX + ePowNegX);
+    }
+
+    /** from this angle in radians, Excel has no SIN, COS or TAN */
+    static final double MAX_ANGLE = 0x1p27;
+
+    /**
+     * @return the function of the angle, or NaN (#NUM! in Excel) if the angle is too large for Excel
+     */
+    static double angle(double radians, java.util.function.DoubleUnaryOperator function) {
+        return Math.abs(radians) < MAX_ANGLE ? function.applyAsDouble(radians) : Double.NaN;
     }
 
 

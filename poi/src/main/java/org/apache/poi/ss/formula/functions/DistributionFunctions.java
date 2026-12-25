@@ -43,7 +43,7 @@ public final class DistributionFunctions {
     public static final StatisticalFunction BETA_DIST = function(4, 6, args -> betaDist(args, 4, args.bool(3)));
     public static final StatisticalFunction BETA_INV = function(3, 5, args -> {
         double p = args.probability(0);
-        check(p > 0);
+        check(p > 0 && p < 1);
         double a = args.positive(1);
         double b = args.positive(2);
         double low = args.number(3, 0);
@@ -60,6 +60,8 @@ public final class DistributionFunctions {
         double high = args.number(lowIndex + 1, 1);
         check(low < high && x >= low && x <= high);
         double scaled = (x - low) / (high - low);
+        // Excel has no density at an end where it is neither 0 nor infinite, if the ends are 0 and 1
+        check(cumulative || low != 0 || high != 1 || !(x == 0 && a == 1 || x == 1 && b == 1));
         return cumulative ? Distributions.beta(scaled, a, b) : Distributions.betaDensity(scaled, a, b) / (high - low);
     }
 
@@ -89,7 +91,8 @@ public final class DistributionFunctions {
     });
     public static final StatisticalFunction BINOM_INV = function(3, 3, args -> {
         int trials = args.count(0, 0);
-        double p = args.probability(1);
+        double p = args.positive(1);
+        check(p < 1);
         double alpha = args.positive(2);
         check(alpha < 1);
         // the cumulative probability is calculated to about this precision
@@ -123,15 +126,18 @@ public final class DistributionFunctions {
             args -> negativeBinomial(args, args.bool(3)));
 
     private static double negativeBinomial(Args args, boolean cumulative) throws EvaluationException {
-        int failures = args.count(0, 0);
-        int successes = args.count(1, 1);
-        double p = args.probability(2);
-        check(failures <= Integer.MAX_VALUE - successes);
+        // unlike those of the binomial distribution, the counts have no limit in Excel
+        double failures = args.largeCount(0, 0);
+        double successes = args.largeCount(1, 1);
+        double p = args.positive(2);
+        check(p < 1);
         if (cumulative) {
             return Distributions.beta(p, successes, failures + 1.0);
         }
-        int trials = failures + successes;
-        return binomialDensity(successes, trials, p) * successes / trials;
+        double trials = failures + successes;
+        double density = trials < Integer.MAX_VALUE ? binomialDensity((int) successes, (int) trials, p)
+                : Distributions.binomialDensity(successes, trials, p);
+        return density * successes / trials;
     }
 
     // chi-squared
@@ -158,15 +164,16 @@ public final class DistributionFunctions {
         double alpha = args.positive(0);
         check(alpha < 1);
         double stdev = args.positive(1);
-        return -NormInv.inverse(alpha / 2, 0, 1) * stdev / Math.sqrt(args.count(2, 1));
+        return -NormInv.inverse(alpha / 2, 0, 1) * stdev / Math.sqrt(args.largeCount(2, 1));
     });
     public static final StatisticalFunction CONFIDENCE_T = function(3, 3, args -> {
         double alpha = args.positive(0);
         check(alpha < 1);
         double stdev = args.positive(1);
-        int size = args.count(2, 1);
+        double size = args.largeCount(2, 1);
         check(size > 1, ErrorEval.DIV_ZERO);
-        return Distributions.tInverseTwoTails(alpha, size - 1.0) * stdev / Math.sqrt(size);
+        check(size - 1 <= StatisticalFunction.MAX_DEGREES);
+        return Distributions.tInverseTwoTails(alpha, size - 1) * stdev / Math.sqrt(size);
     });
 
     // error function
@@ -222,7 +229,10 @@ public final class DistributionFunctions {
         double x = args.notNegative(0);
         double shape = args.positive(1);
         double scale = args.positive(2);
-        return args.bool(3) ? Distributions.gammaLower(x / scale, shape)
+        boolean cumulative = args.bool(3);
+        // Excel has no density at 0 for the exponential distribution, where it is neither 0 nor infinite
+        check(cumulative || x > 0 || shape != 1);
+        return cumulative ? Distributions.gammaLower(x / scale, shape)
                 : Distributions.gammaDensity(x / scale, shape) / scale;
     });
     public static final StatisticalFunction GAMMA_INV = function(3, 3, args -> {
@@ -246,8 +256,9 @@ public final class DistributionFunctions {
         check(sample <= population && successes <= population);
         // fewer successes than are possible have a probability of 0, but more of them are an error
         check(sampleSuccesses <= Math.min(sample, successes));
-        if (population == 0) {
-            return 1;
+        if (lowest == Math.min(sample, successes)) {
+            // only one number of successes is possible, for which commons-math has no probability
+            return sampleSuccesses == lowest ? 1 : 0;
         }
         HypergeometricDistribution distribution =
                 new HypergeometricDistribution(null, population, successes, sample);
@@ -286,9 +297,9 @@ public final class DistributionFunctions {
     // permutations
 
     public static final StatisticalFunction PERMUT = function(2, 2, args -> {
-        double number = args.integer(0);
-        double chosen = args.integer(1);
-        check(chosen >= 0 && chosen <= number);
+        double number = args.count(0, 0);
+        double chosen = args.count(1, 0);
+        check(chosen <= number);
         double result = 1;
         for (double i = 0; i < chosen && !Double.isInfinite(result); i++) {
             result *= number - i;
@@ -296,9 +307,10 @@ public final class DistributionFunctions {
         return result;
     });
     public static final StatisticalFunction PERMUTATIONA = function(2, 2, args -> {
-        double number = args.integer(0);
+        double number = args.count(0, 0);
+        // a number chosen from -1 to 0 is truncated to 0, unlike that of PERMUT
         double chosen = args.integer(1);
-        check(number >= 0 && chosen >= 0);
+        check(chosen >= 0 && chosen < Integer.MAX_VALUE);
         return Math.pow(number, chosen);
     });
 
@@ -322,7 +334,12 @@ public final class DistributionFunctions {
         double shape = args.positive(1);
         double scale = args.positive(2);
         double power = Math.pow(x / scale, shape);
-        return args.bool(3) ? -Math.expm1(-power)
+        boolean cumulative = args.bool(3);
+        if (x == 0 && !cumulative) {
+            // whatever the shape is, although the density at 0 is 0 only for a shape greater than 1
+            return 0;
+        }
+        return cumulative ? -Math.expm1(-power)
                 : shape / scale * Math.pow(x / scale, shape - 1) * Math.exp(-power);
     });
 

@@ -88,7 +88,7 @@ public abstract class NumericFunction implements Function {
     public static final Function ASINH = oneDouble(MathX::asinh);
     public static final Function ATAN = oneDouble(Math::atan);
     public static final Function ATANH = oneDouble(MathX::atanh);
-    public static final Function COS = oneDouble(Math::cos);
+    public static final Function COS = oneDouble(d -> MathX.angle(d, Math::cos));
     public static final Function COSH = oneDouble(MathX::cosh);
     public static final Function DEGREES = oneDouble(Math::toDegrees);
     public static final Function DOLLAR = NumericFunction::evaluateDollar;
@@ -140,10 +140,10 @@ public abstract class NumericFunction implements Function {
     public static final Function LOG10 = oneDouble(d -> Math.log(d) / LOG_10_TO_BASE_e);
     public static final Function RADIANS = oneDouble(Math::toRadians);
     public static final Function SIGN = oneDouble(MathX::sign);
-    public static final Function SIN = oneDouble(Math::sin);
+    public static final Function SIN = oneDouble(d -> MathX.angle(d, Math::sin));
     public static final Function SINH = oneDouble(MathX::sinh);
     public static final Function SQRT = oneDouble(Math::sqrt);
-    public static final Function TAN = oneDouble(Math::tan);
+    public static final Function TAN = oneDouble(d -> MathX.angle(d, Math::tan));
     public static final Function TANH = oneDouble(MathX::tanh);
 
     /* -------------------------------------------------------------------------- */
@@ -181,7 +181,7 @@ public abstract class NumericFunction implements Function {
                 return ErrorEval.DIV_ZERO;
             }
         }
-        return Math.pow(d0, d1);
+        return ExcelArithmetic.power(d0, d1);
     });
 
     public static final Function ROUND = twoDouble(MathX::round);

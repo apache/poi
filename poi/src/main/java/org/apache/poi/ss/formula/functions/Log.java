@@ -38,6 +38,13 @@ public class Log {
                 result = Math.log(d0) / LOG_10_TO_BASE_e;
             } else {
                 double d1 = NumericFunction.singleOperandEvaluate(args[1], srcRowIndex, srcColumnIndex);
+                if (d0 <= 0 || d1 <= 0) {
+                    // Math.log gives -0 for a base of 0
+                    return ErrorEval.NUM_ERROR;
+                }
+                if (d1 == 1) {
+                    return ErrorEval.DIV_ZERO;
+                }
                 double logE = Math.log(d0);
                 result = (Double.compare(d1, Math.E) == 0) ? logE : (logE / Math.log(d1));
             }

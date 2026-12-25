@@ -17,7 +17,6 @@
 
 package org.apache.poi.ss.formula.functions;
 
-import org.apache.commons.math3.distribution.TDistribution;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.*;
 
@@ -50,13 +49,12 @@ public final class TDistLt extends Fixed3ArgFunction implements FreeRefFunction 
 
     public static final TDistLt instance = new TDistLt();
 
-    private static double tdistCumulative(double x, int degreesOfFreedom) {
-        return Distributions.tUpper(-x, degreesOfFreedom);
+    private static double tdistCumulative(double x, double degreesOfFreedom) {
+        return Distributions.tUpper(-x, Math.min(degreesOfFreedom, TDist.MAX_PRECISE_DEGREES));
     }
 
-    private static double tdistDensity(double x, int degreesOfFreedom) {
-        TDistribution tdist = new TDistribution(null, degreesOfFreedom);
-        return tdist.density(x);
+    private static double tdistDensity(double x, double degreesOfFreedom) {
+        return Distributions.tDensity(x, degreesOfFreedom);
     }
 
     @Override
@@ -66,11 +64,16 @@ public final class TDistLt extends Fixed3ArgFunction implements FreeRefFunction 
             if (number1 == null) {
                 return ErrorEval.VALUE_INVALID;
             }
+            if (Double.isInfinite(number1 * number1)) {
+                // Excel has no result where the square of x is too large for a double
+                return ErrorEval.NUM_ERROR;
+            }
             Double number2 = evaluateValue(arg2, srcRowIndex, srcColumnIndex);
             if (number2 == null) {
                 return ErrorEval.VALUE_INVALID;
             }
-            int degreesOfFreedom = number2.intValue();
+            // an int would turn more degrees than it holds into the largest int
+            double degreesOfFreedom = Math.floor(number2);
             if (degreesOfFreedom < 1) {
                 return ErrorEval.NUM_ERROR;
             }
@@ -79,6 +82,10 @@ public final class TDistLt extends Fixed3ArgFunction implements FreeRefFunction 
                 return ErrorEval.VALUE_INVALID;
             }
             if (cumulativeFlag.booleanValue()) {
+                // Excel has this limit for the cumulative distribution only
+                if (degreesOfFreedom > StatisticalFunction.MAX_DEGREES) {
+                    return ErrorEval.NUM_ERROR;
+                }
                 return new NumberEval(tdistCumulative(number1, degreesOfFreedom));
             } else {
                 return new NumberEval(tdistDensity(number1, degreesOfFreedom));

@@ -88,6 +88,10 @@ public class Poisson implements FreeRefFunction {
             ValueEval cumulativeVE = OperandResolver.getSingleValue(arg2, srcRowIndex, srcColumnIndex);
             Boolean cumulativeArg = OperandResolver.coerceValueToBoolean(cumulativeVE, false);
             boolean cumulative = cumulativeArg != null && cumulativeArg;
+            // Excel has no limit on x, of which commons-math takes an int
+            if (!cumulative && Math.floor(x) >= Integer.MAX_VALUE) {
+                return new NumberEval(mean == 0 ? 0 : Distributions.poissonDensity(Math.floor(x), mean));
+            }
             PoissonDistribution poissonDistribution = new PoissonDistribution(mean);
             double result = cumulative ?
                     poissonDistribution.cumulativeProbability( OperandResolver.coerceDoubleToInt(x)) :

@@ -16,6 +16,7 @@
 ==================================================================== */
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.commons.math3.exception.MathArithmeticException;
 import org.apache.commons.math3.util.ArithmeticUtils;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -74,7 +75,12 @@ public class Lcm implements FreeRefFunction {
                 }
                 long result = evals.get(0);
                 for (int i = 1; i < evals.size(); i++) {
-                    result = ArithmeticUtils.lcm(result, evals.get(i));
+                    try {
+                        result = ArithmeticUtils.lcm(result, evals.get(i));
+                    } catch (MathArithmeticException e) {
+                        // the multiple does not fit in a long
+                        return ErrorEval.NUM_ERROR;
+                    }
                     if (result > MAX_OUTPUT) {
                         return ErrorEval.NUM_ERROR;
                     }
@@ -87,6 +93,7 @@ public class Lcm implements FreeRefFunction {
     }
 
     private boolean isInvalidInput(double d) {
-        return d < 0;
+        // a number beyond 2^53 cannot be a factor of a result that is within it, and does not fit in a long
+        return d < 0 || d > MAX_OUTPUT;
     }
 }

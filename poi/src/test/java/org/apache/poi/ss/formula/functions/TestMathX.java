@@ -317,7 +317,8 @@ public class TestMathX extends BaseTestNumeric {
         assertDouble(0.6000000000000001, MathX.mod(-3.4, 2.0));// should actually be 0.6
         assertDouble(-0.6000000000000001, MathX.mod(3.4, -2.0));// should actually be -0.6
         assertDouble(3.0, MathX.mod(3, Double.MAX_VALUE));
-        assertDouble(2.0, MathX.mod(Double.MAX_VALUE, 3));
+        // #NUM! in Excel
+        assertEquals(Double.NaN, MathX.mod(Double.MAX_VALUE, 3));
 
         // Bugzilla 50033
         assertDouble(1.0, MathX.mod(13, 12));
@@ -559,7 +560,9 @@ public class TestMathX extends BaseTestNumeric {
         // assertEquals rather than assertDouble: the latter does not really check NaN
         assertEquals(1, MathX.factorial(0.0));
         assertEquals(1, MathX.factorial(0.9));
-        assertEquals(1, MathX.factorial(-0.9));
+        // Excel has #NUM! for any negative number, although it would be truncated to 0
+        assertEquals(Double.NaN, MathX.factorial(-0.9));
+        assertEquals(Double.NaN, MathX.factorial(-1e-300));
         assertEquals(120, MathX.factorial(5.5));
         assertEquals(7.257415615307994E306, MathX.factorial(170.9));
         assertEquals(Double.NaN, MathX.factorial(-1.0));
@@ -1066,11 +1069,18 @@ public class TestMathX extends BaseTestNumeric {
         // and the subtraction cancels to exactly zero like Excel
         assertDouble(0.0, MathX.mod(0.1 + 0.2, 0.3));
         assertDouble(0.0, MathX.mod(0.1 * 3, 0.1));
-        // very large quotients overflow Excel's formula: fall back to the exact remainder
-        assertDouble(1.0, MathX.mod(1e300, 7));
-        assertDouble(6.0, MathX.mod(-1e300, 7));
-        assertDouble(-6.0, MathX.mod(1e300, -7));
-        assertDouble(-1.0, MathX.mod(-1e300, -7));
-        assertDouble(0.0, MathX.mod(Double.MAX_VALUE, 1));
+        // Excel has #NUM! from a quotient of 1125900000000
+        assertDouble(0.0, MathX.mod(1125899999999d, 1));
+        assertDouble(0.5, MathX.mod(-1125899999999.5, 1));
+        assertEquals(Double.NaN, MathX.mod(1125900000000d, 1));
+        assertEquals(Double.NaN, MathX.mod(3377700000000d, 3));
+        assertEquals(Double.NaN, MathX.mod(562950000000d, 0.5));
+        assertEquals(Double.NaN, MathX.mod(-2e12, 1));
+        assertEquals(Double.NaN, MathX.mod(2e12, -1));
+        assertEquals(Double.NaN, MathX.mod(1e300, 7));
+        assertEquals(Double.NaN, MathX.mod(-1e300, 7));
+        assertEquals(Double.NaN, MathX.mod(1e300, -7));
+        assertEquals(Double.NaN, MathX.mod(-1e300, -7));
+        assertEquals(Double.NaN, MathX.mod(Double.MAX_VALUE, 1));
     }
 }

@@ -45,7 +45,12 @@ final class TestFactDouble {
             assertDouble(fe, cell, "FACTDOUBLE(1)", 1.0, 0);
             assertDouble(fe, cell, "FACTDOUBLE(7.9)", 105.0, 0);
             assertDouble(fe, cell, "FACTDOUBLE(-0.5)", 1.0, 0);
-            assertError(fe, cell, "FACTDOUBLE(-1)", FormulaError.NUM);
+            // Excel has 1 for -1 and #NUM! below it
+            assertDouble(fe, cell, "FACTDOUBLE(-1)", 1.0, 0);
+            assertDouble(fe, cell, "FACTDOUBLE(-0.9)", 1.0, 0);
+            assertError(fe, cell, "FACTDOUBLE(-1.0000001)", FormulaError.NUM);
+            assertError(fe, cell, "FACTDOUBLE(-1.5)", FormulaError.NUM);
+            assertError(fe, cell, "FACTDOUBLE(-2)", FormulaError.NUM);
             assertError(fe, cell, "FACTDOUBLE(\"abc\")", FormulaError.VALUE);
             // truncates on Excel's 15-digit view: 4.999999999999999 is 5 to Excel
             assertDouble(fe, cell, "FACTDOUBLE(5-0.0000000000000009)", 15.0, 0);

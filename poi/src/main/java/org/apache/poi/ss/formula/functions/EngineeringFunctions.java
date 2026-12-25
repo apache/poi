@@ -42,16 +42,15 @@ public final class EngineeringFunctions {
     /** the largest matrix that MUNIT makes, to limit the memory that it needs */
     private static final int MAX_MUNIT = 2048;
     /** Excel does not calculate the sine etc. of larger numbers */
-    private static final double MAX_ANGLE = 0x1p27;
 
-    public static final FreeRefFunction ACOT = oneNumber(x -> Math.PI / 2 - Math.atan(x));
+    public static final FreeRefFunction ACOT = oneNumber(x -> x > 0 ? Math.atan(1 / x) : Math.PI / 2 - Math.atan(x));
     // NaN unless x is larger than 1 or less than -1
     public static final FreeRefFunction ACOTH = oneNumber(x -> Math.log1p(2 / (x - 1)) / 2);
-    public static final FreeRefFunction COT = reciprocal(Math::tan, MAX_ANGLE);
+    public static final FreeRefFunction COT = reciprocal(Math::tan, MathX.MAX_ANGLE);
     public static final FreeRefFunction COTH = reciprocal(Math::tanh, Double.POSITIVE_INFINITY);
-    public static final FreeRefFunction CSC = reciprocal(Math::sin, MAX_ANGLE);
+    public static final FreeRefFunction CSC = reciprocal(Math::sin, MathX.MAX_ANGLE);
     public static final FreeRefFunction CSCH = reciprocal(Math::sinh, Double.POSITIVE_INFINITY);
-    public static final FreeRefFunction SEC = reciprocal(Math::cos, MAX_ANGLE);
+    public static final FreeRefFunction SEC = reciprocal(Math::cos, MathX.MAX_ANGLE);
     public static final FreeRefFunction SECH = reciprocal(Math::cosh, Double.POSITIVE_INFINITY);
 
     public static final FreeRefFunction GESTEP = numberFunction(1, 2, args -> {
