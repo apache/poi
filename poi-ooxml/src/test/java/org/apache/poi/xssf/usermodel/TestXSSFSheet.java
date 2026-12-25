@@ -75,6 +75,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCalcPr;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCell;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCol;
@@ -643,6 +644,55 @@ public final class TestXSSFSheet extends BaseTestXSheet {
             colArray = cols.getColArray();
             assertEquals(4, colArray.length);
             assertEquals(2, sheet.getCTWorksheet().getSheetFormatPr().getOutlineLevelCol());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {16384, 16385, 2147483646L, 2147483647L, 2147483648L, 4294967295L})
+    @Timeout(60)
+    void columnRangeBeyondSheetColumnsInFile(long max) throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet created = wb.createSheet();
+            created.createRow(0).createCell(0).setCellValue("a");
+            // a column definition as it can be in a file, writing doesn't change it
+            CTCol col = created.getCTWorksheet().getColsArray(0).addNewCol();
+            col.setMin(3);
+            col.setMax(max);
+            col.setWidth(8);
+            col.setHidden(true);
+            col.setOutlineLevel((short) 1);
+
+            for (int action = 0; action < 6; action++) {
+                try (XSSFWorkbook read = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                    XSSFSheet sheet = read.getSheetAt(0);
+                    CTCol[] cols = sheet.getCTWorksheet().getColsArray(0).getColArray();
+                    assertEquals(1, cols.length);
+                    assertEquals(3, cols[0].getMin());
+                    assertEquals(16384, cols[0].getMax());
+                    assertFalse(sheet.isColumnHidden(1));
+                    assertTrue(sheet.isColumnHidden(2));
+                    assertTrue(sheet.isColumnHidden(16383));
+                    assertEquals(8 * 256, sheet.getColumnWidth(16383));
+                    assertEquals(1, sheet.getColumnOutlineLevel(16383));
+
+                    // none of these may fail or take long, whatever the file had
+                    switch (action) {
+                        case 0: sheet.ungroupColumn(4, 6); break;
+                        case 1: sheet.ungroupColumn(2, 16383); break;
+                        case 2: sheet.groupColumn(4, 6); break;
+                        case 3: sheet.setColumnGroupCollapsed(5, true); break;
+                        case 4: sheet.setColumnGroupCollapsed(5, false); break;
+                        default: sheet.setColumnWidth(16383, 512); break;
+                    }
+
+                    try (XSSFWorkbook readAgain = XSSFTestDataSamples.writeOutAndReadBack(read)) {
+                        for (CTCol written : readAgain.getSheetAt(0).getCTWorksheet().getColsArray(0).getColArray()) {
+                            assertTrue(written.getMin() >= 1 && written.getMin() <= written.getMax(),
+                                written.getMin() + "-" + written.getMax());
+                        }
+                    }
+                }
+            }
         }
     }
 

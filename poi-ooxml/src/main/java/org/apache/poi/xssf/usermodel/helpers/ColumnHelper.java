@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.NavigableSet;
 import java.util.TreeSet;
 
+import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.xssf.util.CTColComparator;
 import org.apache.poi.xssf.util.NumericRanges;
@@ -37,6 +38,9 @@ import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorksheet;
  *  the column definitions in the XML are 1 based!
  */
 public class ColumnHelper {
+
+    /** the 1 based number of the last column of a sheet */
+    private static final int LAST_COLUMN = SpreadsheetVersion.EXCEL2007.getMaxColumns();
 
     private final CTWorksheet worksheet;
 
@@ -57,7 +61,9 @@ public class ColumnHelper {
             // list resolves each element via the indexed getter, which walks the
             // list of elements from the start on every call
             for (CTCol col : cols.getColArray()) {
-                addCleanColIntoCols(newCols, col, trackedCols);
+                if (limitToSheetColumns(col)) {
+                    addCleanColIntoCols(newCols, col, trackedCols);
+                }
             }
         }
         for (int y = i - 1; y >= 0; y--) {
@@ -67,6 +73,27 @@ public class ColumnHelper {
         newCols.setColArray(trackedCols.toArray(new CTCol[0]));
         worksheet.addNewCols();
         worksheet.setColsArray(0, newCols);
+    }
+
+    /**
+     * Limit the range of a column definition to the columns that a sheet can have. A file can hold
+     * a range that starts before the first column or ends after the last one.
+     *
+     * @return {@code false} if no column of a sheet is in the range, the definition is not changed then
+     */
+    private static boolean limitToSheetColumns(CTCol col) {
+        long min = col.getMin();
+        long max = col.getMax();
+        if (min > LAST_COLUMN || max < 1) {
+            return false;
+        }
+        if (min < 1) {
+            col.setMin(1);
+        }
+        if (max > LAST_COLUMN) {
+            col.setMax(LAST_COLUMN);
+        }
+        return true;
     }
 
     public CTCols addCleanColIntoCols(CTCols cols, CTCol newCol) {
