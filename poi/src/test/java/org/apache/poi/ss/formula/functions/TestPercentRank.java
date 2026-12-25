@@ -67,6 +67,50 @@ public class TestPercentRank {
         }
     }
 
+    @Test
+    void testZeroAndNegativeNumbers() throws IOException {
+        // subtracting the same number from the data and from x does not change the rank
+        for (int shift : new int[] {1, 4, 10, 20}) {
+            try (HSSFWorkbook wb = initWorkbook1()) {
+                for (int i = 1; i <= 10; i++) {
+                    Cell data = wb.getSheetAt(0).getRow(i).getCell(0);
+                    data.setCellValue(data.getNumericCellValue() - shift);
+                }
+                HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+                HSSFCell cell = wb.getSheetAt(0).getRow(0).createCell(100);
+                assertDouble(fe, cell, "PERCENTRANK(A2:A11," + (1 - shift) + ")", 0);
+                assertDouble(fe, cell, "PERCENTRANK(A2:A11," + (2 - shift) + ")", 0.333);
+                assertDouble(fe, cell, "PERCENTRANK(A2:A11," + (4 - shift) + ")", 0.555);
+                assertDouble(fe, cell, "PERCENTRANK(A2:A11," + (5 - shift) + ")", 0.583);
+                assertDouble(fe, cell, "PERCENTRANK(A2:A11," + (8 - shift) + ")", 0.666);
+                assertDouble(fe, cell, "PERCENTRANK(A2:A11," + (13 - shift) + ")", 1);
+                confirmErrorResult(fe, cell, "PERCENTRANK(A2:A11," + (0 - shift) + ")", FormulaError.NA);
+                confirmErrorResult(fe, cell, "PERCENTRANK(A2:A11," + (14 - shift) + ")", FormulaError.NA);
+            }
+        }
+    }
+
+    @Test
+    void testDuplicates() throws IOException {
+        // the expected values are results that Excel saved in a workbook
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            double[] data = {12, -1, 7.5, 56, 12, -4, 3};
+            for (int i = 0; i < data.length; i++) {
+                addRow(sheet, i, data[i]);
+            }
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(100);
+            assertDouble(fe, cell, "PERCENTRANK(A1:A7,-4)", 0);
+            assertDouble(fe, cell, "PERCENTRANK(A1:A7,3)", 0.333);
+            assertDouble(fe, cell, "PERCENTRANK(A1:A7,10.5)", 0.611);
+            assertDouble(fe, cell, "PERCENTRANK(A1:A7,40)", 0.939);
+            assertDouble(fe, cell, "PERCENTRANK(A1:A7,56)", 1);
+            confirmErrorResult(fe, cell, "PERCENTRANK(A1:A7,-4.1)", FormulaError.NA);
+            confirmErrorResult(fe, cell, "PERCENTRANK(A1:A7,56.1)", FormulaError.NA);
+        }
+    }
+
     private HSSFWorkbook initWorkbook1() {
         HSSFWorkbook wb = new HSSFWorkbook();
         HSSFSheet sheet = wb.createSheet();
