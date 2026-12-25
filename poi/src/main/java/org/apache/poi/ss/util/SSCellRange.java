@@ -112,6 +112,7 @@ public final class SSCellRange<K extends Cell> implements CellRange<K> {
             K[] row = (K[]) Array.newInstance(itemCls, _width);
             int flatIndex = _width * r;
             System.arraycopy(_flattenedArray, flatIndex, row, 0, _width);
+            result[r] = row;
         }
         return result;
     }

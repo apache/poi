@@ -3679,30 +3679,68 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     @Override
     public void ungroupColumn(int fromColumn, int toColumn) {
         CTCols cols = worksheet.getColsArray(0);
+        // 1 based, as in the column definitions
+        final long first = fromColumn + 1L;
+        final long last = toColumn + 1L;
         int maxLevelCol = -1;
-        for (int index = fromColumn; index <= toColumn; index++) {
-            CTCol col = columnHelper.getColumn(index, false);
-            if (col != null) {
-                final short outlineLevel = col.getOutlineLevel();
-                maxLevelCol = Math.max(maxLevelCol, outlineLevel);
-                col.setOutlineLevel((short) (outlineLevel - 1));
-                // 1 based, so this is the 0 based index of the column after the last one of col
-                final long max = col.getMax();
-
-                if (col.getOutlineLevel() <= 0) {
-                    int colIndex = columnHelper.getIndexOfColumn(cols, col);
-                    worksheet.getColsArray(0).removeCol(colIndex);
-                }
-                if (max > toColumn) {
-                    break;
-                }
-                index = (int) max;
+        for (long index = first; index <= last; index++) {
+            CTCol col = columnHelper.getColumn1Based(index, false);
+            if (col == null) {
+                continue;
             }
+            // a definition can hold columns that are not to be ungrouped, those keep their own definition
+            final long min = col.getMin();
+            final long max = col.getMax();
+            int colIndex = indexOf(cols, col);
+            if (min < first) {
+                CTCol before = cols.insertNewCol(colIndex++);
+                before.set(col);
+                before.setMax(first - 1);
+                col.setMin(first);
+            }
+            if (max > last) {
+                CTCol after = cols.insertNewCol(colIndex + 1);
+                after.set(col);
+                after.setMin(last + 1);
+                col.setMax(last);
+            }
+
+            final short outlineLevel = col.getOutlineLevel();
+            maxLevelCol = Math.max(maxLevelCol, outlineLevel);
+            if (outlineLevel > 1) {
+                col.setOutlineLevel((short) (outlineLevel - 1));
+            } else if (col.isSetOutlineLevel()) {
+                col.unsetOutlineLevel();
+            }
+            // a definition that only grouped its columns is not needed anymore, one that still has
+            // a width, a style or another setting of its columns is
+            if (outlineLevel == 1 && !hasColumnSettings(col)) {
+                cols.removeCol(colIndex);
+            }
+            index = Math.min(max, last);
         }
         worksheet.setColsArray(0, cols);
         if (maxLevelCol >= getSheetFormatPrOutlineLevelCol()) {
             setSheetFormatPrOutlineLevelCol();
         }
+    }
+
+    private static int indexOf(CTCols cols, CTCol col) {
+        CTCol[] colArray = cols.getColArray();
+        for (int i = 0; i < colArray.length; i++) {
+            if (colArray[i] == col) {
+                return i;
+            }
+        }
+        throw new IllegalStateException("Column definition " + col.getMin() + " to " + col.getMax() + " not found");
+    }
+
+    /**
+     * @return whether the definition has any setting of its columns other than their outline level
+     */
+    private static boolean hasColumnSettings(CTCol col) {
+        return col.isSetWidth() || col.isSetStyle() || col.isSetHidden() || col.isSetBestFit()
+            || col.isSetCustomWidth() || col.isSetPhonetic() || col.isSetCollapsed();
     }
 
     /**

@@ -132,6 +132,33 @@ public abstract class BaseTestSheetUpdateArrayFormulas {
     }
 
     /**
+     * The cells of the returned range, by row and column
+     */
+    @Test
+    public final void testSetArrayFormula_cellsOfRange() throws IOException {
+        try (Workbook workbook = _testDataProvider.createWorkbook()) {
+            Sheet sheet = workbook.createSheet();
+
+            CellRange<? extends Cell> range = sheet.setArrayFormula("A1:B3*2", CellRangeAddress.valueOf("D2:E4"));
+
+            assertEquals(3, range.getHeight());
+            assertEquals(2, range.getWidth());
+            Cell[][] cells = range.getCells();
+            Cell[] flattened = range.getFlattenedCells();
+            assertEquals(3, cells.length);
+            for (int r = 0; r < 3; r++) {
+                assertNotNull(cells[r], "row " + r);
+                assertEquals(2, cells[r].length);
+                for (int c = 0; c < 2; c++) {
+                    assertSame(sheet.getRow(1 + r).getCell(3 + c), cells[r][c]);
+                    assertSame(cells[r][c], range.getCell(r, c));
+                    assertSame(cells[r][c], flattened[2 * r + c]);
+                }
+            }
+        }
+    }
+
+    /**
      * Passing an incorrect formula to sheet.setArrayFormula
      *  should throw FormulaParseException
      */

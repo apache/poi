@@ -2890,17 +2890,13 @@ public final class TestXSSFBugs extends BaseTestBugzillaIssues {
             assertEquals(1, sheet.getColumnOutlineLevel(3));
             assertEquals(0, sheet.getColumnOutlineLevel(4));
 
-            // none of the columns should be hidden
-            // column group collapsing is a different concept
+            // the columns of a collapsed group are hidden, as in a file written by Excel
             for (int c = 0; c < 5; c++) {
-                // if this fails for c == 1 in the future, then the implementation will be correct
-                // and we need to adapt this test accordingly
-                assertEquals(c == 1, sheet.isColumnHidden(c), "Column " + c);
+                assertEquals(c >= 1 && c <= 3, sheet.isColumnHidden(c), "Column " + c);
             }
 
             assertEquals(400, sheet.getColumnWidth(1));
-            // 600 is the correct value! ... 2048 is just for pacifying the test (see above comment)
-            assertEquals(2048, sheet.getColumnWidth(2));
+            assertEquals(600, sheet.getColumnWidth(2));
             assertEquals(800, sheet.getColumnWidth(3));
 
         }
