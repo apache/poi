@@ -22,9 +22,15 @@ import static org.apache.poi.ooxml.POIXMLTypeLoader.DEFAULT_XML_OPTIONS;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import javax.xml.namespace.QName;
 
@@ -52,6 +58,8 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.StylesDocument;
 public class XWPFStyles extends POIXMLDocumentPart {
     private CTStyles ctStyles;
     private final List<XWPFStyle> listStyle = new ArrayList<>();
+    /** the first style of {@link #listStyle} for each style id, {@code null} when it is to be built */
+    private Map<String, XWPFStyle> stylesById;
 
     private XWPFLatentStyles latentStyles;
     private XWPFDefaultRunStyle defaultRunStyle;
@@ -135,6 +143,7 @@ public class XWPFStyles extends POIXMLDocumentPart {
         for (CTStyle style : ctStyles.getStyleArray()) {
             listStyle.add(new XWPFStyle(style, this));
         }
+        stylesById = null;
         if (ctStyles.isSetDocDefaults()) {
             CTDocDefaults docDefaults = ctStyles.getDocDefaults();
             if (docDefaults.isSetRPrDefault() && docDefaults.getRPrDefault().isSetRPr()) {
@@ -177,6 +186,7 @@ public class XWPFStyles extends POIXMLDocumentPart {
     public boolean removeStyle(int pos) {
         if (pos >= 0 && pos < getNumberOfStyles()) {
             listStyle.remove(pos);
+            stylesById = null;
             ctStyles.removeStyle(pos);
             return true;
         }
@@ -200,6 +210,7 @@ public class XWPFStyles extends POIXMLDocumentPart {
      */
     public void addStyle(XWPFStyle style) {
         listStyle.add(style);
+        stylesById = null;
         ctStyles.addNewStyle();
         int pos = ctStyles.sizeOfStyleArray() - 1;
         ctStyles.setStyleArray(pos, style.getCTStyle());
@@ -212,9 +223,42 @@ public class XWPFStyles extends POIXMLDocumentPart {
      * @return style
      */
     public XWPFStyle getStyle(String styleID) {
+        if (styleID == null) {
+            return null;
+        }
+        // Styles are looked up for each style that another one is based on, so they are indexed
+        // rather than searched each time.
+        if (stylesById == null) {
+            stylesById = indexStyles();
+        }
+        XWPFStyle style = stylesById.get(styleID);
+        if (style != null && styleID.equals(style.getStyleId())) {
+            return style;
+        }
+        // No style has the id, or the id of a style was set after the styles were indexed.
+        style = findStyle(styleID);
+        if (style != null) {
+            stylesById = null;
+        }
+        return style;
+    }
+
+    private Map<String, XWPFStyle> indexStyles() {
+        Map<String, XWPFStyle> byId = new HashMap<>();
         for (XWPFStyle style : listStyle) {
-            if (null != style.getStyleId() && style.getStyleId().equals(styleID))
+            String id = style.getStyleId();
+            if (id != null) {
+                byId.putIfAbsent(id, style);
+            }
+        }
+        return byId;
+    }
+
+    private XWPFStyle findStyle(String styleID) {
+        for (XWPFStyle style : listStyle) {
+            if (styleID.equals(style.getStyleId())) {
                 return style;
+            }
         }
         return null;
     }
@@ -232,42 +276,39 @@ public class XWPFStyles extends POIXMLDocumentPart {
      * @return a list of all styles which were used by this method
      */
     public List<XWPFStyle> getUsedStyleList(XWPFStyle style) {
-        List<XWPFStyle> usedStyleList = new ArrayList<>();
-        usedStyleList.add(style);
-        return getUsedStyleList(style, usedStyleList);
+        // the styles by id as they are now, read once for all of the lookups
+        final Map<String, XWPFStyle> byId = indexStyles();
+        final Set<XWPFStyle> used = new LinkedHashSet<>();
+        used.add(style);
+
+        // The styles that a style refers to, each followed by the ones that it refers to in turn
+        // before the next. A list of the styles that are being looked at takes the place of a
+        // call for each, as styles can be based on each other many levels deep.
+        final Deque<UsedStyle> path = new ArrayDeque<>();
+        path.push(new UsedStyle(style));
+        while (!path.isEmpty()) {
+            final UsedStyle at = path.peek();
+            if (at.nextRelative == at.relatives.length) {
+                path.pop();
+                continue;
+            }
+            final String id = at.relatives[at.nextRelative++];
+            final XWPFStyle relative = id == null ? null : byId.get(id);
+            if (relative != null && used.add(relative)) {
+                path.push(new UsedStyle(relative));
+            }
+        }
+        return new ArrayList<>(used);
     }
 
-    /**
-     * get the styles which are related to parameter style
-     *
-     * @param style The style to look for
-     * @param usedStyleList The list of current style, found
-     *                      related styles are added to this list.
-     *
-     * @return all Styles of the parameterList, returns the same object as
-     *          the input-parameter usedStyleList
-     */
-    private List<XWPFStyle> getUsedStyleList(XWPFStyle style, List<XWPFStyle> usedStyleList) {
-        String basisStyleID = style.getBasisStyleID();
-        XWPFStyle basisStyle = getStyle(basisStyleID);
-        if ((basisStyle != null) && (!usedStyleList.contains(basisStyle))) {
-            usedStyleList.add(basisStyle);
-            getUsedStyleList(basisStyle, usedStyleList);
-        }
-        String linkStyleID = style.getLinkStyleID();
-        XWPFStyle linkStyle = getStyle(linkStyleID);
-        if ((linkStyle != null) && (!usedStyleList.contains(linkStyle))) {
-            usedStyleList.add(linkStyle);
-            getUsedStyleList(linkStyle, usedStyleList);
-        }
+    /** A style and how many of the styles it refers to were looked at */
+    private static final class UsedStyle {
+        private final String[] relatives;
+        private int nextRelative;
 
-        String nextStyleID = style.getNextStyleID();
-        XWPFStyle nextStyle = getStyle(nextStyleID);
-        if ((nextStyle != null) && (!usedStyleList.contains(nextStyle))) {
-            usedStyleList.add(nextStyle);
-            getUsedStyleList(nextStyle, usedStyleList);
+        UsedStyle(XWPFStyle style) {
+            relatives = new String[]{style.getBasisStyleID(), style.getLinkStyleID(), style.getNextStyleID()};
         }
-        return usedStyleList;
     }
 
     protected CTLanguage getCTLanguage() {
