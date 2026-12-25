@@ -50,7 +50,12 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
     protected List<XWPFRun> runs;
     protected List<IRunElement> iruns;
 
-    private final StringBuilder footnoteText = new StringBuilder(64);
+    /**
+     * The references to footnotes and endnotes in the runs this paragraph was read with. The text
+     * of the notes is put together when it is asked for: a copy of it here for each reference
+     * would take the memory of each note once per reference to it.
+     */
+    private final List<NoteReference> noteReferences = new ArrayList<>(0);
 
     public XWPFParagraph(CTP prgrph, IBody part) {
         this.paragraph = prgrph;
@@ -85,26 +90,8 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
                 while (c.toNextSelection()) {
                     XmlObject o = c.getObject();
                     if (o instanceof CTFtnEdnRef ftn) {
-                        final BigInteger id = ftn.getId();
-                        footnoteText.append(" [").append(id).append(": ");
-                        XWPFAbstractFootnoteEndnote footnote =
-                                ftn.getDomNode().getLocalName().equals("footnoteReference") ?
-                                        document.getFootnoteByID(id == null ? 0 : id.intValue()) :
-                                        document.getEndnoteByID(id == null ? 0 : id.intValue());
-                        if (null != footnote) {
-                            boolean first = true;
-                            for (XWPFParagraph p : footnote.getParagraphs()) {
-                                if (!first) {
-                                    footnoteText.append("\n");
-                                }
-                                first = false;
-                                footnoteText.append(p.getText());
-                            }
-                        } else {
-                            footnoteText.append("!!! End note with ID \"").append(id).append("\" not found in document.");
-                        }
-                        footnoteText.append("] ");
-
+                        noteReferences.add(new NoteReference(ftn.getId(),
+                            ftn.getDomNode().getLocalName().equals("footnoteReference")));
                     }
                 }
             }
@@ -203,6 +190,15 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
      */
     public String getText() {
         StringBuilder out = new StringBuilder(64);
+        appendTextWithoutNotes(out);
+        appendFootnoteText(out);
+        return out.toString();
+    }
+
+    /**
+     * The text of this paragraph without the text of the notes it refers to
+     */
+    private void appendTextWithoutNotes(StringBuilder out) {
         for (IRunElement run : iruns) {
             if (run instanceof XWPFRun xRun) {
                 // don't include the text if reviewing is enabled and this is a deleted run
@@ -215,8 +211,44 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
                 out.append(run);
             }
         }
-        out.append(footnoteText);
-        return out.toString();
+    }
+
+    /**
+     * The text of the notes this paragraph refers to. A note is given with the text of its own
+     * paragraphs, and not with the text of the notes that those refer to: notes that refer to each
+     * other would otherwise be repeated without end, or many times over.
+     */
+    private void appendFootnoteText(StringBuilder out) {
+        for (NoteReference reference : noteReferences) {
+            final BigInteger id = reference.id;
+            out.append(" [").append(id).append(": ");
+            XWPFAbstractFootnoteEndnote note = reference.footnote
+                    ? document.getFootnoteByID(id == null ? 0 : id.intValue())
+                    : document.getEndnoteByID(id == null ? 0 : id.intValue());
+            if (null != note) {
+                boolean first = true;
+                for (XWPFParagraph p : note.getParagraphs()) {
+                    if (!first) {
+                        out.append("\n");
+                    }
+                    first = false;
+                    p.appendTextWithoutNotes(out);
+                }
+            } else {
+                out.append("!!! End note with ID \"").append(id).append("\" not found in document.");
+            }
+            out.append("] ");
+        }
+    }
+
+    private static final class NoteReference {
+        private final BigInteger id;
+        private final boolean footnote;
+
+        NoteReference(BigInteger id, boolean footnote) {
+            this.id = id;
+            this.footnote = footnote;
+        }
     }
 
     /**
@@ -479,7 +511,12 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
      * @return the footnote text or empty string if the paragraph does not have footnotes
      */
     public String getFootnoteText() {
-        return footnoteText.toString();
+        if (noteReferences.isEmpty()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(64);
+        appendFootnoteText(out);
+        return out.toString();
     }
 
     /**
