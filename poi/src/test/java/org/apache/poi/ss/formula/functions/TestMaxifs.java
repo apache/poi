@@ -19,9 +19,17 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import java.io.IOException;
+
+import static org.apache.poi.ss.util.Utils.addRow;
+import static org.apache.poi.ss.util.Utils.assertDouble;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
+import org.apache.poi.hssf.usermodel.HSSFCell;
+import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
+import org.apache.poi.hssf.usermodel.HSSFSheet;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.NumericValueEval;
@@ -114,6 +122,41 @@ final class TestMaxifs {
                 new StringEval("a")
         };
         confirm(111.0, args); // the support article wrongly states 10.0
+    }
+
+    /**
+     * A criteria that is a blank cell is treated as 0: the example with the empty cell A8
+     * of the support article. The expected values are from Excel for the web
+     */
+    @Test
+    void testBlankCriteriaIsZero() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, "Weight", "Grade", "Class", "Level");
+            addRow(sheet, 1, 10, "b", "Business", 8);
+            addRow(sheet, 2, 1, "a", "Technical", 8);
+            addRow(sheet, 3, 100, "a", "Business", 8);
+            addRow(sheet, 4, 11, "b", "Technical", 0);
+            addRow(sheet, 5, 1, "a", "Technical", 8);
+            addRow(sheet, 6, 12, "b", "Business", 0);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(5);
+            assertDouble(fe, cell, "MAXIFS(A2:A7,B2:B7,\"b\",D2:D7,A8)", 12);
+            assertDouble(fe, cell, "SUMIFS(A2:A7,B2:B7,\"b\",D2:D7,A8)", 23);
+            assertDouble(fe, cell, "COUNTIFS(B2:B7,\"b\",D2:D7,A8)", 2);
+            assertDouble(fe, cell, "MINIFS(A2:A7,B2:B7,\"b\",D2:D7,A8)", 11);
+            assertDouble(fe, cell, "AVERAGEIFS(A2:A7,B2:B7,\"b\",D2:D7,A8)", 11.5);
+            assertDouble(fe, cell, "COUNTIF(D2:D7,A8)", 2);
+            assertDouble(fe, cell, "SUMIF(D2:D7,A8,A2:A7)", 23);
+            assertDouble(fe, cell, "AVERAGEIF(D2:D7,A8,A2:A7)", 11.5);
+            // a blank cell in the range is not a 0
+            assertDouble(fe, cell, "COUNTIF(D2:D9,A8)", 2);
+            assertDouble(fe, cell, "COUNTIFS(D2:D9,A8)", 2);
+            assertDouble(fe, cell, "COUNTIF(A8:A9,A8)", 0);
+            assertDouble(fe, cell, "COUNTIFS(A8:A9,A8)", 0);
+            // two blank cells as an array of criteria
+            assertDouble(fe, cell, "SUMPRODUCT(COUNTIF(D2:D9,A8:A9))", 4);
+        }
     }
 
 }

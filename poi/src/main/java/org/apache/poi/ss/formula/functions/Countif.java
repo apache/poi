@@ -409,10 +409,6 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
                     criterion -> evaluate(srcRowIndex, srcColumnIndex, arg0, criterion));
         }
         I_MatchPredicate mp = createCriteriaPredicate(arg1, srcRowIndex, srcColumnIndex);
-        if(mp == null) {
-            // If the criteria arg is a reference to a blank cell, countif always returns zero.
-            return NumberEval.ZERO;
-        }
         try {
             return new NumberEval(countMatchingCellsInArea(arg0, mp));
         } catch (EvaluationException e) {
@@ -509,7 +505,7 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
 
     /**
      * Creates a criteria predicate object for the supplied criteria arg
-     * @return {@code null} if the arg evaluates to blank.
+     * @return the predicate. A criteria arg that is a blank cell is treated as 0
      */
     /* package */ static I_MatchPredicate createCriteriaPredicate(ValueEval arg, int srcRowIndex, int srcColumnIndex) {
 
@@ -529,7 +525,7 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
             return new ErrorMatcher(errorEval.getErrorCode(), CmpOp.OP_NONE);
         }
         if(evaluatedCriteriaArg == BlankEval.instance) {
-            return null;
+            return new NumberMatcher(0, CmpOp.OP_NONE);
         }
         throw new IllegalStateException("Unexpected type for criteria ("
                 + evaluatedCriteriaArg.getClass().getName() + ")");

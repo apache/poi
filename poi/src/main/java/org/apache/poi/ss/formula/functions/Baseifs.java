@@ -233,8 +233,7 @@ import org.apache.poi.ss.formula.functions.Countif.ErrorMatcher;
             for (int c = 0; notVisited > 0 && c < width; c++) {
                 boolean matches = true;
                 for (int i = 0; matches && i < ranges.length; i++) {
-                    // Bugs 60858 and 56420 show predicate can be null
-                    matches = predicates[i] != null && predicates[i].matches(ranges[i].getRelativeValue(height, c));
+                    matches = predicates[i].matches(ranges[i].getRelativeValue(height, c));
                 }
                 for (int i = 0; matches && i < notVisited; i++) {
                     aggregator.addValue(null);
@@ -250,8 +249,7 @@ import org.apache.poi.ss.formula.functions.Countif.ErrorMatcher;
                     AreaEval aeRange = ranges[i];
                     I_MatchPredicate mp = predicates[i];
 
-                    // Bugs 60858 and 56420 show predicate can be null
-                    if (mp == null || !mp.matches(aeRange.getRelativeValue(r, c))) {
+                    if (!mp.matches(aeRange.getRelativeValue(r, c))) {
                         matches = false;
                         break;
                     }
