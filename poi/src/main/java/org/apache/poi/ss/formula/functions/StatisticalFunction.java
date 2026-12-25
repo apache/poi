@@ -85,6 +85,9 @@ public final class StatisticalFunction implements Function, FreeRefFunction {
         }
     }
 
+    /** the most degrees of freedom that Excel takes */
+    static final double MAX_DEGREES = 1e10;
+
     /** the arguments of a call */
     static final class Args {
         private final ValueEval[] args;
@@ -145,17 +148,29 @@ public final class StatisticalFunction implements Function, FreeRefFunction {
             return number < 0 ? Math.ceil(number) : Math.floor(number);
         }
 
-        /** a number that is truncated to an integer from min to the largest int */
+        /**
+         * a number that is truncated to an integer from min to 2147483646, the largest count that Excel takes;
+         * a negative number is an error although it is truncated to 0
+         */
         int count(int index, int min) throws EvaluationException {
-            double number = integer(index);
-            check(number >= min && number <= Integer.MAX_VALUE);
+            double number = number(index);
+            check(number >= min);
+            number = Math.floor(number);
+            check(number < Integer.MAX_VALUE);
             return (int) number;
+        }
+
+        /** a number of at least min that is truncated to an integer, which has no upper limit */
+        double largeCount(int index, int min) throws EvaluationException {
+            double number = number(index);
+            check(number >= min);
+            return Math.floor(number);
         }
 
         /** degrees of freedom */
         double degrees(int index) throws EvaluationException {
             double degrees = integer(index);
-            check(degrees >= 1 && degrees <= 1e10);
+            check(degrees >= 1 && degrees <= MAX_DEGREES);
             return degrees;
         }
 

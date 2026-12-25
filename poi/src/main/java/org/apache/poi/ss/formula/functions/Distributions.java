@@ -121,7 +121,68 @@ final class Distributions {
                 Double.POSITIVE_INFINITY);
     }
 
+    // binomial and Poisson distributions with counts that are too large for commons-math, which takes an int
+
+    private static final double LOG_SQRT_TWO_PI = Math.log(2 * Math.PI) / 2;
+
+    /**
+     * The probability of x successes in n trials, by the saddle point expansion of Catherine Loader, which
+     * commons-math uses too.
+     */
+    static double binomialDensity(double x, double n, double p) {
+        if (x == 0) {
+            return Math.exp(n * Math.log1p(-p));
+        }
+        if (x == n) {
+            return Math.exp(n * Math.log(p));
+        }
+        double logDensity = stirlingError(n) - stirlingError(x) - stirlingError(n - x)
+                - deviance(x, n * p) - deviance(n - x, n * (1 - p));
+        return Math.exp(logDensity) * Math.sqrt(n / (2 * Math.PI * x * (n - x)));
+    }
+
+    /** the probability of x events, which is more than 0, where the mean is positive */
+    static double poissonDensity(double x, double mean) {
+        return Math.exp(-stirlingError(x) - deviance(x, mean)) / Math.sqrt(2 * Math.PI * x);
+    }
+
+    /** log(x!) less the approximation of Stirling, log(sqrt(2 pi x)) + x log(x) - x */
+    private static double stirlingError(double x) {
+        if (x < 16) {
+            return Gamma.logGamma(x + 1) - (x + 0.5) * Math.log(x) + x - LOG_SQRT_TWO_PI;
+        }
+        double square = x * x;
+        return (1 / 12.0 - (1 / 360.0 - (1 / 1260.0 - 1 / 1680.0 / square) / square) / square) / x;
+    }
+
+    /** x log(x / mean) + mean - x, which loses its precision in that form where x is near to the mean */
+    private static double deviance(double x, double mean) {
+        if (Math.abs(x - mean) < 0.1 * (x + mean)) {
+            double ratio = (x - mean) / (x + mean);
+            double sum = (x - mean) * ratio;
+            double term = 2 * x * ratio;
+            for (int i = 1; i < 1000; i++) {
+                term *= ratio * ratio;
+                double next = sum + term / (2 * i + 1);
+                if (next == sum) {
+                    break;
+                }
+                sum = next;
+            }
+            return sum;
+        }
+        return x * Math.log(x / mean) + mean - x;
+    }
+
     // Student's t distribution
+
+    /** the density, which commons-math loses with many degrees of freedom; as R calculates it */
+    static double tDensity(double t, double df) {
+        double logConstant = -deviance(df / 2, (df + 1) / 2) + stirlingError((df + 1) / 2) - stirlingError(df / 2);
+        double r = t * t / df;
+        double logPower = r > 0.2 ? Math.log1p(r) * df / 2 : -deviance(df / 2, (df + t * t) / 2) + t * t / 2;
+        return Math.exp(logConstant - logPower) / Math.sqrt(2 * Math.PI * (1 + r));
+    }
 
     /** the probability of a value further from 0 than t */
     static double tTwoTails(double t, double df) {

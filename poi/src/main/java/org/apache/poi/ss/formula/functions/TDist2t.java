@@ -57,12 +57,17 @@ public final class TDist2t extends Fixed2ArgFunction implements FreeRefFunction 
             } else if (number1 < 0) {
                 return ErrorEval.NUM_ERROR;
             }
+            if (Double.isInfinite(number1 * number1)) {
+                // Excel has no result where the square of x is too large for a double
+                return ErrorEval.NUM_ERROR;
+            }
             Double number2 = evaluateValue(arg2, srcRowIndex, srcColumnIndex);
             if (number2 == null) {
                 return ErrorEval.VALUE_INVALID;
             }
-            int degreesOfFreedom = number2.intValue();
-            if (degreesOfFreedom < 1) {
+            // an int would turn more degrees than it holds into the largest int
+            double degreesOfFreedom = Math.floor(number2);
+            if (degreesOfFreedom < 1 || degreesOfFreedom > StatisticalFunction.MAX_DEGREES) {
                 return ErrorEval.NUM_ERROR;
             }
             return new NumberEval(TDist.tdistTwoTails(Math.abs(number1), degreesOfFreedom));

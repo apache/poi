@@ -243,7 +243,8 @@ final class TestNumericFunction {
         HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
         assertDouble(fe, cell, "FACT(170)", 7.257415615307994E306, 0);
         assertDouble(fe, cell, "FACT(170.9)", 7.257415615307994E306, 0);
-        assertDouble(fe, cell, "FACT(-0.5)", 1.0, 0);
+        // Excel has #NUM! for any negative number, although it would be truncated to 0
+        assertError(fe, cell, "FACT(-0.5)", FormulaError.NUM);
         assertError(fe, cell, "FACT(171)", FormulaError.NUM);
         assertError(fe, cell, "FACT(-1)", FormulaError.NUM);
         // used to escape as an IllegalArgumentException from MathUtil.safeDoubleToInt
@@ -354,7 +355,7 @@ final class TestNumericFunction {
         assertDouble(fe, cell, "FACT(170.99999999999)", 7.257415615307994E306, 0);
         assertError(fe, cell, "FACT(171-0.00000000000002)", FormulaError.NUM);
         assertError(fe, cell, "FACT(-0.9999999999999996)", FormulaError.NUM);
-        assertDouble(fe, cell, "FACT(-0.5)", 1.0, 0);
+        assertError(fe, cell, "FACT(-0.1)", FormulaError.NUM);
     }
 
     @Test

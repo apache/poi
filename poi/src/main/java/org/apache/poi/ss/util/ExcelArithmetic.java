@@ -119,4 +119,27 @@ public final class ExcelArithmetic {
         }
         return NumberComparer.compare(a, b) == 0;
     }
+
+    /** Excel takes the odd roots of a negative number that are below this: 2147483645 is the largest */
+    private static final double LIMIT_OF_ODD_ROOT = Integer.MAX_VALUE;
+
+    /**
+     * A number raised to a power, as the {@code ^} operator and POWER of Excel calculate it.
+     * <p>
+     * A negative number has no power with an exponent that is not an integer, but Excel calculates the real root
+     * of it if the exponent is, to the 15 digits of Excel, 1 divided by an odd integer: {@code (-8)^(1/3)} is -2.
+     *
+     * @return the power, which is NaN where Excel has #NUM!
+     * @since 6.0.0
+     */
+    public static double power(double base, double exponent) {
+        if (base < 0 && exponent != Math.rint(exponent)) {
+            double root = Math.rint(1 / exponent);
+            if (Math.abs(root) < LIMIT_OF_ODD_ROOT && root % 2 != 0
+                    && approxValue(1 / root) == approxValue(exponent)) {
+                return -Math.pow(-base, exponent);
+            }
+        }
+        return Math.pow(base, exponent);
+    }
 }

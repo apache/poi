@@ -111,8 +111,9 @@ public abstract class TwoOperandNumericOperation extends Fixed2ArgFunction imple
                     throw new EvaluationException(ErrorEval.DIV_ZERO);
                 }
             }
-            // a negative base with a non-integer exponent is NaN, hence #NUM!, as in Excel (and POWER)
-            return Math.pow(d0, d1);
+            // a negative base with an exponent that is neither an integer nor an odd root is NaN, hence #NUM!,
+            // as in Excel (and POWER)
+            return ExcelArithmetic.power(d0, d1);
         }
     };
     private static final class SubtractEvalClass extends TwoOperandNumericOperation {

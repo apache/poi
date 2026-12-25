@@ -53,7 +53,12 @@ public class FactDouble extends Fixed1ArgFunction implements FreeRefFunction {
         double number;
         try {
             ValueEval ve = OperandResolver.getSingleValue(numberVE, srcRowIndex, srcColumnIndex);
-            number = ExcelArithmetic.truncate(OperandResolver.coerceValueToDouble(ve));
+            number = OperandResolver.coerceValueToDouble(ve);
+            if (number < -1) {
+                return ErrorEval.NUM_ERROR;
+            }
+            // Excel has 1 for -1, as it has for 0
+            number = Math.max(0, ExcelArithmetic.truncate(number));
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }

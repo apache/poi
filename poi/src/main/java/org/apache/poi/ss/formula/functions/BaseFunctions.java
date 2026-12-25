@@ -49,6 +49,7 @@ public final class BaseFunctions {
     private static final int MAX_LENGTH = 255;
     private static final double LIMIT_OF_BITS = 0x1p48;
     private static final int MAX_SHIFT = 53;
+    private static final int MAX_BITS = 48;
 
     private static final String ROMAN_DIGITS = "IVXLCDM";
     private static final int[] ROMAN_VALUES = {1, 5, 10, 50, 100, 500, 1000};
@@ -75,6 +76,12 @@ public final class BaseFunctions {
         check(text.length() <= MAX_LENGTH, ErrorEval.VALUE_INVALID);
         int radix = evaluateRadix(args);
         double result = 0;
+        // Excel ignores spaces and tabs before the number, but not after it
+        int spaces = 0;
+        while (spaces < text.length() && (text.charAt(spaces) == ' ' || text.charAt(spaces) == '\t')) {
+            spaces++;
+        }
+        text = text.substring(spaces);
         int start = radix == HEXADECIMAL && (text.startsWith("0x") || text.startsWith("0X")) ? 2 : 0;
         for (int i = start; i < text.length(); i++) {
             char c = text.charAt(i);
@@ -166,6 +173,11 @@ public final class BaseFunctions {
             long number = evaluateBits(args, 0);
             double shift = direction * ExcelArithmetic.truncate(args.number(1));
             check(Math.abs(shift) <= MAX_SHIFT);
+            if (shift > MAX_BITS) {
+                // all the bits are shifted out of the 48 that Excel keeps, which is not the error that it is
+                // if only some of them are
+                return 0;
+            }
             double result = Math.floor(Math.scalb((double) number, (int) shift));
             check(result < LIMIT_OF_BITS);
             return result;

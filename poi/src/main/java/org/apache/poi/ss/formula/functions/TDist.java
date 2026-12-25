@@ -51,12 +51,18 @@ public final class TDist extends Fixed3ArgFunction implements FreeRefFunction {
 
     public static final TDist instance = new TDist();
 
-    static double tdistOneTail(double x, int degreesOfFreedom) {
-        return Distributions.tUpper(x, degreesOfFreedom);
+    /**
+     * The tails lose their precision with this many degrees of freedom, with which the distribution is all but
+     * normal, and more of them make the tails no better.
+     */
+    static final double MAX_PRECISE_DEGREES = Integer.MAX_VALUE;
+
+    static double tdistOneTail(double x, double degreesOfFreedom) {
+        return Distributions.tUpper(x, Math.min(degreesOfFreedom, MAX_PRECISE_DEGREES));
     }
 
-    static double tdistTwoTails(double x, int degreesOfFreedom) {
-        return Distributions.tTwoTails(x, degreesOfFreedom);
+    static double tdistTwoTails(double x, double degreesOfFreedom) {
+        return Distributions.tTwoTails(x, Math.min(degreesOfFreedom, MAX_PRECISE_DEGREES));
     }
 
     @Override
@@ -68,12 +74,17 @@ public final class TDist extends Fixed3ArgFunction implements FreeRefFunction {
             } else if (number1 < 0) {
                 return ErrorEval.NUM_ERROR;
             }
+            if (Double.isInfinite(number1 * number1)) {
+                // Excel has no result where the square of x is too large for a double
+                return ErrorEval.NUM_ERROR;
+            }
             Double number2 = evaluateValue(arg2, srcRowIndex, srcColumnIndex);
             if (number2 == null) {
                 return ErrorEval.VALUE_INVALID;
             }
-            int degreesOfFreedom = number2.intValue();
-            if (degreesOfFreedom < 1) {
+            // an int would turn more degrees than it holds into the largest int
+            double degreesOfFreedom = Math.floor(number2);
+            if (degreesOfFreedom < 1 || degreesOfFreedom > StatisticalFunction.MAX_DEGREES) {
                 return ErrorEval.NUM_ERROR;
             }
             Double number3 = evaluateValue(arg3, srcRowIndex, srcColumnIndex);
