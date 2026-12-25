@@ -2196,7 +2196,9 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     }
 
     /**
-     * Remove a row from this sheet.  All cells contained in the row are removed as well
+     * Remove a row from this sheet.  All cells contained in the row are removed as well,
+     * and so are the comments and the hyperlinks of the row. A hyperlink for a range of
+     * several rows is kept.
      *
      * @param row  the row to remove.
      */
@@ -2229,6 +2231,15 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             for (CellAddress ref : getCellComments().keySet()) {
                 if (ref.getRow() == rowNum) {
                     sheetComments.removeComment(ref);
+                }
+            }
+        }
+
+        // and any hyperlink that is in that row only. One for a range of several rows stays
+        if (hyperlinks != null) {
+            for (XSSFHyperlink link : new ArrayList<>(hyperlinks)) {
+                if (link.getFirstRow() == rowNum && link.getLastRow() == rowNum) {
+                    removeHyperlink(link);
                 }
             }
         }
