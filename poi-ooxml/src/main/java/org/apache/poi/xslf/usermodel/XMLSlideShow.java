@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -72,7 +73,9 @@ import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
 import org.apache.poi.util.XMLHelper;
+import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
+import org.apache.xmlbeans.XmlObject;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCustomShow;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMasterIdList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMasterIdListEntry;
@@ -252,21 +255,44 @@ public class XMLSlideShow extends POIXMLDocument
             _charts.clear();
             _charts.addAll(chartMap.values());
 
+            // A master or slide is in the presentation once. Further entries for one that is
+            // already listed are taken out of the lists, which keeps the entries in step with
+            // the masters and slides here.
+            final List<XmlObject> repeated = new ArrayList<>();
+
             _masters.clear();
             if (_presentation.isSetSldMasterIdLst()) {
+                final Set<XSLFSlideMaster> listed = Collections.newSetFromMap(new IdentityHashMap<>());
                 for (CTSlideMasterIdListEntry id : _presentation.getSldMasterIdLst().getSldMasterIdArray()) {
-                    _masters.add(masterMap.get(id.getId2()));
+                    XSLFSlideMaster master = masterMap.get(id.getId2());
+                    if (master == null || listed.add(master)) {
+                        _masters.add(master);
+                    } else {
+                        repeated.add(id);
+                    }
                 }
             }
 
             _slides.clear();
             if (_presentation.isSetSldIdLst()) {
+                final Set<XSLFSlide> listed = Collections.newSetFromMap(new IdentityHashMap<>());
                 for (CTSlideIdListEntry id : _presentation.getSldIdLst().getSldIdArray()) {
                     XSLFSlide sh = shIdMap.get(id.getId2());
                     if (sh == null) {
                         LOG.atWarn().log("Slide with r:id {} was defined, but didn't exist in package, skipping", box(id.getId()));
-                    } else {
+                    } else if (listed.add(sh)) {
                         _slides.add(sh);
+                    } else {
+                        repeated.add(id);
+                    }
+                }
+            }
+
+            if (!repeated.isEmpty()) {
+                LOG.atWarn().log("{} entries for masters or slides that were already listed are left out", box(repeated.size()));
+                for (XmlObject entry : repeated) {
+                    try (XmlCursor cursor = entry.newCursor()) {
+                        cursor.removeXml();
                     }
                 }
             }
