@@ -444,4 +444,65 @@ public final class TestColumnHelper {
             assertFalse(col2.getHidden());
         }
     }
+
+    @Test
+    void testCleanColumnsLimitsRangesToSheetColumns() {
+        CTWorksheet worksheet = CTWorksheet.Factory.newInstance();
+        CTCols cols = worksheet.addNewCols();
+        // { min, max, width } as in a file, and the expected { min, max }, null if the definition is dropped
+        long[][] ranges = {
+            {0, 2, 10}, {4, 4, 11}, {16384, 16384, 12}, {16000, 16385, 13}, {10000, 2147483647L, 14},
+            {9000, 4294967295L, 15}, {16385, 16390, 16}, {4294967295L, 4294967295L, 17}, {0, 0, 18},
+        };
+        for (long[] range : ranges) {
+            CTCol col = cols.addNewCol();
+            col.setMin(range[0]);
+            col.setMax(range[1]);
+            col.setWidth(range[2]);
+        }
+
+        ColumnHelper helper = new ColumnHelper(worksheet);
+
+        CTCol[] cleaned = worksheet.getColsArray(0).getColArray();
+        for (CTCol col : cleaned) {
+            assertTrue(col.getMin() >= 1 && col.getMax() <= 16384 && col.getMin() <= col.getMax(),
+                col.getMin() + "-" + col.getMax());
+        }
+        assertEquals(1, cleaned[0].getMin());
+        assertEquals(16384, cleaned[cleaned.length - 1].getMax());
+        // the widths of the dropped definitions are not used
+        for (CTCol col : cleaned) {
+            assertTrue(col.getWidth() < 16, col.getMin() + "-" + col.getMax() + " " + col.getWidth());
+        }
+
+        assertEquals(10, helper.getColumn(0, false).getWidth(), 0.0);
+        assertEquals(10, helper.getColumn(1, false).getWidth(), 0.0);
+        assertNull(helper.getColumn(2, false));
+        assertEquals(11, helper.getColumn(3, false).getWidth(), 0.0);
+        assertNull(helper.getColumn(8998, false));
+        assertEquals(15, helper.getColumn(8999, false).getWidth(), 0.0);
+        assertNotNull(helper.getColumn(16383, false));
+        assertNull(helper.getColumn(16384, false));
+    }
+
+    @Test
+    void testCleanColumnsKeepsRangesOfSheetColumns() {
+        CTWorksheet worksheet = CTWorksheet.Factory.newInstance();
+        CTCols cols = worksheet.addNewCols();
+        long[][] ranges = {{1, 1}, {2, 5}, {7, 16383}, {16384, 16384}};
+        for (long[] range : ranges) {
+            CTCol col = cols.addNewCol();
+            col.setMin(range[0]);
+            col.setMax(range[1]);
+        }
+
+        new ColumnHelper(worksheet);
+
+        CTCol[] cleaned = worksheet.getColsArray(0).getColArray();
+        assertEquals(ranges.length, cleaned.length);
+        for (int i = 0; i < ranges.length; i++) {
+            assertEquals(ranges[i][0], cleaned[i].getMin());
+            assertEquals(ranges[i][1], cleaned[i].getMax());
+        }
+    }
 }

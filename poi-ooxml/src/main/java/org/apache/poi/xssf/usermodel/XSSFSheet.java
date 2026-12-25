@@ -1866,7 +1866,10 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             final int newOutlineLevel = outlineLevel + 1;
             col.setOutlineLevel((short) newOutlineLevel);
             maxLevelCol = Math.max(maxLevelCol, newOutlineLevel);
-            index = Math.toIntExact(col.getMax());
+            if (col.getMax() >= toColumn) {
+                break;
+            }
+            index = (int) col.getMax();
         }
         worksheet.setColsArray(0, ctCols);
         increaseSheetFormatPrOutlineLevelColIfNecessary((short) Math.min(Short.MAX_VALUE, maxLevelCol));
@@ -3683,12 +3686,17 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
                 final short outlineLevel = col.getOutlineLevel();
                 maxLevelCol = Math.max(maxLevelCol, outlineLevel);
                 col.setOutlineLevel((short) (outlineLevel - 1));
-                index = Math.toIntExact(col.getMax());
+                // 1 based, so this is the 0 based index of the column after the last one of col
+                final long max = col.getMax();
 
                 if (col.getOutlineLevel() <= 0) {
                     int colIndex = columnHelper.getIndexOfColumn(cols, col);
                     worksheet.getColsArray(0).removeCol(colIndex);
                 }
+                if (max > toColumn) {
+                    break;
+                }
+                index = (int) max;
             }
         }
         worksheet.setColsArray(0, cols);
