@@ -352,11 +352,32 @@ public class CellReference implements GenericRecord {
      * @throws NumberFormatException if rowStr is not parseable as an integer
      */
     public static boolean isRowWithinRange(String rowStr, SpreadsheetVersion ssVersion) {
-        final long rowNum = Long.parseLong(rowStr) - 1;
-        if(rowNum > Integer.MAX_VALUE) {
+        final long rowNum;
+        try {
+            rowNum = Long.parseLong(rowStr);
+        } catch (NumberFormatException e) {
+            if (isDecimalInteger(rowStr)) {
+                return false;
+            }
+            throw e;
+        }
+        return rowNum >= 1 && rowNum <= (long) ssVersion.getLastRowIndex() + 1;
+    }
+
+    private static boolean isDecimalInteger(String value) {
+        if (value == null || value.isEmpty()) {
             return false;
         }
-        return isRowWithinRange(Math.toIntExact(rowNum), ssVersion);
+        int i = (value.charAt(0) == '+' || value.charAt(0) == '-') ? 1 : 0;
+        if (i == value.length()) {
+            return false;
+        }
+        for (; i < value.length(); i++) {
+            if (Character.digit(value.charAt(i), 10) < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
