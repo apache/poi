@@ -68,7 +68,7 @@ import org.openxmlformats.schemas.presentationml.x2006.main.SldMasterDocument;
         try (InputStream stream = getPackagePart().getInputStream()) {
             SldMasterDocument doc = SldMasterDocument.Factory.parse(stream, DEFAULT_XML_OPTIONS);
             _slide = doc.getSldMaster();
-
+            checkNodeDepth(_slide);
         }
     }
 

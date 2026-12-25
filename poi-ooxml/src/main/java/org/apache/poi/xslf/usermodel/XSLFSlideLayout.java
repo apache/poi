@@ -46,6 +46,7 @@ implements MasterSheet<XSLFShape,XSLFTextParagraph> {
         try (InputStream stream = getPackagePart().getInputStream()) {
             SldLayoutDocument doc = SldLayoutDocument.Factory.parse(stream, DEFAULT_XML_OPTIONS);
             _layout = doc.getSldLayout();
+            checkNodeDepth(_layout);
         }
     }
 
