@@ -4583,6 +4583,29 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         return SSCellRange.create(firstRow, firstColumn, height, width, temp, XSSFCell.class);
     }
 
+    /**
+     * @return the cells of this sheet that are in {@code range}, row by row
+     */
+    private List<XSSFCell> getExistingCells(CellRangeAddress range) {
+        List<XSSFCell> cells = new ArrayList<>();
+        int firstRow = range.getFirstRow();
+        int lastRow = range.getLastRow();
+        if (firstRow > lastRow) {
+            return cells;
+        }
+        SortedMap<Integer, XSSFRow> rows = lastRow == Integer.MAX_VALUE
+                ? _rows.tailMap(firstRow) : _rows.subMap(firstRow, lastRow + 1);
+        for (XSSFRow row : rows.values()) {
+            for (Cell cell : row) {
+                int column = cell.getColumnIndex();
+                if (column >= range.getFirstColumn() && column <= range.getLastColumn()) {
+                    cells.add((XSSFCell) cell);
+                }
+            }
+        }
+        return cells;
+    }
+
     @Override
     public CellRange<XSSFCell> setArrayFormula(String formula, CellRangeAddress range) {
         CellRange<XSSFCell> cr = getCellRange(range);
@@ -4602,11 +4625,13 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         CellRangeAddress range = arrayFormulas.find(cell.getRowIndex(), cell.getColumnIndex());
         if (range != null) {
             arrayFormulas.remove(range);
-            CellRange<XSSFCell> cr = getCellRange(range);
-            for (XSSFCell c : cr) {
+            // Only the cells that the sheet has are changed. The range comes from the file if the sheet
+            // was read from one, and can hold far more cells than the sheet, so the others are not
+            // created here: the returned range creates a cell when it is asked for.
+            for (XSSFCell c : getExistingCells(range)) {
                 c.setBlank();
             }
-            return cr;
+            return new XSSFSheetCellRange(this, range);
         }
         String ref = new CellReference(cell).formatAsString();
         throw new IllegalArgumentException("Cell " + ref + " is not part of an array formula.");
