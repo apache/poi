@@ -152,26 +152,22 @@ final class EngineeringArgs {
     private void forEach(int index, boolean blankInRangeIsZero, ValueConsumer consumer) throws EvaluationException {
         ValueEval arg = args[index];
         if (arg instanceof TwoDEval area) {
+            // a reference to several sheets, such as Sheet1:Sheet3!A1:A3, is not taken by these functions in Excel
+            check(!(area instanceof ThreeDEval sheets) || sheets.getFirstSheetIndex() == sheets.getLastSheetIndex(),
+                    ErrorEval.VALUE_INVALID);
             boolean blankIsZero = blankInRangeIsZero && (area.getReferencedHeight() > 1 || area.getWidth() > 1);
             // an area such as A:A is cut short at the last row in use. The rows after it are all the same, so one
             // of them stands for the others
             int rows = blankIsZero ? Math.min(area.getHeight() + 1, area.getReferencedHeight()) : area.getHeight();
-            // an area of several sheets, such as Sheet1:Sheet3!A1:A3, has these cells in each of the sheets
-            ThreeDEval sheets = area instanceof ThreeDEval threeD ? threeD : null;
-            int firstSheet = sheets == null ? 0 : sheets.getFirstSheetIndex();
-            int lastSheet = sheets == null ? 0 : sheets.getLastSheetIndex();
-            for (int s = firstSheet; s <= lastSheet; s++) {
-                for (int r = 0; r < rows; r++) {
-                    for (int c = 0; c < area.getWidth(); c++) {
-                        ValueEval value = sheets == null ? area.getValue(r, c) : sheets.getValue(s, r, c);
-                        accept(blankIsZero && value == BlankEval.instance ? NumberEval.ZERO : value, consumer);
-                    }
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < area.getWidth(); c++) {
+                    ValueEval value = area.getValue(r, c);
+                    accept(blankIsZero && value == BlankEval.instance ? NumberEval.ZERO : value, consumer);
                 }
             }
         } else if (arg instanceof RefEval ref) {
-            for (int s = ref.getFirstSheetIndex(); s <= ref.getLastSheetIndex(); s++) {
-                accept(ref.getInnerValueEval(s), consumer);
-            }
+            check(ref.getFirstSheetIndex() == ref.getLastSheetIndex(), ErrorEval.VALUE_INVALID);
+            accept(ref.getInnerValueEval(ref.getFirstSheetIndex()), consumer);
         } else {
             accept(arg, consumer);
         }

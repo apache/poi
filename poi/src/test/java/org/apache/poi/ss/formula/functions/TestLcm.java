@@ -163,10 +163,10 @@ final class TestLcm {
     }
 
     /**
-     * a range of several sheets has its cells in each of the sheets, as a single cell of several sheets has
+     * A reference to several sheets gives #VALUE!, for a single cell and for a range. These are the results of Excel.
      */
     @Test
-    void testRangeOfSeveralSheets() throws IOException {
+    void testReferenceToSeveralSheets() throws IOException {
         try (HSSFWorkbook wb = new HSSFWorkbook()) {
             HSSFSheet sheet = wb.createSheet("Sheet1");
             addRow(sheet, 0, 8);
@@ -180,15 +180,19 @@ final class TestLcm {
             addRow(wb.createSheet("Sheet3"), 0, "x");
             HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
             HSSFCell cell = sheet.getRow(0).createCell(5);
-            assertDouble(fe, cell, "LCM(Sheet1:Sheet2!A1)", 24);
-            assertDouble(fe, cell, "LCM(Sheet1:Sheet2!A1:A3)", 720);
-            assertDouble(fe, cell, "LCM(Sheet1:Sheet2!A1:A3,7)", 5040);
-            // row 4 is blank in the first sheet
-            assertDouble(fe, cell, "LCM(Sheet1:Sheet2!A3:A4)", 0);
-            assertDouble(fe, cell, "LCM(Sheet2!A3:A4)", 210);
-            // the text of the third sheet
+            assertDouble(fe, cell, "SUM(Sheet1:Sheet2!A1:A3)", 108);
+            assertError(fe, cell, "LCM(Sheet1:Sheet2!A1)", FormulaError.VALUE);
+            assertError(fe, cell, "LCM(Sheet1:Sheet2!A1:A3)", FormulaError.VALUE);
+            assertError(fe, cell, "LCM(Sheet1:Sheet2!A3:A4)", FormulaError.VALUE);
             assertError(fe, cell, "LCM(Sheet1:Sheet3!A1)", FormulaError.VALUE);
             assertError(fe, cell, "LCM(Sheet1:Sheet3!A1:A3)", FormulaError.VALUE);
+            assertError(fe, cell, "IMSUM(Sheet1:Sheet2!A1:A3)", FormulaError.VALUE);
+            // each sheet on its own is taken
+            assertDouble(fe, cell, "LCM(Sheet2!A1:A3)", 180);
+            assertDouble(fe, cell, "LCM(Sheet1!A1,Sheet2!A1)", 24);
+            cell.setCellFormula("IMSUM(Sheet2!A1:A3)");
+            fe.clearAllCachedResultValues();
+            assertEquals("60", fe.evaluate(cell).getStringValue());
         }
     }
 
