@@ -151,8 +151,11 @@ final class EngineeringArgs {
     private void forEach(int index, boolean blankInRangeIsZero, ValueConsumer consumer) throws EvaluationException {
         ValueEval arg = args[index];
         if (arg instanceof TwoDEval area) {
-            boolean blankIsZero = blankInRangeIsZero && (area.getHeight() > 1 || area.getWidth() > 1);
-            for (int r = 0; r < area.getHeight(); r++) {
+            boolean blankIsZero = blankInRangeIsZero && (area.getReferencedHeight() > 1 || area.getWidth() > 1);
+            // an area such as A:A is cut short at the last row in use. The rows after it are all the same, so one
+            // of them stands for the others
+            int rows = blankIsZero ? Math.min(area.getHeight() + 1, area.getReferencedHeight()) : area.getHeight();
+            for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < area.getWidth(); c++) {
                     ValueEval value = area.getValue(r, c);
                     accept(blankIsZero && value == BlankEval.instance ? NumberEval.ZERO : value, consumer);

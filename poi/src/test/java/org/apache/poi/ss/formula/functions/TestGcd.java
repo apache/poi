@@ -159,6 +159,12 @@ final class TestGcd {
             assertDouble(fe, cell, "GCD(A4:B4)", 0);
             assertDouble(fe, cell, "GCD(A1,A2,A4)", 2);
             assertError(fe, cell, "GCD(A4)", FormulaError.VALUE);
+            // the last row in use is row 3
+            assertDouble(fe, cell, "GCD(A:A)", 2);
+            assertDouble(fe, cell, "GCD(A1:A65536)", 2);
+            assertDouble(fe, cell, "GCD(A3:A65536)", 4);
+            assertDouble(fe, cell, "GCD(C:C)", 0);
+            assertDouble(fe, cell, "GCD(C5:C65536)", 0);
         }
     }
 

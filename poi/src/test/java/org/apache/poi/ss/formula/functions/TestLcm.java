@@ -153,6 +153,12 @@ final class TestLcm {
             assertDouble(fe, cell, "LCM(A1,A2,A4)", 24);
             assertDouble(fe, cell, "LCM(8,,12)", 24);
             assertError(fe, cell, "LCM(A4)", FormulaError.VALUE);
+            // the last row in use is row 3
+            assertDouble(fe, cell, "LCM(A:A)", 0);
+            assertDouble(fe, cell, "LCM(A1:A65536)", 0);
+            assertDouble(fe, cell, "LCM(A3:A65536)", 0);
+            assertDouble(fe, cell, "LCM(C:C)", 0);
+            assertDouble(fe, cell, "LCM(C5:C65536)", 0);
         }
     }
 
