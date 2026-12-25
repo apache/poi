@@ -65,13 +65,19 @@ public class Lcm implements FreeRefFunction {
         } else {
             try {
                 ArrayList<Long> evals = new ArrayList<>();
+                boolean outOfRange = false;
                 for (ValueEval arg : args) {
                     ValueEval ve = OperandResolver.getSingleValue(arg, ec.getRowIndex(), ec.getColumnIndex());
                     double d = OperandResolver.coerceValueToDouble(ve);
                     if (isInvalidInput(d)) {
-                        return ErrorEval.NUM_ERROR;
+                        // not returned yet: an error or a text in a later argument comes before it, as in Excel
+                        outOfRange = true;
+                    } else {
+                        evals.add((long) ExcelArithmetic.truncate(d));
                     }
-                    evals.add((long) ExcelArithmetic.truncate(d));
+                }
+                if (outOfRange) {
+                    return ErrorEval.NUM_ERROR;
                 }
                 long result = evals.get(0);
                 for (int i = 1; i < evals.size(); i++) {

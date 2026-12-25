@@ -62,8 +62,9 @@ final class RandBetween implements FreeRefFunction{
         }
 
         try {
-            bottom = OperandResolver.coerceValueToDouble(OperandResolver.getSingleValue(args[0], ec.getRowIndex(), ec.getColumnIndex()));
+            // top is looked at first: RANDBETWEEN(NA(),1/0) is #DIV/0! in Excel
             top = OperandResolver.coerceValueToDouble(OperandResolver.getSingleValue(args[1], ec.getRowIndex(), ec.getColumnIndex()));
+            bottom = OperandResolver.coerceValueToDouble(OperandResolver.getSingleValue(args[0], ec.getRowIndex(), ec.getColumnIndex()));
             if(bottom > top) {
                 return ErrorEval.NUM_ERROR;
             }

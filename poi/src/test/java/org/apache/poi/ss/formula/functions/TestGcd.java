@@ -84,6 +84,21 @@ final class TestGcd {
         assertEquals(ErrorEval.NA, Gcd.instance.evaluate(new ValueEval[]{ErrorEval.NA, ErrorEval.DIV_ZERO}, ec));
     }
 
+    @Test
+    void testArgumentErrorComesBeforeNumError() {
+        // as Excel has it: a number out of range is #NUM! only if no argument is an error or a text
+        final NumberEval negative = new NumberEval(-1);
+        final NumberEval tooLarge = new NumberEval(Math.pow(2, 60));
+        final ValueEval text = new StringEval("abc");
+        assertEquals(ErrorEval.NA, Gcd.instance.evaluate(new ValueEval[]{negative, ErrorEval.NA}, ec));
+        assertEquals(ErrorEval.NA, Gcd.instance.evaluate(new ValueEval[]{ErrorEval.NA, negative}, ec));
+        assertEquals(ErrorEval.NA, Gcd.instance.evaluate(new ValueEval[]{tooLarge, ErrorEval.NA}, ec));
+        assertEquals(ErrorEval.VALUE_INVALID, Gcd.instance.evaluate(new ValueEval[]{negative, text}, ec));
+        assertEquals(ErrorEval.VALUE_INVALID, Gcd.instance.evaluate(new ValueEval[]{text, ErrorEval.NA}, ec));
+        assertEquals(ErrorEval.NA, Gcd.instance.evaluate(new ValueEval[]{ErrorEval.NA, text}, ec));
+        assertEquals(ErrorEval.NUM_ERROR, Gcd.instance.evaluate(new ValueEval[]{negative, new NumberEval(2)}, ec));
+    }
+
     private static ValueEval invokeValue(List<Object> numberList) {
         ValueEval[] args = new ValueEval[numberList.size()];
         int i = 0;

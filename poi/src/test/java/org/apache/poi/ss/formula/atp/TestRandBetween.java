@@ -168,7 +168,14 @@ class TestRandBetween {
     void testRandBetweenArgumentError() {
         assertError(evaluator, formulaCell, "RANDBETWEEN(NA(),1)", FormulaError.NA);
         assertError(evaluator, formulaCell, "RANDBETWEEN(1,1/0)", FormulaError.DIV0);
-        assertError(evaluator, formulaCell, "RANDBETWEEN(NA(),1/0)", FormulaError.NA);
+        // with two of them, it is that of the second argument (as Excel has it)
+        assertError(evaluator, formulaCell, "RANDBETWEEN(NA(),1/0)", FormulaError.DIV0);
+        assertError(evaluator, formulaCell, "RANDBETWEEN(1/0,NA())", FormulaError.NA);
+        assertError(evaluator, formulaCell, "RANDBETWEEN(\"abc\",NA())", FormulaError.NA);
+        assertError(evaluator, formulaCell, "RANDBETWEEN(\"abc\",1/0)", FormulaError.DIV0);
+        assertError(evaluator, formulaCell, "RANDBETWEEN(NA(),\"abc\")", FormulaError.VALUE);
+        assertError(evaluator, formulaCell, "RANDBETWEEN(1/0,\"abc\")", FormulaError.VALUE);
+        assertError(evaluator, formulaCell, "RANDBETWEEN(5,2)", FormulaError.NUM);
     }
 
     /**
