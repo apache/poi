@@ -117,31 +117,37 @@ public class ColumnHelper {
         }
 
         trackedCols.removeAll(overlapping);
+        final long newMin = newCol.getMin();
+        final long newMax = newCol.getMax();
+        // the first column of newCol that is not covered yet, the overlapping ones are in column order
+        long next = newMin;
         for (CTCol existing : overlapping) {
-            // We add up to three columns for each existing one: non-overlap
-            // before, overlap, non-overlap after.
-            long[] overlap = getOverlap(newCol, existing);
-
-            CTCol overlapCol = cloneCol(cols, existing, overlap);
-            setColumnAttributes(newCol, overlapCol);
-            trackedCols.add(overlapCol);
-
-            CTCol beforeCol = existing.getMin() < newCol.getMin() ? existing
-                    : newCol;
-            long[] before = new long[] {
-                    Math.min(existing.getMin(), newCol.getMin()),
-                    overlap[0] - 1 };
-            if (before[0] <= before[1]) {
-                trackedCols.add(cloneCol(cols, beforeCol, before));
+            final long existingMin = existing.getMin();
+            final long existingMax = existing.getMax();
+            if (existingMin < newMin) {
+                // the columns of the existing one before the new one
+                trackedCols.add(cloneCol(cols, existing, new long[] { existingMin, newMin - 1 }));
+            } else if (next < existingMin) {
+                // the columns of the new one that no existing one has, before this existing one
+                trackedCols.add(cloneCol(cols, newCol, new long[] { next, existingMin - 1 }));
             }
 
-            CTCol afterCol = existing.getMax() > newCol.getMax() ? existing
-                    : newCol;
-            long[] after = new long[] { overlap[1] + 1,
-                    Math.max(existing.getMax(), newCol.getMax()) };
-            if (after[0] <= after[1]) {
-                trackedCols.add(cloneCol(cols, afterCol, after));
+            long[] overlap = { Math.max(Math.max(existingMin, newMin), next), Math.min(existingMax, newMax) };
+            if (overlap[0] <= overlap[1]) {
+                CTCol overlapCol = cloneCol(cols, existing, overlap);
+                setColumnAttributes(newCol, overlapCol);
+                trackedCols.add(overlapCol);
+                next = overlap[1] + 1;
             }
+
+            if (existingMax > newMax) {
+                // the columns of the existing one after the new one
+                trackedCols.add(cloneCol(cols, existing, new long[] { newMax + 1, existingMax }));
+            }
+        }
+        if (next <= newMax) {
+            // the columns of the new one after the last existing one
+            trackedCols.add(cloneCol(cols, newCol, new long[] { next, newMax }));
         }
     }
 
@@ -150,10 +156,6 @@ public class ColumnHelper {
         cloneCol.setMin(newRange[0]);
         cloneCol.setMax(newRange[1]);
         return cloneCol;
-    }
-
-    private long[] getOverlap(final CTCol col1, final CTCol col2) {
-        return getOverlappingRange(col1, col2);
     }
 
     private List<CTCol> getOverlappingCols(final CTCol newCol, final TreeSet<CTCol> trackedCols) {
@@ -172,10 +174,6 @@ public class ColumnHelper {
 
     private boolean overlaps(final CTCol col1, final CTCol col2) {
         return NumericRanges.getOverlappingType(toRange(col1), toRange(col2)) != NumericRanges.NO_OVERLAPS;
-    }
-
-    private long[] getOverlappingRange(final CTCol col1, final CTCol col2) {
-        return NumericRanges.getOverlappingRange(toRange(col1), toRange(col2));
     }
 
     private long[] toRange(final CTCol col) {

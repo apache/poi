@@ -505,4 +505,73 @@ public final class TestColumnHelper {
             assertEquals(ranges[i][1], cleaned[i].getMax());
         }
     }
+
+    /** the column definitions as "min-max" followed by the width and by "L" and the outline level, if set */
+    private static String describe(CTCols cols) {
+        StringBuilder sb = new StringBuilder();
+        for (CTCol col : cols.getColArray()) {
+            sb.append(sb.length() == 0 ? "" : " ").append(col.getMin()).append('-').append(col.getMax());
+            if (col.isSetWidth()) {
+                sb.append("/w").append((int) col.getWidth());
+            }
+            if (col.isSetOutlineLevel()) {
+                sb.append("/L").append(col.getOutlineLevel());
+            }
+        }
+        return sb.toString();
+    }
+
+    private static void addCol(CTCols cols, long min, long max, double width) {
+        CTCol col = cols.addNewCol();
+        col.setMin(min);
+        col.setMax(max);
+        col.setWidth(width);
+    }
+
+    @Test
+    void testAddCleanColOverSeveralExistingCols() {
+        // { min, max } of the new definition, and the result
+        Object[][] cases = {
+            {1, 9, "1-1/L1 2-2/w11/L1 3-3/L1 4-5/w12/L1 6-7/L1 8-9/w13/L1 10-10/w13"},
+            {2, 10, "2-2/w11/L1 3-3/L1 4-5/w12/L1 6-7/L1 8-10/w13/L1"},
+            {1, 12, "1-1/L1 2-2/w11/L1 3-3/L1 4-5/w12/L1 6-7/L1 8-10/w13/L1 11-12/L1"},
+            {2, 4, "2-2/w11/L1 3-3/L1 4-4/w12/L1 5-5/w12 8-10/w13"},
+            {5, 8, "2-2/w11 4-4/w12 5-5/w12/L1 6-7/L1 8-8/w13/L1 9-10/w13"},
+            {4, 5, "2-2/w11 4-5/w12/L1 8-10/w13"},
+            {9, 9, "2-2/w11 4-5/w12 8-8/w13 9-9/w13/L1 10-10/w13"},
+            {6, 7, "2-2/w11 4-5/w12 6-7/L1 8-10/w13"},
+            {3, 7, "2-2/w11 3-3/L1 4-5/w12/L1 6-7/L1 8-10/w13"},
+        };
+        for (Object[] testCase : cases) {
+            CTWorksheet worksheet = CTWorksheet.Factory.newInstance();
+            CTCols cols = worksheet.addNewCols();
+            addCol(cols, 2, 2, 11);
+            addCol(cols, 4, 5, 12);
+            addCol(cols, 8, 10, 13);
+            ColumnHelper helper = new ColumnHelper(worksheet);
+
+            CTCol newCol = CTCol.Factory.newInstance();
+            newCol.setMin((Integer) testCase[0]);
+            newCol.setMax((Integer) testCase[1]);
+            newCol.setOutlineLevel((short) 1);
+            helper.addCleanColIntoCols(worksheet.getColsArray(0), newCol);
+
+            assertEquals(testCase[2], describe(worksheet.getColsArray(0)), testCase[0] + "-" + testCase[1]);
+        }
+    }
+
+    @Test
+    void testCleanColumnsWithColOverSeveralOthers() {
+        // as read from a file: the later definition sets its width for the columns it has in common
+        CTWorksheet worksheet = CTWorksheet.Factory.newInstance();
+        CTCols cols = worksheet.addNewCols();
+        addCol(cols, 2, 2, 11);
+        addCol(cols, 4, 5, 12);
+        addCol(cols, 8, 10, 13);
+        addCol(cols, 1, 9, 20);
+
+        new ColumnHelper(worksheet);
+
+        assertEquals("1-1/w20 2-2/w20 3-3/w20 4-5/w20 6-7/w20 8-9/w20 10-10/w13", describe(worksheet.getColsArray(0)));
+    }
 }
