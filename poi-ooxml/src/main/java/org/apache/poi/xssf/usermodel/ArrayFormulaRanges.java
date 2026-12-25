@@ -19,10 +19,8 @@ package org.apache.poi.xssf.usermodel;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.apache.poi.ss.util.CellRangeAddress;
 
@@ -30,27 +28,47 @@ import org.apache.poi.ss.util.CellRangeAddress;
  * The ranges of the array formulas in a sheet, indexed so that finding the range holding a cell
  * doesn't need to check every array formula in the sheet.
  * <p>
- * Each range is registered against every block of 64 rows that it spans, so a lookup only checks
- * the ranges that share the cell's row block. Indexing by row block rather than by cell keeps a
- * large array formula from costing one entry per cell it covers.
+ * Each range is registered against every block of rows that it spans, so a lookup only checks the
+ * ranges that share the cell's row block. Indexing by row block rather than by cell keeps a large
+ * array formula from costing one entry per cell it covers.
+ * <p>
+ * The blocks come in several sizes, 64 rows for the smallest and 64 times the previous size for each
+ * of the others. A range is registered with the smallest size at which it spans fewer than 64 blocks,
+ * so that an array formula down a whole column doesn't cost thousands of entries either. The rows of
+ * a range read from a file are not limited to those of a sheet, the largest size covers any of them.
  */
 final class ArrayFormulaRanges {
     private static final int ROW_BLOCK_SHIFT = 6;
+    private static final int LEVEL_SHIFT = 6;
+    private static final int MAX_BLOCKS_PER_RANGE = 64;
+    /** the blocks of the last level hold 2^30 rows, so no range of int rows spans more than 4 of them */
+    private static final int LEVELS = 5;
 
-    private final Set<CellRangeAddress> ranges = new HashSet<>();
-    private final Map<Integer, List<CellRangeAddress>> rowBlocks = new HashMap<>();
+    private final Map<CellRangeAddress, Entry> ranges = new HashMap<>();
+    /** per level, the entries of each row block in the order they were added */
+    private final List<Map<Integer, List<Entry>>> levels = new ArrayList<>(LEVELS);
+    private long added;
+
+    ArrayFormulaRanges() {
+        for (int level = 0; level < LEVELS; level++) {
+            levels.add(new HashMap<>());
+        }
+    }
 
     /**
      * Records {@code range}. Does nothing if an equal range is already recorded.
      */
     void add(CellRangeAddress range) {
-        // copy, so that a caller changing its range later doesn't corrupt the index
-        CellRangeAddress copy = range.copy();
-        if (!ranges.add(copy)) {
+        if (ranges.containsKey(range)) {
             return;
         }
-        for (int block = firstBlock(copy); block <= lastBlock(copy); block++) {
-            rowBlocks.computeIfAbsent(block, k -> new ArrayList<>()).add(copy);
+        // copy, so that a caller changing its range later doesn't corrupt the index
+        Entry entry = new Entry(range.copy(), added++);
+        ranges.put(entry.range, entry);
+        int shift = shift(entry.level);
+        Map<Integer, List<Entry>> rowBlocks = levels.get(entry.level);
+        for (int block = entry.range.getFirstRow() >> shift; block <= entry.range.getLastRow() >> shift; block++) {
+            rowBlocks.computeIfAbsent(block, k -> new ArrayList<>()).add(entry);
         }
     }
 
@@ -58,13 +76,16 @@ final class ArrayFormulaRanges {
      * Forgets {@code range}, which must be one returned by {@link #find(int, int)}.
      */
     void remove(CellRangeAddress range) {
-        if (!ranges.remove(range)) {
+        Entry entry = ranges.remove(range);
+        if (entry == null) {
             return;
         }
-        for (int block = firstBlock(range); block <= lastBlock(range); block++) {
-            List<CellRangeAddress> inBlock = rowBlocks.get(block);
+        int shift = shift(entry.level);
+        Map<Integer, List<Entry>> rowBlocks = levels.get(entry.level);
+        for (int block = entry.range.getFirstRow() >> shift; block <= entry.range.getLastRow() >> shift; block++) {
+            List<Entry> inBlock = rowBlocks.get(block);
             if (inBlock != null) {
-                inBlock.remove(range);
+                inBlock.remove(entry);
                 if (inBlock.isEmpty()) {
                     rowBlocks.remove(block);
                 }
@@ -76,22 +97,48 @@ final class ArrayFormulaRanges {
      * @return the earliest recorded range holding the cell, or {@code null} if none does
      */
     CellRangeAddress find(int rowIndex, int columnIndex) {
-        List<CellRangeAddress> inBlock = rowBlocks.get(rowIndex >> ROW_BLOCK_SHIFT);
-        if (inBlock != null) {
-            for (CellRangeAddress range : inBlock) {
-                if (range.isInRange(rowIndex, columnIndex)) {
-                    return range;
+        Entry found = null;
+        for (int level = 0; level < LEVELS; level++) {
+            Map<Integer, List<Entry>> rowBlocks = levels.get(level);
+            if (rowBlocks.isEmpty()) {
+                continue;
+            }
+            List<Entry> inBlock = rowBlocks.get(rowIndex >> shift(level));
+            if (inBlock == null) {
+                continue;
+            }
+            for (Entry entry : inBlock) {
+                if (found != null && entry.order > found.order) {
+                    // the entries of a block are in the order they were added
+                    break;
+                }
+                if (entry.range.isInRange(rowIndex, columnIndex)) {
+                    found = entry;
+                    break;
                 }
             }
         }
-        return null;
+        return found == null ? null : found.range;
     }
 
-    private static int firstBlock(CellRangeAddress range) {
-        return range.getFirstRow() >> ROW_BLOCK_SHIFT;
+    private static int shift(int level) {
+        return ROW_BLOCK_SHIFT + level * LEVEL_SHIFT;
     }
 
-    private static int lastBlock(CellRangeAddress range) {
-        return range.getLastRow() >> ROW_BLOCK_SHIFT;
+    private static final class Entry {
+        private final CellRangeAddress range;
+        private final long order;
+        private final int level;
+
+        Entry(CellRangeAddress range, long order) {
+            this.range = range;
+            this.order = order;
+            int level = 0;
+            while (level < LEVELS - 1
+                    && (range.getLastRow() >> shift(level)) - (range.getFirstRow() >> shift(level)) >= MAX_BLOCKS_PER_RANGE) {
+                level++;
+            }
+            this.level = level;
+        }
     }
 }
