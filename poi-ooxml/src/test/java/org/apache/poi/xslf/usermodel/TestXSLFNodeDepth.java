@@ -17,6 +17,7 @@
 package org.apache.poi.xslf.usermodel;
 
 import static org.apache.poi.POITestCase.assertContains;
+import static org.apache.poi.xslf.XSLFTestDataSamples.openSampleDocument;
 import static org.apache.poi.xslf.XSLFTestDataSamples.writeOutAndReadBack;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -43,6 +44,7 @@ class TestXSLFNodeDepth {
     private static final String MASTER = "master";
     private static final String NOTES = "notes";
     private static final String NOTES_MASTER = "notes master";
+    private static final String HANDOUT_MASTER = "handout master";
 
     private static XSLFSheet sheet(XMLSlideShow ppt, String kind) {
         switch (kind) {
@@ -56,6 +58,8 @@ class TestXSLFNodeDepth {
                 return ppt.getNotesSlide(ppt.getSlides().get(0));
             case NOTES_MASTER:
                 return ppt.getNotesMaster();
+            case HANDOUT_MASTER:
+                return ppt.getHandoutMaster();
             default:
                 throw new IllegalArgumentException(kind);
         }
@@ -63,9 +67,15 @@ class TestXSLFNodeDepth {
 
     /** a presentation with a group in a group and so on in one of its sheets, and a shape in the innermost */
     private static XMLSlideShow presentationWithNestedGroups(String kind, int groups) throws IOException {
-        XMLSlideShow ppt = new XMLSlideShow();
-        ppt.createSlide();
-        ppt.getNotesSlide(ppt.getSlides().get(0));
+        XMLSlideShow ppt;
+        if (HANDOUT_MASTER.equals(kind)) {
+            // a handout master cannot be created, so this is one of a sample file
+            ppt = openSampleDocument("prProps.pptx");
+        } else {
+            ppt = new XMLSlideShow();
+            ppt.createSlide();
+            ppt.getNotesSlide(ppt.getSlides().get(0));
+        }
         CTGroupShape tree = sheet(ppt, kind).getSpTree();
         int id = 1000;
         for (int i = 0; i < groups; i++) {
@@ -88,7 +98,7 @@ class TestXSLFNodeDepth {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {SLIDE, LAYOUT, MASTER, NOTES, NOTES_MASTER})
+    @ValueSource(strings = {SLIDE, LAYOUT, MASTER, NOTES, NOTES_MASTER, HANDOUT_MASTER})
     void nestedGroupsWithinSupportedDepth(String kind) throws IOException {
         try (XMLSlideShow ppt1 = presentationWithNestedGroups(kind, 200);
              XMLSlideShow ppt2 = writeOutAndReadBack(ppt1)) {
@@ -105,7 +115,7 @@ class TestXSLFNodeDepth {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {SLIDE, LAYOUT, MASTER, NOTES, NOTES_MASTER})
+    @ValueSource(strings = {SLIDE, LAYOUT, MASTER, NOTES, NOTES_MASTER, HANDOUT_MASTER})
     void nestedGroupsBeyondSupportedDepth(String kind) throws IOException {
         // just over the maximum of 1000, and far over it
         for (int groups : new int[]{1000, 5000}) {
