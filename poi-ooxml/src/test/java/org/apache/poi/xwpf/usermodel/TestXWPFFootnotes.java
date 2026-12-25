@@ -19,8 +19,10 @@ package org.apache.poi.xwpf.usermodel;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 import org.apache.poi.xwpf.XWPFTestDataSamples;
 import org.junit.jupiter.api.Test;
@@ -272,6 +274,125 @@ class TestXWPFFootnotes {
             XWPFEndnote endnote = doc.createEndnote();
             assertSame(endnote, doc.getEndnoteByID(endnote.getId().intValue()));
             assertNull(doc.getEndnoteByID(500));
+        }
+    }
+
+    /** the lowest id that isn't in use, from the given one */
+    private static BigInteger lowestFreeId(XWPFDocument doc, int from) {
+        Set<BigInteger> ids = new HashSet<>();
+        for (XWPFFootnote note : doc.getFootnotes()) {
+            ids.add(note.getId());
+        }
+        for (XWPFEndnote note : doc.getEndnotes()) {
+            ids.add(note.getId());
+        }
+        long id = from;
+        while (ids.contains(BigInteger.valueOf(id))) {
+            id++;
+        }
+        return BigInteger.valueOf(id);
+    }
+
+    private static int noteCount(XWPFDocument doc) {
+        return doc.getFootnotes().size() + doc.getEndnotes().size();
+    }
+
+    /** creates a note and checks its id: the lowest that isn't in use, from the number of notes with it */
+    private static BigInteger createNote(XWPFDocument doc, boolean footnote) {
+        BigInteger expected = lowestFreeId(doc, noteCount(doc) + 1);
+        BigInteger id = footnote ? doc.createFootnote().getId() : doc.createEndnote().getId();
+        assertEquals(expected, id);
+        return id;
+    }
+
+    private static void addFootnoteWithId(XWPFDocument doc, long id) {
+        CTFtnEdn note = CTFtnEdn.Factory.newInstance();
+        note.setId(BigInteger.valueOf(id));
+        doc.createFootnotes().addFootnote(note);
+    }
+
+    @Test
+    void testIdsOfCreatedNotes() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            assertEquals(BigInteger.ONE, createNote(doc, true));
+            assertEquals(BigInteger.valueOf(2), createNote(doc, true));
+            assertEquals(BigInteger.valueOf(3), createNote(doc, false));
+            assertEquals(BigInteger.valueOf(4), createNote(doc, true));
+
+            // ids that are in use ahead of the number of notes, with gaps between them
+            addFootnoteWithId(doc, 7);
+            addFootnoteWithId(doc, 8);
+            addFootnoteWithId(doc, 11);
+            assertEquals(BigInteger.valueOf(9), createNote(doc, false));
+            assertEquals(BigInteger.valueOf(10), createNote(doc, false));
+            assertEquals(BigInteger.valueOf(12), createNote(doc, true));
+            assertEquals(BigInteger.valueOf(13), createNote(doc, false));
+
+            // fewer notes
+            assertTrue(doc.removeFootnote(doc.getFootnotes().size() - 1));
+            assertTrue(doc.removeEndnote(0));
+            assertTrue(doc.removeFootnote(0));
+            for (int i = 0; i < 6; i++) {
+                createNote(doc, i % 2 == 0);
+            }
+
+            // a note with the id that would be next, added between notes that are created
+            addFootnoteWithId(doc, lowestFreeId(doc, noteCount(doc) + 2).longValue());
+            for (int i = 0; i < 6; i++) {
+                createNote(doc, i % 3 == 0);
+            }
+
+            Set<BigInteger> ids = new HashSet<>();
+            for (XWPFFootnote footnote : doc.getFootnotes()) {
+                assertTrue(ids.add(footnote.getId()), "footnote " + footnote.getId());
+            }
+            for (XWPFEndnote endnote : doc.getEndnotes()) {
+                assertTrue(ids.add(endnote.getId()), "endnote " + endnote.getId());
+            }
+        }
+    }
+
+    @Test
+    void testNextIdWithoutCreatingNotes() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            FootnoteEndnoteIdManager idManager = doc.createFootnotes().getIdManager();
+            assertEquals(BigInteger.ONE, createNote(doc, true));
+            assertEquals(BigInteger.valueOf(2), createNote(doc, true));
+
+            // asked for and not used
+            assertEquals(BigInteger.valueOf(3), idManager.nextId());
+            assertEquals(BigInteger.valueOf(3), idManager.nextId());
+
+            // a note added with the id that was returned
+            addFootnoteWithId(doc, 3);
+            assertEquals(BigInteger.valueOf(4), idManager.nextId());
+
+            // a note added with another id than the one that was returned
+            addFootnoteWithId(doc, 5);
+            assertEquals(BigInteger.valueOf(4), idManager.nextId());
+            addFootnoteWithId(doc, 4);
+            assertEquals(BigInteger.valueOf(6), idManager.nextId());
+
+            // a note added with the id that would be next, after a note that was created
+            assertEquals(BigInteger.valueOf(6), createNote(doc, false));
+            addFootnoteWithId(doc, 7);
+            assertEquals(lowestFreeId(doc, noteCount(doc)), idManager.nextId());
+            assertEquals(BigInteger.valueOf(8), idManager.nextId());
+            assertEquals(BigInteger.valueOf(8), createNote(doc, true));
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void testCreateManyNotes() throws IOException {
+        int count = 30_000;
+        try (XWPFDocument doc = new XWPFDocument()) {
+            for (int i = 0; i < count; i++) {
+                BigInteger id = i % 3 == 0 ? doc.createEndnote().getId() : doc.createFootnote().getId();
+                assertEquals(BigInteger.valueOf(i + 1), id);
+            }
+            assertEquals(count, doc.getFootnotes().size() + doc.getEndnotes().size());
+            assertEquals(BigInteger.valueOf(count + 1), createNote(doc, true));
         }
     }
 }
