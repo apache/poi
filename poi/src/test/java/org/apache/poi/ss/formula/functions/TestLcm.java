@@ -162,6 +162,36 @@ final class TestLcm {
         }
     }
 
+    /**
+     * a range of several sheets has its cells in each of the sheets, as a single cell of several sheets has
+     */
+    @Test
+    void testRangeOfSeveralSheets() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet("Sheet1");
+            addRow(sheet, 0, 8);
+            addRow(sheet, 1, 16);
+            addRow(sheet, 2, 24);
+            HSSFSheet sheet2 = wb.createSheet("Sheet2");
+            addRow(sheet2, 0, 12);
+            addRow(sheet2, 1, 18);
+            addRow(sheet2, 2, 30);
+            addRow(sheet2, 3, 7);
+            addRow(wb.createSheet("Sheet3"), 0, "x");
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(5);
+            assertDouble(fe, cell, "LCM(Sheet1:Sheet2!A1)", 24);
+            assertDouble(fe, cell, "LCM(Sheet1:Sheet2!A1:A3)", 720);
+            assertDouble(fe, cell, "LCM(Sheet1:Sheet2!A1:A3,7)", 5040);
+            // row 4 is blank in the first sheet
+            assertDouble(fe, cell, "LCM(Sheet1:Sheet2!A3:A4)", 0);
+            assertDouble(fe, cell, "LCM(Sheet2!A3:A4)", 210);
+            // the text of the third sheet
+            assertError(fe, cell, "LCM(Sheet1:Sheet3!A1)", FormulaError.VALUE);
+            assertError(fe, cell, "LCM(Sheet1:Sheet3!A1:A3)", FormulaError.VALUE);
+        }
+    }
+
     private static ValueEval invokeValue(List<Object> numberList) {
         ValueEval[] args = new ValueEval[numberList.size()];
         int i = 0;

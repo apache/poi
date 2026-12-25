@@ -168,6 +168,36 @@ final class TestGcd {
         }
     }
 
+    /**
+     * a range of several sheets has its cells in each of the sheets, as a single cell of several sheets has
+     */
+    @Test
+    void testRangeOfSeveralSheets() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet("Sheet1");
+            addRow(sheet, 0, 8);
+            addRow(sheet, 1, 16);
+            addRow(sheet, 2, 24);
+            HSSFSheet sheet2 = wb.createSheet("Sheet2");
+            addRow(sheet2, 0, 12);
+            addRow(sheet2, 1, 18);
+            addRow(sheet2, 2, 30);
+            addRow(sheet2, 3, 7);
+            addRow(wb.createSheet("Sheet3"), 0, "x");
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(5);
+            assertDouble(fe, cell, "GCD(Sheet1:Sheet2!A1)", 4);
+            assertDouble(fe, cell, "GCD(Sheet1:Sheet2!A1:A3)", 2);
+            assertDouble(fe, cell, "GCD(Sheet1:Sheet2!A1:A3,5)", 1);
+            // the 7 in row 4 of the second sheet
+            assertDouble(fe, cell, "GCD(Sheet1:Sheet2!A3:A4)", 1);
+            assertDouble(fe, cell, "GCD(Sheet1:Sheet2!A:A)", 1);
+            // the text of the third sheet
+            assertError(fe, cell, "GCD(Sheet1:Sheet3!A1)", FormulaError.VALUE);
+            assertError(fe, cell, "GCD(Sheet1:Sheet3!A1:A3)", FormulaError.VALUE);
+        }
+    }
+
     private static ValueEval invokeValue(List<Object> numberList) {
         ValueEval[] args = new ValueEval[numberList.size()];
         int i = 0;

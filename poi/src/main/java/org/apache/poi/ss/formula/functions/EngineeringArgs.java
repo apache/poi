@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.poi.ss.formula.OperationEvaluationContext;
+import org.apache.poi.ss.formula.ThreeDEval;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
@@ -155,10 +156,16 @@ final class EngineeringArgs {
             // an area such as A:A is cut short at the last row in use. The rows after it are all the same, so one
             // of them stands for the others
             int rows = blankIsZero ? Math.min(area.getHeight() + 1, area.getReferencedHeight()) : area.getHeight();
-            for (int r = 0; r < rows; r++) {
-                for (int c = 0; c < area.getWidth(); c++) {
-                    ValueEval value = area.getValue(r, c);
-                    accept(blankIsZero && value == BlankEval.instance ? NumberEval.ZERO : value, consumer);
+            // an area of several sheets, such as Sheet1:Sheet3!A1:A3, has these cells in each of the sheets
+            ThreeDEval sheets = area instanceof ThreeDEval threeD ? threeD : null;
+            int firstSheet = sheets == null ? 0 : sheets.getFirstSheetIndex();
+            int lastSheet = sheets == null ? 0 : sheets.getLastSheetIndex();
+            for (int s = firstSheet; s <= lastSheet; s++) {
+                for (int r = 0; r < rows; r++) {
+                    for (int c = 0; c < area.getWidth(); c++) {
+                        ValueEval value = sheets == null ? area.getValue(r, c) : sheets.getValue(s, r, c);
+                        accept(blankIsZero && value == BlankEval.instance ? NumberEval.ZERO : value, consumer);
+                    }
                 }
             }
         } else if (arg instanceof RefEval ref) {
