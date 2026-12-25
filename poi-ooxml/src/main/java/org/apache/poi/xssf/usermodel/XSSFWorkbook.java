@@ -32,6 +32,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
@@ -105,6 +106,7 @@ import org.apache.poi.xssf.model.SharedStringsTable;
 import org.apache.poi.xssf.model.StylesTable;
 import org.apache.poi.xssf.model.ThemesTable;
 import org.apache.poi.xssf.usermodel.helpers.XSSFFormulaUtils;
+import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.XmlOptions;
@@ -492,8 +494,26 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
                 throw new POIXMLException("Cannot read a workbook without sheets");
             }
 
+            // A sheet is in the workbook once. Further entries for a sheet that is already
+            // listed are taken out of the list, which keeps the entries in step with the sheets
+            // here, and the sheet is not read again for them.
+            final Set<XSSFSheet> listed = Collections.newSetFromMap(new IdentityHashMap<>());
+            final List<CTSheet> repeated = new ArrayList<>();
             for (CTSheet ctSheet : this.workbook.getSheets().getSheetArray()) {
-                parseSheet(shIdMap, ctSheet);
+                final XSSFSheet sh = shIdMap.get(ctSheet.getId());
+                if (sh != null && !listed.add(sh)) {
+                    repeated.add(ctSheet);
+                } else {
+                    parseSheet(shIdMap, ctSheet);
+                }
+            }
+            if (!repeated.isEmpty()) {
+                LOG.atWarn().log("{} entries for sheets that were already listed are left out", repeated.size());
+                for (CTSheet ctSheet : repeated) {
+                    try (XmlCursor cursor = ctSheet.newCursor()) {
+                        cursor.removeXml();
+                    }
+                }
             }
 
             // Load the external links tables. Their order is defined by the order

@@ -80,6 +80,7 @@ import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCalcPr;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTExternalLink;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTExternalSheetData;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTPivotCache;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTSheet;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorkbook;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorkbookPr;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCalcMode;
@@ -93,6 +94,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Iterator;
@@ -119,6 +121,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Isolated // run separately because some tests modify global settings that might affect other tests
@@ -1906,4 +1909,76 @@ public final class TestXSSFWorkbook extends BaseTestXWorkbook {
         return new CellReference(cell).formatAsString();
     }
 
+    private static void repeatSheetEntries(XSSFWorkbook wb, int times) {
+        CTSheet[] entries = wb.getCTWorkbook().getSheets().getSheetArray();
+        int id = 1000;
+        for (int i = 0; i < times; i++) {
+            for (CTSheet entry : entries) {
+                CTSheet repeated = wb.getCTWorkbook().getSheets().addNewSheet();
+                repeated.setName(entry.getName() + " again " + i);
+                repeated.setSheetId(id++);
+                repeated.setId(entry.getId());
+            }
+        }
+    }
+
+    @Test
+    void testSheetsListedMoreThanOnce() throws IOException {
+        try (XSSFWorkbook wb1 = new XSSFWorkbook()) {
+            for (String name : new String[]{"first", "second", "third"}) {
+                wb1.createSheet(name).createRow(0).createCell(0).setCellValue("in " + name);
+            }
+            wb1.createName().setNameName("inSecond");
+            wb1.getName("inSecond").setRefersToFormula("second!$A$1");
+            repeatSheetEntries(wb1, 3);
+            assertEquals(12, wb1.getCTWorkbook().getSheets().sizeOfSheetArray());
+
+            try (XSSFWorkbook wb2 = writeOutAndReadBack(wb1)) {
+                // each sheet once and with its first entry, the entries as the sheets
+                assertEquals(3, wb2.getNumberOfSheets());
+                assertEquals(3, wb2.getCTWorkbook().getSheets().sizeOfSheetArray());
+                String[] names = {"first", "second", "third"};
+                for (int i = 0; i < 3; i++) {
+                    assertEquals(names[i], wb2.getSheetName(i));
+                    assertEquals(names[i], wb2.getCTWorkbook().getSheets().getSheetArray(i).getName());
+                    assertEquals(i, wb2.getSheetIndex(names[i]));
+                    assertEquals("in " + names[i], wb2.getSheetAt(i).getRow(0).getCell(0).getStringCellValue());
+                }
+                assertNull(wb2.getSheet("first again 0"));
+                assertEquals("second!$A$1", wb2.getName("inSecond").getRefersToFormula());
+
+                // and the sheets can be moved and removed as in any workbook
+                wb2.setSheetOrder("third", 0);
+                wb2.removeSheetAt(1);
+                try (XSSFWorkbook wb3 = writeOutAndReadBack(wb2)) {
+                    assertEquals(2, wb3.getNumberOfSheets());
+                    assertEquals("third", wb3.getSheetName(0));
+                    assertEquals("second", wb3.getSheetName(1));
+                    assertEquals("in second", wb3.getSheetAt(1).getRow(0).getCell(0).getStringCellValue());
+                }
+            }
+        }
+    }
+
+    @Test
+    void testSheetListedVeryManyTimes() throws IOException {
+        try (XSSFWorkbook wb1 = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb1.createSheet("data");
+            for (int r = 0; r < 2000; r++) {
+                XSSFRow row = sheet.createRow(r);
+                for (int c = 0; c < 10; c++) {
+                    row.createCell(c).setCellValue(r * 10 + c);
+                }
+            }
+            repeatSheetEntries(wb1, 2000);
+
+            assertTimeoutPreemptively(Duration.ofSeconds(60), () -> {
+                try (XSSFWorkbook wb2 = writeOutAndReadBack(wb1)) {
+                    assertEquals(1, wb2.getNumberOfSheets());
+                    assertEquals("data", wb2.getSheetName(0));
+                    assertEquals(19999, wb2.getSheetAt(0).getRow(1999).getCell(9).getNumericCellValue());
+                }
+            });
+        }
+    }
 }
