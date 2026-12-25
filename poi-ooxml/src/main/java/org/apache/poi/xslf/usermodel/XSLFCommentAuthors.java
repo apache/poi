@@ -25,11 +25,14 @@ import javax.xml.namespace.QName;
 import java.io.OutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.apache.poi.ooxml.POIXMLDocumentPart;
 import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.util.Beta;
 import org.apache.xmlbeans.XmlException;
+import org.apache.xmlbeans.impl.values.XmlValueDisconnectedException;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentAuthor;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTCommentAuthorList;
 import org.openxmlformats.schemas.presentationml.x2006.main.CmAuthorLstDocument;
@@ -37,6 +40,8 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CmAuthorLstDocument;
 @Beta
 public class XSLFCommentAuthors extends POIXMLDocumentPart {
     private final CTCommentAuthorList _authors;
+    /** the first author for each id, {@code null} until an author is looked up */
+    private Map<Long, CTCommentAuthor> authorsById;
     
     /**
      * Create a new set of slide comments
@@ -98,14 +103,37 @@ public class XSLFCommentAuthors extends POIXMLDocumentPart {
         return author;
     }
 
+    /**
+     * @param id the id of an author
+     * @return the first author with the id, {@code null} if there is none
+     */
     public CTCommentAuthor getAuthorById(long id) {
-       // TODO Have a map
-       for (CTCommentAuthor author : _authors.getCmAuthorArray()) {
-          if (author.getId() == id) {
-             return author;
-          }
-       }
-       return null;
+        // The author is looked up for each comment, so the authors are indexed rather than
+        // searched each time. The list of authors can be changed from outside this class: an
+        // author that is found is checked, and the authors are indexed again for one that isn't.
+        CTCommentAuthor author = authorsById == null ? null : authorsById.get(id);
+        if (author != null && hasId(author, id)) {
+            return author;
+        }
+        authorsById = indexAuthors();
+        return authorsById.get(id);
+    }
+
+    private Map<Long, CTCommentAuthor> indexAuthors() {
+        Map<Long, CTCommentAuthor> byId = new HashMap<>();
+        for (CTCommentAuthor author : _authors.getCmAuthorArray()) {
+            byId.putIfAbsent(author.getId(), author);
+        }
+        return byId;
+    }
+
+    private static boolean hasId(CTCommentAuthor author, long id) {
+        try {
+            return author.getId() == id;
+        } catch (XmlValueDisconnectedException e) {
+            // taken out of the list of authors
+            return false;
+        }
     }
 
     @Override
