@@ -67,6 +67,8 @@ import org.apache.poi.util.Internal;
     private double arbitraryExtraWidth = 0.0d;
     // the merged regions of the sheet, null if they have to be read from the sheet
     private MergedRegionsByRow mergedRegions;
+    // what XSSFSheet.getMergedRegionsModCount() returned for these merged regions
+    private int mergedRegionsModCount;
     private int lastRowNum;
 
     /**
@@ -416,12 +418,16 @@ import org.apache.poi.util.Internal;
 
     /**
      * Rows are flushed from top to bottom, so the merged regions only have to be read from the sheet
-     * once, instead of for each cell.
+     * once, instead of for each cell. They are read again if regions were added to or removed from
+     * the XSSFSheet of the sheet directly.
      */
     private List<CellRangeAddress> getMergedRegionsInRow(final Row row) {
-        if (mergedRegions == null || row.getRowNum() < lastRowNum) {
+        final Sheet sheet = row.getSheet();
+        final int modCount = sheet instanceof SXSSFSheet sxssfSheet ? sxssfSheet.getMergedRegionsModCount() : 0;
+        if (mergedRegions == null || row.getRowNum() < lastRowNum || modCount != mergedRegionsModCount) {
             mergedRegions = new MergedRegionsByRow();
-            row.getSheet().getMergedRegions().forEach(mergedRegions::add);
+            sheet.getMergedRegions().forEach(mergedRegions::add);
+            mergedRegionsModCount = modCount;
         }
         lastRowNum = row.getRowNum();
         return mergedRegions.get(lastRowNum);
@@ -429,10 +435,20 @@ import org.apache.poi.util.Internal;
 
     /**
      * Has to be called after a merged region was added to the sheet.
+     *
+     * @param region the region that was added
+     * @param modCountBefore what {@link SXSSFSheet#getMergedRegionsModCount()} returned before the region was added
+     * @param modCount what it returns now
      */
-    void mergedRegionAdded(final CellRangeAddress region) {
+    void mergedRegionAdded(final CellRangeAddress region, final int modCountBefore, final int modCount) {
         if (mergedRegions != null) {
-            mergedRegions.add(region.copy());
+            if (modCountBefore == mergedRegionsModCount) {
+                mergedRegions.add(region.copy());
+                mergedRegionsModCount = modCount;
+            } else {
+                // the regions of the XSSFSheet were changed before, so all of them are read again
+                mergedRegions = null;
+            }
         }
     }
 

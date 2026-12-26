@@ -109,6 +109,8 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     private ArrayFormulaRanges arrayFormulas;
     /** only used if not {@link #worksheetExposed}, and {@code null} until needed */
     private MergedRegionIndex mergedRegionIndex;
+    /** the number of calls that added or removed merged regions */
+    private int mergedRegionsModCount;
     /**
      * Whether code outside this class may hold {@link #worksheet} and so change the merged regions
      * or hyperlinks without this class noticing. Subclasses can always access the field.
@@ -483,6 +485,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
 
         // also adjust the number of merged regions overall
         ctMergeCells.setCount(count);
+        mergedRegionsModCount++;
 
         if (mergedRegionIndex != null) {
             mergedRegionIndex.add(regionCopy);
@@ -2152,12 +2155,26 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         if (mergedRegionIndex != null) {
             mergedRegionIndex.remove(getMergedRegion(index));
         }
+        mergedRegionsModCount++;
         if (size > 1) {
             ctMergeCells.removeMergeCell(index);
             ctMergeCells.setCount(ctMergeCells.getCount() - 1);
         } else {
             worksheet.unsetMergeCells();
         }
+    }
+
+    /**
+     * For code that keeps what it knows about the merged regions of this sheet, like the auto-sizing
+     * of columns of an SXSSFSheet does.
+     *
+     * @return a number that is different after merged regions were added to or removed from this
+     *  sheet with its methods
+     * @since 6.1.0
+     */
+    @Internal
+    public int getMergedRegionsModCount() {
+        return mergedRegionsModCount;
     }
 
     /**
@@ -2176,6 +2193,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         }
 
         mergedRegionIndex = null;
+        mergedRegionsModCount++;
         CTMergeCells ctMergeCells = worksheet.getMergeCells();
         List<CTMergeCell> newMergeCells = new ArrayList<>(ctMergeCells.sizeOfMergeCellArray());
 

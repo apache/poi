@@ -435,11 +435,19 @@ public class SXSSFSheet implements Sheet, OoxmlSheetExtensions {
      */
     @Override
     public int addMergedRegion(CellRangeAddress region) {
+        final int modCountBefore = getMergedRegionsModCount();
         final int index = _sh.addMergedRegion(region);
         if (_autoSizeColumnTracker != null) {
-            _autoSizeColumnTracker.mergedRegionAdded(region);
+            _autoSizeColumnTracker.mergedRegionAdded(region, modCountBefore, getMergedRegionsModCount());
         }
         return index;
+    }
+
+    /**
+     * @return what {@link XSSFSheet#getMergedRegionsModCount()} returns for the XSSFSheet of this sheet
+     */
+    int getMergedRegionsModCount() {
+        return _sh.getMergedRegionsModCount();
     }
 
     /**
@@ -450,9 +458,10 @@ public class SXSSFSheet implements Sheet, OoxmlSheetExtensions {
      */
     @Override
     public int addMergedRegionUnsafe(CellRangeAddress region) {
+        final int modCountBefore = getMergedRegionsModCount();
         final int index = _sh.addMergedRegionUnsafe(region);
         if (_autoSizeColumnTracker != null) {
-            _autoSizeColumnTracker.mergedRegionAdded(region);
+            _autoSizeColumnTracker.mergedRegionAdded(region, modCountBefore, getMergedRegionsModCount());
         }
         return index;
     }
