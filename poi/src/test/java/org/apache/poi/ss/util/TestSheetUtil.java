@@ -192,6 +192,33 @@ final class TestSheetUtil {
     }
 
     @Test
+    void testGetCellWidthWithoutFirstCellOfMergedRegion() throws IOException {
+        try (Workbook wb = new HSSFWorkbook()) {
+            final Sheet sheet = wb.createSheet();
+            // the row has a cell in the merged region, but none in the first column of the region
+            final Cell cell = sheet.createRow(1).createCell(2);
+            cell.setCellValue("a text in a merged cell");
+            sheet.addMergedRegion(CellRangeAddress.valueOf("B2:D2"));
+
+            final float charWidth = SheetUtil.getDefaultCharWidthAsFloat(wb);
+            final DataFormatter formatter = new DataFormatter();
+            // there is no cell whose text could be measured for the merged region
+            assertEquals(-1.0, SheetUtil.getCellWidth(cell, charWidth, formatter, true));
+            assertEquals(-1.0, SheetUtil.getCellWidth(cell, charWidth, formatter, false));
+            assertEquals(-1.0, SheetUtil.getColumnWidth(sheet, 2, true));
+            assertEquals(-1.0, SheetUtil.getColumnWidth(sheet, 2, false));
+
+            final int width = sheet.getColumnWidth(2);
+            sheet.autoSizeColumn(2, true);
+            assertEquals(width, sheet.getColumnWidth(2));
+
+            // with a cell in the first column, that one is measured
+            sheet.getRow(1).createCell(1).setCellValue("first");
+            assertTrue(SheetUtil.getCellWidth(cell, charWidth, formatter, true) > 0);
+        }
+    }
+
+    @Test
     void testGetCellWidthNumber() throws IOException {
         try (Workbook wb = new HSSFWorkbook()) {
             Sheet sheet = wb.createSheet("sheet");

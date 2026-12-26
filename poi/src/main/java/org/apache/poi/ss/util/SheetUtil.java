@@ -195,6 +195,10 @@ public class SheetUtil {
                 colspan = 1 + region.getLastColumn() - region.getFirstColumn();
             }
         }
+        if (cell == null) {
+            // the row has no cell in the first column of the merged region, so there is nothing to measure
+            return -1;
+        }
 
         CellStyle style = cell.getCellStyle();
         CellType cellType = cell.getCellType();

@@ -368,6 +368,29 @@ class TestSXSSFSheetAutoSizeColumn {
         }
     }
 
+    @ParameterizedTest
+    @MethodSource("data")
+    void test_RowWithoutFirstCellOfMergedRegion(boolean useMergedCells) throws IOException {
+        workbook = new SXSSFWorkbook();
+        sheet = workbook.createSheet();
+        sheet.trackAllColumnsForAutoSizing();
+
+        final Cell a1 = createRowWithCellValues(sheet, 0, LONG_CELL_VALUE, SHORT_CELL_VALUE, SHORT_CELL_VALUE);
+        assumeRequiredFontsAreInstalled(workbook, a1);
+        // the row has a cell in the merged region, but none in the first column of the region
+        sheet.createRow(1).createCell(2).setCellValue(LONG_CELL_VALUE + LONG_CELL_VALUE);
+        sheet.addMergedRegion(CellRangeAddress.valueOf("B2:D2"));
+
+        // the widths of rows are measured when they are flushed
+        sheet.flushRows();
+
+        sheet.autoSizeColumn(0, useMergedCells);
+        sheet.autoSizeColumn(2, useMergedCells);
+        assertColumnWidthStrictlyWithinRange(sheet.getColumnWidth(0), COLUMN_WIDTH_THRESHOLD_BETWEEN_SHORT_AND_LONG, MAX_COLUMN_WIDTH);
+        // the text in C2 doesn't count, with or without merged cells
+        assertColumnWidthStrictlyWithinRange(sheet.getColumnWidth(2), 0, COLUMN_WIDTH_THRESHOLD_BETWEEN_SHORT_AND_LONG);
+    }
+
     private static void assumeRequiredFontsAreInstalled(final Workbook workbook, final Cell cell) {
         // autoSize will fail if required fonts are not installed, skip this test then
         Font font = workbook.getFontAt(cell.getCellStyle().getFontIndex());
