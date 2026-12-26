@@ -44,6 +44,7 @@ import org.apache.poi.openxml4j.opc.internal.MemoryPackagePart;
 import org.apache.poi.openxml4j.opc.internal.PackagePropertiesPart;
 import org.apache.poi.openxml4j.util.ZipInputStreamZipEntrySource;
 import org.apache.poi.ss.SpreadsheetVersion;
+import org.apache.poi.ss.formula.ptg.Ref3DPxg;
 import org.apache.poi.ss.tests.usermodel.BaseTestXWorkbook;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellReferenceType;
@@ -1660,6 +1661,54 @@ public final class TestXSSFWorkbook extends BaseTestXWorkbook {
             }
         } finally {
             ZipPackage.setUseTempFilePackageParts(false);
+        }
+    }
+
+    @Test
+    void testMultipleExternalWorkbooksSurviveRoundTrip() throws IOException {
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             XSSFWorkbook first = new XSSFWorkbook();
+             XSSFWorkbook second = new XSSFWorkbook()) {
+            workbook.createSheet();
+            first.createSheet("Data");
+            second.createSheet("Data");
+            workbook.linkExternalWorkbook("Zulu.xlsx", first);
+            workbook.linkExternalWorkbook("Alpha.xlsx", second);
+
+            try (XSSFWorkbook reopened = writeOutAndReadBack(workbook)) {
+                assertEquals(2, reopened.getExternalLinksTables().size());
+                assertEquals("Zulu.xlsx", reopened.getExternalLinksTable(0).getLinkedFileName());
+                assertEquals("Alpha.xlsx", reopened.getExternalLinksTable(1).getLinkedFileName());
+                assertEquals(2, reopened.getCTWorkbook().getExternalReferences()
+                        .sizeOfExternalReferenceArray());
+                assertTrue(reopened.getCTWorkbook().validate());
+
+                XSSFRow row = reopened.getSheetAt(0).createRow(0);
+                row.createCell(0).setCellFormula("'[Zulu.xlsx]Data'!A1");
+                XSSFCell cell = row.createCell(1);
+                cell.setCellFormula("'[Alpha.xlsx]Data'!A1");
+                XSSFEvaluationWorkbook eval = reopened.createEvaluationWorkbook();
+                Ref3DPxg ref = assertInstanceOf(Ref3DPxg.class,
+                        eval.getFormulaTokens(new XSSFEvaluationCell(cell))[0]);
+                assertEquals(2, ref.getExternalWorkbookNumber());
+            }
+        }
+    }
+
+    @Test
+    void testAppendToExistingExternalReferences() throws IOException {
+        try (XSSFWorkbook workbook = openSampleWorkbook("ref2-56737.xlsx");
+             XSSFWorkbook third = new XSSFWorkbook()) {
+            String firstId = workbook.getRelationId(workbook.getExternalLinksTable(0));
+            String secondId = workbook.getRelationId(workbook.getExternalLinksTable(1));
+            workbook.linkExternalWorkbook("Third.xlsx", third);
+
+            try (XSSFWorkbook reopened = writeOutAndReadBack(workbook)) {
+                assertEquals(3, reopened.getExternalLinksTables().size());
+                assertEquals(firstId, reopened.getRelationId(reopened.getExternalLinksTable(0)));
+                assertEquals(secondId, reopened.getRelationId(reopened.getExternalLinksTable(1)));
+                assertEquals("Third.xlsx", reopened.getExternalLinksTable(2).getLinkedFileName());
+            }
         }
     }
 
