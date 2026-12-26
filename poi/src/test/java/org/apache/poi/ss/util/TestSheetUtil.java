@@ -28,10 +28,12 @@ import static org.mockito.Mockito.mock;
 
 import java.awt.font.FontRenderContext;
 import java.io.IOException;
+import java.util.Collections;
 
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -136,6 +138,56 @@ final class TestSheetUtil {
             assertTrue(width > 0);
             //noinspection deprecation
             assertEquals(width, SheetUtil.getCellWidth(cell, 1, null, true));
+        }
+    }
+
+    @Test
+    void testGetColumnWidthWithManyMergedRegions() throws IOException {
+        try (Workbook wb = new HSSFWorkbook()) {
+            final Sheet sheet = wb.createSheet();
+            for (int i = 0; i < 60; i++) {
+                final Row row = sheet.createRow(i);
+                for (int j = 0; j < 6; j++) {
+                    // the widest cells of the columns are in different rows and some of them are merged
+                    row.createCell(j).setCellValue(String.join("", Collections.nCopies((i * 7 + j * 11) % 37, "m")));
+                }
+            }
+            // in no particular order
+            for (String ref : new String[]{"C41:D50", "A1:A3", "A5:B5", "A20:A39", "A6:A9", "B30:C31", "E1:F60", "B7:B8"}) {
+                sheet.addMergedRegion(CellRangeAddress.valueOf(ref));
+            }
+
+            final DataFormatter formatter = new DataFormatter();
+            final float charWidth = SheetUtil.getDefaultCharWidthAsFloat(wb);
+            for (int column = 0; column < 6; column++) {
+                for (boolean useMergedCells : new boolean[]{false, true}) {
+                    for (int firstRow : new int[]{0, 7, 25}) {
+                        double expected = -1;
+                        for (int i = firstRow; i < 60; i++) {
+                            expected = Math.max(expected,
+                                    SheetUtil.getCellWidth(sheet.getRow(i).getCell(column), charWidth, formatter, useMergedCells));
+                        }
+                        assertEquals(expected, SheetUtil.getColumnWidth(sheet, column, useMergedCells, firstRow, 59),
+                                "column " + column + " from row " + firstRow + ", useMergedCells: " + useMergedCells);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void testGetColumnWidthWithOverlappingMergedRegions() throws IOException {
+        try (Workbook wb = new HSSFWorkbook()) {
+            final Sheet sheet = wb.createSheet();
+            final Cell cell = sheet.createRow(4).createCell(0);
+            cell.setCellValue("a long text in a cell that is in several merged regions");
+            // the last region of the sheet that contains the cell counts, although it starts above the other one
+            sheet.addMergedRegionUnsafe(CellRangeAddress.valueOf("A5:C6"));
+            sheet.addMergedRegionUnsafe(CellRangeAddress.valueOf("A2:B6"));
+
+            final float charWidth = SheetUtil.getDefaultCharWidthAsFloat(wb);
+            assertEquals(SheetUtil.getCellWidth(cell, charWidth, new DataFormatter(), true),
+                    SheetUtil.getColumnWidth(sheet, 0, true));
         }
     }
 

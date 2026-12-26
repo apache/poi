@@ -349,12 +349,17 @@ public class SheetUtil {
         DataFormatter formatter = new DataFormatter();
         float defaultCharWidth = getDefaultCharWidthAsFloat(sheet.getWorkbook());
 
-        List<CellRangeAddress> mergedRegions = sheet.getMergedRegions();
+        MergedRegionsByRow mergedRegions = new MergedRegionsByRow();
+        for (CellRangeAddress region : sheet.getMergedRegions()) {
+            if (region.containsColumn(column)) {
+                mergedRegions.add(region);
+            }
+        }
         double width = -1;
         for (int rowIdx = firstRow; rowIdx <= lastRow; ++rowIdx) {
             Row row = sheet.getRow(rowIdx);
             if( row != null ) {
-                double cellWidth = getColumnWidthForRow(row, column, defaultCharWidth, formatter, useMergedCells, mergedRegions);
+                double cellWidth = getColumnWidthForRow(row, column, defaultCharWidth, formatter, useMergedCells, mergedRegions.get(rowIdx));
                 width = Math.max(width, cellWidth);
             }
         }

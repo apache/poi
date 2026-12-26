@@ -37,6 +37,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.SheetUtil;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -326,6 +327,46 @@ class TestSXSSFSheetAutoSizeColumn {
             "Should not be able to auto-size an explicitly untracked column");
     }
 
+
+    @ParameterizedTest
+    @MethodSource("data")
+    void test_MergedRegionsAddedAndRemovedWhileRowsAreFlushed(boolean useMergedCells) throws IOException {
+        workbook = new SXSSFWorkbook(2); // Window size 2 so that most rows are measured when they are flushed
+        sheet = workbook.createSheet();
+        sheet.trackAllColumnsForAutoSizing();
+
+        try (XSSFWorkbook xssfWorkbook = new XSSFWorkbook()) {
+            final Sheet xssfSheet = xssfWorkbook.createSheet();
+            for (Sheet sh : new Sheet[]{sheet, xssfSheet}) {
+                // the regions for some rows are known long before the rows are created
+                sh.addMergedRegion(CellRangeAddress.valueOf("B21:C21"));
+                sh.addMergedRegion(CellRangeAddress.valueOf("A19:A20"));
+                for (int i = 0; i < 24; i++) {
+                    final Cell cell = createRowWithCellValues(sh, i, "row" + i, SHORT_CELL_VALUE, SHORT_CELL_VALUE);
+                    if (i == 0) {
+                        assumeRequiredFontsAreInstalled(sh.getWorkbook(), cell);
+                    } else if (i == 10) {
+                        cell.setCellValue(LONG_CELL_VALUE + LONG_CELL_VALUE + LONG_CELL_VALUE);
+                        sh.addMergedRegion(CellRangeAddress.valueOf("A11:B11"));
+                    } else if (i == 18) {
+                        // not merged anymore, so that the cell in A19 is measured in any case
+                        cell.setCellValue(SHORT_CELL_VALUE + LONG_CELL_VALUE);
+                        sh.removeMergedRegion(1);
+                        sh.addMergedRegionUnsafe(CellRangeAddress.valueOf("B19:C19"));
+                        cell.getRow().getCell(1).setCellValue(LONG_CELL_VALUE);
+                    } else if (i == 20) {
+                        cell.getRow().getCell(1).setCellValue(LONG_CELL_VALUE + LONG_CELL_VALUE + LONG_CELL_VALUE);
+                    }
+                }
+            }
+
+            for (int column = 0; column < 3; column++) {
+                sheet.autoSizeColumn(column, useMergedCells);
+                xssfSheet.autoSizeColumn(column, useMergedCells);
+                assertEquals(xssfSheet.getColumnWidth(column), sheet.getColumnWidth(column), "column " + column);
+            }
+        }
+    }
 
     private static void assumeRequiredFontsAreInstalled(final Workbook workbook, final Cell cell) {
         // autoSize will fail if required fonts are not installed, skip this test then
