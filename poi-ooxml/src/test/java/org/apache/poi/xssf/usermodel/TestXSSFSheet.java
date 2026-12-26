@@ -2653,4 +2653,60 @@ public final class TestXSSFSheet extends BaseTestXSheet {
             assertEquals(2, sheet.getNumMergedRegions());
         }
     }
+
+    @Test
+    void testRemoveRowRemovesItsHyperlinks() throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            XSSFCreationHelper helper = wb.getCreationHelper();
+            for (int r = 0; r < 4; r++) {
+                XSSFCell cell = sheet.createRow(r).createCell(0);
+                cell.setCellValue("row" + r);
+                XSSFHyperlink link = helper.createHyperlink(HyperlinkType.URL);
+                link.setAddress("https://example.org/" + r);
+                cell.setHyperlink(link);
+            }
+            // a hyperlink in the row for a cell that does not exist
+            XSSFHyperlink noCell = helper.createHyperlink(HyperlinkType.URL);
+            noCell.setAddress("https://example.org/nocell");
+            noCell.setCellReference("E2");
+            sheet.addHyperlink(noCell);
+            // one for several cells of the row, and one for several rows
+            XSSFHyperlink inRow = helper.createHyperlink(HyperlinkType.URL);
+            inRow.setAddress("https://example.org/inrow");
+            inRow.setCellReference("G2:H2");
+            sheet.addHyperlink(inRow);
+            XSSFHyperlink rows = helper.createHyperlink(HyperlinkType.URL);
+            rows.setAddress("https://example.org/rows");
+            rows.setCellReference("C1:C3");
+            sheet.addHyperlink(rows);
+            assertEquals(7, sheet.getHyperlinkList().size());
+
+            sheet.removeRow(sheet.getRow(1));
+
+            assertEquals(4, sheet.getHyperlinkList().size());
+            assertNull(sheet.getHyperlink(1, 0));
+            assertNull(sheet.getHyperlink(1, 4));
+            assertNull(sheet.getHyperlink(1, 6));
+            assertNotNull(sheet.getHyperlink(0, 0));
+            assertNotNull(sheet.getHyperlink(2, 0));
+            assertSame(rows, sheet.getHyperlink(1, 2));
+
+            try (XSSFWorkbook wb2 = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                XSSFSheet sheet2 = wb2.getSheetAt(0);
+                assertEquals(4, sheet2.getHyperlinkList().size());
+                assertNull(sheet2.getRow(1));
+                // the targets of the removed hyperlinks are not saved either
+                assertEquals(4, sheet2.getPackagePart().getRelationshipsByType(XSSFRelation.SHEET_HYPERLINKS.getRelation()).size());
+                assertNull(sheet2.getHyperlink(1, 0));
+                assertNull(sheet2.getHyperlink(1, 4));
+                assertNull(sheet2.getHyperlink(1, 6));
+                assertEquals("https://example.org/2", sheet2.getHyperlink(2, 0).getAddress());
+                assertEquals("https://example.org/rows", sheet2.getHyperlink(1, 2).getAddress());
+                // a new row in its place has no hyperlink
+                XSSFCell cell = sheet2.createRow(1).createCell(0);
+                assertNull(cell.getHyperlink());
+            }
+        }
+    }
 }
