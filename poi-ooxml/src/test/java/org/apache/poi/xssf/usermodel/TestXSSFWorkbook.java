@@ -1704,6 +1704,21 @@ public final class TestXSSFWorkbook extends BaseTestXWorkbook {
     }
 
     @Test
+    void testLinkExternalWorkbookAgainReturnsSameIndex() throws Exception {
+        try (
+                XSSFWorkbook workbook = new XSSFWorkbook();
+                XSSFWorkbook linked = new XSSFWorkbook()
+        ) {
+            for (int i = 1; i <= 11; i++) {
+                assertEquals(i, workbook.linkExternalWorkbook("link-" + i + ".xlsx", linked));
+            }
+            for (int i = 1; i <= 11; i++) {
+                assertEquals(i, workbook.linkExternalWorkbook("link-" + i + ".xlsx", linked));
+            }
+        }
+    }
+
+    @Test
     void testIgnoreTrashParts() throws Exception {
         try (XSSFWorkbook workbook = openSampleWorkbook("Excel_file_with_trash_item.xlsx")) {
             for (PackagePart packagePart : workbook.getPackage().getParts()) {

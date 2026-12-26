@@ -2407,7 +2407,8 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
                     if(linkedFileName.equals(name)){
                         String s = relationPart.getRelationship().getTargetURI().toString();
                         String s2 = XSSFRelation.EXTERNAL_LINKS.getDefaultFileName();
-                        String numStr = s.substring(s2.indexOf('#'), s2.indexOf('.'));
+                        // the part number can have more than one digit, so it ends where the file extension of s starts
+                        String numStr = s.substring(s2.indexOf('#'), s.lastIndexOf('.'));
                         externalLinkIdx = Integer.parseInt(numStr);
                         break;
                     }
