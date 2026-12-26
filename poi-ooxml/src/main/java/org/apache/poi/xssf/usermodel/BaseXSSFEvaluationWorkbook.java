@@ -157,7 +157,7 @@ public abstract class BaseXSSFEvaluationWorkbook implements FormulaRenderingWork
         }
         int i = 0;
         for (ExternalLinksTable table : tables) {
-            if (table.getLinkedFileName().equals(bookName)) {
+            if (bookName.equals(table.getLinkedFileName())) {
                 return i+1; // 1 based results, 0 = current workbook
             }
             i++;

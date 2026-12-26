@@ -182,6 +182,9 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
      */
     private List<ExternalLinksTable> externalLinks;
 
+    private static final QName EXTERNAL_REFERENCE_ID =
+            new QName(PackageRelationshipTypes.CORE_PROPERTIES_ECMA376_NS, "id");
+
     /**
      * A collection of custom XML mappings
      */
@@ -519,6 +522,7 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
             // Load the external links tables. Their order is defined by the order
             //  of CTExternalReference elements in the workbook
             externalLinks = new ArrayList<>(elIdMap.size());
+            mergeExternalReferences();
             if (this.workbook.isSetExternalReferences()) {
                 for (CTExternalReference er : this.workbook.getExternalReferences().getExternalReferenceArray()) {
                     ExternalLinksTable el = elIdMap.get(er.getId());
@@ -2387,36 +2391,23 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
     @Beta
     @Override
     public int linkExternalWorkbook(String name, Workbook workbook) {
-        int externalLinkIdx=-1;
-        if (!getCreationHelper().getReferencedWorkbooks().containsKey(name)){
-             externalLinkIdx = this.getNextPartNumber(XSSFRelation.EXTERNAL_LINKS,
+        // Formulas refer to an external workbook by the 1-based position of its link, which is
+        // not the number in the name of the part. A link that was read from the file is used again.
+        int externalLinkIdx = findExternalLink(name) + 1;
+        if (externalLinkIdx == 0) {
+            int partNumber = this.getNextPartNumber(XSSFRelation.EXTERNAL_LINKS,
                     this.getPackagePart().getPackage().getPartsByContentType(XSSFRelation.EXTERNAL_LINKS.getContentType()).size() + 1);
-            POIXMLDocumentPart.RelationPart rp = this.createRelationship(XSSFRelation.EXTERNAL_LINKS, xssfFactory, externalLinkIdx, false);
+            POIXMLDocumentPart.RelationPart rp = this.createRelationship(XSSFRelation.EXTERNAL_LINKS, xssfFactory, partNumber, false);
             ExternalLinksTable linksTable = rp.getDocumentPart();
             linksTable.setLinkedFileName(name);
             this.addExternalLinksTable(linksTable);
+            externalLinkIdx = externalLinks.size();
 
             CTWorkbook ctWorkbook = getCTWorkbook();
             CTExternalReferences references = ctWorkbook.isSetExternalReferences()
                     ? ctWorkbook.getExternalReferences()
                     : ctWorkbook.addNewExternalReferences();
             references.addNewExternalReference().setId(rp.getRelationship().getId());
-
-        } else {
-            List<RelationPart> relationParts = getRelationParts();
-            for (RelationPart relationPart : relationParts) {
-                if (relationPart.getDocumentPart() instanceof ExternalLinksTable linksTable) {
-                    String linkedFileName = linksTable.getLinkedFileName();
-                    if(linkedFileName.equals(name)){
-                        String s = relationPart.getRelationship().getTargetURI().toString();
-                        String s2 = XSSFRelation.EXTERNAL_LINKS.getDefaultFileName();
-                        // the part number can have more than one digit, so it ends where the file extension of s starts
-                        String numStr = s.substring(s2.indexOf('#'), s.lastIndexOf('.'));
-                        externalLinkIdx = Integer.parseInt(numStr);
-                        break;
-                    }
-                }
-            }
         }
 
         XSSFCreationHelper creationHelper = getCreationHelper();
@@ -2424,6 +2415,58 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
 
         return externalLinkIdx;
 
+    }
+
+    /**
+     * @return the 0-based position of the first link to the file of this name that is a part
+     *  of this workbook, -1 if there is none
+     */
+    private int findExternalLink(String name) {
+        if (externalLinks != null) {
+            for (int i = 0; i < externalLinks.size(); i++) {
+                ExternalLinksTable linksTable = externalLinks.get(i);
+                // links without a part only stand in for a file that a formula refers to
+                if (linksTable.getPackagePart() != null && name.equals(linksTable.getLinkedFileName())) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * A workbook has one externalReferences element. POI 5.1.0 to 6.0.1 wrote one for each
+     * workbook that was linked, so the references of further elements are moved to the first one,
+     * in the order of the document.
+     */
+    private void mergeExternalReferences() {
+        if (!workbook.isSetExternalReferences()) {
+            return;
+        }
+        final CTExternalReferences first = workbook.getExternalReferences();
+        final QName name;
+        try (XmlCursor cursor = first.newCursor()) {
+            name = cursor.getName();
+        }
+        final XmlObject[] all = workbook.selectChildren(name);
+        for (int i = 1; i < all.length; i++) {
+            try (XmlCursor cursor = all[i].newCursor()) {
+                if (cursor.toFirstChild()) {
+                    do {
+                        final String id = cursor.getAttributeText(EXTERNAL_REFERENCE_ID);
+                        if (id != null) {
+                            first.addNewExternalReference().setId(id);
+                        }
+                    } while (cursor.toNextSibling());
+                }
+            }
+            try (XmlCursor cursor = all[i].newCursor()) {
+                cursor.removeXml();
+            }
+        }
+        if (all.length > 1) {
+            LOG.atInfo().log("{} externalReferences elements were put into one", all.length);
+        }
     }
 
     /**
