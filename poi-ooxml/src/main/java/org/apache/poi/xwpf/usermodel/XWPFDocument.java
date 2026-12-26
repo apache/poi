@@ -203,6 +203,22 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
         }
     }
 
+    /**
+     * Checks that the XML of a part of a document isn't nested more deeply than this class and
+     * the classes for the parts of a document support: tables in table cells, for one, are read
+     * with a call per level.
+     *
+     * @param xml the root of the XML of the part
+     * @throws IOException if the XML is nested too deeply
+     */
+    static void checkNodeDepth(XmlObject xml) throws IOException {
+        try {
+            XMLHelper.getDepthOfChildNodes(xml.getDomNode(), MAX_NODE_DEPTH);
+        } catch (POIException e) {
+            throw new IOException(e);
+        }
+    }
+
     @SuppressWarnings("deprecation")
     @Override
     protected void onDocumentRead() throws IOException {
@@ -212,13 +228,7 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
                 doc = DocumentDocument.Factory.parse(stream, DEFAULT_XML_OPTIONS);
                 ctDocument = doc.getDocument();
             }
-            final int nodeDepth = XMLHelper.getDepthOfChildNodes(ctDocument.getDomNode(), MAX_NODE_DEPTH);
-            if (nodeDepth > MAX_NODE_DEPTH) {
-                throw new IOException(String.format(Locale.ROOT,
-                        "The document is too complex, it has a node depth of %s, which exceeds the maximum allowed of %s",
-                        nodeDepth,
-                        MAX_NODE_DEPTH));
-            }
+            checkNodeDepth(ctDocument);
 
             initFootnotes();
 
@@ -318,8 +328,6 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
                 }
             }
             initHyperlinks();
-        } catch (POIException e) {
-            throw new IOException(e);
         } catch (XmlException e) {
             throw new POIXMLException(e);
         }

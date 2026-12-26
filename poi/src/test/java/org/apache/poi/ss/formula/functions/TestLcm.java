@@ -17,16 +17,25 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.hssf.usermodel.HSSFCell;
+import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
+import org.apache.poi.hssf.usermodel.HSSFSheet;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 
+import static org.apache.poi.ss.util.Utils.addRow;
+import static org.apache.poi.ss.util.Utils.assertDouble;
+import static org.apache.poi.ss.util.Utils.assertError;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -67,6 +76,124 @@ final class TestLcm {
         confirmInvalid(Arrays.asList());
         confirmInvalid(Arrays.asList("num"));
         confirmInvalid(Arrays.asList(3, "num"));
+    }
+
+    @Test
+    void testArgumentErrorIsPassedOn() {
+        final NumberEval two = new NumberEval(2);
+        for (ErrorEval error : new ErrorEval[]{ErrorEval.DIV_ZERO, ErrorEval.NA, ErrorEval.NUM_ERROR, ErrorEval.REF_INVALID}) {
+            assertEquals(error, Lcm.instance.evaluate(new ValueEval[]{error}, ec));
+            assertEquals(error, Lcm.instance.evaluate(new ValueEval[]{error, two}, ec));
+            assertEquals(error, Lcm.instance.evaluate(new ValueEval[]{two, error}, ec));
+        }
+        // the first error is the result
+        assertEquals(ErrorEval.NA, Lcm.instance.evaluate(new ValueEval[]{ErrorEval.NA, ErrorEval.DIV_ZERO}, ec));
+    }
+
+    @Test
+    void testArgumentErrorComesBeforeNumError() {
+        // as Excel has it: a number out of range is #NUM! only if no argument is an error or a text
+        final NumberEval negative = new NumberEval(-1);
+        final NumberEval tooLarge = new NumberEval(Math.pow(2, 60));
+        final ValueEval text = new StringEval("abc");
+        assertEquals(ErrorEval.NA, Lcm.instance.evaluate(new ValueEval[]{negative, ErrorEval.NA}, ec));
+        assertEquals(ErrorEval.NA, Lcm.instance.evaluate(new ValueEval[]{ErrorEval.NA, negative}, ec));
+        assertEquals(ErrorEval.NA, Lcm.instance.evaluate(new ValueEval[]{tooLarge, ErrorEval.NA}, ec));
+        assertEquals(ErrorEval.VALUE_INVALID, Lcm.instance.evaluate(new ValueEval[]{negative, text}, ec));
+        assertEquals(ErrorEval.VALUE_INVALID, Lcm.instance.evaluate(new ValueEval[]{text, ErrorEval.NA}, ec));
+        assertEquals(ErrorEval.NA, Lcm.instance.evaluate(new ValueEval[]{ErrorEval.NA, text}, ec));
+        assertEquals(ErrorEval.NUM_ERROR, Lcm.instance.evaluate(new ValueEval[]{negative, new NumberEval(2)}, ec));
+    }
+
+    /**
+     * every cell of a range or an array counts, also when the formula stands in one of the rows of the range;
+     * the expected values are from Excel for the web
+     */
+    @Test
+    void testRange() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, 8);
+            addRow(sheet, 1, 6);
+            addRow(sheet, 2, 4);
+            addRow(sheet, 3);
+            addRow(sheet, 4, "abc", "6");
+            addRow(sheet, 5, true, 2.9);
+            addRow(sheet, 6, "6", -1);
+            addRow(sheet, 7);
+            sheet.getRow(7).createCell(1).setCellErrorValue(FormulaError.NA.getCode());
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            for (int row : new int[]{0, 2, 7}) {
+                HSSFCell cell = sheet.getRow(row).createCell(5);
+                assertDouble(fe, cell, "LCM(A1:A3)", 24);
+                assertDouble(fe, cell, "LCM(A1:A3,5)", 120);
+                assertDouble(fe, cell, "LCM({8,12})", 24);
+                assertError(fe, cell, "LCM({TRUE,2})", FormulaError.VALUE);
+                assertError(fe, cell, "LCM(B7:B8)", FormulaError.NA);
+                assertDouble(fe, cell, "LCM({0,4})", 0);
+            }
+        }
+    }
+
+    /**
+     * a blank cell is 0 in a range of more than one cell, and is left out as a reference of its own;
+     * the expected values are from Excel for the web
+     */
+    @Test
+    void testBlankCells() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, 8);
+            addRow(sheet, 1, 6);
+            addRow(sheet, 2, 4);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(5);
+            assertDouble(fe, cell, "LCM(A1:B4)", 0);
+            assertDouble(fe, cell, "LCM(A4:B4)", 0);
+            assertDouble(fe, cell, "LCM(A1,A2,A4)", 24);
+            assertDouble(fe, cell, "LCM(8,,12)", 24);
+            assertError(fe, cell, "LCM(A4)", FormulaError.VALUE);
+            // the last row in use is row 3
+            assertDouble(fe, cell, "LCM(A:A)", 0);
+            assertDouble(fe, cell, "LCM(A1:A65536)", 0);
+            assertDouble(fe, cell, "LCM(A3:A65536)", 0);
+            assertDouble(fe, cell, "LCM(C:C)", 0);
+            assertDouble(fe, cell, "LCM(C5:C65536)", 0);
+        }
+    }
+
+    /**
+     * A reference to several sheets gives #VALUE!, for a single cell and for a range. These are the results of Excel.
+     */
+    @Test
+    void testReferenceToSeveralSheets() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet("Sheet1");
+            addRow(sheet, 0, 8);
+            addRow(sheet, 1, 16);
+            addRow(sheet, 2, 24);
+            HSSFSheet sheet2 = wb.createSheet("Sheet2");
+            addRow(sheet2, 0, 12);
+            addRow(sheet2, 1, 18);
+            addRow(sheet2, 2, 30);
+            addRow(sheet2, 3, 7);
+            addRow(wb.createSheet("Sheet3"), 0, "x");
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(5);
+            assertDouble(fe, cell, "SUM(Sheet1:Sheet2!A1:A3)", 108);
+            assertError(fe, cell, "LCM(Sheet1:Sheet2!A1)", FormulaError.VALUE);
+            assertError(fe, cell, "LCM(Sheet1:Sheet2!A1:A3)", FormulaError.VALUE);
+            assertError(fe, cell, "LCM(Sheet1:Sheet2!A3:A4)", FormulaError.VALUE);
+            assertError(fe, cell, "LCM(Sheet1:Sheet3!A1)", FormulaError.VALUE);
+            assertError(fe, cell, "LCM(Sheet1:Sheet3!A1:A3)", FormulaError.VALUE);
+            assertError(fe, cell, "IMSUM(Sheet1:Sheet2!A1:A3)", FormulaError.VALUE);
+            // each sheet on its own is taken
+            assertDouble(fe, cell, "LCM(Sheet2!A1:A3)", 180);
+            assertDouble(fe, cell, "LCM(Sheet1!A1,Sheet2!A1)", 24);
+            cell.setCellFormula("IMSUM(Sheet2!A1:A3)");
+            fe.clearAllCachedResultValues();
+            assertEquals("60", fe.evaluate(cell).getStringValue());
+        }
     }
 
     private static ValueEval invokeValue(List<Object> numberList) {

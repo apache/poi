@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -39,8 +40,11 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLOutputFactory;
 
+import org.apache.poi.POIException;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXNotRecognizedException;
 import org.xml.sax.XMLReader;
@@ -212,5 +216,39 @@ class TestXMLHelper {
     void testEscapeXmlAttributeInjectionIsNeutralised() {
         // a value that would otherwise break out of an r:id="..." attribute
         assertEquals("rId1&quot;/&gt;&lt;evil&gt;", XMLHelper.escapeXml("rId1\"/><evil>"));
+    }
+
+    private static Element nestedElements(int depth) {
+        // from the innermost element outwards: adding a child to an element that is already deep
+        // in a document takes a look at each element above it
+        Document doc = XMLHelper.newDocumentBuilder().newDocument();
+        Element element = doc.createElement("e");
+        for (int i = 1; i < depth; i++) {
+            Element parent = doc.createElement("e");
+            // with a sibling after the deeper element, which doesn't add to the depth
+            parent.appendChild(element);
+            parent.appendChild(doc.createElement("s"));
+            element = parent;
+        }
+        return element;
+    }
+
+    @Test
+    void testGetDepthOfChildNodes() throws Exception {
+        assertEquals(1, XMLHelper.getDepthOfChildNodes(nestedElements(1), 1000));
+        assertEquals(5, XMLHelper.getDepthOfChildNodes(nestedElements(5), 1000));
+        assertEquals(1000, XMLHelper.getDepthOfChildNodes(nestedElements(1000), 1000));
+        POIException e = assertThrows(POIException.class,
+                () -> XMLHelper.getDepthOfChildNodes(nestedElements(1001), 1000));
+        assertContains(e.getMessage(), "Node depth exceeds maximum supported depth of 1000");
+        assertThrows(POIException.class, () -> XMLHelper.getDepthOfChildNodes(nestedElements(6), 5));
+    }
+
+    @Test
+    void testGetDepthOfChildNodesFarBeyondMaximum() {
+        // the check doesn't go deeper than the maximum itself
+        Element root = nestedElements(200_000);
+        POIException e = assertThrows(POIException.class, () -> XMLHelper.getDepthOfChildNodes(root, 1000));
+        assertContains(e.getMessage(), "Node depth exceeds maximum supported depth of 1000");
     }
 }

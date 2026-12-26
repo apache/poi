@@ -444,4 +444,134 @@ public final class TestColumnHelper {
             assertFalse(col2.getHidden());
         }
     }
+
+    @Test
+    void testCleanColumnsLimitsRangesToSheetColumns() {
+        CTWorksheet worksheet = CTWorksheet.Factory.newInstance();
+        CTCols cols = worksheet.addNewCols();
+        // { min, max, width } as in a file, and the expected { min, max }, null if the definition is dropped
+        long[][] ranges = {
+            {0, 2, 10}, {4, 4, 11}, {16384, 16384, 12}, {16000, 16385, 13}, {10000, 2147483647L, 14},
+            {9000, 4294967295L, 15}, {16385, 16390, 16}, {4294967295L, 4294967295L, 17}, {0, 0, 18},
+        };
+        for (long[] range : ranges) {
+            CTCol col = cols.addNewCol();
+            col.setMin(range[0]);
+            col.setMax(range[1]);
+            col.setWidth(range[2]);
+        }
+
+        ColumnHelper helper = new ColumnHelper(worksheet);
+
+        CTCol[] cleaned = worksheet.getColsArray(0).getColArray();
+        for (CTCol col : cleaned) {
+            assertTrue(col.getMin() >= 1 && col.getMax() <= 16384 && col.getMin() <= col.getMax(),
+                col.getMin() + "-" + col.getMax());
+        }
+        assertEquals(1, cleaned[0].getMin());
+        assertEquals(16384, cleaned[cleaned.length - 1].getMax());
+        // the widths of the dropped definitions are not used
+        for (CTCol col : cleaned) {
+            assertTrue(col.getWidth() < 16, col.getMin() + "-" + col.getMax() + " " + col.getWidth());
+        }
+
+        assertEquals(10, helper.getColumn(0, false).getWidth(), 0.0);
+        assertEquals(10, helper.getColumn(1, false).getWidth(), 0.0);
+        assertNull(helper.getColumn(2, false));
+        assertEquals(11, helper.getColumn(3, false).getWidth(), 0.0);
+        assertNull(helper.getColumn(8998, false));
+        assertEquals(15, helper.getColumn(8999, false).getWidth(), 0.0);
+        assertNotNull(helper.getColumn(16383, false));
+        assertNull(helper.getColumn(16384, false));
+    }
+
+    @Test
+    void testCleanColumnsKeepsRangesOfSheetColumns() {
+        CTWorksheet worksheet = CTWorksheet.Factory.newInstance();
+        CTCols cols = worksheet.addNewCols();
+        long[][] ranges = {{1, 1}, {2, 5}, {7, 16383}, {16384, 16384}};
+        for (long[] range : ranges) {
+            CTCol col = cols.addNewCol();
+            col.setMin(range[0]);
+            col.setMax(range[1]);
+        }
+
+        new ColumnHelper(worksheet);
+
+        CTCol[] cleaned = worksheet.getColsArray(0).getColArray();
+        assertEquals(ranges.length, cleaned.length);
+        for (int i = 0; i < ranges.length; i++) {
+            assertEquals(ranges[i][0], cleaned[i].getMin());
+            assertEquals(ranges[i][1], cleaned[i].getMax());
+        }
+    }
+
+    /** the column definitions as "min-max" followed by the width and by "L" and the outline level, if set */
+    private static String describe(CTCols cols) {
+        StringBuilder sb = new StringBuilder();
+        for (CTCol col : cols.getColArray()) {
+            sb.append(sb.length() == 0 ? "" : " ").append(col.getMin()).append('-').append(col.getMax());
+            if (col.isSetWidth()) {
+                sb.append("/w").append((int) col.getWidth());
+            }
+            if (col.isSetOutlineLevel()) {
+                sb.append("/L").append(col.getOutlineLevel());
+            }
+        }
+        return sb.toString();
+    }
+
+    private static void addCol(CTCols cols, long min, long max, double width) {
+        CTCol col = cols.addNewCol();
+        col.setMin(min);
+        col.setMax(max);
+        col.setWidth(width);
+    }
+
+    @Test
+    void testAddCleanColOverSeveralExistingCols() {
+        // { min, max } of the new definition, and the result
+        Object[][] cases = {
+            {1, 9, "1-1/L1 2-2/w11/L1 3-3/L1 4-5/w12/L1 6-7/L1 8-9/w13/L1 10-10/w13"},
+            {2, 10, "2-2/w11/L1 3-3/L1 4-5/w12/L1 6-7/L1 8-10/w13/L1"},
+            {1, 12, "1-1/L1 2-2/w11/L1 3-3/L1 4-5/w12/L1 6-7/L1 8-10/w13/L1 11-12/L1"},
+            {2, 4, "2-2/w11/L1 3-3/L1 4-4/w12/L1 5-5/w12 8-10/w13"},
+            {5, 8, "2-2/w11 4-4/w12 5-5/w12/L1 6-7/L1 8-8/w13/L1 9-10/w13"},
+            {4, 5, "2-2/w11 4-5/w12/L1 8-10/w13"},
+            {9, 9, "2-2/w11 4-5/w12 8-8/w13 9-9/w13/L1 10-10/w13"},
+            {6, 7, "2-2/w11 4-5/w12 6-7/L1 8-10/w13"},
+            {3, 7, "2-2/w11 3-3/L1 4-5/w12/L1 6-7/L1 8-10/w13"},
+        };
+        for (Object[] testCase : cases) {
+            CTWorksheet worksheet = CTWorksheet.Factory.newInstance();
+            CTCols cols = worksheet.addNewCols();
+            addCol(cols, 2, 2, 11);
+            addCol(cols, 4, 5, 12);
+            addCol(cols, 8, 10, 13);
+            ColumnHelper helper = new ColumnHelper(worksheet);
+
+            CTCol newCol = CTCol.Factory.newInstance();
+            newCol.setMin((Integer) testCase[0]);
+            newCol.setMax((Integer) testCase[1]);
+            newCol.setOutlineLevel((short) 1);
+            helper.addCleanColIntoCols(worksheet.getColsArray(0), newCol);
+
+            assertEquals(testCase[2], describe(worksheet.getColsArray(0)), testCase[0] + "-" + testCase[1]);
+        }
+    }
+
+    @Test
+    void testCleanColumnsWithColOverSeveralOthers() {
+        // as read from a file: the later definition sets its width for the columns it has in common
+        CTWorksheet worksheet = CTWorksheet.Factory.newInstance();
+        CTCols cols = worksheet.addNewCols();
+        addCol(cols, 2, 2, 11);
+        addCol(cols, 4, 5, 12);
+        addCol(cols, 8, 10, 13);
+        addCol(cols, 1, 9, 20);
+
+        new ColumnHelper(worksheet);
+
+        assertEquals("1-1/w20 2-2/w20 3-3/w20 4-5/w20 6-7/w20 8-9/w20 10-10/w13", describe(worksheet.getColsArray(0)));
+    }
 }

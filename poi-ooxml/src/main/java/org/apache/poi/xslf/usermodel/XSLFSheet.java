@@ -40,6 +40,7 @@ import javax.xml.namespace.QName;
 
 import com.zaxxer.sparsebits.SparseBitSet;
 import org.apache.logging.log4j.Logger;
+import org.apache.poi.POIException;
 import org.apache.poi.logging.PoiLogManager;
 import org.apache.poi.ooxml.POIXMLDocument;
 import org.apache.poi.ooxml.POIXMLDocumentPart;
@@ -58,6 +59,7 @@ import org.apache.poi.util.Beta;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.NotImplemented;
 import org.apache.poi.util.Units;
+import org.apache.poi.util.XMLHelper;
 import org.apache.poi.xddf.usermodel.chart.XDDFChart;
 import org.apache.xmlbeans.XmlCursor;
 import org.apache.xmlbeans.XmlException;
@@ -76,10 +78,12 @@ import org.openxmlformats.schemas.presentationml.x2006.main.CTOleObject;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPicture;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTPlaceholder;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTShape;
+import org.w3c.dom.Node;
 
 @Beta
 public abstract class XSLFSheet extends POIXMLDocumentPart
         implements XSLFShapeContainer, Sheet<XSLFShape,XSLFTextParagraph> {
+    private static final int MAX_NODE_DEPTH = 1000;
     private static final String DML_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static final String PML_NS = "http://schemas.openxmlformats.org/presentationml/2006/main";
     private static final String MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006";
@@ -151,6 +155,33 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         throw new IllegalStateException("SlideShow was not found");
     }
 
+    /**
+     * Checks that the XML of a sheet isn't nested more deeply than the classes for sheets and
+     * shapes support: the shapes of a group, for one, are read with a call per level.
+     *
+     * @param xml the root of the XML of the sheet
+     * @throws IOException if the XML is nested too deeply
+     */
+    static void checkNodeDepth(XmlObject xml) throws IOException {
+        checkNodeDepth(xml.getDomNode());
+    }
+
+    /**
+     * @param xml the root of the XML of the sheet
+     * @throws IOException if the XML is nested too deeply
+     * @see #checkNodeDepth(XmlObject)
+     */
+    static void checkNodeDepth(Node xml) throws IOException {
+        if (xml == null) {
+            return;
+        }
+        try {
+            XMLHelper.getDepthOfChildNodes(xml, MAX_NODE_DEPTH);
+        } catch (POIException e) {
+            throw new IOException(e);
+        }
+    }
+
     @SuppressWarnings("WeakerAccess")
     protected int allocateShapeId() {
         final int nextId = shapeIds.nextClearBit(1);
@@ -158,8 +189,19 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
         return nextId;
     }
 
+    /**
+     * @return whether a shape id is one that the ids in use are kept for: not the highest
+     *      {@code int}, which the set of ids doesn't take and which is never the next free one
+     */
+    private static boolean isShapeIdToKeep(final int shapeId) {
+        return shapeId >= 0 && shapeId < Integer.MAX_VALUE;
+    }
+
     @SuppressWarnings("WeakerAccess")
     protected void registerShapeId(final int shapeId) {
+        if (!isShapeIdToKeep(shapeId)) {
+            return;
+        }
         if (shapeIds.get(shapeId)) {
             LOG.atWarn().log("shape id {} has been already used.", box(shapeId));
         }
@@ -168,6 +210,9 @@ public abstract class XSLFSheet extends POIXMLDocumentPart
 
     @SuppressWarnings("WeakerAccess")
     protected void deregisterShapeId(final int shapeId) {
+        if (!isShapeIdToKeep(shapeId)) {
+            return;
+        }
         if (!shapeIds.get(shapeId)) {
             LOG.atWarn().log("shape id {} hasn't been registered.", box(shapeId));
         }

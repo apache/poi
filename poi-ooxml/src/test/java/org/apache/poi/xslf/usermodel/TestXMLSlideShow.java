@@ -33,12 +33,14 @@ import org.apache.poi.POIDataSamples;
 import org.apache.poi.ooxml.TrackingInputStream;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackagePart;
+import org.apache.poi.sl.extractor.SlideShowExtractor;
 import org.apache.poi.sl.usermodel.BaseTestSlideShow;
 import org.apache.poi.sl.usermodel.SlideShow;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTNotesMasterIdListEntry;
+import org.openxmlformats.schemas.presentationml.x2006.main.CTPresentation;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideIdListEntry;
 import org.openxmlformats.schemas.presentationml.x2006.main.CTSlideMasterIdListEntry;
 
@@ -226,5 +228,94 @@ class TestXMLSlideShow extends BaseTestSlideShow<XSLFShape, XSLFTextParagraph> {
         return writeOutAndReadBack((XMLSlideShow) show);
     }
 
+    private static XSLFSlide createSlideWithText(XMLSlideShow ppt, String text) {
+        XSLFSlide slide = ppt.createSlide();
+        slide.createTextBox().setText(text);
+        return slide;
+    }
 
+    private static void repeatEntries(XMLSlideShow ppt, int times) {
+        CTPresentation presentation = ppt.getCTPresentation();
+        CTSlideIdListEntry[] slideIds = presentation.getSldIdLst().getSldIdArray();
+        CTSlideMasterIdListEntry master = presentation.getSldMasterIdLst().getSldMasterIdArray(0);
+        long id = 100_000;
+        for (int i = 0; i < times; i++) {
+            for (CTSlideIdListEntry slideId : slideIds) {
+                CTSlideIdListEntry entry = presentation.getSldIdLst().addNewSldId();
+                entry.setId(id++);
+                entry.setId2(slideId.getId2());
+            }
+            CTSlideMasterIdListEntry entry = presentation.getSldMasterIdLst().addNewSldMasterId();
+            entry.setId(0x80000000L + id++);
+            entry.setId2(master.getId2());
+        }
+    }
+
+    @Test
+    void testSlidesAndMastersListedMoreThanOnce() throws IOException {
+        try (XMLSlideShow ppt1 = new XMLSlideShow()) {
+            createSlideWithText(ppt1, "first");
+            createSlideWithText(ppt1, "second");
+            createSlideWithText(ppt1, "third");
+            long[] ids = new long[3];
+            for (int i = 0; i < 3; i++) {
+                ids[i] = ppt1.getCTPresentation().getSldIdLst().getSldIdArray(i).getId();
+            }
+            repeatEntries(ppt1, 3);
+            assertEquals(12, ppt1.getCTPresentation().getSldIdLst().sizeOfSldIdArray());
+            assertEquals(4, ppt1.getCTPresentation().getSldMasterIdLst().sizeOfSldMasterIdArray());
+
+            try (XMLSlideShow ppt2 = writeOutAndReadBack(ppt1)) {
+                // each slide and master once, the entries as the slides
+                assertEquals(3, ppt2.getSlides().size());
+                assertEquals(1, ppt2.getSlideMasters().size());
+                assertNotNull(ppt2.getSlideMasters().get(0));
+                CTSlideIdListEntry[] entries = ppt2.getCTPresentation().getSldIdLst().getSldIdArray();
+                assertEquals(3, entries.length);
+                for (int i = 0; i < 3; i++) {
+                    assertEquals(ids[i], entries[i].getId());
+                    assertEquals(ppt2.getRelationId(ppt2.getSlides().get(i)), entries[i].getId2());
+                }
+                assertEquals(1, ppt2.getCTPresentation().getSldMasterIdLst().sizeOfSldMasterIdArray());
+                assertEquals("first", ((XSLFTextShape) ppt2.getSlides().get(0).getShapes().get(0)).getText());
+
+                // and the slides can be moved and removed as in any presentation
+                XSLFSlide third = ppt2.getSlides().get(2);
+                ppt2.setSlideOrder(third, 0);
+                ppt2.removeSlide(1);
+                try (XMLSlideShow ppt3 = writeOutAndReadBack(ppt2)) {
+                    assertEquals(2, ppt3.getSlides().size());
+                    assertEquals("third", ((XSLFTextShape) ppt3.getSlides().get(0).getShapes().get(0)).getText());
+                    assertEquals("second", ((XSLFTextShape) ppt3.getSlides().get(1).getShapes().get(0)).getText());
+                    assertEquals(2, ppt3.getCTPresentation().getSldIdLst().sizeOfSldIdArray());
+                }
+            }
+        }
+    }
+
+    @Test
+    void testSlideListedVeryManyTimes() throws IOException {
+        try (XMLSlideShow ppt1 = new XMLSlideShow()) {
+            StringBuilder text = new StringBuilder();
+            for (int i = 0; i < 2000; i++) {
+                text.append("text ").append(i).append(' ');
+            }
+            createSlideWithText(ppt1, text.toString());
+            repeatEntries(ppt1, 50_000);
+
+            assertTimeoutPreemptively(Duration.ofSeconds(60), () -> {
+                try (XMLSlideShow ppt2 = writeOutAndReadBack(ppt1)) {
+                    assertEquals(1, ppt2.getSlides().size());
+                    assertEquals(1, ppt2.getSlideMasters().size());
+                    assertEquals(1, ppt2.getCTPresentation().getSldIdLst().sizeOfSldIdArray());
+                    try (SlideShowExtractor<XSLFShape, XSLFTextParagraph> extractor = new SlideShowExtractor<>(ppt2)) {
+                        extractor.setCloseFilesystem(false);
+                        String extracted = extractor.getText();
+                        assertTrue(extracted.length() < 2 * text.length(), "length " + extracted.length());
+                        assertTrue(extracted.contains("text 1999 "));
+                    }
+                }
+            });
+        }
+    }
 }

@@ -87,7 +87,7 @@ public class AverageIf extends Baseifs {
                 ValueEval _testValue = testRange.getRelativeValue(r, c);
                 ValueEval _sumValue = sumRange.getRelativeValue(r, c);
 
-                if (mp != null && mp.matches(_testValue)) {
+                if (mp.matches(_testValue)) {
                     // aggregate only if all of the corresponding criteria specified are true for that cell.
                     if (_testValue instanceof ErrorEval errorEval) {
                         throw new EvaluationException(errorEval);

@@ -100,16 +100,11 @@ public final class Sumif extends Var2or3ArgFunction implements ArrayFunction {
                     criterion -> eval(srcRowIndex, srcColumnIndex, criterion, aeRange, aeSum, false));
         }
         I_MatchPredicate mp = Countif.createCriteriaPredicate(arg1, srcRowIndex, srcColumnIndex);
-        if (mp == null) {
-            return NumberEval.ZERO;
-        } else {
-            try {
-                double result = sumMatchingCells(aeRange, mp, aeSum);
-                return new NumberEval(result);
-            } catch (EvaluationException var) {
-                return var.getErrorEval();
-            }
-
+        try {
+            double result = sumMatchingCells(aeRange, mp, aeSum);
+            return new NumberEval(result);
+        } catch (EvaluationException var) {
+            return var.getErrorEval();
         }
     }
 

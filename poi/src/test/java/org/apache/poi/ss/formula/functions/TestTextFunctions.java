@@ -78,6 +78,12 @@ final class TestTextFunctions {
     }
 
     @Test
+    void testReptArgumentErrorIsPassedOn() {
+        error(FormulaError.NA, "REPT(\"abc\",NA())", "REPT(NA(),1/0)");
+        error(FormulaError.DIV0, "REPT(\"abc\",1/0)", "REPT(1/0,2)");
+    }
+
+    @Test
     void testOmittedArguments() {
         text("SUBSTITUTE(\"abc\",\"b\",)", "ac");
         text("CONCATENATE(\"a\",,\"b\")", "ab");

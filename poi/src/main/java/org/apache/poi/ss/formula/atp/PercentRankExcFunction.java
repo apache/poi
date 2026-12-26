@@ -109,44 +109,36 @@ final class PercentRankExcFunction implements FreeRefFunction {
             }
         }
 
-        return calculateRank(numbers, x, significance, true);
+        return calculateRank(numbers, x, significance);
     }
 
-    private ValueEval calculateRank(List<Double> numbers, double x, int significance, boolean recurse) {
-        double closestMatchBelow = Double.MIN_VALUE;
+    private ValueEval calculateRank(List<Double> numbers, double x, int significance) {
+        double closestMatchBelow = -Double.MAX_VALUE;
         double closestMatchAbove = Double.MAX_VALUE;
-        double min = Double.MAX_VALUE;
-        double max = Double.MIN_VALUE;
-        if (recurse) {
-            for (Double d : numbers) {
-                if (d <= x && d > closestMatchBelow) closestMatchBelow = d;
-                if (d > x && d < closestMatchAbove) closestMatchAbove = d;
-                if (d < min) min = d;
-                if (d > max) max = d;
-            }
-            if (x < min || x > max) {
-                return ErrorEval.NA;
-            }
+        int lessThanCount = 0;
+        int greaterThanCount = 0;
+        for (Double d : numbers) {
+            if (d <= x && d > closestMatchBelow) closestMatchBelow = d;
+            if (d > x && d < closestMatchAbove) closestMatchAbove = d;
+            if (d < x) lessThanCount++;
+            else if (d > x) greaterThanCount++;
         }
-        if (!recurse || closestMatchBelow == x || closestMatchAbove == x) {
-            int lessThanCount = 0;
-            for (Double d : numbers) {
-                if (d < x) lessThanCount++;
+        if (greaterThanCount == numbers.size() || lessThanCount == numbers.size()) {
+            return ErrorEval.NA;
+        }
+        double count = numbers.size() + 1;
+        if (closestMatchBelow == x) {
+            if (numbers.size() == 1) {
+                // Excel gives 1 for the only number
+                return new NumberEval(1);
             }
-            BigDecimal result = BigDecimal.valueOf((double)(lessThanCount + 1) / (double)(numbers.size() + 1));
+            BigDecimal result = BigDecimal.valueOf((lessThanCount + 1) / count);
             return new NumberEval(PercentRank.round(result, significance));
-        } else {
-            int intermediateSignificance = significance < 5 ? 8 : significance + 3;
-            ValueEval belowRank = calculateRank(numbers, closestMatchBelow, intermediateSignificance, false);
-            if (!(belowRank instanceof NumberEval belowNum)) {
-                return belowRank;
-            }
-            ValueEval aboveRank = calculateRank(numbers, closestMatchAbove, intermediateSignificance, false);
-            if (!(aboveRank instanceof NumberEval aboveNum)) {
-                return aboveRank;
-            }
-            return PercentRank.interpolate(x, closestMatchBelow, closestMatchAbove,
-                    belowNum, aboveNum, significance);
         }
+        // x is between two neighbours in the sorted numbers, equal numbers have a position each
+        int intermediateSignificance = significance < 5 ? 8 : significance + 3;
+        NumberEval belowRank = new NumberEval(PercentRank.round(BigDecimal.valueOf(lessThanCount / count), intermediateSignificance));
+        NumberEval aboveRank = new NumberEval(PercentRank.round(BigDecimal.valueOf((lessThanCount + 1) / count), intermediateSignificance));
+        return PercentRank.interpolate(x, closestMatchBelow, closestMatchAbove, belowRank, aboveRank, significance);
     }
 }

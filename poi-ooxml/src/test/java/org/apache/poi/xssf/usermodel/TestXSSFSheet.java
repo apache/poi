@@ -75,6 +75,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCalcPr;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCell;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCol;
@@ -634,15 +635,171 @@ public final class TestXSSFSheet extends BaseTestXSheet {
             assertEquals(3, colArray[1].getOutlineLevel());
             assertEquals(3, sheet.getCTWorksheet().getSheetFormatPr().getOutlineLevelCol());
 
+            assertEquals("2-2/1 3-3/3 4-4/2 5-6/1 7-8/2 9-9/1 11-12/1", describeColLevels(sheet));
+
+            // only the columns asked for are ungrouped: 9 (1 based) and 11, but not 12
             sheet.ungroupColumn(8, 10);
-            colArray = cols.getColArray();
-            assertEquals(3, colArray[1].getOutlineLevel());
+            assertEquals("2-2/1 3-3/3 4-4/2 5-6/1 7-8/2 12-12/1", describeColLevels(sheet));
 
             sheet.ungroupColumn(4, 6);
+            assertEquals("2-2/1 3-3/3 4-4/2 7-7/1 8-8/2 12-12/1", describeColLevels(sheet));
             sheet.ungroupColumn(2, 2);
-            colArray = cols.getColArray();
-            assertEquals(4, colArray.length);
+            assertEquals("2-2/1 3-3/2 4-4/2 7-7/1 8-8/2 12-12/1", describeColLevels(sheet));
             assertEquals(2, sheet.getCTWorksheet().getSheetFormatPr().getOutlineLevelCol());
+        }
+    }
+
+    /** the column definitions as "min-max/outline level", with "/w" and the width if one is set */
+    private static String describeColLevels(XSSFSheet sheet) {
+        StringBuilder sb = new StringBuilder();
+        for (CTCol col : sheet.getCTWorksheet().getColsArray(0).getColArray()) {
+            sb.append(sb.length() == 0 ? "" : " ").append(col.getMin()).append('-').append(col.getMax())
+                .append('/').append(col.getOutlineLevel());
+            if (col.isSetWidth()) {
+                sb.append("/w").append((int) col.getWidth());
+            }
+        }
+        return sb.toString();
+    }
+
+    @Test
+    void groupColumnsWithDifferentWidths() throws IOException {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            XSSFSheet sheet = workbook.createSheet();
+            for (int c = 0; c < 6; c++) {
+                sheet.setColumnWidth(c, 256 * (10 + c));
+            }
+            sheet.setColumnWidth(8, 256 * 30);
+
+            // each column keeps its definition and its width, column 7 (1 based) had no definition
+            sheet.groupColumn(0, 6);
+            assertEquals("1-1/1/w10 2-2/1/w11 3-3/1/w12 4-4/1/w13 5-5/1/w14 6-6/1/w15 7-7/1 9-9/0/w30",
+                describeColLevels(sheet));
+
+            sheet.groupColumn(2, 3);
+            assertEquals("1-1/1/w10 2-2/1/w11 3-3/2/w12 4-4/2/w13 5-5/1/w14 6-6/1/w15 7-7/1 9-9/0/w30",
+                describeColLevels(sheet));
+
+            try (XSSFWorkbook read = XSSFTestDataSamples.writeOutAndReadBack(workbook)) {
+                XSSFSheet readSheet = read.getSheetAt(0);
+                for (int c = 0; c < 6; c++) {
+                    assertEquals(256 * (10 + c), readSheet.getColumnWidth(c));
+                    assertEquals(c == 2 || c == 3 ? 2 : 1, readSheet.getColumnOutlineLevel(c));
+                }
+                assertEquals(1, readSheet.getColumnOutlineLevel(6));
+                assertEquals(0, readSheet.getColumnOutlineLevel(7));
+                assertEquals(256 * 30, readSheet.getColumnWidth(8));
+            }
+
+            // ungrouping keeps the widths. Writing gave column 7 the default width.
+            sheet.ungroupColumn(2, 3);
+            sheet.ungroupColumn(1, 6);
+            assertEquals("1-1/1/w10 2-2/0/w11 3-3/0/w12 4-4/0/w13 5-5/0/w14 6-6/0/w15 7-7/0/w8 9-9/0/w30",
+                describeColLevels(sheet));
+
+            // a column that is not grouped keeps its definition too
+            sheet.ungroupColumn(7, 9);
+            sheet.ungroupColumn(0, 0);
+            assertEquals("1-1/0/w10 2-2/0/w11 3-3/0/w12 4-4/0/w13 5-5/0/w14 6-6/0/w15 7-7/0/w8 9-9/0/w30",
+                describeColLevels(sheet));
+
+            // a definition that only grouped its columns is removed
+            sheet.groupColumn(10, 12);
+            assertEquals("1-1/0/w10 2-2/0/w11 3-3/0/w12 4-4/0/w13 5-5/0/w14 6-6/0/w15 7-7/0/w8 9-9/0/w30 11-13/1",
+                describeColLevels(sheet));
+            sheet.ungroupColumn(10, 12);
+            assertEquals("1-1/0/w10 2-2/0/w11 3-3/0/w12 4-4/0/w13 5-5/0/w14 6-6/0/w15 7-7/0/w8 9-9/0/w30",
+                describeColLevels(sheet));
+            assertEquals(0, sheet.getCTWorksheet().getSheetFormatPr().getOutlineLevelCol());
+        }
+    }
+
+    @Test
+    void ungroupPartOfColumnDefinition() throws IOException {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            XSSFSheet sheet = workbook.createSheet();
+            sheet.groupColumn(1, 10);
+            sheet.setColumnWidth(20, 256 * 20);
+            CTCol wide = sheet.getCTWorksheet().getColsArray(0).getColArray(1);
+            wide.setMin(15);
+            wide.setMax(25);
+            wide.setHidden(true);
+            assertEquals("2-11/1 15-25/0/w20", describeColLevels(sheet));
+
+            // the middle, the start and the end of a definition
+            sheet.ungroupColumn(4, 5);
+            assertEquals("2-4/1 7-11/1 15-25/0/w20", describeColLevels(sheet));
+            sheet.ungroupColumn(0, 1);
+            assertEquals("3-4/1 7-11/1 15-25/0/w20", describeColLevels(sheet));
+            sheet.ungroupColumn(9, 30);
+            assertEquals("3-4/1 7-9/1 15-25/0/w20", describeColLevels(sheet));
+            for (int c = 0; c < 12; c++) {
+                assertEquals(c == 2 || c == 3 || (c >= 6 && c <= 8) ? 1 : 0, sheet.getColumnOutlineLevel(c), "column " + c);
+            }
+            for (int c = 14; c <= 24; c++) {
+                assertTrue(sheet.isColumnHidden(c));
+                assertEquals(256 * 20, sheet.getColumnWidth(c));
+            }
+
+            // a group in the middle of a definition with a width
+            sheet.groupColumn(16, 18);
+            assertEquals("3-4/1 7-9/1 15-16/0/w20 17-19/1/w20 20-25/0/w20", describeColLevels(sheet));
+            sheet.ungroupColumn(17, 17);
+            assertEquals("3-4/1 7-9/1 15-16/0/w20 17-17/1/w20 18-18/0/w20 19-19/1/w20 20-25/0/w20",
+                describeColLevels(sheet));
+            for (int c = 14; c <= 24; c++) {
+                assertTrue(sheet.isColumnHidden(c));
+                assertEquals(256 * 20, sheet.getColumnWidth(c));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {16384, 16385, 2147483646L, 2147483647L, 2147483648L, 4294967295L})
+    @Timeout(60)
+    void columnRangeBeyondSheetColumnsInFile(long max) throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet created = wb.createSheet();
+            created.createRow(0).createCell(0).setCellValue("a");
+            // a column definition as it can be in a file, writing doesn't change it
+            CTCol col = created.getCTWorksheet().getColsArray(0).addNewCol();
+            col.setMin(3);
+            col.setMax(max);
+            col.setWidth(8);
+            col.setHidden(true);
+            col.setOutlineLevel((short) 1);
+
+            for (int action = 0; action < 6; action++) {
+                try (XSSFWorkbook read = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                    XSSFSheet sheet = read.getSheetAt(0);
+                    CTCol[] cols = sheet.getCTWorksheet().getColsArray(0).getColArray();
+                    assertEquals(1, cols.length);
+                    assertEquals(3, cols[0].getMin());
+                    assertEquals(16384, cols[0].getMax());
+                    assertFalse(sheet.isColumnHidden(1));
+                    assertTrue(sheet.isColumnHidden(2));
+                    assertTrue(sheet.isColumnHidden(16383));
+                    assertEquals(8 * 256, sheet.getColumnWidth(16383));
+                    assertEquals(1, sheet.getColumnOutlineLevel(16383));
+
+                    // none of these may fail or take long, whatever the file had
+                    switch (action) {
+                        case 0: sheet.ungroupColumn(4, 6); break;
+                        case 1: sheet.ungroupColumn(2, 16383); break;
+                        case 2: sheet.groupColumn(4, 6); break;
+                        case 3: sheet.setColumnGroupCollapsed(5, true); break;
+                        case 4: sheet.setColumnGroupCollapsed(5, false); break;
+                        default: sheet.setColumnWidth(16383, 512); break;
+                    }
+
+                    try (XSSFWorkbook readAgain = XSSFTestDataSamples.writeOutAndReadBack(read)) {
+                        for (CTCol written : readAgain.getSheetAt(0).getCTWorksheet().getColsArray(0).getColArray()) {
+                            assertTrue(written.getMin() >= 1 && written.getMin() <= written.getMax(),
+                                written.getMin() + "-" + written.getMax());
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -2494,6 +2651,62 @@ public final class TestXSSFSheet extends BaseTestXSheet {
             assertThrows(IllegalArgumentException.class, () -> sheet.removeMergedRegion(-1));
             assertThrows(IllegalArgumentException.class, () -> sheet.removeMergedRegion(2));
             assertEquals(2, sheet.getNumMergedRegions());
+        }
+    }
+
+    @Test
+    void testRemoveRowRemovesItsHyperlinks() throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            XSSFCreationHelper helper = wb.getCreationHelper();
+            for (int r = 0; r < 4; r++) {
+                XSSFCell cell = sheet.createRow(r).createCell(0);
+                cell.setCellValue("row" + r);
+                XSSFHyperlink link = helper.createHyperlink(HyperlinkType.URL);
+                link.setAddress("https://example.org/" + r);
+                cell.setHyperlink(link);
+            }
+            // a hyperlink in the row for a cell that does not exist
+            XSSFHyperlink noCell = helper.createHyperlink(HyperlinkType.URL);
+            noCell.setAddress("https://example.org/nocell");
+            noCell.setCellReference("E2");
+            sheet.addHyperlink(noCell);
+            // one for several cells of the row, and one for several rows
+            XSSFHyperlink inRow = helper.createHyperlink(HyperlinkType.URL);
+            inRow.setAddress("https://example.org/inrow");
+            inRow.setCellReference("G2:H2");
+            sheet.addHyperlink(inRow);
+            XSSFHyperlink rows = helper.createHyperlink(HyperlinkType.URL);
+            rows.setAddress("https://example.org/rows");
+            rows.setCellReference("C1:C3");
+            sheet.addHyperlink(rows);
+            assertEquals(7, sheet.getHyperlinkList().size());
+
+            sheet.removeRow(sheet.getRow(1));
+
+            assertEquals(4, sheet.getHyperlinkList().size());
+            assertNull(sheet.getHyperlink(1, 0));
+            assertNull(sheet.getHyperlink(1, 4));
+            assertNull(sheet.getHyperlink(1, 6));
+            assertNotNull(sheet.getHyperlink(0, 0));
+            assertNotNull(sheet.getHyperlink(2, 0));
+            assertSame(rows, sheet.getHyperlink(1, 2));
+
+            try (XSSFWorkbook wb2 = XSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                XSSFSheet sheet2 = wb2.getSheetAt(0);
+                assertEquals(4, sheet2.getHyperlinkList().size());
+                assertNull(sheet2.getRow(1));
+                // the targets of the removed hyperlinks are not saved either
+                assertEquals(4, sheet2.getPackagePart().getRelationshipsByType(XSSFRelation.SHEET_HYPERLINKS.getRelation()).size());
+                assertNull(sheet2.getHyperlink(1, 0));
+                assertNull(sheet2.getHyperlink(1, 4));
+                assertNull(sheet2.getHyperlink(1, 6));
+                assertEquals("https://example.org/2", sheet2.getHyperlink(2, 0).getAddress());
+                assertEquals("https://example.org/rows", sheet2.getHyperlink(1, 2).getAddress());
+                // a new row in its place has no hyperlink
+                XSSFCell cell = sheet2.createRow(1).createCell(0);
+                assertNull(cell.getHyperlink());
+            }
         }
     }
 }

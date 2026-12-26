@@ -18,15 +18,7 @@ package org.apache.poi.ss.formula.functions;
 
 import org.apache.commons.math3.util.ArithmeticUtils;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
-import org.apache.poi.ss.formula.eval.ErrorEval;
-import org.apache.poi.ss.formula.eval.EvaluationException;
-import org.apache.poi.ss.formula.eval.NumberEval;
-import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
-import org.apache.poi.ss.util.ExcelArithmetic;
-
-import java.util.ArrayList;
-
 
 /**
  * Implementation for Excel GCD() function.
@@ -46,44 +38,16 @@ public class Gcd implements FreeRefFunction {
 
     private static final long MAX_INPUT = (long)Math.pow(2, 53);
 
+    private static final FreeRefFunction FUNCTION = EngineeringArgs.numberFunction(1, 255, args -> {
+        long result = 0;
+        for (long number : args.wholeNumbers(MAX_INPUT)) {
+            result = ArithmeticUtils.gcd(result, number);
+        }
+        return result;
+    });
+
     @Override
     public ValueEval evaluate(ValueEval[] args, OperationEvaluationContext ec) {
-        if (args.length < 1) {
-            return ErrorEval.VALUE_INVALID;
-        } else if (args.length == 1) {
-            try {
-                ValueEval v1 = OperandResolver.getSingleValue(args[0], ec.getRowIndex(), ec.getColumnIndex());
-                double d = OperandResolver.coerceValueToDouble(v1);
-                if (isInvalidInput(d)) {
-                    return ErrorEval.NUM_ERROR;
-                }
-                return new NumberEval(ExcelArithmetic.truncate(d));
-            } catch (EvaluationException ee) {
-                return ErrorEval.VALUE_INVALID;
-            }
-        } else {
-            try {
-                ArrayList<Long> evals = new ArrayList<>();
-                for (ValueEval arg : args) {
-                    ValueEval ve = OperandResolver.getSingleValue(arg, ec.getRowIndex(), ec.getColumnIndex());
-                    double d = OperandResolver.coerceValueToDouble(ve);
-                    if (isInvalidInput(d)) {
-                        return ErrorEval.NUM_ERROR;
-                    }
-                    evals.add((long) ExcelArithmetic.truncate(d));
-                }
-                long result = evals.get(0);
-                for (int i = 1; i < evals.size(); i++) {
-                    result = ArithmeticUtils.gcd(result, evals.get(i));
-                }
-                return new NumberEval(result);
-            } catch (EvaluationException ee) {
-                return ErrorEval.VALUE_INVALID;
-            }
-        }
-    }
-
-    private boolean isInvalidInput(double d) {
-        return (d < 0 || d > MAX_INPUT);
+        return FUNCTION.evaluate(args, ec);
     }
 }

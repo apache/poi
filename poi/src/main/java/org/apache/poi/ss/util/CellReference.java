@@ -349,14 +349,38 @@ public class CellReference implements GenericRecord {
      * Determines whether {@code rowStr} is a valid row number for a given SpreadsheetVersion.
      * @param rowStr  the numeric portion of an A1-style cell reference (1-based index)
      * @param ssVersion  the spreadsheet version
-     * @throws NumberFormatException if rowStr is not parseable as an integer
+     * @return whether the row is one of the sheet, {@code false} for any other integer, however
+     *  large or small
+     * @throws NumberFormatException if rowStr is not an integer, i.e. decimal digits with an
+     *  optional sign
      */
     public static boolean isRowWithinRange(String rowStr, SpreadsheetVersion ssVersion) {
-        final long rowNum = Long.parseLong(rowStr) - 1;
-        if(rowNum > Integer.MAX_VALUE) {
+        final long rowNum;
+        try {
+            rowNum = Long.parseLong(rowStr);
+        } catch (NumberFormatException e) {
+            if (isDecimalInteger(rowStr)) {
+                return false;
+            }
+            throw e;
+        }
+        return rowNum >= 1 && rowNum <= (long) ssVersion.getLastRowIndex() + 1;
+    }
+
+    private static boolean isDecimalInteger(String value) {
+        if (value == null || value.isEmpty()) {
             return false;
         }
-        return isRowWithinRange(Math.toIntExact(rowNum), ssVersion);
+        int i = (value.charAt(0) == '+' || value.charAt(0) == '-') ? 1 : 0;
+        if (i == value.length()) {
+            return false;
+        }
+        for (; i < value.length(); i++) {
+            if (Character.digit(value.charAt(i), 10) < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

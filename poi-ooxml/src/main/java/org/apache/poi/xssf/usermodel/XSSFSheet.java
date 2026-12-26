@@ -1866,7 +1866,10 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             final int newOutlineLevel = outlineLevel + 1;
             col.setOutlineLevel((short) newOutlineLevel);
             maxLevelCol = Math.max(maxLevelCol, newOutlineLevel);
-            index = Math.toIntExact(col.getMax());
+            if (col.getMax() >= toColumn) {
+                break;
+            }
+            index = (int) col.getMax();
         }
         worksheet.setColsArray(0, ctCols);
         increaseSheetFormatPrOutlineLevelColIfNecessary((short) Math.min(Short.MAX_VALUE, maxLevelCol));
@@ -2193,7 +2196,9 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     }
 
     /**
-     * Remove a row from this sheet.  All cells contained in the row are removed as well
+     * Remove a row from this sheet.  All cells contained in the row are removed as well,
+     * and so are the comments and the hyperlinks of the row. A hyperlink for a range of
+     * several rows is kept.
      *
      * @param row  the row to remove.
      */
@@ -2226,6 +2231,15 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
             for (CellAddress ref : getCellComments().keySet()) {
                 if (ref.getRow() == rowNum) {
                     sheetComments.removeComment(ref);
+                }
+            }
+        }
+
+        // and any hyperlink that is in that row only. One for a range of several rows stays
+        if (hyperlinks != null) {
+            for (XSSFHyperlink link : new ArrayList<>(hyperlinks)) {
+                if (link.getFirstRow() == rowNum && link.getLastRow() == rowNum) {
+                    removeHyperlink(link);
                 }
             }
         }
@@ -3676,25 +3690,68 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     @Override
     public void ungroupColumn(int fromColumn, int toColumn) {
         CTCols cols = worksheet.getColsArray(0);
+        // 1 based, as in the column definitions
+        final long first = fromColumn + 1L;
+        final long last = toColumn + 1L;
         int maxLevelCol = -1;
-        for (int index = fromColumn; index <= toColumn; index++) {
-            CTCol col = columnHelper.getColumn(index, false);
-            if (col != null) {
-                final short outlineLevel = col.getOutlineLevel();
-                maxLevelCol = Math.max(maxLevelCol, outlineLevel);
-                col.setOutlineLevel((short) (outlineLevel - 1));
-                index = Math.toIntExact(col.getMax());
-
-                if (col.getOutlineLevel() <= 0) {
-                    int colIndex = columnHelper.getIndexOfColumn(cols, col);
-                    worksheet.getColsArray(0).removeCol(colIndex);
-                }
+        for (long index = first; index <= last; index++) {
+            CTCol col = columnHelper.getColumn1Based(index, false);
+            if (col == null) {
+                continue;
             }
+            // a definition can hold columns that are not to be ungrouped, those keep their own definition
+            final long min = col.getMin();
+            final long max = col.getMax();
+            int colIndex = indexOf(cols, col);
+            if (min < first) {
+                CTCol before = cols.insertNewCol(colIndex++);
+                before.set(col);
+                before.setMax(first - 1);
+                col.setMin(first);
+            }
+            if (max > last) {
+                CTCol after = cols.insertNewCol(colIndex + 1);
+                after.set(col);
+                after.setMin(last + 1);
+                col.setMax(last);
+            }
+
+            final short outlineLevel = col.getOutlineLevel();
+            maxLevelCol = Math.max(maxLevelCol, outlineLevel);
+            if (outlineLevel > 1) {
+                col.setOutlineLevel((short) (outlineLevel - 1));
+            } else if (col.isSetOutlineLevel()) {
+                col.unsetOutlineLevel();
+            }
+            // a definition that only grouped its columns is not needed anymore, one that still has
+            // a width, a style or another setting of its columns is
+            if (outlineLevel == 1 && !hasColumnSettings(col)) {
+                cols.removeCol(colIndex);
+            }
+            index = Math.min(max, last);
         }
         worksheet.setColsArray(0, cols);
         if (maxLevelCol >= getSheetFormatPrOutlineLevelCol()) {
             setSheetFormatPrOutlineLevelCol();
         }
+    }
+
+    private static int indexOf(CTCols cols, CTCol col) {
+        CTCol[] colArray = cols.getColArray();
+        for (int i = 0; i < colArray.length; i++) {
+            if (colArray[i] == col) {
+                return i;
+            }
+        }
+        throw new IllegalStateException("Column definition " + col.getMin() + " to " + col.getMax() + " not found");
+    }
+
+    /**
+     * @return whether the definition has any setting of its columns other than their outline level
+     */
+    private static boolean hasColumnSettings(CTCol col) {
+        return col.isSetWidth() || col.isSetStyle() || col.isSetHidden() || col.isSetBestFit()
+            || col.isSetCustomWidth() || col.isSetPhonetic() || col.isSetCollapsed();
     }
 
     /**
@@ -3922,6 +3979,33 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
                     addHyperlink(newLink);
                 }
                 removeHyperlink(hyperlink);
+            }
+        }
+    }
+
+    /**
+     * Remove the beans of removed hyperlinks. Otherwise setHyperlinkArray replaces the used ones that
+     * come after them by copies, which disconnects them from their hyperlinks.
+     * <p>
+     * They are removed with a cursor, in one pass: removing them by index takes a scan of the beans
+     * for each one.
+     */
+    private void removeLeftoverHyperlinkBeans(CTHyperlink[] used) {
+        Set<XmlObject> usedBeans = Collections.newSetFromMap(new IdentityHashMap<>());
+        Collections.addAll(usedBeans, used);
+        try (XmlCursor cursor = worksheet.getHyperlinks().newCursor()) {
+            boolean atBean = cursor.toFirstChild();
+            while (atBean) {
+                if (usedBeans.contains(cursor.getObject())) {
+                    atBean = cursor.toNextSibling();
+                } else {
+                    // leaves the cursor at what came after the removed bean
+                    cursor.removeXml();
+                    while (!cursor.isStart() && !cursor.isEnd() && !cursor.isEnddoc()) {
+                        cursor.toNextToken();
+                    }
+                    atBean = cursor.isStart();
+                }
             }
         }
     }
@@ -4160,9 +4244,10 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
                 // Now grab their underling object
                 ctHls[i] = hyperlink.getInternalCTHyperlink();
             }
+            removeLeftoverHyperlinkBeans(ctHls);
             worksheet.getHyperlinks().setHyperlinkArray(ctHls);
-            // setting the array can disconnect the XML of hyperlinks that follow a removed one, and
-            // lookups have to treat such a hyperlink the same whether the index was built before or not
+            // The beans of the hyperlinks are kept, so the index would still be right. It is dropped all
+            // the same, so that lookups don't depend on that.
             onHyperlinksChanged();
         }
         else {
@@ -4556,6 +4641,29 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         return SSCellRange.create(firstRow, firstColumn, height, width, temp, XSSFCell.class);
     }
 
+    /**
+     * @return the cells of this sheet that are in {@code range}, row by row
+     */
+    private List<XSSFCell> getExistingCells(CellRangeAddress range) {
+        List<XSSFCell> cells = new ArrayList<>();
+        int firstRow = range.getFirstRow();
+        int lastRow = range.getLastRow();
+        if (firstRow > lastRow) {
+            return cells;
+        }
+        SortedMap<Integer, XSSFRow> rows = lastRow == Integer.MAX_VALUE
+                ? _rows.tailMap(firstRow) : _rows.subMap(firstRow, lastRow + 1);
+        for (XSSFRow row : rows.values()) {
+            for (Cell cell : row) {
+                int column = cell.getColumnIndex();
+                if (column >= range.getFirstColumn() && column <= range.getLastColumn()) {
+                    cells.add((XSSFCell) cell);
+                }
+            }
+        }
+        return cells;
+    }
+
     @Override
     public CellRange<XSSFCell> setArrayFormula(String formula, CellRangeAddress range) {
         CellRange<XSSFCell> cr = getCellRange(range);
@@ -4575,11 +4683,13 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         CellRangeAddress range = arrayFormulas.find(cell.getRowIndex(), cell.getColumnIndex());
         if (range != null) {
             arrayFormulas.remove(range);
-            CellRange<XSSFCell> cr = getCellRange(range);
-            for (XSSFCell c : cr) {
+            // Only the cells that the sheet has are changed. The range comes from the file if the sheet
+            // was read from one, and can hold far more cells than the sheet, so the others are not
+            // created here: the returned range creates a cell when it is asked for.
+            for (XSSFCell c : getExistingCells(range)) {
                 c.setBlank();
             }
-            return cr;
+            return new XSSFSheetCellRange(this, range);
         }
         String ref = new CellReference(cell).formatAsString();
         throw new IllegalArgumentException("Cell " + ref + " is not part of an array formula.");
