@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.poi.ss.formula.OperationEvaluationContext;
+import org.apache.poi.ss.formula.ThreeDEval;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
@@ -151,6 +152,9 @@ final class EngineeringArgs {
     private void forEach(int index, boolean blankInRangeIsZero, ValueConsumer consumer) throws EvaluationException {
         ValueEval arg = args[index];
         if (arg instanceof TwoDEval area) {
+            // a reference to several sheets, such as Sheet1:Sheet3!A1:A3, is not taken by these functions in Excel
+            check(!(area instanceof ThreeDEval sheets) || sheets.getFirstSheetIndex() == sheets.getLastSheetIndex(),
+                    ErrorEval.VALUE_INVALID);
             boolean blankIsZero = blankInRangeIsZero && (area.getReferencedHeight() > 1 || area.getWidth() > 1);
             // an area such as A:A is cut short at the last row in use. The rows after it are all the same, so one
             // of them stands for the others
@@ -162,9 +166,8 @@ final class EngineeringArgs {
                 }
             }
         } else if (arg instanceof RefEval ref) {
-            for (int s = ref.getFirstSheetIndex(); s <= ref.getLastSheetIndex(); s++) {
-                accept(ref.getInnerValueEval(s), consumer);
-            }
+            check(ref.getFirstSheetIndex() == ref.getLastSheetIndex(), ErrorEval.VALUE_INVALID);
+            accept(ref.getInnerValueEval(ref.getFirstSheetIndex()), consumer);
         } else {
             accept(arg, consumer);
         }
