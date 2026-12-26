@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
+import java.util.TreeMap;
 
 import org.apache.poi.util.Internal;
 
@@ -30,26 +31,30 @@ import org.apache.poi.util.Internal;
  */
 @Internal
 public final class MergedRegionsByRow {
-    private final PriorityQueue<CellRangeAddress> regionsBelow =
-            new PriorityQueue<>(Comparator.comparingInt(CellRangeAddress::getFirstRow));
-    private final List<CellRangeAddress> regionsInRow = new ArrayList<>();
+    private final List<CellRangeAddress> regions = new ArrayList<>();
+    // both contain indexes of the list above
+    private final PriorityQueue<Integer> regionsBelow =
+            new PriorityQueue<>(Comparator.comparingInt(index -> regions.get(index).getFirstRow()));
+    private final TreeMap<Integer, CellRangeAddress> regionsInRow = new TreeMap<>();
 
     /**
      * Adds a merged region, which must not be changed afterwards.
      */
     public void add(CellRangeAddress region) {
-        regionsBelow.add(region);
+        regions.add(region);
+        regionsBelow.add(regions.size() - 1);
     }
 
     /**
      * @param row the 0-based row, which must not be above the row of an earlier call
-     * @return the added regions that contain cells of the row, valid until the next call
+     * @return the added regions that contain cells of the row, in the order in which they were added
      */
     public List<CellRangeAddress> get(int row) {
-        while (!regionsBelow.isEmpty() && regionsBelow.peek().getFirstRow() <= row) {
-            regionsInRow.add(regionsBelow.remove());
+        while (!regionsBelow.isEmpty() && regions.get(regionsBelow.peek()).getFirstRow() <= row) {
+            final Integer index = regionsBelow.remove();
+            regionsInRow.put(index, regions.get(index));
         }
-        regionsInRow.removeIf(region -> region.getLastRow() < row);
-        return regionsInRow;
+        regionsInRow.values().removeIf(region -> region.getLastRow() < row);
+        return new ArrayList<>(regionsInRow.values());
     }
 }

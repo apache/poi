@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -47,10 +46,22 @@ class TestMergedRegionsByRow {
         assertRegions(regions, 9);
     }
 
+    @Test
+    void regionsAreInTheOrderInWhichTheyWereAdded() {
+        final MergedRegionsByRow regions = new MergedRegionsByRow();
+        for (String ref : new String[]{"A3:B9", "A1:C9", "A2:A9"}) {
+            regions.add(CellRangeAddress.valueOf(ref));
+        }
+        assertRegions(regions, 0, "A1:C9");
+        assertRegions(regions, 1, "A1:C9", "A2:A9");
+        assertRegions(regions, 2, "A3:B9", "A1:C9", "A2:A9");
+        regions.add(CellRangeAddress.valueOf("A1:D9"));
+        assertRegions(regions, 2, "A3:B9", "A1:C9", "A2:A9", "A1:D9");
+    }
+
     private static void assertRegions(MergedRegionsByRow regions, int row, String... expected) {
         final List<String> actual = new ArrayList<>();
         regions.get(row).forEach(region -> actual.add(region.formatAsString()));
-        Collections.sort(actual);
         assertEquals(Arrays.asList(expected), actual, "row " + row);
     }
 }

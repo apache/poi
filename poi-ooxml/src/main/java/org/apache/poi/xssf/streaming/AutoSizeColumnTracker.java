@@ -399,10 +399,19 @@ import org.apache.poi.util.Internal;
                                    final List<CellRangeAddress> mergedRegionsInRow) {
         final double mergedWidth =
                 SheetUtil.getCellWidth(cell, defaultCharWidth, dataFormatter, true, mergedRegionsInRow);
-        // both widths are the same if no cell of the row is merged
-        final double unmergedWidth = mergedRegionsInRow.isEmpty() ? mergedWidth :
-                SheetUtil.getCellWidth(cell, defaultCharWidth, dataFormatter, false, mergedRegionsInRow);
+        // Both widths are the same if the cell is not merged. If it is, its text isn't measured again.
+        final double unmergedWidth = isMerged(cell, mergedRegionsInRow) ?
+                SheetUtil.getCellWidth(cell, defaultCharWidth, dataFormatter, false, mergedRegionsInRow) : mergedWidth;
         pair.setMaxColumnWidths(unmergedWidth, mergedWidth);
+    }
+
+    private static boolean isMerged(final Cell cell, final List<CellRangeAddress> mergedRegionsInRow) {
+        for (CellRangeAddress region : mergedRegionsInRow) {
+            if (region.isInRange(cell)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
