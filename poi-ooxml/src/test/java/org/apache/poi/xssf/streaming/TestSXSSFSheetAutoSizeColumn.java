@@ -391,6 +391,59 @@ class TestSXSSFSheetAutoSizeColumn {
         assertColumnWidthStrictlyWithinRange(sheet.getColumnWidth(2), 0, COLUMN_WIDTH_THRESHOLD_BETWEEN_SHORT_AND_LONG);
     }
 
+    @ParameterizedTest
+    @MethodSource("data")
+    void test_MergedRegionsOfXSSFSheetChangedWhileRowsAreFlushed(boolean useMergedCells) throws IOException {
+        workbook = new SXSSFWorkbook(1); // Window size 1 so that a row is measured when the next one is created
+        sheet = workbook.createSheet();
+        sheet.trackAllColumnsForAutoSizing();
+
+        try (XSSFWorkbook xssfWorkbook = new XSSFWorkbook()) {
+            final Sheet xssfSheet = xssfWorkbook.createSheet();
+            // the sheets and, for each of them, the sheet that regions are added to and removed from directly
+            final Sheet[][] sheets = {{sheet, workbook.getXSSFWorkbook().getSheetAt(0)}, {xssfSheet, xssfSheet}};
+            for (Sheet[] sh : sheets) {
+                final Sheet rows = sh[0];
+                final Sheet direct = sh[1];
+                assumeRequiredFontsAreInstalled(rows.getWorkbook(),
+                        createRowWithCellValues(rows, 0, SHORT_CELL_VALUE, SHORT_CELL_VALUE, SHORT_CELL_VALUE));
+                createRowWithCellValues(rows, 1, SHORT_CELL_VALUE);
+
+                // a region is added directly, after the regions were read for the first row
+                direct.addMergedRegion(CellRangeAddress.valueOf("A3:B3"));
+                createRowWithCellValues(rows, 2, LONG_CELL_VALUE, SHORT_CELL_VALUE, SHORT_CELL_VALUE);
+                createRowWithCellValues(rows, 3, SHORT_CELL_VALUE);
+
+                // a region is added directly and then another one to the sheet, before a row is flushed
+                direct.addMergedRegion(CellRangeAddress.valueOf("B5:C5"));
+                rows.addMergedRegion(CellRangeAddress.valueOf("A6:B6"));
+                createRowWithCellValues(rows, 4, SHORT_CELL_VALUE, LONG_CELL_VALUE + LONG_CELL_VALUE);
+                createRowWithCellValues(rows, 5, LONG_CELL_VALUE + LONG_CELL_VALUE + LONG_CELL_VALUE);
+
+                // a region is removed directly, so that the long text in A8 counts
+                rows.addMergedRegion(CellRangeAddress.valueOf("A8:B8"));
+                createRowWithCellValues(rows, 6, SHORT_CELL_VALUE);
+                assertEquals(CellRangeAddress.valueOf("A8:B8"), direct.getMergedRegion(3));
+                direct.removeMergedRegion(3);
+                createRowWithCellValues(rows, 7, LONG_CELL_VALUE + LONG_CELL_VALUE, SHORT_CELL_VALUE);
+
+                // one is removed and one is added directly, the number of regions is the same as before
+                direct.removeMergedRegion(0);
+                direct.addMergedRegion(CellRangeAddress.valueOf("B10:C10"));
+                createRowWithCellValues(rows, 8, SHORT_CELL_VALUE);
+                createRowWithCellValues(rows, 9, SHORT_CELL_VALUE, LONG_CELL_VALUE + LONG_CELL_VALUE + LONG_CELL_VALUE);
+                createRowWithCellValues(rows, 10, SHORT_CELL_VALUE);
+            }
+            assertEquals(xssfSheet.getMergedRegions(), sheet.getMergedRegions());
+
+            for (int column = 0; column < 3; column++) {
+                sheet.autoSizeColumn(column, useMergedCells);
+                xssfSheet.autoSizeColumn(column, useMergedCells);
+                assertEquals(xssfSheet.getColumnWidth(column), sheet.getColumnWidth(column), "column " + column);
+            }
+        }
+    }
+
     private static void assumeRequiredFontsAreInstalled(final Workbook workbook, final Cell cell) {
         // autoSize will fail if required fonts are not installed, skip this test then
         Font font = workbook.getFontAt(cell.getCellStyle().getFontIndex());
