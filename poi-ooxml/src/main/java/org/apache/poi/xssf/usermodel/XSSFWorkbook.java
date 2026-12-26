@@ -2396,8 +2396,11 @@ public class XSSFWorkbook extends POIXMLDocument implements Workbook, Date1904Su
             linksTable.setLinkedFileName(name);
             this.addExternalLinksTable(linksTable);
 
-            CTExternalReference ctExternalReference = this.getCTWorkbook().addNewExternalReferences().addNewExternalReference();
-            ctExternalReference.setId(rp.getRelationship().getId());
+            CTWorkbook ctWorkbook = getCTWorkbook();
+            CTExternalReferences references = ctWorkbook.isSetExternalReferences()
+                    ? ctWorkbook.getExternalReferences()
+                    : ctWorkbook.addNewExternalReferences();
+            references.addNewExternalReference().setId(rp.getRelationship().getId());
 
         } else {
             List<RelationPart> relationParts = getRelationParts();
