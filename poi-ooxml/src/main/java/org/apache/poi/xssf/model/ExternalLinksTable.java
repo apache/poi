@@ -107,7 +107,12 @@ public class ExternalLinksTable extends POIXMLDocumentPart {
      *  is linked to
      */
     public String getLinkedFileName() {
-        String rId = link.getExternalBook().getId();
+        // a link to a DDE or OLE source has no external workbook
+        CTExternalBook externalBook = link.getExternalBook();
+        if (externalBook == null || getPackagePart() == null) {
+            return null;
+        }
+        String rId = externalBook.getId();
         PackageRelationship rel = getPackagePart().getRelationship(rId);
         if (rel != null && rel.getTargetMode() == TargetMode.EXTERNAL) {
             return rel.getTargetURI().toString();

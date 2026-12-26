@@ -79,6 +79,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCalcPr;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTExternalLink;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTExternalReferences;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTExternalSheetData;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTPivotCache;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTSheet;
@@ -1764,6 +1765,177 @@ public final class TestXSSFWorkbook extends BaseTestXWorkbook {
             for (int i = 1; i <= 11; i++) {
                 assertEquals(i, workbook.linkExternalWorkbook("link-" + i + ".xlsx", linked));
             }
+        }
+    }
+
+    @Test
+    void testLinkExternalWorkbookReturnsPositionOfLink() throws Exception {
+        // the only link of the workbook is the part externalLink2.xml
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(sampleWithExternalLink2()));
+             XSSFWorkbook linked = new XSSFWorkbook()) {
+            linked.createSheet("Data");
+            assertEquals(1, workbook.getExternalLinksTables().size());
+            assertEquals("/xl/externalLinks/externalLink2.xml",
+                    workbook.getExternalLinksTable(0).getPackagePart().getPartName().getName());
+
+            // formulas use the position of the link, not the number of its part
+            assertEquals(2, workbook.linkExternalWorkbook("new.xlsx", linked));
+            assertEquals(2, workbook.linkExternalWorkbook("new.xlsx", linked));
+            assertEquals(2, externalWorkbookNumber(workbook, "new.xlsx"));
+            assertEquals(3, workbook.linkExternalWorkbook("new2.xlsx", linked));
+            assertEquals(3, externalWorkbookNumber(workbook, "new2.xlsx"));
+            assertEquals(3, workbook.linkExternalWorkbook("new2.xlsx", linked));
+            assertEquals(3, workbook.getExternalLinksTables().size());
+
+            try (XSSFWorkbook reopened = writeOutAndReadBack(workbook)) {
+                assertEquals(3, reopened.getExternalLinksTables().size());
+                assertEquals("new.xlsx", reopened.getExternalLinksTable(1).getLinkedFileName());
+                assertEquals("new2.xlsx", reopened.getExternalLinksTable(2).getLinkedFileName());
+                assertEquals(3, externalWorkbookNumber(reopened, "new2.xlsx"));
+            }
+        }
+    }
+
+    @Test
+    void testLinkExternalWorkbookThatIsLinkedInFile() throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             XSSFWorkbook linked = new XSSFWorkbook()) {
+            workbook.createSheet();
+            linked.createSheet("Data").createRow(0).createCell(0).setCellValue(42);
+            assertEquals(1, workbook.linkExternalWorkbook("b1.xlsx", linked));
+            assertEquals(2, workbook.linkExternalWorkbook("b2.xlsx", linked));
+
+            try (XSSFWorkbook reopened = writeOutAndReadBack(workbook)) {
+                // the links of the file are used again, no further ones are added
+                assertEquals(2, reopened.linkExternalWorkbook("b2.xlsx", linked));
+                assertEquals(2, reopened.linkExternalWorkbook("b2.xlsx", linked));
+                assertEquals(1, reopened.linkExternalWorkbook("b1.xlsx", linked));
+                assertEquals(2, reopened.getExternalLinksTables().size());
+                assertEquals(2, reopened.getPackage().getPartsByContentType(
+                        XSSFRelation.EXTERNAL_LINKS.getContentType()).size());
+                assertEquals(3, reopened.linkExternalWorkbook("b3.xlsx", linked));
+
+                // and the workbook that was passed is the one that formulas are evaluated with
+                XSSFCell cell = reopened.getSheetAt(0).createRow(0).createCell(0);
+                cell.setCellFormula("'[b2.xlsx]Data'!A1");
+                reopened.getCreationHelper().createFormulaEvaluator().evaluateFormulaCell(cell);
+                assertEquals(42.0, cell.getNumericCellValue());
+
+                try (XSSFWorkbook reopenedAgain = writeOutAndReadBack(reopened)) {
+                    assertEquals(3, reopenedAgain.getExternalLinksTables().size());
+                    assertTrue(reopenedAgain.getCTWorkbook().validate());
+                }
+            }
+        }
+
+        // a file of Excel
+        try (XSSFWorkbook workbook = openSampleWorkbook("ref2-56737.xlsx");
+             XSSFWorkbook linked = new XSSFWorkbook()) {
+            assertEquals(2, workbook.getExternalLinksTables().size());
+            String second = workbook.getExternalLinksTable(1).getLinkedFileName();
+            assertEquals(2, workbook.linkExternalWorkbook(second, linked));
+            assertEquals(1, workbook.linkExternalWorkbook(workbook.getExternalLinksTable(0).getLinkedFileName(), linked));
+            assertEquals(2, workbook.getExternalLinksTables().size());
+            assertEquals(3, workbook.linkExternalWorkbook("third.xlsx", linked));
+        }
+    }
+
+    @Test
+    void testSeveralExternalReferencesElements() throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             XSSFWorkbook linked = new XSSFWorkbook()) {
+            workbook.createSheet();
+            linked.createSheet("Data");
+            for (int i = 1; i <= 4; i++) {
+                workbook.linkExternalWorkbook("b" + i + ".xlsx", linked);
+            }
+            // POI 5.1.0 to 6.0.1 wrote an externalReferences element for each link
+            CTWorkbook ctWorkbook = workbook.getCTWorkbook();
+            String id2 = ctWorkbook.getExternalReferences().getExternalReferenceArray(1).getId();
+            String id3 = ctWorkbook.getExternalReferences().getExternalReferenceArray(2).getId();
+            String id4 = ctWorkbook.getExternalReferences().getExternalReferenceArray(3).getId();
+            for (int i = 3; i >= 1; i--) {
+                ctWorkbook.getExternalReferences().removeExternalReference(i);
+            }
+            ctWorkbook.addNewExternalReferences().addNewExternalReference().setId(id2);
+            CTExternalReferences third = ctWorkbook.addNewExternalReferences();
+            third.addNewExternalReference().setId(id3);
+            third.addNewExternalReference().setId(id4);
+            assertFalse(ctWorkbook.validate());
+
+            try (XSSFWorkbook reopened = writeOutAndReadBack(workbook)) {
+                assertEquals(4, reopened.getExternalLinksTables().size());
+                for (int i = 1; i <= 4; i++) {
+                    assertEquals("b" + i + ".xlsx", reopened.getExternalLinksTable(i - 1).getLinkedFileName());
+                    assertEquals(i, externalWorkbookNumber(reopened, "b" + i + ".xlsx"));
+                }
+                assertEquals(4, reopened.getCTWorkbook().getExternalReferences().sizeOfExternalReferenceArray());
+                assertTrue(reopened.getCTWorkbook().validate());
+
+                assertEquals(5, reopened.linkExternalWorkbook("b5.xlsx", linked));
+                assertEquals(3, reopened.linkExternalWorkbook("b3.xlsx", linked));
+                try (XSSFWorkbook reopenedAgain = writeOutAndReadBack(reopened)) {
+                    assertEquals(5, reopenedAgain.getExternalLinksTables().size());
+                    assertEquals("b5.xlsx", reopenedAgain.getExternalLinksTable(4).getLinkedFileName());
+                    assertTrue(reopenedAgain.getCTWorkbook().validate());
+                }
+            }
+        }
+    }
+
+    @Test
+    void testLinkExternalWorkbookWithLinkWithoutExternalBook() throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             XSSFWorkbook linked = new XSSFWorkbook()) {
+            workbook.createSheet();
+            linked.createSheet("Data");
+            workbook.linkExternalWorkbook("b1.xlsx", linked);
+            // a link to a DDE or OLE source has no external workbook
+            workbook.getExternalLinksTable(0).getCTExternalLink().unsetExternalBook();
+
+            try (XSSFWorkbook reopened = writeOutAndReadBack(workbook)) {
+                assertEquals(1, reopened.getExternalLinksTables().size());
+                assertNull(reopened.getExternalLinksTable(0).getLinkedFileName());
+                XSSFCell cell = reopened.getSheetAt(0).createRow(0).createCell(0);
+                assertThrows(IllegalStateException.class, () -> cell.setCellFormula("'[b2.xlsx]Data'!A1"));
+                assertEquals(2, reopened.linkExternalWorkbook("b2.xlsx", linked));
+                cell.setCellFormula("'[b2.xlsx]Data'!A1");
+                assertEquals(2, externalWorkbookNumber(reopened, "b2.xlsx"));
+            }
+        }
+    }
+
+    private static int externalWorkbookNumber(XSSFWorkbook workbook, String name) {
+        XSSFSheet sheet = workbook.getSheetAt(0);
+        XSSFRow row = sheet.getRow(100) == null ? sheet.createRow(100) : sheet.getRow(100);
+        XSSFCell cell = row.createCell(0);
+        cell.setCellFormula("'[" + name + "]Data'!A1");
+        Ref3DPxg ref = assertInstanceOf(Ref3DPxg.class,
+                workbook.createEvaluationWorkbook().getFormulaTokens(new XSSFEvaluationCell(cell))[0]);
+        return ref.getExternalWorkbookNumber();
+    }
+
+    /**
+     * @return ref-56737.xlsx with its external link in the part externalLink2.xml instead of externalLink1.xml
+     */
+    private static byte[] sampleWithExternalLink2() throws IOException {
+        try (UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get()) {
+            try (ZipArchiveInputStream zis = new ZipArchiveInputStream(openSampleFileStream("ref-56737.xlsx"));
+                 ZipArchiveOutputStream zos = new ZipArchiveOutputStream(bos)) {
+                ZipArchiveEntry entry;
+                while ((entry = zis.getNextEntry()) != null) {
+                    byte[] data = IOUtils.toByteArray(zis);
+                    String name = entry.getName();
+                    if (name.equals("[Content_Types].xml") || name.equals("xl/_rels/workbook.xml.rels")) {
+                        data = new String(data, StandardCharsets.UTF_8)
+                                .replace("externalLink1.xml", "externalLink2.xml").getBytes(StandardCharsets.UTF_8);
+                    }
+                    zos.putArchiveEntry(new ZipArchiveEntry(name.replace("externalLink1.xml", "externalLink2.xml")));
+                    zos.write(data);
+                    zos.closeArchiveEntry();
+                }
+            }
+            return bos.toByteArray();
         }
     }
 
