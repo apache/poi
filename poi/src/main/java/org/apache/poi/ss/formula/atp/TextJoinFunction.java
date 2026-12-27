@@ -20,6 +20,7 @@ package org.apache.poi.ss.formula.atp;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.*;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
+import org.apache.poi.ss.formula.functions.TextFunction;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -90,11 +91,23 @@ final class TextJoinFunction implements FreeRefFunction {
                 }
             }
 
+            // a cell holds at most that many characters, so a longer result is #VALUE!
+            long textLength = 0;
+            for (String textValue : textValues) {
+                textLength += textValue == null ? 0 : textValue.length();
+            }
             // Join the list of values with the specified delimiter and return
             if (delimiterArgs.isEmpty()) {
+                if (textLength > TextFunction.MAX_RESULT_LENGTH) {
+                    return ErrorEval.VALUE_INVALID;
+                }
                 return new StringEval(String.join("", textValues));
             } else if (delimiterArgs.size() == 1) {
                 String delimiter = laxValueToString(delimiterArgs.get(0));
+                long gaps = Math.max(0, textValues.size() - 1);
+                if (textLength + delimiter.length() * gaps > TextFunction.MAX_RESULT_LENGTH) {
+                    return ErrorEval.VALUE_INVALID;
+                }
                 return new StringEval(String.join(delimiter, textValues));
             } else {
                 //https://support.microsoft.com/en-us/office/textjoin-function-357b449a-ec91-49d0-80c3-0e8fc845691c
@@ -110,6 +123,9 @@ final class TextJoinFunction implements FreeRefFunction {
                         sb.append(delimiters.get(delimiterIndex));
                     }
                     sb.append(textValues.get(i));
+                    if (sb.length() > TextFunction.MAX_RESULT_LENGTH) {
+                        return ErrorEval.VALUE_INVALID;
+                    }
                 }
                 return new StringEval(sb.toString());
             }

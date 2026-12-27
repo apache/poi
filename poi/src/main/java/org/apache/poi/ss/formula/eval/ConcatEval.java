@@ -20,6 +20,7 @@ package org.apache.poi.ss.formula.eval;
 import org.apache.poi.ss.formula.functions.ArrayFunction;
 import org.apache.poi.ss.formula.functions.Fixed2ArgFunction;
 import org.apache.poi.ss.formula.functions.Function;
+import org.apache.poi.ss.formula.functions.TextFunction;
 
 /**
  * Implementation of Excel formula token '&amp;'.
@@ -41,10 +42,13 @@ public final class ConcatEval  extends Fixed2ArgFunction implements ArrayFunctio
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
-        StringBuilder sb = new StringBuilder();
-        sb.append(getText(ve0));
-        sb.append(getText(ve1));
-        return new StringEval(sb.toString());
+        String text0 = getText(ve0);
+        String text1 = getText(ve1);
+        // as for CONCAT: a cell holds at most that many characters, so a longer result is #VALUE!
+        if (text0.length() + (long) text1.length() > TextFunction.MAX_RESULT_LENGTH) {
+            return ErrorEval.VALUE_INVALID;
+        }
+        return new StringEval(text0 + text1);
     }
 
     @Override
@@ -57,7 +61,7 @@ public final class ConcatEval  extends Fixed2ArgFunction implements ArrayFunctio
         );
     }
 
-    private Object getText(ValueEval ve) {
+    private static String getText(ValueEval ve) {
         if (ve instanceof StringValueEval sve) {
             return sve.getStringValue();
         }

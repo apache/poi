@@ -67,6 +67,10 @@ public final class Replace extends Fixed4ArgFunction {
         } else {
             strBuff.insert(startNum - 1, newStr);
         }
+        // a cell holds at most that many characters, so a longer result is #VALUE!
+        if (strBuff.length() > TextFunction.MAX_RESULT_LENGTH) {
+            return ErrorEval.VALUE_INVALID;
+        }
         return new StringEval(strBuff.toString());
     }
 }

@@ -62,7 +62,8 @@ public final class Substitute extends Var3or4ArgFunction {
         return new StringEval(result);
     }
 
-    private static String replaceAllOccurrences(String oldStr, String searchStr, String newStr) {
+    private static String replaceAllOccurrences(String oldStr, String searchStr, String newStr)
+            throws EvaluationException {
         // avoid endless loop when searching for nothing
         if (searchStr.length() < 1) {
             return oldStr;
@@ -74,17 +75,20 @@ public final class Substitute extends Var3or4ArgFunction {
             int nextMatch = oldStr.indexOf(searchStr, startIndex);
             if (nextMatch < 0) {
                 // store everything from end of last match to end of string
-                sb.append(oldStr.substring(startIndex));
+                sb.append(oldStr, startIndex, oldStr.length());
+                checkResultLength(sb.length());
                 return sb.toString();
             }
             // store everything from end of last match to start of this match
             sb.append(oldStr, startIndex, nextMatch);
+            checkResultLength(sb.length() + (long) newStr.length());
             sb.append(newStr);
             startIndex = nextMatch + searchStr.length();
         }
     }
 
-    private static String replaceOneOccurrence(String oldStr, String searchStr, String newStr, int instanceNumber) {
+    private static String replaceOneOccurrence(String oldStr, String searchStr, String newStr, int instanceNumber)
+            throws EvaluationException {
         // avoid endless loop when searching for nothing
         if (searchStr.length() < 1) {
             return oldStr;
@@ -99,11 +103,22 @@ public final class Substitute extends Var3or4ArgFunction {
             }
             count++;
             if (count == instanceNumber) {
+                checkResultLength(oldStr.length() - searchStr.length() + (long) newStr.length());
                 return oldStr.substring(0, nextMatch) +
                         newStr +
                         oldStr.substring(nextMatch + searchStr.length());
             }
             startIndex = nextMatch + searchStr.length();
+        }
+    }
+
+    /**
+     * A cell holds at most {@link TextFunction#MAX_RESULT_LENGTH} characters, so a longer result
+     * is #VALUE!. Checked while the result is built, so that it is not allocated in full.
+     */
+    private static void checkResultLength(long length) throws EvaluationException {
+        if (length > TextFunction.MAX_RESULT_LENGTH) {
+            throw EvaluationException.invalidValue();
         }
     }
 }

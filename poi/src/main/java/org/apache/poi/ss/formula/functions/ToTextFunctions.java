@@ -50,7 +50,7 @@ public final class ToTextFunctions {
             }
             boolean strict = format == 1;
             if (!isArray) {
-                return new StringEval(toText(value(args[0], ec), strict));
+                return result(toText(value(args[0], ec), strict));
             }
             StringBuilder sb = new StringBuilder();
             if (args[0] instanceof TwoDEval area) {
@@ -60,15 +60,25 @@ public final class ToTextFunctions {
                             sb.append(strict ? c == 0 ? ";" : "," : ", ");
                         }
                         sb.append(toText(area.getValue(r, c), strict));
+                        if (sb.length() > TextFunction.MAX_RESULT_LENGTH) {
+                            return ErrorEval.VALUE_INVALID;
+                        }
                     }
                 }
             } else {
                 sb.append(toText(value(args[0], ec), strict));
             }
-            return new StringEval(strict ? "{" + sb + "}" : sb.toString());
+            return result(strict ? "{" + sb + "}" : sb.toString());
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
+    }
+
+    /**
+     * @return the text, or #VALUE! if it is longer than the characters a cell holds
+     */
+    private static ValueEval result(String text) {
+        return text.length() > TextFunction.MAX_RESULT_LENGTH ? ErrorEval.VALUE_INVALID : new StringEval(text);
     }
 
     private static ValueEval value(ValueEval arg, OperationEvaluationContext ec) {

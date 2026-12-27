@@ -41,6 +41,14 @@ import org.apache.poi.ss.usermodel.DataFormatter;
 public abstract class TextFunction implements Function {
     protected static final DataFormatter formatter = new DataFormatter();
 
+    /**
+     * The longest text a formula may result in. A cell holds at most that many characters, in both
+     * {@link org.apache.poi.ss.SpreadsheetVersion}s, so a longer result is #VALUE!.
+     *
+     * @since POI 6.1.0
+     */
+    public static final int MAX_RESULT_LENGTH = 32767;
+
     protected static String evaluateStringArg(ValueEval eval, int srcRow, int srcCol) throws EvaluationException {
         ValueEval ve = OperandResolver.getSingleValue(eval, srcRow, srcCol);
         return OperandResolver.coerceValueToString(ve);
@@ -300,6 +308,19 @@ public abstract class TextFunction implements Function {
     public static final Function LEFT = new LeftRight(true);
     public static final Function RIGHT = new LeftRight(false);
 
+    /**
+     * Appends to a text result, which has to stay within {@link #MAX_RESULT_LENGTH} characters.
+     *
+     * @return whether the text was appended
+     */
+    private static boolean appendToResult(StringBuilder result, String text) {
+        if (result.length() + (long) text.length() > MAX_RESULT_LENGTH) {
+            return false;
+        }
+        result.append(text);
+        return true;
+    }
+
     public static final FreeRefFunction CONCAT = (args, ec) -> {
         StringBuilder sb = new StringBuilder();
         for (ValueEval arg : args) {
@@ -308,11 +329,13 @@ public abstract class TextFunction implements Function {
                     for (int rn=0; rn<area.getHeight(); rn++) {
                         for (int cn=0; cn<area.getWidth(); cn++) {
                             ValueEval ve = area.getRelativeValue(rn, cn);
-                            sb.append(evaluateStringArg(ve, ec.getRowIndex(), ec.getColumnIndex()));
+                            if (!appendToResult(sb, evaluateStringArg(ve, ec.getRowIndex(), ec.getColumnIndex()))) {
+                                return ErrorEval.VALUE_INVALID;
+                            }
                         }
                     }
-                } else {
-                    sb.append(evaluateStringArg(arg, ec.getRowIndex(), ec.getColumnIndex()));
+                } else if (!appendToResult(sb, evaluateStringArg(arg, ec.getRowIndex(), ec.getColumnIndex()))) {
+                    return ErrorEval.VALUE_INVALID;
                 }
             } catch (EvaluationException e) {
                 return e.getErrorEval();
@@ -325,7 +348,9 @@ public abstract class TextFunction implements Function {
         StringBuilder sb = new StringBuilder();
         for (ValueEval arg : args) {
             try {
-                sb.append(evaluateStringArg(arg, srcRowIndex, srcColumnIndex));
+                if (!appendToResult(sb, evaluateStringArg(arg, srcRowIndex, srcColumnIndex))) {
+                    return ErrorEval.VALUE_INVALID;
+                }
             } catch (EvaluationException e) {
                 return e.getErrorEval();
             }
