@@ -1383,12 +1383,12 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
 
     @Override
     public short getLeftCol() {
-        String cellRef = worksheet.getSheetViews().getSheetViewArray(0).getTopLeftCell();
-        if(cellRef == null) {
+        final CTSheetView dsv = getDefaultSheetView(false);
+        final String cellRef = (dsv == null) ? null : dsv.getTopLeftCell();
+        if (cellRef == null) {
             return 0;
         }
-        CellReference cellReference = new CellReference(cellRef);
-        return cellReference.getCol();
+        return new CellReference(cellRef).getCol();
     }
 
     /**

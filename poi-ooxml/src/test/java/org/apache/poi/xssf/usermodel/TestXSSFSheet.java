@@ -86,6 +86,8 @@ import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTIgnoredError;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTRow;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTSheetData;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTSheetProtection;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTSheetView;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTSheetViews;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorksheet;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTXf;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCalcMode;
@@ -1668,6 +1670,38 @@ public final class TestXSSFSheet extends BaseTestXSheet {
                     testFun.accept(swb);
                 }
             }
+        }
+    }
+
+    /**
+     * Bug 69829 - the top row and left column should come from the same sheet view.
+     */
+    @Test
+    void testTopLeftCellUsesDefaultSheetView() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            CTSheetViews views = wb.createSheet().getCTWorksheet().getSheetViews();
+            views.getSheetViewArray(0).setTopLeftCell("B2");
+            CTSheetView lastView = views.addNewSheetView();
+            lastView.setWorkbookViewId(0);
+            lastView.setTopLeftCell("F10");
+
+            try (XSSFWorkbook read = writeOutAndReadBack(wb)) {
+                XSSFSheet sheet = read.getSheetAt(0);
+                assertEquals(9, sheet.getTopRow());
+                assertEquals(5, sheet.getLeftCol());
+            }
+        }
+    }
+
+    @Test
+    void testLeftColWithoutSheetViews() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            CTWorksheet worksheet = sheet.getCTWorksheet();
+            worksheet.unsetSheetViews();
+
+            assertEquals(0, sheet.getLeftCol());
+            assertFalse(worksheet.isSetSheetViews());
         }
     }
 
