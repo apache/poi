@@ -16,14 +16,10 @@
 ==================================================================== */
 package org.apache.poi.ss.formula.functions;
 
-import java.time.LocalDate;
-import java.util.Calendar;
-
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
-import org.apache.poi.util.LocaleUtil;
 
 /**
  * <p>Calculates the number of days between two dates based on a 360-day year
@@ -69,8 +65,8 @@ public class Days360 extends Var2or3ArgFunction {
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0, ValueEval arg1) {
         try {
-            LocalDate d0 = Days.getDate(arg0, srcRowIndex, srcColumnIndex);
-            LocalDate d1 = Days.getDate(arg1, srcRowIndex, srcColumnIndex);
+            double d0 = Days.getSerial(arg0, srcRowIndex, srcColumnIndex);
+            double d1 = Days.getSerial(arg1, srcRowIndex, srcColumnIndex);
             return new NumberEval(evaluate(d0, d1, false));
         } catch (EvaluationException e) {
             return e.getErrorEval();
@@ -80,8 +76,8 @@ public class Days360 extends Var2or3ArgFunction {
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0, ValueEval arg1, ValueEval arg2) {
         try {
-            LocalDate d0 = Days.getDate(arg0, srcRowIndex, srcColumnIndex);
-            LocalDate d1 = Days.getDate(arg1, srcRowIndex, srcColumnIndex);
+            double d0 = Days.getSerial(arg0, srcRowIndex, srcColumnIndex);
+            double d1 = Days.getSerial(arg1, srcRowIndex, srcColumnIndex);
             ValueEval ve = OperandResolver.getSingleValue(arg2, srcRowIndex, srcColumnIndex);
             Boolean method = OperandResolver.coerceValueToBoolean(ve, false);
             return new NumberEval(evaluate(d0, d1, method != null && method.booleanValue()));
@@ -90,58 +86,29 @@ public class Days360 extends Var2or3ArgFunction {
         }
     }
 
-    private static double evaluate(LocalDate d0, LocalDate d1, boolean method) {
-        Calendar realStart = getDate(d0);
-        Calendar realEnd = getDate(d1);
-        int[] startingDate = getStartingDate(realStart, method);
-        int[] endingDate = getEndingDate(realEnd, startingDate, method);
-        return
-            (endingDate[0]*360.0+endingDate[1]*30.0+endingDate[2])-
-            (startingDate[0]*360.0+startingDate[1]*30.0+startingDate[2]);
-    }
+    private static double evaluate(double d0, double d1, boolean method) {
+        // the dates as Excel has them: 0 is January 0, 1900 and 60 is February 29, 1900
+        int[] start = ExcelDates.toFields(d0);
+        int[] end = ExcelDates.toFields(d1);
 
-    private static Calendar getDate(LocalDate date) {
-        Calendar processedDate = LocaleUtil.getLocaleCalendar();
-        processedDate.clear();
-        processedDate.set(date.getYear(), date.getMonthValue() - 1, date.getDayOfMonth());
-        return processedDate;
-    }
-
-    private static int[] getStartingDate(Calendar realStart, boolean method) {
-        int yyyy = realStart.get(Calendar.YEAR);
-        int mm = realStart.get(Calendar.MONTH);
-        int dd = Math.min(30, realStart.get(Calendar.DAY_OF_MONTH));
-
-        if (!method && isLastDayOfMonth(realStart)) {
-            dd = 30;
+        int startDay = Math.min(30, start[2]);
+        if (!method && isLastDayOfMonth(start)) {
+            startDay = 30;
         }
 
-        return new int[]{yyyy,mm,dd};
-    }
-
-    private static int[] getEndingDate(Calendar realEnd, int[] startingDate, boolean method) {
-        int yyyy = realEnd.get(Calendar.YEAR);
-        int mm = realEnd.get(Calendar.MONTH);
-        int dd = Math.min(30, realEnd.get(Calendar.DAY_OF_MONTH));
-
-        if (!method && realEnd.get(Calendar.DAY_OF_MONTH) == 31) {
-            if (startingDate[2] < 30) {
-                realEnd.set(Calendar.DAY_OF_MONTH, 1);
-                realEnd.add(Calendar.MONTH, 1);
-                yyyy = realEnd.get(Calendar.YEAR);
-                mm = realEnd.get(Calendar.MONTH);
-                dd = 1;
-            } else {
-                dd = 30;
-            }
+        int endMonths = end[0] * 12 + end[1];
+        int endDay = Math.min(30, end[2]);
+        if (!method && end[2] == 31 && startDay < 30) {
+            endMonths++;
+            endDay = 1;
         }
 
-        return new int[]{yyyy,mm,dd};
+        return (endMonths - (start[0] * 12 + start[1])) * 30.0 + endDay - startDay;
     }
 
-    private static boolean isLastDayOfMonth(Calendar date) {
-        int dayOfMonth = date.get(Calendar.DAY_OF_MONTH);
-        int lastDayOfMonth = date.getActualMaximum(Calendar.DAY_OF_MONTH);
-        return (dayOfMonth == lastDayOfMonth);
+    private static boolean isLastDayOfMonth(int[] date) {
+        // to Excel, 1900 was a leap year
+        int lastDayOfMonth = date[0] == 1900 && date[1] == 2 ? 29 : ExcelDates.lengthOfMonth(date[0], date[1]);
+        return date[2] == lastDayOfMonth;
     }
 }
