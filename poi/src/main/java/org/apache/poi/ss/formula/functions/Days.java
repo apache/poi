@@ -17,7 +17,6 @@
 package org.apache.poi.ss.formula.functions;
 
 import java.time.LocalDate;
-import java.util.Date;
 
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -26,7 +25,6 @@ import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DateUtil;
-import org.apache.poi.util.LocaleUtil;
 
 /**
  * <p>Calculates the number of days between two dates based on a real year,
@@ -84,9 +82,7 @@ public class Days implements FreeRefFunction {
         if (date < 0 || date >= DateUtil.MAX_EXCEL_DATE_SERIAL + 1) {
             throw new EvaluationException(ErrorEval.NUM_ERROR);
         }
-        Date d = DateUtil.getJavaDate(date, false);
-        return d.toInstant()
-                .atZone(LocaleUtil.getUserTimeZone().toZoneId())
-                .toLocalDate();
+        // no time zone here: java.util and java.time disagree on the offsets of some zones around 1900
+        return DateUtil.getLocalDateTime(date).toLocalDate();
     }
 }

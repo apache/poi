@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
@@ -91,6 +92,34 @@ final class TestDays360 {
             assertDouble(fe, cell, "DAYS360(\"1-FEB-2021\", \"15-MAR-2021\")", 44, 0.00000000001);
             assertDouble(fe, cell, "DAYS360(\"1-FEB-2021\", \"15-MAR-2021\", FALSE)", 44, 0.00000000001);
         }
+    }
+
+    /**
+     * The first serial numbers are days of 1900, when some time zones were not yet at their present offset.
+     */
+    @Test
+    void testFirstSerialsInOtherTimeZones() {
+        TimeZone userTZ = LocaleUtil.getUserTimeZone();
+        try {
+            for (String id : new String[]{"UTC", "Asia/Bangkok", "Asia/Kolkata", "Europe/Moscow", "America/New_York"}) {
+                LocaleUtil.setUserTimeZone(TimeZone.getTimeZone(id));
+                // December 31, 1899 to January 1, 1900
+                confirmSerials(1, 0, 1, id);
+                // January 1, 1900 to January 2, 1900
+                confirmSerials(1, 1, 2, id);
+                // January 1, 1900 to February 1, 1900
+                confirmSerials(30, 1, 32, id);
+            }
+        } finally {
+            LocaleUtil.setUserTimeZone(userTZ);
+        }
+    }
+
+    private static void confirmSerials(int expResult, double firstArg, double secondArg, String timeZone) {
+        ValueEval ve = invokeDays360(new NumberEval(firstArg), new NumberEval(secondArg));
+        NumberEval numberEval = assertInstanceOf(NumberEval.class, ve, () -> "wrong return type (" + ve.getClass().getName() + ")");
+        String err = String.format(Locale.ROOT, "days360(%s,%s) wrong result in %s", firstArg, secondArg, timeZone);
+        assertEquals(expResult, numberEval.getNumberValue(), 0, err);
     }
 
     private static void confirm(int expResult, int y1, int m1, int d1, int y2, int m2, int d2) {
