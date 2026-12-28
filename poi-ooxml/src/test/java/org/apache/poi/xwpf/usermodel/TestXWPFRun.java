@@ -52,6 +52,8 @@ import org.openxmlformats.schemas.officeDocument.x2006.sharedTypes.STOnOff1;
 import org.openxmlformats.schemas.officeDocument.x2006.sharedTypes.STVerticalAlignRun;
 import org.openxmlformats.schemas.drawingml.x2006.wordprocessingDrawing.CTInline;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTBr;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTFFCheckBox;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTFldChar;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTOnOff;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTP;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTR;
@@ -60,6 +62,7 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTText;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STBrClear;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STBrType;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STEm;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STFldCharType;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STHighlightColor;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STThemeColor;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STUnderline;
@@ -150,6 +153,31 @@ class TestXWPFRun {
         ctRun.addNewT().setStringValue("1");
         XWPFRun run = new XWPFRun(ctRun, irb);
         assertEquals("TEST STRING 1‑1", run.text());
+    }
+
+    @Test
+    void testFormCheckBox() {
+        CTFldChar field = ctRun.addNewFldChar();
+        field.setFldCharType(STFldCharType.BEGIN);
+        CTFFCheckBox checkBox = field.addNewFfData().addNewCheckBox();
+        XWPFRun run = new XWPFRun(ctRun, irb);
+        assertEquals("|_|", run.text());
+
+        // the state before the form is filled in
+        checkBox.addNewDefault().setVal(STOnOff1.ON);
+        assertEquals("|X|", run.text());
+
+        // the state chosen in the form
+        checkBox.addNewChecked().setVal(STOnOff1.OFF);
+        assertEquals("|_|", run.text());
+
+        checkBox.getDefault().setVal(STOnOff1.OFF);
+        checkBox.getChecked().unsetVal(); // <w:checked/>, as Word writes it
+        assertEquals("|X|", run.text());
+
+        checkBox.unsetChecked();
+        checkBox.getDefault().unsetVal(); // <w:default/>
+        assertEquals("|X|", run.text());
     }
 
     /*
