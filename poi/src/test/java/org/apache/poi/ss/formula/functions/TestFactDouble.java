@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.apache.poi.ss.util.Utils.assertDouble;
 import static org.apache.poi.ss.util.Utils.assertError;
 
@@ -27,6 +28,13 @@ import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * Tests for {@link FactDouble}
@@ -63,6 +71,53 @@ final class TestFactDouble {
             assertError(fe, cell, "FACTDOUBLE(301)", FormulaError.NUM);
             assertError(fe, cell, "FACTDOUBLE(1E10)", FormulaError.NUM);
             assertError(fe, cell, "FACTDOUBLE(-1E10)", FormulaError.NUM);
+        }
+    }
+
+    @Test
+    void testFactorial() {
+        assertEquals(BigInteger.ONE, FactDouble.factorial(-5));
+        assertEquals(BigInteger.ONE, FactDouble.factorial(0));
+        assertEquals(BigInteger.ONE, FactDouble.factorial(1));
+        assertEquals(BigInteger.valueOf(2), FactDouble.factorial(2));
+        assertEquals(BigInteger.valueOf(105), FactDouble.factorial(7));
+        // 300 is the largest number that FACTDOUBLE accepts, factorial itself goes on
+        for (int n = 2; n <= 310; n++) {
+            assertEquals(BigInteger.valueOf(n).multiply(FactDouble.factorial(n - 2)), FactDouble.factorial(n),
+                    "factorial(" + n + ")");
+        }
+        // used to be recursive, and to fail with a StackOverflowError
+        assertEquals(BigInteger.valueOf(200_001).multiply(BigInteger.valueOf(199_999)),
+                FactDouble.factorial(200_001).divide(FactDouble.factorial(199_997)));
+    }
+
+    // https://github.com/apache/poi/issues/1799
+    @Test
+    void testFactorialInSeveralThreads() throws Exception {
+        final int threads = 8;
+        final CyclicBarrier barrier = new CyclicBarrier(threads);
+        final ExecutorService pool = Executors.newFixedThreadPool(threads,
+                r -> new Thread(r, "TestFactDouble"));
+        try {
+            List<Future<Void>> futures = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                futures.add(pool.submit(() -> {
+                    barrier.await();
+                    for (int n = 1; n <= 400; n++) {
+                        BigInteger expected = BigInteger.ONE;
+                        for (int k = n; k > 1; k -= 2) {
+                            expected = expected.multiply(BigInteger.valueOf(k));
+                        }
+                        assertEquals(expected, FactDouble.factorial(n), "factorial(" + n + ")");
+                    }
+                    return null;
+                }));
+            }
+            for (Future<Void> future : futures) {
+                future.get();
+            }
+        } finally {
+            pool.shutdownNow();
         }
     }
 }
