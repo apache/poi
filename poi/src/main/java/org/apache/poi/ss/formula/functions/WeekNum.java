@@ -88,6 +88,11 @@ public class WeekNum extends Fixed2ArgFunction implements FreeRefFunction {
             return ErrorEval.NUM_ERROR;
         }
 
+        if (returnType == 21 && serialNum < 61) {
+            // to Excel, January 1, 1900 was a Sunday: the days before March 1, 1900 are a day of the week early
+            long days = (long) Math.floor(serialNum);
+            return new NumberEval(days < 2 ? 52 : (days - 2) / 7 + 1.);
+        }
         if (localDate.getYear() <= 1900 && returnType != 21) {
             // to Excel, January 1, 1900 was a Sunday, and there was a February 29
             int firstDay = returnType == 1 ? 6 : returnType == 2 ? 0 : (returnType - 11) % 7;

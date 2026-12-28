@@ -79,6 +79,33 @@ class TestWeekNumFunc {
         assertEvaluateEquals(10.0, DateUtil.getExcelDate(LocalDate.parse("2012-03-09")), 21);
     }
 
+    /**
+     * To Excel, January 1, 1900 was a Sunday, and there was a February 29. The results are those of Excel.
+     */
+    @Test
+    void testIsoWeekNumberingIn1900() {
+        assertEvaluateEquals(52.0, 0, 21);
+        assertEvaluateEquals(52.0, 1, 21);
+        assertEvaluateEquals(52.0, 1.5, 21);
+        assertEvaluateEquals(1.0, 2, 21);
+        assertEvaluateEquals(1.0, 7, 21);
+        assertEvaluateEquals(1.0, 8, 21);
+        assertEvaluateEquals(2.0, 15, 21);
+        assertEvaluateEquals(8.0, 57, 21);
+        assertEvaluateEquals(9.0, 58, 21);
+        assertEvaluateEquals(9.0, 59, 21);
+        assertEvaluateEquals(9.0, 60, 21);
+        assertEvaluateEquals(9.0, 61, 21);
+        assertEvaluateEquals(9.0, 62, 21);
+        assertEvaluateEquals(9.0, 64, 21);
+        assertEvaluateEquals(10.0, 65, 21);
+
+        OperationEvaluationContext ec = new OperationEvaluationContext(null, null, 0, 1, 0, null);
+        ValueEval result = WeekNum.ISOWEEKNUM.evaluate(new ValueEval[]{new NumberEval(8)}, ec);
+        assertInstanceOf(NumberEval.class, result);
+        assertEquals(1.0, ((NumberEval) result).getNumberValue(), TOLERANCE, "ISOWEEKNUM(8)");
+    }
+
     @Test
     void testDateTime() {
         double date = DateUtil.getExcelDate(LocalDateTime.parse("2021-09-27T09:45:00"));

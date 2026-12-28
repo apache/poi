@@ -115,6 +115,50 @@ final class TestDays360 {
         }
     }
 
+    /**
+     * To Excel, serial 0 is January 0, 1900 and serial 60 is February 29, 1900. The results are those of Excel.
+     */
+    @Test
+    void testJanuary0AndFebruary29Of1900() {
+        confirmSerials(0, 0, 0, false);
+        confirmSerials(1, 0, 1, false);
+        confirmSerials(2, 0, 2, false);
+        confirmSerials(30, 0, 30, false);
+        // January 0 is before the 30th, so January 31 counts as February 1
+        confirmSerials(31, 0, 31, false);
+        confirmSerials(30, 0, 31, true);
+        confirmSerials(31, 0, 32, false);
+        confirmSerials(58, 0, 59, false);
+        confirmSerials(59, 0, 60, false);
+        confirmSerials(361, 0, 366, false);
+        confirmSerials(1, 0, 1, true);
+        confirmSerials(-1, 1, 0, false);
+        confirmSerials(-30, 31, 0, false);
+
+        // February 28, 1900 is not the last day of its month
+        confirmSerials(30, 28, 59, false);
+        confirmSerials(1, 59, 60, false);
+        confirmSerials(1, 59, 60, true);
+        confirmSerials(3, 59, 61, false);
+        confirmSerials(3, 59, 61, true);
+        confirmSerials(33, 59, 91, false);
+        // February 29, 1900 is
+        confirmSerials(58, 1, 60, false);
+        confirmSerials(-1, 60, 60, false);
+        confirmSerials(1, 60, 61, false);
+        confirmSerials(2, 60, 61, true);
+        confirmSerials(30, 60, 90, false);
+        confirmSerials(30, 60, 91, false);
+        confirmSerials(361, 60, 426, false);
+    }
+
+    private static void confirmSerials(int expResult, double firstArg, double secondArg, boolean method) {
+        ValueEval ve = invokeDays360(new NumberEval(firstArg), new NumberEval(secondArg), BoolEval.valueOf(method));
+        NumberEval numberEval = assertInstanceOf(NumberEval.class, ve, () -> "wrong return type (" + ve.getClass().getName() + ")");
+        String err = String.format(Locale.ROOT, "days360(%s,%s,%s) wrong result", firstArg, secondArg, method);
+        assertEquals(expResult, numberEval.getNumberValue(), 0, err);
+    }
+
     private static void confirmSerials(int expResult, double firstArg, double secondArg, String timeZone) {
         ValueEval ve = invokeDays360(new NumberEval(firstArg), new NumberEval(secondArg));
         NumberEval numberEval = assertInstanceOf(NumberEval.class, ve, () -> "wrong return type (" + ve.getClass().getName() + ")");

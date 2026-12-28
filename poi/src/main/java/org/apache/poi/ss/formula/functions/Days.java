@@ -66,11 +66,11 @@ public class Days implements FreeRefFunction {
         return new NumberEval(result);
     }
 
-    static LocalDate getDate(ValueEval eval, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
-        return getDate(getSerial(eval, srcRowIndex, srcColumnIndex));
-    }
-
-    private static double getSerial(ValueEval eval, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
+    /**
+     * @return the serial number of a date, without its time
+     * @throws EvaluationException (#NUM!) if this is not a date Excel can work with
+     */
+    static double getSerial(ValueEval eval, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
         ValueEval ve = OperandResolver.getSingleValue(eval, srcRowIndex, srcColumnIndex);
         return Math.floor(ExcelDates.checkSerial(OperandResolver.coerceValueToDouble(ve)));
     }
