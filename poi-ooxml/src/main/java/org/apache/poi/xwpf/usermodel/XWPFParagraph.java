@@ -462,7 +462,7 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
      */
     public boolean isKeepNext() {
         if (getCTP() != null && getCTP().getPPr() != null && getCTP().getPPr().isSetKeepNext()) {
-            return POIXMLUnits.parseOnOff(getCTP().getPPr().getKeepNext().xgetVal());
+            return POIXMLUnits.parseOnOff(getCTP().getPPr().getKeepNext());
         }
         return false;
     }
@@ -935,7 +935,7 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
         if (ctPageBreak == null) {
             return false;
         }
-        return POIXMLUnits.parseOnOff(ctPageBreak.xgetVal());
+        return POIXMLUnits.parseOnOff(ctPageBreak);
     }
 
     /**
