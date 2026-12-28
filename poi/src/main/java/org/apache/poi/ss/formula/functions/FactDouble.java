@@ -22,7 +22,6 @@ import org.apache.poi.ss.formula.eval.*;
 import org.apache.poi.ss.util.ExcelArithmetic;
 
 import java.math.BigInteger;
-import java.util.HashMap;
 
 /**
  * Implementation for Excel FACTDOUBLE() function.
@@ -39,14 +38,26 @@ import java.util.HashMap;
  * <li>If number is negative, FACTDOUBLE returns the #NUM! error value.</li>
  * <li>If the result is too large to represent (number &gt; 300), FACTDOUBLE returns the #NUM! error value.</li>
  * </ul>
- * Use a cache for more speed of previously calculated factorial
+ * The double factorials that Excel can represent (0 to 300) are calculated once, when the class is loaded.
  */
 public class FactDouble extends Fixed1ArgFunction implements FreeRefFunction {
 
     public static final FreeRefFunction instance = new FactDouble();
 
-    //Caching of previously calculated factorial for speed
-    static HashMap<Integer, BigInteger> cache = new HashMap<>();
+    // 300!! is about 8.2E307; 301!! and 302!! overflow a double
+    private static final int MAX_NUMBER = 300;
+
+    // The double factorials of 0 to MAX_NUMBER. Filled when the class is loaded and never changed afterwards,
+    // so that it can be read by any number of threads.
+    private static final BigInteger[] TABLE = new BigInteger[MAX_NUMBER + 1];
+
+    static {
+        TABLE[0] = BigInteger.ONE;
+        TABLE[1] = BigInteger.ONE;
+        for (int i = 2; i <= MAX_NUMBER; i++) {
+            TABLE[i] = BigInteger.valueOf(i).multiply(TABLE[i - 2]);
+        }
+    }
 
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval numberVE) {
@@ -63,25 +74,31 @@ public class FactDouble extends Fixed1ArgFunction implements FreeRefFunction {
             return e.getErrorEval();
         }
 
-        // 300!! is about 8.2E307; 301!! and 302!! overflow a double
-        if (number < 0 || number > 300) {
+        if (number < 0 || number > MAX_NUMBER) {
             return ErrorEval.NUM_ERROR;
         }
 
         return new NumberEval(factorial((int) number).doubleValue());
     }
 
+    /**
+     * @param n the number, anything below 1 gives 1
+     * @return the double factorial of <code>n</code>: n * (n - 2) * (n - 4) * ...
+     */
     public static BigInteger factorial(int n) {
-        if (n == 0 || n < 0) {
+        if (n <= 0) {
             return BigInteger.ONE;
         }
-
-        if (cache.containsKey(n))  {
-            return cache.get(n);
+        if (n <= MAX_NUMBER) {
+            return TABLE[n];
         }
 
-        BigInteger result = BigInteger.valueOf(n).multiply(factorial(n - 2));
-        cache.put(n, result);
+        // beyond what FACTDOUBLE needs: continue from the last table entry of the same parity
+        int start = MAX_NUMBER - ((n - MAX_NUMBER) & 1);
+        BigInteger result = TABLE[start];
+        for (int i = start + 2; i <= n; i += 2) {
+            result = result.multiply(BigInteger.valueOf(i));
+        }
         return result;
     }
 
