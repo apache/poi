@@ -97,17 +97,18 @@ public class Paragraph extends Range implements Duplicatable {
     public static final short SPRM_FADJUSTRIGHT = 0x2448;
 
     @Internal
+    @SuppressWarnings( "deprecation" )
     public static Paragraph newParagraph( Range parent, PAPX papx )
     {
         HWPFDocumentCore doc = parent._doc;
         ListTables listTables = doc.getListTables();
         StyleSheet styleSheet = doc.getStyleSheet();
 
-        ParagraphProperties properties = new ParagraphProperties();
+        // the complete style: the PAPX of a style leaves out what it inherits from its base styles
+        ParagraphProperties properties = styleSheet == null
+                ? new ParagraphProperties()
+                : styleSheet.getParagraphStyle( papx.getIstd() ).copy();
         properties.setIstd( papx.getIstd() );
-
-        properties = newParagraph_applyStyleProperties( styleSheet, papx,
-                properties );
         properties = ParagraphSprmUncompressor.uncompressPAP( properties,
                 papx.getGrpprl(), 2 );
 
