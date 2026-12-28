@@ -1706,6 +1706,57 @@ public final class TestXSSFSheet extends BaseTestXSheet {
     }
 
     @Test
+    void showInPaneWithoutPane() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            sheet.showInPane(9, 5);
+
+            CTSheetView view = sheet.getCTWorksheet().getSheetViews().getSheetViewArray(0);
+            assertEquals("F10", view.getTopLeftCell());
+            assertFalse(view.isSetPane(), "a sheet without a split gets no pane");
+            assertNull(sheet.getPaneInformation());
+            assertEquals(9, sheet.getTopRow());
+            assertEquals(5, sheet.getLeftCol());
+        }
+    }
+
+    @Test
+    void showInPaneWithFreezePane() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            sheet.createFreezePane(1, 2);
+            sheet.showInPane(9, 5);
+
+            // the frozen rows and columns stay, the pane below and right of them scrolls
+            CTSheetView view = sheet.getCTWorksheet().getSheetViews().getSheetViewArray(0);
+            assertFalse(view.isSetTopLeftCell());
+            assertEquals("F10", view.getPane().getTopLeftCell());
+            assertEquals(1.0, view.getPane().getXSplit(), 0.0);
+            assertEquals(2.0, view.getPane().getYSplit(), 0.0);
+            assertEquals(0, sheet.getTopRow());
+            assertEquals(0, sheet.getLeftCol());
+            assertEquals(9, sheet.getPaneInformation().getHorizontalSplitTopRow());
+            assertEquals(5, sheet.getPaneInformation().getVerticalSplitLeftColumn());
+        }
+    }
+
+    @Test
+    void showInPaneWithPaneThatSplitsNothing() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            // what showInPane wrote before
+            CTSheetView view = sheet.getCTWorksheet().getSheetViews().getSheetViewArray(0);
+            view.addNewPane().setTopLeftCell("B2");
+
+            sheet.showInPane(9, 5);
+            assertEquals("F10", view.getTopLeftCell());
+            assertFalse(view.isSetPane());
+            assertEquals(9, sheet.getTopRow());
+            assertEquals(5, sheet.getLeftCol());
+        }
+    }
+
+    @Test
     void bug55745() throws Exception {
         try (XSSFWorkbook wb = XSSFTestDataSamples.openSampleWorkbook("55745.xlsx")) {
             XSSFSheet sheet = wb.getSheetAt(0);

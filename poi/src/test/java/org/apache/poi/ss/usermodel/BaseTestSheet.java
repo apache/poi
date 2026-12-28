@@ -40,7 +40,6 @@ import java.util.Set;
 import java.util.Spliterator;
 
 import org.apache.poi.common.usermodel.HyperlinkType;
-import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.ITestDataProvider;
 import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.util.CellAddress;
@@ -1132,9 +1131,13 @@ public abstract class BaseTestSheet {
         try (Workbook wb = _testDataProvider.createWorkbook()) {
             Sheet sheet = wb.createSheet();
             sheet.showInPane(2, 3);
-            if (wb instanceof HSSFWorkbook) {
-                assertEquals(2, sheet.getTopRow());
-                assertEquals(3, sheet.getLeftCol());
+            assertEquals(2, sheet.getTopRow());
+            assertEquals(3, sheet.getLeftCol());
+
+            try (Workbook wb2 = _testDataProvider.writeOutAndReadBack(wb)) {
+                Sheet sheet2 = wb2.getSheetAt(0);
+                assertEquals(2, sheet2.getTopRow());
+                assertEquals(3, sheet2.getLeftCol());
             }
         }
     }
