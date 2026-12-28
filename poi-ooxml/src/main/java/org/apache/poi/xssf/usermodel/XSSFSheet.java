@@ -3690,19 +3690,32 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
     }
 
     /**
-     * Location of the top left visible cell Location of the top left visible cell in the bottom right
-     * pane (when in Left-to-Right mode).
+     * Sets the cell that is shown at the top left of the sheet when the file is opened.
+     * <p>
+     * If the sheet has a freeze pane or a split pane, the cell is shown at the top left of
+     * the bottom right pane (when in Left-to-Right mode): the part of the sheet that scrolls.
+     * {@link #getTopRow()} and {@link #getLeftCol()} do not change in that case, see
+     * {@link #getPaneInformation()}.
+     * </p>
      *
      * @param topRow the top row to show in desktop window pane
      * @param leftCol the left column to show in desktop window pane
      */
     @Override
     public void showInPane(int topRow, int leftCol) {
-        final CellReference cellReference = new CellReference(topRow, leftCol);
-        final String cellRef = cellReference.formatAsString();
-        final CTPane pane = getPane(true);
-        assert(pane != null);
-        pane.setTopLeftCell(cellRef);
+        final String cellRef = new CellReference(topRow, leftCol).formatAsString();
+        final CTSheetView view = getDefaultSheetView(true);
+        assert(view != null);
+        if (view.isSetPane()) {
+            final CTPane pane = view.getPane();
+            if (pane.getXSplit() > 0 || pane.getYSplit() > 0) {
+                pane.setTopLeftCell(cellRef);
+                return;
+            }
+            // a pane that splits nothing, as this method used to add: it shows nothing
+            view.unsetPane();
+        }
+        view.setTopLeftCell(cellRef);
     }
 
     @Override
