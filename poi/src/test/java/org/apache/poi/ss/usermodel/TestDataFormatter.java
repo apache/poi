@@ -1519,6 +1519,61 @@ class TestDataFormatter {
         assertEquals("2025-08-04", formatter.formatRawCellContents(45873 + 86399.7 / 86400, -1, "yyyy-mm-dd"));
     }
 
+    /** Rounding the fraction of a second carries into the seconds, minutes and hours. Expected texts are from Excel. */
+    @Test
+    void testFractionOfSecondCarries() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        double time = 0.3709953503703704; // 8:54:13.998
+        assertEquals("54:14.0", formatter.formatRawCellContents(time, -1, "mm:ss.0"));
+        assertEquals("54:14.00", formatter.formatRawCellContents(time, -1, "mm:ss.00"));
+        assertEquals("54:13.998", formatter.formatRawCellContents(time, -1, "mm:ss.000"));
+        assertEquals("8:54:14.0", formatter.formatRawCellContents(time, -1, "h:mm:ss.0"));
+        assertEquals("534:14.0", formatter.formatRawCellContents(time, -1, "[mm]:ss.0"));
+        assertEquals("32054.00", formatter.formatRawCellContents(time, -1, "[ss].00"));
+
+        double almostMidnight = 0.9999999; // 23:59:59.991
+        assertEquals("0:00:00.0", formatter.formatRawCellContents(almostMidnight, -1, "h:mm:ss.0"));
+        assertEquals("1440:00.0", formatter.formatRawCellContents(almostMidnight, -1, "[mm]:ss.0"));
+        assertEquals("59:59.99", formatter.formatRawCellContents(almostMidnight, -1, "mm:ss.00"));
+        assertEquals("86399.99", formatter.formatRawCellContents(almostMidnight, -1, "[ss].00"));
+        assertEquals("1900-01-01 00:00:00.0",
+                formatter.formatRawCellContents(almostMidnight, -1, "yyyy-mm-dd hh:mm:ss.0"));
+
+        assertEquals("1904-01-01 8:54:14.0",
+                formatter.formatRawCellContents(time, -1, "yyyy-mm-dd h:mm:ss.0", true));
+
+        // the value is rounded once, not to milliseconds first: this is 0.94999997 seconds
+        assertEquals("00:00.9", formatter.formatRawCellContents(0.00001099537, -1, "mm:ss.0"));
+        assertEquals("00:00.95", formatter.formatRawCellContents(0.00001099537, -1, "mm:ss.00"));
+        assertEquals("1:43:06", formatter.formatRawCellContents(6186.4996 / 86400, -1, "h:mm:ss"));
+        assertEquals("1:43:06", formatter.formatRawCellContents(6186.4996 / 86400, -1, "[h]:mm:ss"));
+    }
+
+    /**
+     * A quoted text that looks like an elapsed time, in a format that shows no time.
+     * The quoted part is not checked: it is still replaced by the elapsed time, other than in Excel.
+     */
+    @Test
+    void testQuotedElapsedTime() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        assertTrue(formatter.formatRawCellContents(44000.7, -1, "yyyy-mm-dd \"[mm]\"").startsWith("2020-06-18 "));
+        assertTrue(formatter.formatRawCellContents(44000.7, -1, "yyyy-mm-dd \"[H]\"").startsWith("2020-06-18 "));
+        assertTrue(formatter.formatRawCellContents(44000.7, -1, "yyyy-mm-dd \"[s]\"").startsWith("2020-06-18 "));
+    }
+
+    /** Elapsed times of many days are exact. Expected texts are from Excel. */
+    @Test
+    void testLongElapsedTime() {
+        DataFormatter formatter = new DataFormatter(Locale.US);
+        assertEquals("7201425:36", formatter.formatRawCellContents(5000.99, -1, "[mm]:ss"));
+        assertEquals("1056002:57:47", formatter.formatRawCellContents(44000.123456, -1, "[h]:mm:ss"));
+        assertEquals("63360177:47", formatter.formatRawCellContents(44000.123456, -1, "[mm]:ss"));
+        assertEquals("63360177:46.6", formatter.formatRawCellContents(44000.123456, -1, "[mm]:ss.0"));
+        assertEquals("3801610667", formatter.formatRawCellContents(44000.123456, -1, "[ss]"));
+        assertEquals("3801610666.60", formatter.formatRawCellContents(44000.123456, -1, "[ss].00"));
+        assertEquals("3913289280", formatter.formatRawCellContents(45292.7, -1, "[ss]"));
+    }
+
     @Test
     void testWithEinFormat() {
         DataFormatter formatter = new DataFormatter();

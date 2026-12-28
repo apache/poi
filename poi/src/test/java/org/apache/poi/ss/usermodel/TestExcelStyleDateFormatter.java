@@ -152,4 +152,23 @@ class TestExcelStyleDateFormatter {
                 DATE_FORMAT.parse("2016-03-26"));
         assertEquals("2016|M|", dateStr);
     }
+
+    /** A date can be formatted without {@link ExcelStyleDateFormatter#setDateToBeFormatted(double)} */
+    @Test
+    void testFractionOfSecondWithoutRawValue() {
+        ExcelStyleDateFormatter oneDigit = new ExcelStyleDateFormatter("mm:ss.0", Locale.ROOT);
+        oneDigit.setTimeZone(LocaleUtil.TIMEZONE_UTC);
+        assertEquals("00:01.5", oneDigit.format(new Date(1_500)));
+        assertEquals("01:00.0", oneDigit.format(new Date(59_960)));
+        assertEquals("59:59.9", oneDigit.format(new Date(-100)));
+
+        ExcelStyleDateFormatter twoDigits = new ExcelStyleDateFormatter("mm:ss.00", Locale.ROOT);
+        twoDigits.setTimeZone(LocaleUtil.TIMEZONE_UTC);
+        assertEquals("00:59.96", twoDigits.format(new Date(59_960)));
+        assertEquals("01:00.00", twoDigits.format(new Date(59_996)));
+
+        // a raw value that belongs to another date does not matter
+        oneDigit.setDateToBeFormatted(0.3709953503703704);
+        assertEquals("00:01.5", oneDigit.format(new Date(1_500)));
+    }
 }
