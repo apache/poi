@@ -1867,20 +1867,24 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
     }
 
     /**
-     * this methods parse the paragraph and search for the string searched.
-     * If it finds the string, it will return true and the position of the String
-     * will be saved in the parameter startPos.
+     * Searches for the first occurrence of the given text at or after {@code startPos}.
+     *
+     * @return the inclusive start and end positions, or {@code null} if the search
+     *         string is empty or not found
      */
     public TextSegment searchText(String searched, PositionInParagraph startPos) {
-        int startRun = startPos.getRun(),
-            startText = startPos.getText(),
-            startChar = startPos.getChar();
-        int beginRunPos = 0, candCharPos = 0, beginTextPos = 0, beginCharPos = 0;
-        boolean newList = false;
+        if (searched.isEmpty()) {
+            return null;
+        }
+        int startRun = startPos.getRun();
+        int startText = startPos.getText();
+        record TextStart(int run, int text, int firstChar, int offset) {}
+        List<TextStart> starts = new ArrayList<>();
+        StringBuilder buffer = new StringBuilder();
 
         CTR[] rArray = paragraph.getRArray();
         for (int runPos = startRun; runPos < rArray.length; runPos++) {
-            int textPos = 0, charPos;
+            int textPos = 0;
             CTR ctRun = rArray[runPos];
 
             try (XmlCursor c = ctRun.newCursor()) {
@@ -1888,46 +1892,38 @@ public class XWPFParagraph implements IBodyElement, IRunBody, ISDTContents, Para
                 while (c.toNextSelection()) {
                     XmlObject o = c.getObject();
                     if (o instanceof CTText ctText) {
-                        if (textPos >= startText) {
-                            String candidate = ctText.getStringValue();
-                            if (runPos == startRun) {
-                                charPos = startChar;
-                            } else {
-                                charPos = 0;
-                            }
-
-                            for (; charPos < candidate.length(); charPos++) {
-                                if ((candidate.charAt(charPos) == searched.charAt(0)) && (candCharPos == 0)) {
-                                    beginTextPos = textPos;
-                                    beginCharPos = charPos;
-                                    beginRunPos = runPos;
-                                    newList = true;
-                                }
-                                if (candidate.charAt(charPos) == searched.charAt(candCharPos)) {
-                                    if (candCharPos + 1 < searched.length()) {
-                                        candCharPos++;
-                                    } else if (newList) {
-                                        TextSegment segment = new TextSegment();
-                                        segment.setBeginRun(beginRunPos);
-                                        segment.setBeginText(beginTextPos);
-                                        segment.setBeginChar(beginCharPos);
-                                        segment.setEndRun(runPos);
-                                        segment.setEndText(textPos);
-                                        segment.setEndChar(charPos);
-                                        return segment;
-                                    }
-                                } else {
-                                    candCharPos = 0;
-                                }
-                            }
+                        int currentText = textPos++;
+                        if (runPos == startRun && currentText < startText) {
+                            continue;
                         }
-                        textPos++;
+                        int firstChar = runPos == startRun && currentText == startText ? startPos.getChar() : 0;
+                        String candidate = ctText.getStringValue();
+                        if (firstChar >= candidate.length()) {
+                            continue;
+                        }
+
+                        int offset = buffer.length();
+                        starts.add(new TextStart(runPos, currentText, firstChar, offset));
+                        buffer.append(candidate, firstChar, candidate.length());
+                        // Only matches ending in the newly appended text are still possible.
+                        int match = buffer.indexOf(searched, Math.max(0, offset - searched.length() + 1));
+                        if (match >= 0) {
+                            int i = starts.size() - 1;
+                            while (starts.get(i).offset() > match) {
+                                i--;
+                            }
+                            TextStart begin = starts.get(i);
+                            int beginChar = begin.firstChar() + (match - begin.offset());
+                            int endChar = firstChar + (match + searched.length() - 1 - offset);
+                            return new TextSegment(begin.run(), runPos, begin.text(), currentText, beginChar, endChar);
+                        }
                     } else if (o instanceof CTProofErr) {
                         c.removeXml();
                     } else if (o instanceof CTRPr) {
                         //do nothing
                     } else {
-                        candCharPos = 0;
+                        buffer.setLength(0);
+                        starts.clear();
                     }
                 }
             }

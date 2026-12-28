@@ -31,6 +31,8 @@ import java.util.List;
 import org.apache.poi.util.StringUtil;
 import org.apache.poi.xwpf.XWPFTestDataSamples;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.openxmlformats.schemas.drawingml.x2006.picture.CTPicture;
 import org.openxmlformats.schemas.drawingml.x2006.picture.PicDocument;
 import org.openxmlformats.schemas.drawingml.x2006.picture.impl.PicDocumentImpl;
@@ -967,9 +969,89 @@ public final class TestXWPFParagraph {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"Price $$name, $name, 7", "{{id}}, {id}, 1", "aab, ab, 1", "aaab, aab, 1"})
+    void testSearchTextOverlappingPrefixes(String text, String search, int offset) throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFParagraph paragraph = doc.createParagraph();
+            paragraph.createRun().setText(text);
+            checkSearchText(paragraph, search, 0, 0, 0, 0, offset, offset + search.length() - 1);
+        }
+    }
+
+    @Test
+    void testSearchTextOverlappingPrefixAcrossRuns() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFParagraph paragraph = doc.createParagraph();
+            paragraph.createRun().setText("$$na");
+            paragraph.createRun().setText("me");
+            checkSearchText(paragraph, "$name", 0, 1, 0, 0, 1, 1);
+        }
+    }
+
+    @Test
+    void testSearchTextFromNextTextOrRun() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFParagraph paragraph = doc.createParagraph();
+            XWPFRun run = paragraph.createRun();
+            run.setText("Dear {id}");
+            run.addBreak();
+            run.setText("{id}");
+            paragraph.createRun().setText("{id}");
+
+            PositionInParagraph start = new PositionInParagraph();
+            for (int i = 0; i < 3; i++) {
+                TextSegment match = paragraph.searchText("{id}", start);
+                assertNotNull(match);
+                assertEquals(i == 2 ? 1 : 0, match.getBeginRun());
+                assertEquals(i == 1 ? 1 : 0, match.getBeginText());
+                assertEquals(i == 0 ? 5 : 0, match.getBeginChar());
+                start = new PositionInParagraph(match.getEndRun(), match.getEndText(), match.getEndChar() + 1);
+            }
+            assertNull(paragraph.searchText("{id}", start));
+        }
+    }
+
+    @Test
+    void testSearchTextFromSecondTextToNextRun() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFParagraph paragraph = doc.createParagraph();
+            XWPFRun run = paragraph.createRun();
+            run.setText("a");
+            run.setText("bc");
+            paragraph.createRun().setText("de");
+            TextSegment match = paragraph.searchText("cd", new PositionInParagraph(0, 1, 1));
+            assertNotNull(match);
+            assertEquals(1, match.getBeginText());
+            assertEquals(1, match.getBeginChar());
+            assertEquals(1, match.getEndRun());
+            assertEquals(0, match.getEndText());
+            assertEquals(0, match.getEndChar());
+        }
+    }
+
+    @Test
+    void testSearchTextBoundaries() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFParagraph paragraph = doc.createParagraph();
+            XWPFRun run = paragraph.createRun();
+            run.setText("a");
+            run.setText("b");
+            run.addBreak();
+            run.setText("c");
+            run.addTab();
+            run.setText("d");
+            checkSearchText(paragraph, "ab", 0, 0, 0, 1, 0, 0);
+            assertNull(paragraph.searchText("bc", new PositionInParagraph()));
+            assertNull(paragraph.searchText("cd", new PositionInParagraph()));
+            assertNull(paragraph.searchText("", new PositionInParagraph()));
+        }
+    }
+
     private static void checkSearchText(XWPFParagraph paragraph, String search, int beginRun, int endRun, int beginText, int endText,
             int beginChar, int endChar) {
         TextSegment result = paragraph.searchText(search, new PositionInParagraph());
+        assertNotNull(result, search);
         assertEquals(beginRun, result.getBeginRun(), "beginRun");
         assertEquals(endRun, result.getEndRun(), "endRun");
         assertEquals(beginText, result.getBeginText(), "beginText");
