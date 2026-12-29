@@ -45,8 +45,9 @@ public final class FormulaEvaluationLimits {
 
     /**
      * Far more characters than it takes to write any number that fits a {@code double}.
+     * The same as the default of XMLBeans for the numbers that it reads.
      */
-    public static final int DEFAULT_MAX_NUMBER_TEXT_LENGTH = 1000;
+    public static final int DEFAULT_MAX_NUMBER_TEXT_LENGTH = 1024;
 
     private static volatile int maxTextLength = DEFAULT_MAX_TEXT_LENGTH;
     private static volatile int maxNumberTextLength = DEFAULT_MAX_NUMBER_TEXT_LENGTH;

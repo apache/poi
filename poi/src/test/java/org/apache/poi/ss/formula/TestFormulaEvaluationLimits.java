@@ -60,7 +60,7 @@ class TestFormulaEvaluationLimits {
     void testDefaults() {
         assertEquals(SpreadsheetVersion.EXCEL2007.getMaxTextLength(), FormulaEvaluationLimits.DEFAULT_MAX_TEXT_LENGTH);
         assertEquals(32767, FormulaEvaluationLimits.getMaxTextLength());
-        assertEquals(1000, FormulaEvaluationLimits.getMaxNumberTextLength());
+        assertEquals(1024, FormulaEvaluationLimits.getMaxNumberTextLength());
     }
 
     @Test
