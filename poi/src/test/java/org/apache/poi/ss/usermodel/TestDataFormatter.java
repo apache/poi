@@ -1567,6 +1567,7 @@ class TestDataFormatter {
         DataFormatter formatter = new DataFormatter(Locale.US);
         assertEquals("7201425:36", formatter.formatRawCellContents(5000.99, -1, "[mm]:ss"));
         assertEquals("1056002:57:47", formatter.formatRawCellContents(44000.123456, -1, "[h]:mm:ss"));
+        assertEquals("1056002:57:47", formatter.formatRawCellContents(44000.123456, -1, "[h]:mm:ss;@"));
         assertEquals("63360177:47", formatter.formatRawCellContents(44000.123456, -1, "[mm]:ss"));
         assertEquals("63360177:46.6", formatter.formatRawCellContents(44000.123456, -1, "[mm]:ss.0"));
         assertEquals("3801610667", formatter.formatRawCellContents(44000.123456, -1, "[ss]"));
