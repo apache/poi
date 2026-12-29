@@ -19,6 +19,7 @@ package org.apache.poi.ss.formula.functions;
 
 import java.util.function.Supplier;
 
+import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -391,6 +392,9 @@ public final class DStarRunner implements Function3Arg {
 
         // Construct double from condition.
         double conditionValue;
+        if (!FormulaEvaluationLimits.isNumberTextLengthAllowed(condition)) {
+            throw new EvaluationException(ErrorEval.VALUE_INVALID);
+        }
         try {
             conditionValue = Integer.parseInt(condition);
         } catch (NumberFormatException e) { // It's not an int.
@@ -436,6 +440,9 @@ public final class DStarRunner implements Function3Arg {
         }
         else if(value instanceof StringValueEval sve) {
             String stringValue = sve.getStringValue();
+            if (!FormulaEvaluationLimits.isNumberTextLengthAllowed(stringValue)) {
+                return null;
+            }
             try {
                 return Double.parseDouble(stringValue);
             } catch (NumberFormatException e2) {
@@ -472,6 +479,9 @@ public final class DStarRunner implements Function3Arg {
      */
     private static boolean isNumber(String value) {
         boolean itsANumber;
+        if (!FormulaEvaluationLimits.isNumberTextLengthAllowed(value)) {
+            return false;
+        }
         try {
             Integer.parseInt(value);
             itsANumber = true;

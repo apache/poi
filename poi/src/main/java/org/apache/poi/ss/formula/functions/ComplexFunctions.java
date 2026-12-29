@@ -26,6 +26,7 @@ import java.util.function.ToDoubleFunction;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
+import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -77,6 +78,7 @@ public final class ComplexFunctions {
         }
 
         private static ComplexNumber parse(String text) throws EvaluationException {
+            check(FormulaEvaluationLimits.isNumberTextLengthAllowed(text));
             int length = text.length();
             char suffix = length == 0 ? 0 : text.charAt(length - 1);
             if (suffix != 'i' && suffix != 'j') {

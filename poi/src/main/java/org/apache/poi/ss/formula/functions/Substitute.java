@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.StringEval;
@@ -62,7 +63,8 @@ public final class Substitute extends Var3or4ArgFunction {
         return new StringEval(result);
     }
 
-    private static String replaceAllOccurrences(String oldStr, String searchStr, String newStr) {
+    private static String replaceAllOccurrences(String oldStr, String searchStr, String newStr)
+            throws EvaluationException {
         // avoid endless loop when searching for nothing
         if (searchStr.length() < 1) {
             return oldStr;
@@ -74,17 +76,19 @@ public final class Substitute extends Var3or4ArgFunction {
             int nextMatch = oldStr.indexOf(searchStr, startIndex);
             if (nextMatch < 0) {
                 // store everything from end of last match to end of string
-                sb.append(oldStr.substring(startIndex));
+                FormulaEvaluationLimits.append(sb, oldStr.substring(startIndex));
                 return sb.toString();
             }
             // store everything from end of last match to start of this match
             sb.append(oldStr, startIndex, nextMatch);
-            sb.append(newStr);
+            // checked while the text is built: every match can be replaced by much longer text
+            FormulaEvaluationLimits.append(sb, newStr);
             startIndex = nextMatch + searchStr.length();
         }
     }
 
-    private static String replaceOneOccurrence(String oldStr, String searchStr, String newStr, int instanceNumber) {
+    private static String replaceOneOccurrence(String oldStr, String searchStr, String newStr, int instanceNumber)
+            throws EvaluationException {
         // avoid endless loop when searching for nothing
         if (searchStr.length() < 1) {
             return oldStr;
@@ -99,6 +103,7 @@ public final class Substitute extends Var3or4ArgFunction {
             }
             count++;
             if (count == instanceNumber) {
+                FormulaEvaluationLimits.checkTextLength(oldStr.length() - searchStr.length() + (long) newStr.length());
                 return oldStr.substring(0, nextMatch) +
                         newStr +
                         oldStr.substring(nextMatch + searchStr.length());

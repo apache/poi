@@ -1837,6 +1837,14 @@ public final class FormulaParser {
             throw expected("Integer");
         }
 
+        // as it is written, with the '.' and the 'E'
+        long length = (number1 == null ? 0L : number1.length()) + (number2 == null ? 0L : 1L + number2.length())
+                + (exponent == null ? 0L : 1L + exponent.length());
+        if (length > FormulaEvaluationLimits.getMaxNumberTextLength()) {
+            throw new FormulaParseException("Number literal has more than "
+                    + FormulaEvaluationLimits.getMaxNumberTextLength() + " characters. "
+                    + "You can increase the limit via FormulaEvaluationLimits.setMaxNumberTextLength()");
+        }
         Ptg ptg = getNumberPtgFromString(number1, number2, exponent);
         if (ptg instanceof NumberPtg np && Double.isInfinite(np.getValue())) {
             // Excel refuses to enter a formula whose literal is beyond the double range, e.g. 1E400

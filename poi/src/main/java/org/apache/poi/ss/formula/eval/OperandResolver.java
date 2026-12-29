@@ -18,6 +18,7 @@
 package org.apache.poi.ss.formula.eval;
 
 import org.apache.poi.ss.formula.CacheAreaEval;
+import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.functions.ExcelDates;
 import org.apache.poi.ss.formula.EvaluationCell;
 import org.apache.poi.ss.formula.LazyRefEval;
@@ -333,6 +334,7 @@ public final class OperandResolver {
      *  "1E4" -&gt; 1000<br>
      *  "-123" -&gt; -123.0<br>
      *  "1E400" -&gt; {@code null} (beyond the range of a double; Excel has no infinite numbers)<br>
+     *  text longer than {@link FormulaEvaluationLimits#getMaxNumberTextLength()} -&gt; {@code null}<br>
      *  These not supported yet:<br>
      *  " $ 1,000.00 " -&gt; 1000.0<br>
      *  "$1.25E4" -&gt; 12500.0<br>
@@ -343,7 +345,7 @@ public final class OperandResolver {
      */
     public static Double parseDouble(String pText) {
 
-        if (fpPattern.matcher(pText).matches()) {
+        if (FormulaEvaluationLimits.isNumberTextLengthAllowed(pText) && fpPattern.matcher(pText).matches()) {
             try {
                 double d = Double.parseDouble(pText);
                 // Excel has no infinite numbers: text like "1E400" is not a number to it

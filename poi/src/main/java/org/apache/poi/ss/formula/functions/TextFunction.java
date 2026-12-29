@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 
 import org.apache.poi.ss.formula.EvaluationWorkbook;
+import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
@@ -308,11 +309,11 @@ public abstract class TextFunction implements Function {
                     for (int rn=0; rn<area.getHeight(); rn++) {
                         for (int cn=0; cn<area.getWidth(); cn++) {
                             ValueEval ve = area.getRelativeValue(rn, cn);
-                            sb.append(evaluateStringArg(ve, ec.getRowIndex(), ec.getColumnIndex()));
+                            FormulaEvaluationLimits.append(sb, evaluateStringArg(ve, ec.getRowIndex(), ec.getColumnIndex()));
                         }
                     }
                 } else {
-                    sb.append(evaluateStringArg(arg, ec.getRowIndex(), ec.getColumnIndex()));
+                    FormulaEvaluationLimits.append(sb, evaluateStringArg(arg, ec.getRowIndex(), ec.getColumnIndex()));
                 }
             } catch (EvaluationException e) {
                 return e.getErrorEval();
@@ -325,7 +326,7 @@ public abstract class TextFunction implements Function {
         StringBuilder sb = new StringBuilder();
         for (ValueEval arg : args) {
             try {
-                sb.append(evaluateStringArg(arg, srcRowIndex, srcColumnIndex));
+                FormulaEvaluationLimits.append(sb, evaluateStringArg(arg, srcRowIndex, srcColumnIndex));
             } catch (EvaluationException e) {
                 return e.getErrorEval();
             }

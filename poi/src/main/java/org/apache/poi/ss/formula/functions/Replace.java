@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.StringEval;
@@ -60,6 +61,10 @@ public final class Replace extends Fixed4ArgFunction {
         // remove any characters that should be replaced
         if (startNum <= oldStr.length() && numChars != 0) {
             strBuff.delete(startNum - 1, (int) Math.min(startNum - 1L + numChars, oldStr.length()));
+        }
+        // checked before the text is built
+        if (strBuff.length() + (long) newStr.length() > FormulaEvaluationLimits.getMaxTextLength()) {
+            return ErrorEval.VALUE_INVALID;
         }
         // now insert (or append) newStr
         if (startNum > strBuff.length()) {
