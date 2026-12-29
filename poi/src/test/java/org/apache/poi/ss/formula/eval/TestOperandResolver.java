@@ -151,7 +151,9 @@ final class TestOperandResolver {
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
             assertNull(OperandResolver.parseDouble(digits + "x"));
             assertNull(OperandResolver.parseDouble(digits + "." + digits + "e"));
-            assertEquals(1.25, OperandResolver.parseDouble(" 1.25" + "0".repeat(20000) + " "), 0);
+            assertEquals(1.25, OperandResolver.parseDouble(" 1.25" + "0".repeat(900) + " "), 0);
+            // longer than FormulaEvaluationLimits.getMaxNumberTextLength(): not read as a number
+            assertNull(OperandResolver.parseDouble(" 1.25" + "0".repeat(20000) + " "));
         });
     }
 

@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.OperandResolver;
@@ -40,8 +41,6 @@ import org.apache.poi.ss.formula.eval.ValueEval;
  */
 public class Rept extends Fixed2ArgFunction  {
 
-    private static final int MAX_RESULT_LENGTH = 32767;
-
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval text, ValueEval number_times) {
 
@@ -60,9 +59,9 @@ public class Rept extends Fixed2ArgFunction  {
             return e.getErrorEval();
         }
 
-        // the count is truncated; a negative count, or a result longer than 32,767 characters, is #VALUE!
+        // the count is truncated; a negative count, or a result longer than a cell holds, is #VALUE!
         // (checked before the result is built, so that REPT("x",1E9) does not allocate it)
-        if (numberOfTime < 0 || strText1.length() * Math.floor(numberOfTime) > MAX_RESULT_LENGTH) {
+        if (numberOfTime < 0 || strText1.length() * Math.floor(numberOfTime) > FormulaEvaluationLimits.getMaxTextLength()) {
             return ErrorEval.VALUE_INVALID;
         }
         int numberOfTimeInt = (int) numberOfTime;

@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.atp;
 
+import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.*;
 import org.apache.poi.ss.formula.functions.FreeRefFunction;
@@ -90,29 +91,23 @@ final class TextJoinFunction implements FreeRefFunction {
                 }
             }
 
-            // Join the list of values with the specified delimiter and return
-            if (delimiterArgs.isEmpty()) {
-                return new StringEval(String.join("", textValues));
-            } else if (delimiterArgs.size() == 1) {
-                String delimiter = laxValueToString(delimiterArgs.get(0));
-                return new StringEval(String.join(delimiter, textValues));
-            } else {
-                //https://support.microsoft.com/en-us/office/textjoin-function-357b449a-ec91-49d0-80c3-0e8fc845691c
-                //see example 3 to see why this is needed
-                List<String> delimiters = new ArrayList<>();
-                for (ValueEval delimiterArg: delimiterArgs) {
-                    delimiters.add(laxValueToString(delimiterArg));
-                }
-                StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < textValues.size(); i++) {
-                    if (i > 0) {
-                        int delimiterIndex = (i - 1) % delimiters.size();
-                        sb.append(delimiters.get(delimiterIndex));
-                    }
-                    sb.append(textValues.get(i));
-                }
-                return new StringEval(sb.toString());
+            // Join the list of values with the specified delimiters and return
+            //https://support.microsoft.com/en-us/office/textjoin-function-357b449a-ec91-49d0-80c3-0e8fc845691c
+            //see example 3 to see why there can be several delimiters, which are used in turn
+            List<String> delimiters = new ArrayList<>();
+            for (ValueEval delimiterArg: delimiterArgs) {
+                delimiters.add(laxValueToString(delimiterArg));
             }
+            // the length is checked while the text is built: the text values can be those of whole ranges
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < textValues.size(); i++) {
+                if (i > 0 && !delimiters.isEmpty()) {
+                    int delimiterIndex = (i - 1) % delimiters.size();
+                    FormulaEvaluationLimits.append(sb, delimiters.get(delimiterIndex));
+                }
+                FormulaEvaluationLimits.append(sb, textValues.get(i));
+            }
+            return new StringEval(sb.toString());
         } catch (EvaluationException e){
             return e.getErrorEval();
         }

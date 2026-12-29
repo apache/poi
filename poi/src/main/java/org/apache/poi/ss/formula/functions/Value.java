@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
@@ -89,6 +90,9 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
      * @return the value of text such as "(5)", which is -5, or "1 1/2"; <code>null</code> if it is something else
      */
     private static Double parseBracketsOrFraction(String text) {
+        if (!FormulaEvaluationLimits.isNumberTextLengthAllowed(text)) {
+            return null;
+        }
         Matcher brackets = BRACKETS.matcher(text);
         if (brackets.matches()) {
             Double number = convertTextToNumber(brackets.group(1));
@@ -109,9 +113,13 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
     /**
      * TODO see if the same functionality is needed in {@link OperandResolver#parseDouble(String)}
      *
-     * @return <code>null</code> if there is any problem converting the text
+     * @return <code>null</code> if there is any problem converting the text, or if it is longer than
+     *  {@link FormulaEvaluationLimits#getMaxNumberTextLength()}
      */
     public static Double convertTextToNumber(String strText) {
+        if (!FormulaEvaluationLimits.isNumberTextLengthAllowed(strText)) {
+            return null;
+        }
         boolean foundCurrency = false;
         boolean foundUnaryPlus = false;
         boolean foundUnaryMinus = false;

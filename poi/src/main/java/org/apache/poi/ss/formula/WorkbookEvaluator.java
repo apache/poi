@@ -582,6 +582,11 @@ public final class WorkbookEvaluator {
 
 //                logDebug("invoke " + operation + " (nAgs=" + numops + ")");
                 opResult = OperationEvaluatorFactory.evaluate(optg, ops, ec);
+                if (opResult instanceof StringEval text
+                        && text.getStringValue().length() > FormulaEvaluationLimits.getMaxTextLength()) {
+                    // whichever the operator or function: no text longer than the limit is passed on
+                    opResult = ErrorEval.VALUE_INVALID;
+                }
 
                 ec.setArrayMode(false);
 

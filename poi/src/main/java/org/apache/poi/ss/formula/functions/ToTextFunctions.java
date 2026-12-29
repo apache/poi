@@ -17,6 +17,7 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -50,7 +51,7 @@ public final class ToTextFunctions {
             }
             boolean strict = format == 1;
             if (!isArray) {
-                return new StringEval(toText(value(args[0], ec), strict));
+                return FormulaEvaluationLimits.textResult(toText(value(args[0], ec), strict));
             }
             StringBuilder sb = new StringBuilder();
             if (args[0] instanceof TwoDEval area) {
@@ -59,13 +60,13 @@ public final class ToTextFunctions {
                         if (r > 0 || c > 0) {
                             sb.append(strict ? c == 0 ? ";" : "," : ", ");
                         }
-                        sb.append(toText(area.getValue(r, c), strict));
+                        FormulaEvaluationLimits.append(sb, toText(area.getValue(r, c), strict));
                     }
                 }
             } else {
                 sb.append(toText(value(args[0], ec), strict));
             }
-            return new StringEval(strict ? "{" + sb + "}" : sb.toString());
+            return FormulaEvaluationLimits.textResult(strict ? "{" + sb + "}" : sb.toString());
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
