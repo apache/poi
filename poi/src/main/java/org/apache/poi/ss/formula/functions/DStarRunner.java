@@ -19,7 +19,6 @@ package org.apache.poi.ss.formula.functions;
 
 import java.util.function.Supplier;
 
-import org.apache.poi.ss.formula.FormulaEvaluationLimits;
 import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -31,7 +30,7 @@ import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.StringValueEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
-import org.apache.poi.ss.util.NumberComparer;
+import org.apache.poi.ss.formula.functions.CountUtils.I_MatchPredicate;
 import org.apache.poi.util.Internal;
 import org.apache.poi.util.LocaleUtil;
 import org.apache.poi.util.StringUtil;
@@ -169,15 +168,6 @@ public final class DStarRunner implements Function3Arg {
         return algorithm.getResult();
     }
 
-    private enum operator {
-        largerThan,
-        largerEqualThan,
-        smallerThan,
-        smallerEqualThan,
-        equal,
-        notEqual
-    }
-
     /**
      *
      *
@@ -295,163 +285,43 @@ public final class DStarRunner implements Function3Arg {
     }
 
     /**
-     * Test a value against a simple (< > <= >= = <> starts-with) condition string.
+     * Test a value against a simple (< > <= >= = <> starts-with) condition string, or a value. The conditions are
+     * those of COUNTIF, other than that text without an operator matches the values that start with it.
      *
      * @param value The value to check.
      * @param condition The condition to check for.
      * @return Whether the condition holds.
-     * @throws EvaluationException If comparison operator and operands don't match.
      */
-    private static boolean testNormalCondition(ValueEval value, ValueEval condition)
-            throws EvaluationException {
-        if(condition instanceof StringEval se) {
-            String conditionString = se.getStringValue();
-
-            if(conditionString.startsWith("<")) { // It's a </<=/<> condition.
-                String number = conditionString.substring(1);
-                if(number.startsWith("=")) {
-                    number = number.substring(1);
-                    return testNumericCondition(value, operator.smallerEqualThan, number);
-                } else if (number.startsWith(">")) {
-                    number = number.substring(1);
-                    boolean itsANumber = isNumber(number);
-                    if (itsANumber) {
-                        return testNumericCondition(value, operator.notEqual, number);
-                    } else {
-                        return testStringCondition(value, operator.notEqual, number);
-                    }
-                } else {
-                    return testNumericCondition(value, operator.smallerThan, number);
-                }
-            } else if(conditionString.startsWith(">")) { // It's a >/>= condition.
-                String number = conditionString.substring(1);
-                if(number.startsWith("=")) {
-                    number = number.substring(1);
-                    return testNumericCondition(value, operator.largerEqualThan, number);
-                } else {
-                    return testNumericCondition(value, operator.largerThan, number);
-                }
-            } else if(conditionString.startsWith("=")) { // It's a = condition.
-                String stringOrNumber = conditionString.substring(1);
-
-                if(stringOrNumber.isEmpty()) {
-                    return value instanceof BlankEval;
-                }
-                // Distinguish between string and number.
-                boolean itsANumber = isNumber(stringOrNumber);
-                if(itsANumber) {
-                    return testNumericCondition(value, operator.equal, stringOrNumber);
-                } else { // It's a string.
-                    return testStringCondition(value, operator.equal, stringOrNumber);
-                }
-            } else { // It's a text starts-with condition.
-                if(conditionString.isEmpty()) {
+    private static boolean testNormalCondition(ValueEval value, ValueEval condition) {
+        if (condition instanceof StringEval se) {
+            switch (se.getStringValue()) {
+                case "":
                     return value instanceof StringEval;
-                } else {
-                    String valueString = value instanceof BlankEval ? "" : OperandResolver.coerceValueToString(value);
-                    final String lowerValue = valueString.toLowerCase(LocaleUtil.getUserLocale());
-                    final String lowerCondition = conditionString.toLowerCase(LocaleUtil.getUserLocale());
-                    final WildcardMatcher wildCardMatcher = WildcardMatcher.compile(lowerCondition);
-                    if (wildCardMatcher == null) {
-                        return lowerValue.startsWith(lowerCondition);
-                    } else {
-                        return wildCardMatcher.matches(lowerValue);
-                    }
-                }
+                case "=":
+                    return value instanceof BlankEval;
+                case "<", ">", "<=", ">=":
+                    return false;
+                default:
+                    break;
             }
-        } else if(condition instanceof NumericValueEval num) {
-            double conditionNumber = num.getNumberValue();
-            Double valueNumber = getNumberFromValueEval(value);
-            return valueNumber != null && conditionNumber == valueNumber;
-        } else if(condition instanceof ErrorEval conditionError) {
-            if(value instanceof ErrorEval valueError) {
-                return conditionError.getErrorCode() == valueError.getErrorCode();
-            } else {
-                return false;
-            }
-        } else {
+        }
+        I_MatchPredicate predicate = Countif.createCriteriaPredicate(condition, 0, 0);
+        if (condition instanceof StringEval se && predicate instanceof Countif.StringMatcher
+                && "<>=".indexOf(se.getStringValue().charAt(0)) < 0) {
+            return startsWith(value, se.getStringValue());
+        }
+        return predicate.matches(value);
+    }
+
+    private static boolean startsWith(ValueEval value, String condition) {
+        if (value instanceof ErrorEval) {
             return false;
         }
-    }
-
-    /**
-     * Test whether a value matches a numeric condition.
-     * @param valueEval Value to check.
-     * @param op Comparator to use.
-     * @param condition Value to check against.
-     * @return whether the condition holds.
-     * @throws EvaluationException If it's impossible to turn the condition into a number.
-     */
-    private static boolean testNumericCondition(
-            ValueEval valueEval, operator op, String condition)
-            throws EvaluationException {
-        // Construct double from ValueEval.
-        if(!(valueEval instanceof NumericValueEval num))
-            return false;
-        double value = num.getNumberValue();
-
-        // Construct double from condition.
-        double conditionValue;
-        if (!FormulaEvaluationLimits.isNumberTextLengthAllowed(condition)) {
-            throw new EvaluationException(ErrorEval.VALUE_INVALID);
-        }
-        try {
-            conditionValue = Integer.parseInt(condition);
-        } catch (NumberFormatException e) { // It's not an int.
-            try {
-                conditionValue = Double.parseDouble(condition);
-            } catch (NumberFormatException e2) { // It's not a double.
-                throw new EvaluationException(ErrorEval.VALUE_INVALID);
-            }
-        }
-
-        int result = NumberComparer.compare(value, conditionValue);
-        return switch (op) {
-            case largerThan -> result > 0;
-            case largerEqualThan -> result >= 0;
-            case smallerThan -> result < 0;
-            case smallerEqualThan -> result <= 0;
-            case equal -> result == 0;
-            case notEqual -> result != 0;
-        };
-    }
-
-    /**
-     * Test whether a value matches a text condition.
-     * @param valueEval Value to check.
-     * @param op Comparator to use.
-     * @param condition Value to check against.
-     * @return whether the condition holds.
-     */
-    private static boolean testStringCondition(
-        ValueEval valueEval, operator op, String condition) {
-
-        String valueString = valueEval instanceof BlankEval ? "" : OperandResolver.coerceValueToString(valueEval);
-        return switch (op) {
-            case equal -> StringUtil.equalsIgnoreCase(valueString, condition);
-            case notEqual -> !StringUtil.equalsIgnoreCase(valueString, condition);
-            default -> false;
-        };
-    }
-
-    private static Double getNumberFromValueEval(ValueEval value) {
-        if(value instanceof NumericValueEval num) {
-            return num.getNumberValue();
-        }
-        else if(value instanceof StringValueEval sve) {
-            String stringValue = sve.getStringValue();
-            if (!FormulaEvaluationLimits.isNumberTextLengthAllowed(stringValue)) {
-                return null;
-            }
-            try {
-                return Double.parseDouble(stringValue);
-            } catch (NumberFormatException e2) {
-                return null;
-            }
-        }
-        else {
-            return null;
-        }
+        String valueString = value instanceof BlankEval ? "" : OperandResolver.coerceValueToString(value);
+        final String lowerValue = valueString.toLowerCase(LocaleUtil.getUserLocale());
+        final String lowerCondition = condition.toLowerCase(LocaleUtil.getUserLocale());
+        final WildcardMatcher wildCardMatcher = WildcardMatcher.compile(lowerCondition);
+        return wildCardMatcher == null ? lowerValue.startsWith(lowerCondition) : wildCardMatcher.matches(lowerValue);
     }
 
     /**
@@ -468,31 +338,5 @@ public final class DStarRunner implements Function3Arg {
         } catch (EvaluationException e) {
             return e.getErrorEval();
         }
-    }
-
-    /**
-     * Determines whether a given string represents a valid number.
-     *
-     * @param value The string to be checked if it represents a number.
-     * @return {@code true} if the string can be parsed as either an integer or
-     *         a double; {@code false} otherwise.
-     */
-    private static boolean isNumber(String value) {
-        boolean itsANumber;
-        if (!FormulaEvaluationLimits.isNumberTextLengthAllowed(value)) {
-            return false;
-        }
-        try {
-            Integer.parseInt(value);
-            itsANumber = true;
-        } catch (NumberFormatException e) { // It's not an int.
-            try {
-                Double.parseDouble(value);
-                itsANumber = true;
-            } catch (NumberFormatException e2) { // It's a string.
-                itsANumber = false;
-            }
-        }
-        return itsANumber;
     }
 }

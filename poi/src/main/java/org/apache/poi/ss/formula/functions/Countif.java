@@ -34,6 +34,7 @@ import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.formula.functions.CountUtils.I_MatchPredicate;
 import org.apache.poi.ss.usermodel.FormulaError;
+import org.apache.poi.ss.util.NumberComparer;
 import org.apache.poi.util.StringUtil;
 
 /**
@@ -199,12 +200,12 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
                         // for example '>5' does not match '6',
                         return false;
                 }
-                Double val = OperandResolver.parseDouble(se.getStringValue());
+                Double val = parseNumber(se.getStringValue());
                 if(val == null) {
                     // x is text that is not a number
                     return false;
                 }
-                return _value == val;
+                return NumberComparer.compare(val, _value) == 0;
             } else if(x instanceof NumberEval ne) {
                 testValue = ne.getNumberValue();
             } else if(x instanceof BlankEval) {
@@ -213,7 +214,8 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
                 // a boolean or error is not equal to any number
                 return getCode() == CmpOp.NE;
             }
-            return evaluate(Double.compare(testValue, _value));
+            // to 15 digits: 0.1+0.2 matches "=0.3" and does not match ">0.3"
+            return evaluate(NumberComparer.compare(testValue, _value));
         }
     }
     private static final class BooleanMatcher extends MatcherBase {
@@ -556,7 +558,7 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
             return new BooleanMatcher(booleanVal, operator);
         }
 
-        Double doubleVal = OperandResolver.parseDouble(value);
+        Double doubleVal = parseNumber(value);
         if(doubleVal != null) {
             return new NumberMatcher(doubleVal, operator);
         }
@@ -567,6 +569,13 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
 
         //else - just a plain string with no interpretation.
         return new StringMatcher(value, operator);
+    }
+    /**
+     * @return the number that the text is to a criterion, which may be a percentage; {@code null} if it is none
+     */
+    private static Double parseNumber(String text) {
+        Double number = OperandResolver.parseDouble(text);
+        return number == null && text.trim().endsWith("%") ? Value.convertTextToNumber(text) : number;
     }
     private static ErrorEval parseError(String value) {
         if (value.length() < 4 || value.charAt(0) != '#') {
