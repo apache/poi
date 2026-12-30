@@ -68,6 +68,7 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellReferenceType;
 import org.apache.poi.ss.usermodel.ConditionalFormatting;
 import org.apache.poi.ss.usermodel.ConditionalFormattingRule;
+import org.apache.poi.ss.usermodel.DataValidationHelper;
 import org.apache.poi.ss.usermodel.Name;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -75,6 +76,7 @@ import org.apache.poi.ss.usermodel.SheetConditionalFormatting;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.TempFile;
 import org.junit.jupiter.api.Disabled;
@@ -769,6 +771,76 @@ public final class TestHSSFWorkbook extends BaseTestWorkbook {
         assertEquals("'other sheet'!D1", cf.getRule(0).getFormula2());
 
         wb.close();
+    }
+
+    @Test
+    void setSheetOrderKeepsTheSheetsOfReferences() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet data = wb.createSheet("Data");
+            HSSFSheet totals = wb.createSheet("Totals");
+            for (int i = 0; i < 3; i++) {
+                data.createRow(i).createCell(0).setCellValue(i + 1);
+            }
+            HSSFName name = wb.createName();
+            name.setNameName("amounts");
+            name.setRefersToFormula("Data!$A$1:$A$3");
+            String[] formulas = {"SUM(Data!A1:A3)", "Data!A2", "SUM(amounts)"};
+            for (int i = 0; i < formulas.length; i++) {
+                totals.createRow(i).createCell(0).setCellFormula(formulas[i]);
+            }
+            DataValidationHelper helper = totals.getDataValidationHelper();
+            totals.addValidationData(helper.createValidation(
+                    helper.createFormulaListConstraint("Data!$A$1:$A$3"), new CellRangeAddressList(5, 5, 0, 0)));
+
+            // no formula refers to the new sheet
+            wb.createSheet("Cover");
+            wb.setSheetOrder("Cover", 0);
+            checkTotals(wb, formulas);
+            wb.setSheetOrder("Data", 2);
+            checkTotals(wb, formulas);
+            try (HSSFWorkbook wb2 = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                assertSheetOrder(wb2, "Cover", "Totals", "Data");
+                checkTotals(wb2, formulas);
+            }
+        }
+    }
+
+    private static void checkTotals(HSSFWorkbook wb, String[] formulas) {
+        double[] results = {6, 2, 6};
+        HSSFSheet totals = wb.getSheet("Totals");
+        HSSFFormulaEvaluator evaluator = wb.getCreationHelper().createFormulaEvaluator();
+        for (int i = 0; i < formulas.length; i++) {
+            HSSFCell cell = totals.getRow(i).getCell(0);
+            assertEquals(formulas[i], cell.getCellFormula());
+            assertEquals(results[i], evaluator.evaluate(cell).getNumberValue(), formulas[i]);
+        }
+        assertEquals("Data!$A$1:$A$3", wb.getName("amounts").getRefersToFormula());
+        assertEquals("Data!$A$1:$A$3",
+                totals.getDataValidations().get(0).getValidationConstraint().getFormula1());
+    }
+
+    /**
+     * The rules are the ones of Excel, see "Create a 3-D reference to the same cell range on multiple worksheets"
+     */
+    @ParameterizedTest
+    @CsvSource({
+        // a sheet moves out of the range, into it, or within it
+        "Three, 0, Two:Four", "One, 2, Two:Four", "Three, 2, Two:Four",
+        // the first or the last sheet of the range moves
+        "Two, 0, Two:Four", "Four, 4, Two:Four", "Two, 2, Two:Four",
+        // the first one moves behind the last one, or the other way round
+        "Two, 4, Three:Four", "Four, 0, Two:Three"
+    })
+    void setSheetOrderReferenceToSeveralSheets(String sheet, int position, String expected) throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            for (String name : new String[] {"One", "Two", "Three", "Four", "Five"}) {
+                wb.createSheet(name);
+            }
+            HSSFCell cell = wb.getSheet("Five").createRow(0).createCell(0);
+            cell.setCellFormula("SUM(Two:Four!B1)");
+            wb.setSheetOrder(sheet, position);
+            assertEquals("SUM(" + expected + "!B1)", cell.getCellFormula());
+        }
     }
 
     @Test

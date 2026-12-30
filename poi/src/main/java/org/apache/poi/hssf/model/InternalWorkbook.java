@@ -628,6 +628,11 @@ public final class InternalWorkbook {
         records.remove(pos0 + sheetNumber);
         records.add(pos0 + pos, removed);
         records.setBspos(initialBspos);
+
+        if (linkTable != null) {
+            // formulas and names refer to the sheets through the LinkTable
+            linkTable.moveSheet(sheetNumber, pos);
+        }
     }
 
     /**
