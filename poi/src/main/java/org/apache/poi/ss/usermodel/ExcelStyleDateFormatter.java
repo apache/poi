@@ -59,19 +59,12 @@ public class ExcelStyleDateFormatter extends SimpleDateFormat {
     private static final DecimalFormat format1digit;
     private static final DecimalFormat format2digits;
 
-    private static final DecimalFormat format3digit;
-    private static final DecimalFormat format4digits;
-
     static {
         DecimalFormatSymbols dfs = DecimalFormatSymbols.getInstance(Locale.ROOT);
         format1digit = new DecimalFormat("0", dfs);
         format2digits = new DecimalFormat("00", dfs);
-        format3digit = new DecimalFormat("0", dfs);
-        format4digits = new DecimalFormat("00", dfs);
         DataFormatter.setExcelStyleRoundingMode(format1digit, RoundingMode.DOWN);
         DataFormatter.setExcelStyleRoundingMode(format2digits, RoundingMode.DOWN);
-        DataFormatter.setExcelStyleRoundingMode(format3digit);
-        DataFormatter.setExcelStyleRoundingMode(format4digits);
     }
 
     {
@@ -82,9 +75,9 @@ public class ExcelStyleDateFormatter extends SimpleDateFormat {
 
     private double dateToBeFormatted;
 
-    /** the pattern {@link #roundToSeconds} was worked out for */
-    private String roundToSecondsPattern;
-    private boolean roundToSeconds;
+    /** the pattern {@link #unitsPerSecond} was worked out for */
+    private String unitsPerSecondPattern;
+    private int unitsPerSecond;
 
     // no-arg constructor is private because of undefined super call with locale
 
@@ -134,15 +127,16 @@ public class ExcelStyleDateFormatter extends SimpleDateFormat {
     @Override
     public StringBuffer format(Date date, StringBuffer paramStringBuffer,
                                FieldPosition paramFieldPosition) {
-        // Excel rounds to the nearest second when it shows a time but no fractions of a second,
-        // e.g. hh:mm:ss shows 00:04:37.638 as 00:04:38. It does so even when the seconds are not shown:
+        // Excel rounds to the smallest unit of time it shows, and carries into the larger ones:
+        // mm:ss.0 shows 00:59.96 as 01:00.0. This is the second if the format shows a time but no fractions
+        // of a second, e.g. hh:mm:ss shows 00:04:37.638 as 00:04:38. It is so even when the seconds are not shown:
         // h:mm shows 1:59:59.7 as 2:00, while hours and minutes are otherwise not rounded up (1:30:45 is 1:30)
-        double elapsed = dateToBeFormatted;
-        if (roundsToSeconds()) {
-            if (date != null) {
-                date = new Date(Math.round(date.getTime() / 1000.0) * 1000);
-            }
-            elapsed = Math.round(elapsed * SECONDS_PER_DAY) / (double) SECONDS_PER_DAY;
+        int shownUnits = unitsPerSecond();
+        // the elapsed time symbols are also replaced in quoted text, where they do not count as a time
+        int units = Math.max(shownUnits, 1);
+        long elapsed = Math.round(dateToBeFormatted * (SECONDS_PER_DAY * units));
+        if (shownUnits != 0 && date != null) {
+            date = roundDate(date, elapsed, units);
         }
 
         // Do the normal format
@@ -155,7 +149,7 @@ public class ExcelStyleDateFormatter extends SimpleDateFormat {
 
         if (s.indexOf(H_BRACKET_SYMBOL) != -1 ||
                 s.indexOf(HH_BRACKET_SYMBOL) != -1) {
-            float hours = (float) elapsed * 24;
+            long hours = elapsed / units / (60 * 60);
 
             s = s.replace(
                     String.valueOf(H_BRACKET_SYMBOL),
@@ -169,7 +163,7 @@ public class ExcelStyleDateFormatter extends SimpleDateFormat {
 
         if (s.indexOf(M_BRACKET_SYMBOL) != -1 ||
                 s.indexOf(MM_BRACKET_SYMBOL) != -1) {
-            float minutes = (float) elapsed * 24 * 60;
+            long minutes = elapsed / units / 60;
             s = s.replace(
                     String.valueOf(M_BRACKET_SYMBOL),
                     format1digit.format(minutes)
@@ -181,7 +175,7 @@ public class ExcelStyleDateFormatter extends SimpleDateFormat {
         }
         if (s.indexOf(S_BRACKET_SYMBOL) != -1 ||
                 s.indexOf(SS_BRACKET_SYMBOL) != -1) {
-            float seconds = (float) (elapsed * 24 * 60 * 60);
+            long seconds = elapsed / units;
             s = s.replace(
                     String.valueOf(S_BRACKET_SYMBOL),
                     format1digit.format(seconds)
@@ -194,15 +188,15 @@ public class ExcelStyleDateFormatter extends SimpleDateFormat {
 
         if (s.indexOf(L_BRACKET_SYMBOL) != -1 ||
                 s.indexOf(LL_BRACKET_SYMBOL) != -1) {
-            float millisTemp = (float) ((dateToBeFormatted - Math.floor(dateToBeFormatted)) * 24 * 60 * 60);
-            float millis = (millisTemp - (int) millisTemp);
+            // already rounded to what is shown
+            long millis = Math.floorMod(date.getTime(), 1000L);
             s = s.replace(
                     String.valueOf(L_BRACKET_SYMBOL),
-                    format3digit.format(millis * 10.0)
+                    format1digit.format(millis / 100)
             );
             s = s.replace(
                     String.valueOf(LL_BRACKET_SYMBOL),
-                    format4digits.format(millis * 100.0)
+                    format2digits.format(millis / 10)
             );
         }
 
@@ -210,30 +204,71 @@ public class ExcelStyleDateFormatter extends SimpleDateFormat {
     }
 
     /**
-     * Whether the pattern shows a time (hours, minutes or seconds, elapsed or not) but no fractions of a second
+     * Rounds the date to a whole number of units.
+     *
+     * @param date the date, which has been rounded to milliseconds
+     * @param elapsed the raw Excel value as a rounded number of units
+     * @param units the number of units per second
      */
-    private boolean roundsToSeconds() {
+    private Date roundDate(Date date, long elapsed, int units) {
+        long unitMillis = 1000L / units;
+        long millis = date.getTime();
+        long rawMillis = Math.round(dateToBeFormatted * DateUtil.DAY_MILLISECONDS);
+        // The raw value is only a hint, and may be missing or be left from another date. If it belongs to this date,
+        // the two differ by whole seconds: the epoch, 1904 windowing and the time zone.
+        if (Math.floorMod(millis - rawMillis, 1000L) == 0) {
+            // go by the raw value: with one digit 0.9496 seconds are 0.9, although the date has 950 milliseconds
+            millis += elapsed * unitMillis - rawMillis;
+        }
+        return new Date(Math.round(millis / (double) unitMillis) * unitMillis);
+    }
+
+    /**
+     * The smallest unit of time that the pattern shows, as the number of these units per second: 1, 10, 100 or 1000.
+     * It is 1 if the pattern shows a time (hours, minutes or seconds, elapsed or not) but no fractions of a second,
+     * and 0 if it does not show a time.
+     */
+    private int unitsPerSecond() {
         String pattern = toPattern();
-        if (!pattern.equals(roundToSecondsPattern)) {
-            boolean time = false;
-            boolean fractions = false;
+        if (!pattern.equals(unitsPerSecondPattern)) {
+            int units = 0;
             boolean quoted = false;
             for (int i = 0; i < pattern.length(); i++) {
                 char c = pattern.charAt(i);
                 if (c == '\'') {
                     quoted = !quoted;
                 } else if (!quoted) {
-                    time |= c == 'h' || c == 'H' || c == 'm' || c == 's'
-                            || c == H_BRACKET_SYMBOL || c == HH_BRACKET_SYMBOL
-                            || c == M_BRACKET_SYMBOL || c == MM_BRACKET_SYMBOL
-                            || c == S_BRACKET_SYMBOL || c == SS_BRACKET_SYMBOL;
-                    fractions |= c == 'S' || c == L_BRACKET_SYMBOL || c == LL_BRACKET_SYMBOL;
+                    units = Math.max(units, unitsFor(c));
                 }
             }
-            roundToSeconds = time && !fractions;
-            roundToSecondsPattern = pattern;
+            unitsPerSecond = units;
+            unitsPerSecondPattern = pattern;
         }
-        return roundToSeconds;
+        return unitsPerSecond;
+    }
+
+    private static int unitsFor(char patternLetter) {
+        switch (patternLetter) {
+            case 'h':
+            case 'H':
+            case 'm':
+            case 's':
+            case H_BRACKET_SYMBOL:
+            case HH_BRACKET_SYMBOL:
+            case M_BRACKET_SYMBOL:
+            case MM_BRACKET_SYMBOL:
+            case S_BRACKET_SYMBOL:
+            case SS_BRACKET_SYMBOL:
+                return 1;
+            case L_BRACKET_SYMBOL:
+                return 10;
+            case LL_BRACKET_SYMBOL:
+                return 100;
+            case 'S':
+                return 1000;
+            default:
+                return 0;
+        }
     }
 
     @Override

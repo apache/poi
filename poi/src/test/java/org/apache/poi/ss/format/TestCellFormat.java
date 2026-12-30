@@ -1451,6 +1451,23 @@ class TestCellFormat {
         assertEquals("2025-08-04", CellFormat.getInstance("yyyy-mm-dd;\"neg\";\"zero\"").apply(AUG_4_2025_22_21_15).text);
     }
 
+    /** Rounding the fraction of a second carries into the seconds, minutes and hours. Expected texts are from Excel. */
+    @Test
+    void testFractionOfSecondCarries() {
+        double time = 0.3709953503703704; // 8:54:13.998
+        assertEquals("54:14.0", CellFormat.getInstance(Locale.US, "mm:ss.0").apply(time).text);
+        assertEquals("54:14.00", CellFormat.getInstance(Locale.US, "mm:ss.00").apply(time).text);
+        assertEquals("54:13.998", CellFormat.getInstance(Locale.US, "mm:ss.000").apply(time).text);
+        assertEquals("0:00:00.0", CellFormat.getInstance(Locale.US, "h:mm:ss.0").apply(0.9999999).text);
+        assertEquals("59:59.99", CellFormat.getInstance(Locale.US, "mm:ss.00").apply(0.9999999).text);
+        // the value is rounded once, not to milliseconds first: this is 0.94999997 seconds
+        assertEquals("00:00.9", CellFormat.getInstance(Locale.US, "mm:ss.0").apply(0.00001099537).text);
+        assertEquals("1:43:06", CellFormat.getInstance(Locale.US, "h:mm:ss").apply(6186.4996 / 86400).text);
+        // a date is rounded in the same way
+        Date date = DateUtil.getJavaDate(time);
+        assertEquals("54:14.0", CellFormat.getInstance(Locale.US, "mm:ss.0").apply(date).text);
+    }
+
     /** A Date in an elapsed or number section is formatted as its serial number, as in Excel. */
     @Test
     void testDateInElapsedAndNumberSections() {
