@@ -168,6 +168,52 @@ public class ExternSheetRecord extends StandardRecord {
     }
 
     /**
+     * Adjusts the REF structures after a sheet of the workbook was moved to another position, so
+     * that each of them still refers to the same sheet.
+     * <p>
+     * A reference to several sheets keeps its first and last sheet, as in Excel, unless the move put
+     * them in reverse order: the moved sheet then leaves the range.
+     *
+     * @param extBookIndex the index of the SupBookRecord for the workbook itself, references to other
+     *                     workbooks are not changed
+     * @param oldIndex the zero based index of the sheet before the move
+     * @param newIndex the zero based index of the sheet after the move
+     */
+    public void moveSheet(int extBookIndex, int oldIndex, int newIndex) {
+        for (int i = 0; i < _list.size(); i++) {
+            RefSubRecord ref = _list.get(i);
+            int first = ref.getFirstSheetIndex();
+            int last = ref.getLastSheetIndex();
+            if (ref.getExtBookIndex() != extBookIndex || first < 0 || last < 0) {
+                // another workbook, a deleted sheet or a reference to the workbook as a whole
+                continue;
+            }
+            if (first < last) {
+                if (first == oldIndex && newIndex >= last) {
+                    first++;
+                } else if (last == oldIndex && newIndex <= first) {
+                    last--;
+                }
+            }
+            _list.set(i, new RefSubRecord(extBookIndex,
+                    movedIndex(first, oldIndex, newIndex), movedIndex(last, oldIndex, newIndex)));
+        }
+    }
+
+    private static int movedIndex(int index, int oldIndex, int newIndex) {
+        if (index == oldIndex) {
+            return newIndex;
+        }
+        if (oldIndex < index && index <= newIndex) {
+            return index - 1;
+        }
+        if (newIndex <= index && index < oldIndex) {
+            return index + 1;
+        }
+        return index;
+    }
+
+    /**
      * return the non static version of the id for this record.
      */
     @Override

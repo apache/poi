@@ -92,7 +92,6 @@ import org.apache.poi.poifs.filesystem.Ole10Native;
 import org.apache.poi.poifs.filesystem.POIFSDocument;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.ss.SpreadsheetVersion;
-import org.apache.poi.ss.formula.FormulaShifter;
 import org.apache.poi.ss.formula.FormulaType;
 import org.apache.poi.ss.formula.SheetNameFormatter;
 import org.apache.poi.ss.formula.udf.AggregatingUDFFinder;
@@ -650,12 +649,6 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
         _sheets.add(pos, _sheets.remove(oldSheetIndex));
         workbook.setSheetOrder(sheetname, pos);
 
-        FormulaShifter shifter = FormulaShifter.createForSheetShift(oldSheetIndex, pos);
-        for (HSSFSheet sheet : _sheets) {
-            sheet.getSheet().updateFormulasAfterCellShift(shifter, /* not used */ -1);
-        }
-
-        workbook.updateNamesAfterCellShift(shifter);
         updateNamedRangesAfterSheetReorder(oldSheetIndex, pos);
 
         updateActiveSheetAfterSheetReorder(oldSheetIndex, pos);
