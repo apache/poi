@@ -88,6 +88,27 @@ final class TestValue {
         confirmValue("4:48:00", 0.2);
     }
 
+    /** The results of Excel for the web */
+    @Test
+    void testPercent() {
+        confirmValue("5% ", 0.05);
+        confirmValue("(5%)", -0.05);
+        confirmValue("1E2%", 1);
+        confirmValue("1E2 %", 1);
+        confirmValue("1E2 % ", 1);
+        confirmValue("1.5E+2%", 1.5);
+        confirmValue("1E-2%", 0.0001);
+        confirmValue("+1E2%", 1);
+        confirmValue("-1E2%", -1);
+        confirmValue("(1E2%)", -1);
+        confirmValue("1,000E1%", 100);
+        confirmValue("1E308%", 1E306);
+        confirmValue("1E-307%", 0);
+        for (String text : new String[]{"1E-308%", "1E-310%", "5%%", "5 % %", "1E2%%", "5%5", "1E2%5", "5%E2", "1E2x%"}) {
+            confirmValueError(text);
+        }
+    }
+
     @Test
     void testDates() {
         confirmValue("1 January 2025", 45658);

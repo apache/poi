@@ -28,6 +28,7 @@ import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.util.ExcelArithmetic;
 import org.apache.poi.util.StringUtil;
 
+import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -225,6 +226,10 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
                     }
                     // append rest of strText and skip to end of loop
                     String exponent = strText.substring(i).trim();
+                    if (exponent.endsWith("%")) {
+                        foundPercentage = true;
+                        exponent = exponent.substring(0, exponent.length() - 1).trim();
+                    }
                     if (!EXPONENT.matcher(exponent).matches()) {
                         // Double.parseDouble would accept "1E5d"
                         return null;
@@ -233,6 +238,10 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
                     i = len;
                     break;
                 case '%':
+                    if (!strText.substring(i + 1).trim().isEmpty()) {
+                        // nothing may follow: "5%5" and "5%%" are not numbers
+                        return null;
+                    }
                     foundPercentage = true;
                     break;
                 default:
@@ -245,13 +254,21 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
                 return null;
             }
         }
-        Double d = ExcelArithmetic.parseNumber(to15Digits(sb));
+        String number = to15Digits(sb);
+        if (foundPercentage) {
+            // a part of the number, so that the limits of what Excel reads are those of the result
+            try {
+                number = new BigDecimal(number).scaleByPowerOfTen(-2).toString();
+            } catch (ArithmeticException | NumberFormatException e) {
+                return null;
+            }
+        }
+        Double d = ExcelArithmetic.parseNumber(number);
         if (d == null) {
             // still a problem parsing the number - probably out of range
             return null;
         }
-        double result = foundUnaryMinus ? -d : d;
-        return foundPercentage ? result / 100. : result;
+        return foundUnaryMinus ? -d : d;
     }
 
     /**
