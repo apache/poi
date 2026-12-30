@@ -36,6 +36,7 @@ import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.util.ExcelArithmetic;
 import org.apache.poi.ss.util.NumberToTextConverter;
 
 /**
@@ -99,8 +100,8 @@ public final class ComplexFunctions {
 
         private static double parseNumber(String text) throws EvaluationException {
             check(NUMBER.matcher(text).matches());
-            double number = Double.parseDouble(text);
-            NumericFunction.checkValue(number);
+            Double number = ExcelArithmetic.parseNumber(text);
+            check(number != null);
             return number;
         }
 

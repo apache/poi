@@ -19,6 +19,8 @@ package org.apache.poi.ss.util;
 
 import java.math.BigDecimal;
 
+import org.apache.poi.util.Internal;
+
 /**
  * Arithmetic helpers that reproduce how Excel computes with IEEE 754 doubles.
  * <p>
@@ -118,6 +120,39 @@ public final class ExcelArithmetic {
             return false;
         }
         return NumberComparer.compare(a, b) == 0;
+    }
+
+    /** Excel does not read text as a number if it is 0.ddd * 10^n with a smaller n than this */
+    private static final int MIN_TEXT_EXPONENT = -308;
+
+    /**
+     * Reads the text of a number as Excel does if the number is close to zero: from 0.1E-308 up to
+     * {@link Double#MIN_NORMAL} it is 0, as Excel has no subnormal numbers, but text such as "1E-310",
+     * which is even smaller, is not a number to it.
+     *
+     * @param text a decimal number, which may have a sign and an exponent
+     * @return {@code null} if the text is not a number, or if it is beyond the range of the numbers
+     * @since 6.1.0
+     */
+    @Internal
+    public static Double parseNumber(String text) {
+        try {
+            double d = Double.parseDouble(text);
+            if (Double.isNaN(d) || Double.isInfinite(d)) {
+                // Excel has no infinite numbers: text like "1E400" is not a number to it
+                return null;
+            }
+            if (Math.abs(d) >= Double.MIN_NORMAL) {
+                return d;
+            }
+            BigDecimal decimal = new BigDecimal(text.trim());
+            if (decimal.signum() == 0) {
+                return d;
+            }
+            return (long) decimal.precision() - decimal.scale() < MIN_TEXT_EXPONENT ? null : Double.valueOf(0.0);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /** Excel takes the odd roots of a negative number that are below this: 2147483645 is the largest */

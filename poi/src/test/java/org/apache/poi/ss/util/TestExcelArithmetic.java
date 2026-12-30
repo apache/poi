@@ -18,6 +18,7 @@
 package org.apache.poi.ss.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
@@ -183,5 +184,22 @@ final class TestExcelArithmetic {
         // exactly representable values are unchanged
         assertEquals(new BigDecimal("0.5"), ExcelArithmetic.toBigDecimal(0.5));
         assertEquals(new BigDecimal("123456789012345"), ExcelArithmetic.toBigDecimal(123456789012345.0));
+    }
+
+    @Test
+    void testParseNumber() {
+        assertEquals(12.5, ExcelArithmetic.parseNumber(" 12.5 "));
+        assertEquals(0.0, ExcelArithmetic.parseNumber("0"));
+        assertEquals(-0.0, ExcelArithmetic.parseNumber("-0"));
+        assertEquals(1E-307, ExcelArithmetic.parseNumber("100000E-312"));
+        assertEquals(9.99999999999999E307, ExcelArithmetic.parseNumber("9.99999999999999E307"));
+        // read, but below the normal numbers
+        for (String text : new String[]{"2.2E-308", "1E-309", "-1E-309", "0.01E-307"}) {
+            assertEquals(0.0, ExcelArithmetic.parseNumber(text), text);
+        }
+        for (String text : new String[]{"1E-310", "-1E-310", "0.001E-307", "1E-400", "1E-99999999999", "1E400", "1E99999999999",
+                "", "x", "NaN"}) {
+            assertNull(ExcelArithmetic.parseNumber(text), text);
+        }
     }
 }

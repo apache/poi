@@ -25,6 +25,7 @@ import org.apache.poi.ss.formula.LazyRefEval;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.util.DateParser;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.ExcelArithmetic;
 import org.apache.poi.util.MathUtil;
 import org.apache.poi.util.StringUtil;
 
@@ -334,6 +335,8 @@ public final class OperandResolver {
      *  "1E4" -&gt; 1000<br>
      *  "-123" -&gt; -123.0<br>
      *  "1E400" -&gt; {@code null} (beyond the range of a double; Excel has no infinite numbers)<br>
+     *  "1E-310" -&gt; {@code null} (Excel does not read numbers that are this close to zero)<br>
+     *  "1E-308" -&gt; 0.0 (Excel has no subnormal numbers)<br>
      *  text longer than {@link FormulaEvaluationLimits#getMaxNumberTextLength()} -&gt; {@code null}<br>
      *  These not supported yet:<br>
      *  " $ 1,000.00 " -&gt; 1000.0<br>
@@ -346,13 +349,7 @@ public final class OperandResolver {
     public static Double parseDouble(String pText) {
 
         if (FormulaEvaluationLimits.isNumberTextLengthAllowed(pText) && fpPattern.matcher(pText).matches()) {
-            try {
-                double d = Double.parseDouble(pText);
-                // Excel has no infinite numbers: text like "1E400" is not a number to it
-                return Double.isInfinite(d) ? null : Double.valueOf(d);
-            } catch (NumberFormatException e) {
-                return null;
-            }
+            return ExcelArithmetic.parseNumber(pText);
         } else {
             return null;
         }
