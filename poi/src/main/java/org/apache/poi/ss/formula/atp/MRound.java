@@ -56,7 +56,9 @@ final class MRound implements FreeRefFunction {
             if( multiple == 0.0 ) {
                 result = 0.0;
             } else {
-                if(number*multiple < 0) {
+                // Compare signs directly instead of (number * multiple < 0).
+                // e.g., 1e-307 * -1e-307: the product underflows to -0.0, and (-0.0 < 0) evaluates to false.
+                if((number > 0 && multiple < 0) || (number < 0 && multiple > 0)) {
                     // Returns #NUM! because the number and the multiple have different signs
                     throw new EvaluationException(ErrorEval.NUM_ERROR);
                 }

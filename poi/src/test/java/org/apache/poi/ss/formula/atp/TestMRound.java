@@ -17,9 +17,13 @@
 package org.apache.poi.ss.formula.atp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.ErrorEval;
+import org.apache.poi.ss.formula.eval.NumberEval;
+import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.*;
 import org.junit.jupiter.api.Test;
 
@@ -138,5 +142,53 @@ class TestMRound {
             d1.setCellFormula("MROUND(C1 * 100, 2)");
             assertEquals(19.78, evaluator.evaluate(d1).getNumberValue(), accuracy);
         }
+    }
+
+    @Test
+    void testSubnormalMultiple() {
+        OperationEvaluationContext ec = new OperationEvaluationContext(null, null, 0, 0, 0, null);
+
+        // Case 1: Both number and multiple are the smallest positive subnormal double (~4.9E-324)
+        // NumberToTextConverter converts subnormal values to "0", returning 0.0 just like Excel
+        ValueEval[] args1 = { new NumberEval(Double.MIN_VALUE), new NumberEval(Double.MIN_VALUE) };
+        ValueEval result1 = MRound.instance.evaluate(args1, ec);
+        assertInstanceOf(NumberEval.class, result1);
+        assertEquals(0.0, ((NumberEval) result1).getNumberValue());
+
+        // Case 2: Normal number with a subnormal multiple (1E-310 < 2.225E-308)
+        ValueEval[] args2 = { new NumberEval(1e-300), new NumberEval(1e-310) };
+        ValueEval result2 = MRound.instance.evaluate(args2, ec);
+        assertInstanceOf(NumberEval.class, result2);
+        assertEquals(0.0, ((NumberEval) result2).getNumberValue());
+
+        // Case 3: Negative subnormal number and multiple
+        ValueEval[] args3 = { new NumberEval(-Double.MIN_VALUE), new NumberEval(-Double.MIN_VALUE) };
+        ValueEval result3 = MRound.instance.evaluate(args3, ec);
+        assertInstanceOf(NumberEval.class, result3);
+        assertEquals(0.0, ((NumberEval) result3).getNumberValue());
+
+        // Case 4: Mismatched signs with very small numbers (product underflows to -0.0) should return #NUM!
+        ValueEval[] args4 = { new NumberEval(1e-307), new NumberEval(-1e-307) };
+        ValueEval result4 = MRound.instance.evaluate(args4, ec);
+        assertEquals(ErrorEval.NUM_ERROR, result4);
+    }
+
+    @Test
+    void testExtremeMagnitudeEdgeCases() {
+        OperationEvaluationContext ec = new OperationEvaluationContext(null, null, 0, 0, 0, null);
+
+        // Edge Case 1: Smallest normal floating-point range (1E-307 > 2.225E-308)
+        // Should NOT underflow to 0; should return 1E-307 just like Excel
+        ValueEval[] args1 = { new NumberEval(1e-307), new NumberEval(1e-307) };
+        ValueEval result1 = MRound.instance.evaluate(args1, ec);
+        assertInstanceOf(NumberEval.class, result1);
+        assertEquals(1e-307, ((NumberEval) result1).getNumberValue(), 1e-322);
+
+        // Edge Case 2: Large magnitude difference (> 28 orders of magnitude)
+        // Excel evaluates =MROUND(1E-270, 1E-307) to 1E-270
+        ValueEval[] args2 = { new NumberEval(1e-270), new NumberEval(1e-307) };
+        ValueEval result2 = MRound.instance.evaluate(args2, ec);
+        assertInstanceOf(NumberEval.class, result2);
+        assertEquals(1e-270, ((NumberEval) result2).getNumberValue(), 1e-285);
     }
 }
