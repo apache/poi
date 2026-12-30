@@ -26,8 +26,7 @@ import java.util.Arrays;
  * but in O(text length * criteria length) time. The regular expression backtracks, so criteria with
  * several {@code *} could take exponential time.
  * <p>
- * Like that regular expression, it works on code points, folds only ASCII letters when comparing, and
- * {@code ?} and {@code *} do not match line terminators.
+ * It works on code points and ignores case, and {@code ?} and {@code *} also match line terminators, as in Excel.
  */
 final class WildcardMatcher {
     /** token for {@code ?}: exactly one character */
@@ -35,7 +34,7 @@ final class WildcardMatcher {
     /** token for {@code *}: zero or more characters */
     private static final int ANY_CHARS = -2;
 
-    /** literal code points (ASCII folded to lower case), {@link #ANY_CHAR} or {@link #ANY_CHARS} */
+    /** literal code points (folded to lower case), {@link #ANY_CHAR} or {@link #ANY_CHARS} */
     private final int[] _tokens;
 
     private WildcardMatcher(int[] tokens) {
@@ -48,6 +47,19 @@ final class WildcardMatcher {
      *  (the same cases where {@link Countif.StringMatcher#getWildCardPattern(String)} returns {@code null}).
      */
     static WildcardMatcher compile(String value) {
+        return compile(value, false);
+    }
+
+    /**
+     * Parses the lookup value of VLOOKUP, HLOOKUP or MATCH. Unlike in the criteria of COUNTIF, {@code ~} escapes
+     * any character, and is ignored at the end: "a~bc" and "abc~" match "abc", and not themselves.
+     * @return {@code null} if the specified value contains no special characters
+     */
+    static WildcardMatcher compileLookupValue(String value) {
+        return compile(value, true);
+    }
+
+    private static WildcardMatcher compile(String value, boolean escapeAny) {
         int len = value.length();
         int[] tokens = new int[len];
         int count = 0;
@@ -64,6 +76,15 @@ final class WildcardMatcher {
                     tokens[count++] = ANY_CHARS;
                     continue;
                 case '~':
+                    if (escapeAny) {
+                        hasWildCard = true;
+                        i++;
+                        if (i == len) {
+                            continue;
+                        }
+                        ch = value.charAt(i);
+                        break;
+                    }
                     if (i + 1 < len) {
                         char next = value.charAt(i + 1);
                         if (next == '?' || next == '*' || next == '~') {
@@ -83,7 +104,7 @@ final class WildcardMatcher {
                 cp = Character.toCodePoint(ch, value.charAt(i + 1));
                 i++;
             }
-            tokens[count++] = toLowerAscii(cp);
+            tokens[count++] = fold(cp);
         }
         if (!hasWildCard) {
             return null;
@@ -108,8 +129,7 @@ final class WildcardMatcher {
         for (int i = 0; i < len; ) {
             int cp = text.codePointAt(i);
             i += Character.charCount(cp);
-            int lowerCp = toLowerAscii(cp);
-            boolean lineTerminator = isLineTerminator(cp);
+            int foldedCp = fold(cp);
             boolean any = false;
             for (int j = 0; j < n; j++) {
                 if (!states[j]) {
@@ -117,11 +137,9 @@ final class WildcardMatcher {
                 }
                 int token = tokens[j];
                 if (token == ANY_CHARS) {
-                    if (!lineTerminator) {
-                        nextStates[j] = true;
-                        any = true;
-                    }
-                } else if (token == ANY_CHAR ? !lineTerminator : token == lowerCp) {
+                    nextStates[j] = true;
+                    any = true;
+                } else if (token == ANY_CHAR || token == foldedCp) {
                     nextStates[j + 1] = true;
                     any = true;
                 }
@@ -147,13 +165,8 @@ final class WildcardMatcher {
         }
     }
 
-    /** the characters that {@code .} in a regular expression does not match */
-    private static boolean isLineTerminator(int cp) {
-        return cp == '\n' || cp == '\r' || cp == '\u0085' || cp == '\u2028' || cp == '\u2029';
-    }
-
-    /** case folding as done by {@link java.util.regex.Pattern#CASE_INSENSITIVE} without UNICODE_CASE */
-    private static int toLowerAscii(int cp) {
-        return (cp >= 'A' && cp <= 'Z') ? cp + ('a' - 'A') : cp;
+    /** the same case folding as that of {@link String#equalsIgnoreCase(String)} */
+    private static int fold(int cp) {
+        return Character.toLowerCase(Character.toUpperCase(cp));
     }
 }

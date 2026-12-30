@@ -397,7 +397,7 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
                 sb.append(ch);
             }
             if (hasWildCard) {
-                return Pattern.compile(sb.toString(), Pattern.CASE_INSENSITIVE);
+                return Pattern.compile(sb.toString(), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL);
             }
             return null;
         }

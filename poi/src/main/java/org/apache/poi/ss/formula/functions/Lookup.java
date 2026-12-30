@@ -49,7 +49,7 @@ public final class Lookup extends Var2or3ArgFunction {
             With the HLOOKUP and VLOOKUP functions, you can index down or across, but LOOKUP always selects the last value in the row or column.
              */
             ValueEval lookupValue = OperandResolver.getSingleValue(arg0, srcRowIndex, srcColumnIndex);
-            TwoDEval lookupArray = LookupUtils.resolveTableArrayArg(arg1);
+            TwoDEval lookupArray = LookupUtils.resolveLookupArrayArg(arg1);
             ValueVector lookupVector;
             ValueVector resultVector;
 
@@ -77,8 +77,8 @@ public final class Lookup extends Var2or3ArgFunction {
             ValueEval arg2) {
         try {
             ValueEval lookupValue = OperandResolver.getSingleValue(arg0, srcRowIndex, srcColumnIndex);
-            TwoDEval aeLookupVector = LookupUtils.resolveTableArrayArg(arg1);
-            TwoDEval aeResultVector = LookupUtils.resolveTableArrayArg(arg2);
+            TwoDEval aeLookupVector = LookupUtils.resolveLookupArrayArg(arg1);
+            TwoDEval aeResultVector = LookupUtils.resolveLookupArrayArg(arg2);
 
             ValueVector lookupVector = createVector(aeLookupVector);
             ValueVector resultVector = createVector(aeResultVector);

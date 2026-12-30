@@ -18,11 +18,8 @@
 package org.apache.poi.ss.formula.functions;
 
 import org.apache.poi.ss.formula.eval.BoolEval;
-import org.apache.poi.ss.formula.eval.EvaluationException;
-import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
-import org.apache.poi.ss.formula.functions.LookupUtils.ValueVector;
-import org.apache.poi.ss.formula.TwoDEval;
+
 /**
  * Implementation of the VLOOKUP() function.<p>
  *
@@ -49,38 +46,7 @@ public final class Vlookup extends Var3or4ArgFunction {
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval lookup_value, ValueEval table_array,
             ValueEval col_index, ValueEval range_lookup) {
-        try {
-            // Evaluation order:
-            // lookup_value , table_array, range_lookup, find lookup value, col_index, fetch result
-            ValueEval lookupValue = OperandResolver.getSingleValue(lookup_value, srcRowIndex, srcColumnIndex);
-            TwoDEval tableArray = LookupUtils.resolveTableArrayArg(table_array);
-            boolean isRangeLookup;
-            try {
-                isRangeLookup = LookupUtils.resolveRangeLookupArg(range_lookup, srcRowIndex, srcColumnIndex);
-            } catch(RuntimeException e) {
-                isRangeLookup = true;
-            }
-            int rowIndex = LookupUtils.lookupFirstIndexOfValue(lookupValue, LookupUtils.createColumnVector(tableArray, 0), isRangeLookup);
-            int colIndex = LookupUtils.resolveRowOrColIndexArg(col_index, srcRowIndex, srcColumnIndex);
-            ValueVector resultCol = createResultColumnVector(tableArray, colIndex);
-            return resultCol.getItem(rowIndex);
-        } catch (EvaluationException e) {
-            return e.getErrorEval();
-        }
-    }
-
-
-    /**
-     * Returns one column from an {@code AreaEval}
-     *
-     * @param colIndex assumed to be non-negative
-     *
-     * @throws EvaluationException (#REF!) if colIndex is too high
-     */
-    private ValueVector createResultColumnVector(TwoDEval tableArray, int colIndex) throws EvaluationException {
-        if(colIndex >= tableArray.getWidth()) {
-            throw EvaluationException.invalidRef();
-        }
-        return LookupUtils.createColumnVector(tableArray, colIndex);
+        return LookupUtils.lookupInTable(srcRowIndex, srcColumnIndex, lookup_value, table_array, col_index,
+                range_lookup, true);
     }
 }

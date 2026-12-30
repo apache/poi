@@ -18,11 +18,8 @@
 package org.apache.poi.ss.formula.functions;
 
 import org.apache.poi.ss.formula.eval.BoolEval;
-import org.apache.poi.ss.formula.eval.EvaluationException;
-import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
-import org.apache.poi.ss.formula.functions.LookupUtils.ValueVector;
-import org.apache.poi.ss.formula.TwoDEval;
+
 /**
  * Implementation of the HLOOKUP() function.<p>
  *
@@ -47,34 +44,9 @@ public final class Hlookup extends Var3or4ArgFunction  {
     }
 
     @Override
-    public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0, ValueEval arg1,
-            ValueEval arg2, ValueEval arg3) {
-        try {
-            // Evaluation order:
-            // arg0 lookup_value, arg1 table_array, arg3 range_lookup, find lookup value, arg2 row_index, fetch result
-            ValueEval lookupValue = OperandResolver.getSingleValue(arg0, srcRowIndex, srcColumnIndex);
-            TwoDEval tableArray = LookupUtils.resolveTableArrayArg(arg1);
-            boolean isRangeLookup = LookupUtils.resolveRangeLookupArg(arg3, srcRowIndex, srcColumnIndex);
-            int colIndex = LookupUtils.lookupFirstIndexOfValue(lookupValue, LookupUtils.createRowVector(tableArray, 0), isRangeLookup);
-            int rowIndex = LookupUtils.resolveRowOrColIndexArg(arg2, srcRowIndex, srcColumnIndex);
-            ValueVector resultCol = createResultColumnVector(tableArray, rowIndex);
-            return resultCol.getItem(colIndex);
-        } catch (EvaluationException e) {
-            return e.getErrorEval();
-        }
-    }
-
-    /**
-     * Returns one column from an {@code AreaEval}
-     *
-     * @param rowIndex assumed to be non-negative
-     *
-     * @throws EvaluationException (#REF!) if colIndex is too high
-     */
-    private ValueVector createResultColumnVector(TwoDEval tableArray, int rowIndex) throws EvaluationException {
-        if(rowIndex >= tableArray.getHeight()) {
-            throw EvaluationException.invalidRef();
-        }
-        return LookupUtils.createRowVector(tableArray, rowIndex);
+    public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval lookup_value, ValueEval table_array,
+            ValueEval row_index, ValueEval range_lookup) {
+        return LookupUtils.lookupInTable(srcRowIndex, srcColumnIndex, lookup_value, table_array, row_index,
+                range_lookup, false);
     }
 }

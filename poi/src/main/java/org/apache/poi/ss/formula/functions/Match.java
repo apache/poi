@@ -199,7 +199,7 @@ public final class Match extends Var2or3ArgFunction {
     private static int findIndexOfValue(ValueEval lookupValue, ValueVector lookupRange,
             boolean matchExact, boolean findLargestLessThanOrEqual) throws EvaluationException {
 
-        LookupValueComparer lookupComparer = createLookupComparer(lookupValue, matchExact);
+        LookupValueComparer lookupComparer = LookupUtils.createLookupComparer(lookupValue, matchExact);
 
         int size = lookupRange.getSize();
         if(matchExact) {
@@ -212,17 +212,12 @@ public final class Match extends Var2or3ArgFunction {
         }
 
         if(findLargestLessThanOrEqual) {
-            // Note - backward iteration
-            for (int i = size - 1; i>=0;  i--) {
-                CompareResult cmp = lookupComparer.compareTo(lookupRange.getItem(i));
-                if(cmp.isTypeMismatch()) {
-                    continue;
-                }
-                if(!cmp.isLessThan()) {
-                    return i;
-                }
+            // the same search as that of VLOOKUP, which matters if the values are not in order
+            int index = LookupUtils.performBinarySearch(lookupRange, lookupComparer);
+            if (index < 0) {
+                throw new EvaluationException(ErrorEval.NA);
             }
-            throw new EvaluationException(ErrorEval.NA);
+            return index;
         }
 
         // else - find smallest greater than or equal to
@@ -240,9 +235,5 @@ public final class Match extends Var2or3ArgFunction {
             }
         }
         return size-1;
-    }
-
-    private static LookupValueComparer createLookupComparer(ValueEval lookupValue, boolean matchExact) {
-        return LookupUtils.createLookupComparer(lookupValue, matchExact, true);
     }
 }
