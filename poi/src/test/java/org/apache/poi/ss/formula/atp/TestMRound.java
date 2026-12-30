@@ -149,7 +149,7 @@ class TestMRound {
         OperationEvaluationContext ec = new OperationEvaluationContext(null, null, 0, 0, 0, null);
 
         // Case 1: Both number and multiple are the smallest positive subnormal double (~4.9E-324)
-        // NumberToTextConverter converts subnormal values to "0", returning 0.0 just like Excel
+        // NumberEval turns subnormal values into 0, so the multiple is 0 and the result is 0.0 just like Excel
         ValueEval[] args1 = { new NumberEval(Double.MIN_VALUE), new NumberEval(Double.MIN_VALUE) };
         ValueEval result1 = MRound.instance.evaluate(args1, ec);
         assertInstanceOf(NumberEval.class, result1);

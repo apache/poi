@@ -25,6 +25,7 @@ import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.util.ExcelArithmetic;
 import org.apache.poi.util.StringUtil;
 
 import java.time.DateTimeException;
@@ -244,15 +245,9 @@ public final class Value extends Fixed1ArgFunction implements ArrayFunction {
                 return null;
             }
         }
-        double d;
-        try {
-            d = Double.parseDouble(to15Digits(sb));
-        } catch (NumberFormatException e) {
+        Double d = ExcelArithmetic.parseNumber(to15Digits(sb));
+        if (d == null) {
             // still a problem parsing the number - probably out of range
-            return null;
-        }
-        if (Double.isInfinite(d)) {
-            // beyond the double range, e.g. "1E400": Excel has no infinite numbers
             return null;
         }
         double result = foundUnaryMinus ? -d : d;
