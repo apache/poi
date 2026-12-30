@@ -67,7 +67,7 @@ final class XLookupFunction implements FreeRefFunction, ArrayFunction, ArrayMode
         if (args.length > 3) {
             try {
                 ValueEval notFoundValue = OperandResolver.getSingleValue(args[3], srcRowIndex, srcColumnIndex);
-                if (notFoundValue != null) {
+                if (notFoundValue != null && notFoundValue != MissingArgEval.instance) {
                     notFound = notFoundValue;
                 }
             } catch (EvaluationException e) {

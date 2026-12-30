@@ -154,7 +154,10 @@ final class TestMatch {
         confirmInt(4, invokeMatch(new StringEval("Hugh"), ae, MATCH_LARGEST_LTE));
 
         confirmInt(5, invokeMatch(new StringEval("*Ian*"), ae, MATCH_EXACT));
-        confirmInt(5, invokeMatch(new StringEval("*Ian*"), ae, MATCH_LARGEST_LTE));
+        // wildcards are plain characters unless the match is exact, as in Excel
+        assertEquals(ErrorEval.NA, invokeMatch(new StringEval("*Ian*"), ae, MATCH_LARGEST_LTE));
+        confirmInt(3, invokeMatch(new StringEval("ed*"), ae, MATCH_LARGEST_LTE));
+        confirmInt(1, invokeMatch(new StringEval("C*"), ae, MATCH_LARGEST_LTE));
     }
 
     @Test
@@ -227,7 +230,7 @@ final class TestMatch {
 
         confirmInt(13, invokeMatch(new StringEval("ED"), ae, MATCH_LARGEST_LTE));
         confirmInt(13, invokeMatch(new StringEval("ED*"), ae, MATCH_LARGEST_LTE));
-        confirmInt(13, invokeMatch(new StringEval("*ED"), ae, MATCH_LARGEST_LTE));
+        assertEquals(ErrorEval.NA, invokeMatch(new StringEval("*ED"), ae, MATCH_LARGEST_LTE));
         confirmInt(9, invokeMatch(new StringEval("ED"), ae, MATCH_EXACT));
         confirmInt(9, invokeMatch(new StringEval("ED*"), ae, MATCH_EXACT));
 
@@ -245,11 +248,11 @@ final class TestMatch {
         // which took minutes for this text
         AreaEval ae = EvalFactory.createAreaEval("A1:A2", new ValueEval[] {
                 new StringEval("x"),
-                new StringEval("a".repeat(2000) + "b"),
+                new StringEval("a".repeat(250) + "b"),
         });
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
-            assertEquals(ErrorEval.NA, invokeMatch(new StringEval("*a*a*c"), ae, MATCH_EXACT));
-            confirmInt(2, invokeMatch(new StringEval("*a*a*b"), ae, MATCH_EXACT));
+            assertEquals(ErrorEval.NA, invokeMatch(new StringEval("*a*a*a*a*a*a*c"), ae, MATCH_EXACT));
+            confirmInt(2, invokeMatch(new StringEval("*a*a*a*a*a*a*b"), ae, MATCH_EXACT));
         });
     }
 

@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 
 import org.apache.poi.ss.formula.TwoDEval;
+import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
@@ -43,6 +44,12 @@ import org.apache.poi.util.Internal;
  */
 @Internal
 public final class LookupUtils {
+
+    /**
+     * The longest text that VLOOKUP, HLOOKUP, LOOKUP and MATCH look up in Excel, and the longest that they match
+     * with wildcards. XLOOKUP and XMATCH do not have this limit.
+     */
+    private static final int MAX_LOOKUP_TEXT_LENGTH = 255;
 
     public enum MatchMode {
         ExactMatch(0),
@@ -426,17 +433,24 @@ public final class LookupUtils {
 
     private static class StringLookupComparer extends LookupValueComparerBase {
 
-        protected final String _value;
-        protected final WildcardMatcher _wildCardMatcher;
-        protected final boolean _matchExact;
-        protected final boolean _isMatchFunction;
+        private final String _value;
+        /** {@code null} if the value has no wildcards, or if they have no special meaning */
+        private final WildcardMatcher _wildCardMatcher;
+        /** the length of the text above which the wildcards match nothing */
+        private final int _maxWildcardTextLength;
 
-        protected StringLookupComparer(StringEval se, boolean matchExact, boolean isMatchFunction) {
+        /**
+         * @param wildcards whether wildcards have their special meaning in the value
+         */
+        StringLookupComparer(StringEval se, boolean wildcards) {
+            this(se, wildcards ? WildcardMatcher.compileLookupValue(se.getStringValue()) : null, MAX_LOOKUP_TEXT_LENGTH);
+        }
+
+        StringLookupComparer(StringEval se, WildcardMatcher wildcardMatcher, int maxWildcardTextLength) {
             super(se);
             _value = se.getStringValue();
-            _wildCardMatcher = WildcardMatcher.compile(_value);
-            _matchExact = matchExact;
-            _isMatchFunction = isMatchFunction;
+            _wildCardMatcher = wildcardMatcher;
+            _maxWildcardTextLength = maxWildcardTextLength;
         }
 
         protected String convertToString(ValueEval other) {
@@ -447,8 +461,9 @@ public final class LookupUtils {
         @Override
         protected CompareResult compareSameType(ValueEval other) {
             String stringValue = convertToString(other);
-            if (_wildCardMatcher != null && (_isMatchFunction || !_matchExact)) {
-                return CompareResult.valueOf(_wildCardMatcher.matches(stringValue));
+            if (_wildCardMatcher != null) {
+                return CompareResult.valueOf(stringValue.length() <= _maxWildcardTextLength
+                        && _wildCardMatcher.matches(stringValue));
             }
 
             return CompareResult.valueOf(_value.compareToIgnoreCase(stringValue));
@@ -469,8 +484,12 @@ public final class LookupUtils {
             return new StringEval(sv);
         }
 
-        protected TolerantStringLookupComparer(ValueEval eval, boolean matchExact, boolean isMatchFunction) {
-            super(convertToStringEval(eval), matchExact, isMatchFunction);
+        TolerantStringLookupComparer(ValueEval eval, boolean wildcards) {
+            this(convertToStringEval(eval), wildcards);
+        }
+
+        private TolerantStringLookupComparer(StringEval se, boolean wildcards) {
+            super(se, wildcards ? WildcardMatcher.compileLookupValue(se.getStringValue()) : null, Integer.MAX_VALUE);
         }
 
         @Override
@@ -523,62 +542,71 @@ public final class LookupUtils {
     }
 
     /**
-     * Processes the third argument to VLOOKUP, or HLOOKUP (<b>col_index_num</b>
-     * or <b>row_index_num</b> respectively).<br>
-     * Sample behaviour:
-     *    <table>
-     *      <caption>Sample behaviour</caption>
-     *      <tr><th>Input&nbsp;&nbsp;&nbsp;Return</th><th>Value&nbsp;&nbsp;</th><th>Thrown Error</th></tr>
-     *      <tr><td>5</td><td>4</td><td>&nbsp;</td></tr>
-     *      <tr><td>2.9</td><td>2</td><td>&nbsp;</td></tr>
-     *      <tr><td>"5"</td><td>4</td><td>&nbsp;</td></tr>
-     *      <tr><td>"2.18e1"</td><td>21</td><td>&nbsp;</td></tr>
-     *      <tr><td>"-$2"</td><td>-3</td><td>*</td></tr>
-     *      <tr><td>FALSE</td><td>-1</td><td>*</td></tr>
-     *      <tr><td>TRUE</td><td>0</td><td>&nbsp;</td></tr>
-     *      <tr><td>"TRUE"</td><td>&nbsp;</td><td>#REF!</td></tr>
-     *      <tr><td>"abc"</td><td>&nbsp;</td><td>#REF!</td></tr>
-     *      <tr><td>""</td><td>&nbsp;</td><td>#REF!</td></tr>
-     *      <tr><td>&lt;blank&gt;</td><td>&nbsp;</td><td>#VALUE!</td></tr>
-     *    </table><br>
+     * The evaluation of VLOOKUP and HLOOKUP. An error in an argument comes before the result of the search, in the
+     * order of the arguments. That the index is out of range only matters if the value is found, and so does
+     * all that is wrong with an index that is read from a cell, which is #REF! whatever is in the cell.
      *
-     * Note - out of range errors (result index too high) are handled by the caller.
-     * @return column or row index as a zero-based value, never negative.
-     * @throws EvaluationException when the specified arg cannot be coerced to a non-negative integer
+     * @param index the third argument: the 1-based column of the result for VLOOKUP, or the row for HLOOKUP
+     * @param vertical whether to search the first column (VLOOKUP) or the first row (HLOOKUP)
      */
-    public static int resolveRowOrColIndexArg(ValueEval rowColIndexArg, int srcCellRow, int srcCellCol) throws EvaluationException {
-        if(rowColIndexArg == null) {
-            throw new IllegalArgumentException("argument must not be null");
-        }
-
-        ValueEval veRowColIndexArg;
+    static ValueEval lookupInTable(int srcRowIndex, int srcColumnIndex, ValueEval lookupValue, ValueEval table,
+            ValueEval index, ValueEval rangeLookup, boolean vertical) {
         try {
-            veRowColIndexArg = OperandResolver.getSingleValue(rowColIndexArg, srcCellRow, (short)srcCellCol);
-        } catch (EvaluationException e) {
-            // All errors get translated to #REF!
-            throw EvaluationException.invalidRef();
-        }
-        int oneBasedIndex;
-        if(veRowColIndexArg instanceof StringEval se) {
-            String strVal = se.getStringValue();
-            Double dVal = OperandResolver.parseDouble(strVal);
-            if(dVal == null) {
-                // String does not resolve to a number. Raise #REF! error.
-                throw EvaluationException.invalidRef();
-                // This includes text booleans "TRUE" and "FALSE".  They are not valid.
+            ValueEval value = OperandResolver.getSingleValue(lookupValue, srcRowIndex, srcColumnIndex);
+            // null for a number, which is no table but only #N/A if there is no other error
+            TwoDEval tableArray = isNumber(table) ? null : resolveLookupArrayArg(table);
+            boolean indexFromCell = index instanceof RefEval || index instanceof AreaEval;
+            double oneBasedIndex = indexFromCell ? 0 : resolveIndex(index, srcRowIndex, srcColumnIndex);
+            boolean isRangeLookup = resolveRangeLookupArg(rangeLookup, srcRowIndex, srcColumnIndex);
+            if (tableArray == null) {
+                throw new EvaluationException(ErrorEval.NA);
             }
-            // else - numeric value parses OK
+
+            int found = lookupFirstIndexOfValue(value,
+                    vertical ? createColumnVector(tableArray, 0) : createRowVector(tableArray, 0), isRangeLookup);
+            if (indexFromCell) {
+                try {
+                    oneBasedIndex = resolveIndex(index, srcRowIndex, srcColumnIndex);
+                } catch (EvaluationException e) {
+                    throw EvaluationException.invalidRef();
+                }
+            }
+            if (oneBasedIndex < 1) {
+                throw EvaluationException.invalidValue();
+            }
+            if (oneBasedIndex > (vertical ? tableArray.getWidth() : tableArray.getHeight())) {
+                throw EvaluationException.invalidRef();
+            }
+            int resultIndex = (int) oneBasedIndex - 1;
+            return vertical ? tableArray.getValue(found, resultIndex) : tableArray.getValue(resultIndex, found);
+        } catch (EvaluationException e) {
+            return e.getErrorEval();
         }
-        // actual BoolEval values get interpreted as FALSE->0 and TRUE->1
-        oneBasedIndex = OperandResolver.coerceValueToInt(veRowColIndexArg);
-        if (oneBasedIndex < 1) {
-            // note this is asymmetric with the errors when the index is too large (#REF!)
-            throw EvaluationException.invalidValue();
-        }
-        return oneBasedIndex - 1; // convert to zero based
     }
 
+    private static double resolveIndex(ValueEval index, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
+        ValueEval value = OperandResolver.getSingleValue(index, srcRowIndex, srcColumnIndex);
+        return Math.floor(OperandResolver.coerceValueToDouble(value));
+    }
 
+    /**
+     * Resolves the area that VLOOKUP, HLOOKUP or LOOKUP searches, as {@link #resolveTableArrayArg(ValueEval)} other
+     * than for the errors: an error is passed on, and a number, a boolean or the text of a number is #N/A.
+     */
+    static TwoDEval resolveLookupArrayArg(ValueEval eval) throws EvaluationException {
+        if (eval instanceof ErrorEval error) {
+            throw new EvaluationException(error);
+        }
+        if (isNumber(eval)) {
+            throw new EvaluationException(ErrorEval.NA);
+        }
+        return resolveTableArrayArg(eval);
+    }
+
+    private static boolean isNumber(ValueEval eval) {
+        return eval instanceof NumericValueEval
+                || eval instanceof StringEval se && OperandResolver.parseDouble(se.getStringValue()) != null;
+    }
 
     /**
      * The second argument (table_array) should be an area ref, but can actually be a cell ref, in
@@ -650,7 +678,7 @@ public final class LookupUtils {
     }
 
     public static int lookupFirstIndexOfValue(ValueEval lookupValue, ValueVector vector, boolean isRangeLookup) throws EvaluationException {
-        LookupValueComparer lookupComparer = createLookupComparer(lookupValue, isRangeLookup, false);
+        LookupValueComparer lookupComparer = createLookupComparer(lookupValue, !isRangeLookup);
         int result;
         if(isRangeLookup) {
             result = performBinarySearch(vector, lookupComparer);
@@ -682,7 +710,7 @@ public final class LookupUtils {
                 modifiedLookup = new StringEval(sb.toString());
             }
         }
-        LookupValueComparer lookupComparer = createTolerantLookupComparer(modifiedLookup, matchMode != MatchMode.WildcardMatch, true);
+        LookupValueComparer lookupComparer = createTolerantLookupComparer(modifiedLookup, matchMode == MatchMode.WildcardMatch);
         int result;
         if (searchMode == SearchMode.BinarySearchForward) {
             result = binarySearchIndexOfValue(lookupComparer, vector, matchMode, false);
@@ -744,7 +772,7 @@ public final class LookupUtils {
                             bestMatchIdx = i;
                             bestMatchEval = valueEval;
                         } else {
-                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, true, true);
+                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, false);
                             if (matchComparer.compareTo(bestMatchEval).isLessThan()) {
                                 bestMatchIdx = i;
                                 bestMatchEval = valueEval;
@@ -758,7 +786,7 @@ public final class LookupUtils {
                             bestMatchIdx = i;
                             bestMatchEval = valueEval;
                         } else {
-                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, true, true);
+                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, false);
                             if (matchComparer.compareTo(bestMatchEval).isGreaterThan()) {
                                 bestMatchIdx = i;
                                 bestMatchEval = valueEval;
@@ -795,7 +823,7 @@ public final class LookupUtils {
                             bestMatchIdx = i;
                             bestMatchEval = valueEval;
                         } else {
-                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, true, true);
+                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, false);
                             if (matchComparer.compareTo(bestMatchEval).isLessThan()) {
                                 bestMatchIdx = i;
                                 bestMatchEval = valueEval;
@@ -809,7 +837,7 @@ public final class LookupUtils {
                             bestMatchIdx = i;
                             bestMatchEval = valueEval;
                         } else {
-                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, true, true);
+                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, false);
                             if (matchComparer.compareTo(bestMatchEval).isGreaterThan()) {
                                 bestMatchIdx = i;
                                 bestMatchEval = valueEval;
@@ -874,7 +902,7 @@ public final class LookupUtils {
      * Excel has funny behaviour when the some elements in the search vector are the wrong type.
      *
      */
-    private static int performBinarySearch(ValueVector vector, LookupValueComparer lookupComparer) {
+    static int performBinarySearch(ValueVector vector, LookupValueComparer lookupComparer) {
         // both low and high indexes point to values assumed too low and too high.
         BinarySearchIndexes bsi = new BinarySearchIndexes(vector.getSize());
 
@@ -966,17 +994,23 @@ public final class LookupUtils {
         return maxIx - 1;
     }
 
-    static LookupValueComparer createLookupComparer(ValueEval lookupValue, boolean matchExact, boolean isMatchFunction) {
+    /**
+     * @param wildcards whether wildcards have their special meaning in the lookup value, if it is text
+     * @throws EvaluationException (#VALUE!) if the lookup value is longer than Excel allows
+     */
+    static LookupValueComparer createLookupComparer(ValueEval lookupValue, boolean wildcards) throws EvaluationException {
 
-        if (lookupValue == BlankEval.instance) {
-            // blank eval translates to zero
+        if (lookupValue == BlankEval.instance || lookupValue == MissingArgEval.instance) {
+            // a blank or an argument that is left out translates to zero
             // Note - a blank eval in the lookup column/row never matches anything
             // empty string in the lookup column/row can only be matched by explicit empty string
             return new NumberLookupComparer(NumberEval.ZERO);
         }
         if (lookupValue instanceof StringEval stringEval) {
-            //TODO eventually here return a WildcardStringLookupComparer
-            return new StringLookupComparer(stringEval, matchExact, isMatchFunction);
+            if (stringEval.getStringValue().length() > MAX_LOOKUP_TEXT_LENGTH) {
+                throw EvaluationException.invalidValue();
+            }
+            return new StringLookupComparer(stringEval, wildcards);
         }
         if (lookupValue instanceof NumberEval numberEval) {
             return new NumberLookupComparer(numberEval);
@@ -987,16 +1021,16 @@ public final class LookupUtils {
         throw new IllegalArgumentException("Bad lookup value type (" + lookupValue.getClass().getName() + ")");
     }
 
-    private static LookupValueComparer createTolerantLookupComparer(ValueEval lookupValue, boolean matchExact, boolean isMatchFunction) {
-        if (lookupValue == BlankEval.instance) {
-            return new TolerantStringLookupComparer(new StringEval(""), matchExact, isMatchFunction);
+    private static LookupValueComparer createTolerantLookupComparer(ValueEval lookupValue, boolean wildcards) {
+        if (lookupValue == BlankEval.instance || lookupValue == MissingArgEval.instance) {
+            return new TolerantStringLookupComparer(new StringEval(""), wildcards);
         }
         if (lookupValue instanceof BoolEval boolEval) {
             return new BooleanLookupComparer(boolEval);
         }
-        if (matchExact && lookupValue instanceof NumberEval numberEval) {
+        if (!wildcards && lookupValue instanceof NumberEval numberEval) {
             return new NumberLookupComparer(numberEval);
         }
-        return new TolerantStringLookupComparer(lookupValue, matchExact, isMatchFunction);
+        return new TolerantStringLookupComparer(lookupValue, wildcards);
     }
 }
