@@ -19,11 +19,14 @@ package org.apache.poi.ss.formula.functions;
 
 import java.util.Arrays;
 
+import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
+import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
+import org.apache.poi.ss.formula.eval.MissingArgEval;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.NumericValueEval;
 import org.apache.poi.ss.formula.eval.RefEval;
@@ -65,27 +68,72 @@ public final class Sumproduct implements Function, ArrayMode {
     @Override
     public ValueEval evaluate(ValueEval[] args, int srcCellRow, int srcCellCol) {
 
-        int maxN = args.length;
-
-        if(maxN < 1) {
+        if(args.length < 1) {
             return ErrorEval.VALUE_INVALID;
         }
-        ValueEval firstArg = args[0];
         try {
-            if(firstArg instanceof NumericValueEval) {
-                return evaluateSingleProduct(args);
-            }
-            if(firstArg instanceof RefEval) {
-                return evaluateSingleProduct(args);
-            }
-            if (firstArg instanceof TwoDEval ae) {
-                if(ae.isRow() && ae.isColumn()) {
-                    return evaluateSingleProduct(args);
+            // as in Excel, first the single values are checked in order, then the errors in areas
+            // come before different sizes
+            boolean allSingle = true;
+            boolean allAreas = true;
+            for (ValueEval arg : args) {
+                checkSingleValue(arg);
+                if (arg instanceof TwoDEval ae) {
+                    allSingle &= ae.isRow() && ae.isColumn();
+                } else {
+                    allAreas = false;
                 }
-                return evaluateAreaSumProduct(args);
             }
+            if (allSingle) {
+                return evaluateSingleProduct(args);
+            }
+            if (allAreas) {
+                return evaluateAreaSumProduct(Arrays.copyOf(args, args.length, TwoDEval[].class));
+            }
+            // single values together with larger areas
+            return differentSizes(args);
         } catch (EvaluationException e) {
             return e.getErrorEval();
+        }
+    }
+
+    /**
+     * Checks an argument that is a single value or refers to a single cell. Larger areas, and arrays
+     * of any size, are not checked here.
+     *
+     * @throws EvaluationException if the argument is an error, or can not be used: an empty cell, a
+     * missing argument or a union
+     */
+    private static void checkSingleValue(ValueEval arg) throws EvaluationException {
+        ValueEval ve = arg;
+        if (arg instanceof RefEval re) {
+            if (re.getNumberOfSheets() > 1) {
+                throw new EvaluationException(ErrorEval.VALUE_INVALID);
+            }
+            ve = re.getInnerValueEval(re.getFirstSheetIndex());
+        } else if (arg instanceof TwoDEval area) {
+            if (area instanceof CacheAreaEval || !area.isRow() || !area.isColumn()) {
+                return;
+            }
+            ve = area.getValue(0, 0);
+        }
+        if (ve instanceof ErrorEval ee) {
+            throw new EvaluationException(ee);
+        }
+        if (!(ve instanceof NumericValueEval || ve instanceof StringEval)) {
+            throw new EvaluationException(ErrorEval.VALUE_INVALID);
+        }
+    }
+
+    /**
+     * @return {@code #VALUE!}, the result if the arguments are not all the same size
+     * @throws EvaluationException with the first error in an area, which comes before that
+     */
+    private static ValueEval differentSizes(ValueEval[] args) throws EvaluationException {
+        for (ValueEval arg : args) {
+            if (arg instanceof TwoDEval area) {
+                throwFirstError(area);
+            }
         }
         return ErrorEval.VALUE_INVALID;
     }
@@ -128,17 +176,8 @@ public final class Sumproduct implements Function, ArrayMode {
         return getProductTerm(eval, true);
     }
 
-    private static ValueEval evaluateAreaSumProduct(ValueEval[] evalArgs) throws EvaluationException {
-        int maxN = evalArgs.length;
-        TwoDEval[] args;
-        try {
-            args = Arrays.copyOf(evalArgs, maxN, TwoDEval[].class);
-        } catch (ArrayStoreException e) {
-            // one of the other args was not an AreaRef
-            return ErrorEval.VALUE_INVALID;
-        }
-
-
+    private static ValueEval evaluateAreaSumProduct(TwoDEval[] args) throws EvaluationException {
+        int maxN = args.length;
         TwoDEval firstArg = args[0];
 
         // not the height of the first area when the areas were cut short at different rows, as
@@ -148,12 +187,7 @@ public final class Sumproduct implements Function, ArrayMode {
 
         // first check dimensions
         if (height < 0 || !areasAllSameWidth(args, width)) {
-            // normally this results in #VALUE!,
-            // but errors in individual cells take precedence
-            for (int i = 1; i < args.length; i++) {
-                throwFirstError(args[i]);
-            }
-            return ErrorEval.VALUE_INVALID;
+            return differentSizes(args);
         }
 
         double acc = 0;
@@ -213,14 +247,14 @@ public final class Sumproduct implements Function, ArrayMode {
      * @param isScalarProduct {@code false} for SUMPRODUCTs over area refs.
      * @throws EvaluationException if {@code ve} represents an error value.
      * <p>
-     * Note - string values and empty cells are interpreted differently depending on
-     * {@code isScalarProduct}.  For scalar products, if any term is blank or a string, the
-     * error (#VALUE!) is raised.  For area (sum)products, if any term is blank or a string, the
-     * result is zero.
+     * Note - as in Excel, only numbers count: strings and booleans are zero, even if they could be
+     * converted to a number, and also if they are the result of a comparison.  Empty cells are
+     * interpreted differently depending on {@code isScalarProduct}.  For scalar products, the error
+     * (#VALUE!) is raised.  For area (sum)products, they are zero.
      */
     private static double getProductTerm(ValueEval ve, boolean isScalarProduct) throws EvaluationException {
 
-        if(ve instanceof BlankEval || ve == null) {
+        if(ve instanceof BlankEval || ve instanceof MissingArgEval || ve == null) {
             // TODO - shouldn't BlankEval.INSTANCE be used always instead of null?
             // null seems to occur when the blank cell is part of an area ref (but not reliably)
             if(isScalarProduct) {
@@ -232,12 +266,7 @@ public final class Sumproduct implements Function, ArrayMode {
         if(ve instanceof ErrorEval ee) {
             throw new EvaluationException(ee);
         }
-        if(ve instanceof StringEval) {
-            if(isScalarProduct) {
-                throw new EvaluationException(ErrorEval.VALUE_INVALID);
-            }
-            // Note for area SUMPRODUCTs, string values are interpreted as zero
-            // even if they would parse as valid numeric values
+        if(ve instanceof StringEval || ve instanceof BoolEval) {
             return 0;
         }
         if(ve instanceof NumericValueEval nve) {

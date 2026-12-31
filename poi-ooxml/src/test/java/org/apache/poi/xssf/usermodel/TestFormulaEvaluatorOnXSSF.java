@@ -121,6 +121,8 @@ public final class TestFormulaEvaluatorOnXSSF {
 
         workbook = new XSSFWorkbook( OPCPackage.open(HSSFTestDataSamples.getSampleFile(SS.FILENAME), PackageAccess.READ) );
         sheet = workbook.getSheetAt( 0 );
+        // the file expects #VALUE! for a text times a number, SUMPRODUCT(G1330:G1330,I1330:I1330), but Excel has 0
+        sheet.getRow(1328).getCell(9).setCellValue(0);
         evaluator = new XSSFFormulaEvaluator(workbook);
 
         List<Arguments> data = new ArrayList<>();

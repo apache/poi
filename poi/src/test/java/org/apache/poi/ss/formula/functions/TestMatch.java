@@ -105,6 +105,31 @@ final class TestMatch {
         assertEquals(ErrorEval.NA, invokeMatch(new NumberEval(26), ae, MATCH_SMALLEST_GTE));
     }
 
+    /** Expected values are from Excel. */
+    @Test
+    void testReversedIgnoresOtherTypes() {
+        AreaEval mixed = EvalFactory.createAreaEval("A1:A5", new ValueEval[] {
+            new NumberEval(30),
+            new StringEval("x"),
+            BoolEval.TRUE,
+            new NumberEval(20),
+            new NumberEval(10),
+        });
+        confirmInt(1, invokeMatch(new NumberEval(25), mixed, MATCH_SMALLEST_GTE));
+        confirmInt(4, invokeMatch(new NumberEval(15), mixed, MATCH_SMALLEST_GTE));
+        confirmInt(5, invokeMatch(new NumberEval(5), mixed, MATCH_SMALLEST_GTE));
+        confirmInt(2, invokeMatch(new StringEval("w"), mixed, MATCH_SMALLEST_GTE));
+        confirmInt(3, invokeMatch(BoolEval.FALSE, mixed, MATCH_SMALLEST_GTE));
+        assertEquals(ErrorEval.NA, invokeMatch(new StringEval("y"), mixed, MATCH_SMALLEST_GTE));
+
+        AreaEval numbers = EvalFactory.createAreaEval("A1:A2", new ValueEval[] {
+            new NumberEval(2),
+            new NumberEval(1),
+        });
+        assertEquals(ErrorEval.NA, invokeMatch(new StringEval("a"), numbers, MATCH_SMALLEST_GTE));
+        assertEquals(ErrorEval.NA, invokeMatch(BoolEval.TRUE, numbers, MATCH_SMALLEST_GTE));
+    }
+
     @Test
     void testSimpleString() {
         // Arrange
