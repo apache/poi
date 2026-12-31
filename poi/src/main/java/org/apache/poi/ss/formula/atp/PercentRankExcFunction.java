@@ -23,8 +23,6 @@ import org.apache.poi.ss.formula.functions.FreeRefFunction;
 import org.apache.poi.ss.formula.functions.PercentRank;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Implementation of 'Analysis Toolpak' the Excel function PERCENTRANK.EXC()
@@ -55,80 +53,21 @@ final class PercentRankExcFunction implements FreeRefFunction {
     }
 
     public ValueEval evaluate(ValueEval[] args, OperationEvaluationContext ec) {
-        return evaluate(args, ec.getRowIndex(), ec.getColumnIndex());
+        return PercentRank.evaluate(args, ec.getRowIndex(), ec.getColumnIndex(), PercentRankExcFunction::calculateRank);
     }
 
-    private ValueEval evaluate(ValueEval[] args, int srcRowIndex, int srcColumnIndex) {
-        if (args.length < 2) {
-            return ErrorEval.VALUE_INVALID;
-        }
-        double x;
-        try {
-            ValueEval ev = OperandResolver.getSingleValue(args[1], srcRowIndex, srcColumnIndex);
-            x = OperandResolver.coerceValueToDouble(ev);
-        } catch (EvaluationException e) {
-            ValueEval error = e.getErrorEval();
-            if (error == ErrorEval.NUM_ERROR) {
-                return error;
-            }
-            return ErrorEval.NUM_ERROR;
-        }
-
-        ArrayList<Double> numbers = new ArrayList<>();
-        try {
-            List<ValueEval> values = PercentRank.getValues(args[0], srcRowIndex, srcColumnIndex);
-            for (ValueEval ev : values) {
-                if (ev instanceof BlankEval || ev instanceof MissingArgEval) {
-                    //skip
-                } else {
-                    numbers.add(OperandResolver.coerceValueToDouble(ev));
-                }
-            }
-        } catch (EvaluationException e) {
-            ValueEval error = e.getErrorEval();
-            if (error != ErrorEval.NA) {
-                return error;
-            }
-            return ErrorEval.NUM_ERROR;
-        }
-
-        if (numbers.isEmpty()) {
-            return ErrorEval.NUM_ERROR;
-        }
-
-        int significance = 3;
-        if (args.length > 2) {
-            try {
-                ValueEval ev = OperandResolver.getSingleValue(args[2], srcRowIndex, srcColumnIndex);
-                significance = OperandResolver.coerceValueToInt(ev);
-                if (significance < 1) {
-                    return ErrorEval.NUM_ERROR;
-                }
-            } catch (EvaluationException e) {
-                return e.getErrorEval();
-            }
-        }
-
-        return calculateRank(numbers, x, significance);
-    }
-
-    private ValueEval calculateRank(List<Double> numbers, double x, int significance) {
+    private static ValueEval calculateRank(double[] numbers, double x, int significance) {
         double closestMatchBelow = -Double.MAX_VALUE;
         double closestMatchAbove = Double.MAX_VALUE;
         int lessThanCount = 0;
-        int greaterThanCount = 0;
-        for (Double d : numbers) {
+        for (double d : numbers) {
             if (d <= x && d > closestMatchBelow) closestMatchBelow = d;
             if (d > x && d < closestMatchAbove) closestMatchAbove = d;
             if (d < x) lessThanCount++;
-            else if (d > x) greaterThanCount++;
         }
-        if (greaterThanCount == numbers.size() || lessThanCount == numbers.size()) {
-            return ErrorEval.NA;
-        }
-        double count = numbers.size() + 1;
+        double count = numbers.length + 1;
         if (closestMatchBelow == x) {
-            if (numbers.size() == 1) {
+            if (numbers.length == 1) {
                 // Excel gives 1 for the only number
                 return new NumberEval(1);
             }

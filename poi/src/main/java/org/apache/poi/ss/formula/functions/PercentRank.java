@@ -23,9 +23,6 @@ import org.apache.poi.util.Internal;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 /**
  * Implementation of 'the Excel function PERCENTRANK()
@@ -50,86 +47,80 @@ public final class PercentRank implements Function {
         // Enforce singleton
     }
 
+    @Override
     public ValueEval evaluate(ValueEval[] args, int srcRowIndex, int srcColumnIndex) {
-        if (args.length < 2) {
-            return ErrorEval.VALUE_INVALID;
-        }
-        double x;
-        try {
-            ValueEval ev = OperandResolver.getSingleValue(args[1], srcRowIndex, srcColumnIndex);
-            x = OperandResolver.coerceValueToDouble(ev);
-        } catch (EvaluationException e) {
-            ValueEval error = e.getErrorEval();
-            if (error == ErrorEval.NUM_ERROR) {
-                return error;
-            }
-            return ErrorEval.NUM_ERROR;
-        }
-
-        ArrayList<Double> numbers = new ArrayList<>();
-        try {
-            List<ValueEval> values = getValues(args[0], srcRowIndex, srcColumnIndex);
-            for (ValueEval ev : values) {
-                if (ev instanceof BlankEval || ev instanceof MissingArgEval) {
-                    //skip
-                } else {
-                    numbers.add(OperandResolver.coerceValueToDouble(ev));
-                }
-            }
-        } catch (EvaluationException e) {
-            ValueEval error = e.getErrorEval();
-            if (error != ErrorEval.NA) {
-                return error;
-            }
-            return ErrorEval.NUM_ERROR;
-        }
-
-        if (numbers.isEmpty()) {
-            return ErrorEval.NUM_ERROR;
-        }
-
-        int significance = 3;
-        if (args.length > 2) {
-            try {
-                ValueEval ev = OperandResolver.getSingleValue(args[2], srcRowIndex, srcColumnIndex);
-                significance = OperandResolver.coerceValueToInt(ev);
-                if (significance < 1) {
-                    return ErrorEval.NUM_ERROR;
-                }
-            } catch (EvaluationException e) {
-                return e.getErrorEval();
-            }
-        }
-
-        return calculateRank(numbers, x, significance);
+        return evaluate(args, srcRowIndex, srcColumnIndex, PercentRank::calculateRank);
     }
 
-    private ValueEval calculateRank(List<Double> numbers, double x, int significance) {
+    /** the calculation that differs between PERCENTRANK and PERCENTRANK.EXC */
+    @Internal
+    @FunctionalInterface
+    public interface Ranking {
+        ValueEval calculateRank(double[] numbers, double x, int significance);
+    }
+
+    /**
+     * Evaluates the arguments. As in Excel, an error in one of them comes before an error among the
+     * values of the array, and both come before the limits of x and of the significance.
+     */
+    @Internal
+    public static ValueEval evaluate(ValueEval[] args, int srcRowIndex, int srcColumnIndex, Ranking ranking) {
+        if (args.length < 2 || args.length > 3) {
+            return ErrorEval.VALUE_INVALID;
+        }
+        if (args[0] instanceof ErrorEval error) {
+            return error;
+        }
+        try {
+            double x = OperandResolver.coerceValueToDouble(
+                    OperandResolver.getSingleValue(args[1], srcRowIndex, srcColumnIndex));
+            int significance = 3;
+            if (args.length > 2 && args[2] != MissingArgEval.instance) {
+                significance = OperandResolver.coerceValueToInt(
+                        OperandResolver.getSingleValue(args[2], srcRowIndex, srcColumnIndex));
+            }
+            // text and booleans of an area are left out
+            double[] numbers = AggregateFunction.ValueCollector.collectValues(args[0]);
+            boolean below = false;
+            boolean above = false;
+            for (double d : numbers) {
+                below |= d <= x;
+                above |= d >= x;
+            }
+            if (!below || !above) {
+                // there are no numbers, or x is not between them
+                return ErrorEval.NA;
+            }
+            if (significance < 1) {
+                return ErrorEval.NUM_ERROR;
+            }
+            return ranking.calculateRank(numbers, x, significance);
+        } catch (EvaluationException e) {
+            return e.getErrorEval();
+        }
+    }
+
+    private static ValueEval calculateRank(double[] numbers, double x, int significance) {
         double closestMatchBelow = -Double.MAX_VALUE;
         double closestMatchAbove = Double.MAX_VALUE;
         int lessThanCount = 0;
-        int greaterThanCount = 0;
-        for (Double d : numbers) {
+        for (double d : numbers) {
             if (d <= x && d > closestMatchBelow) closestMatchBelow = d;
             if (d > x && d < closestMatchAbove) closestMatchAbove = d;
             if (d < x) lessThanCount++;
-            else if (d > x) greaterThanCount++;
-        }
-        if (greaterThanCount == numbers.size() || lessThanCount == numbers.size()) {
-            return ErrorEval.NA;
         }
         if (closestMatchBelow == x) {
-            if (numbers.size() == 1) {
+            if (numbers.length == 1) {
                 // Excel gives 1 for the only number
                 return new NumberEval(1);
             }
             // equal numbers have the rank of the first of them: PERCENTRANK({1,2,2,3},2) is 1/3
-            BigDecimal result = BigDecimal.valueOf((double)lessThanCount / (double)(numbers.size() - 1));
+            BigDecimal result = BigDecimal.valueOf((double)lessThanCount / (double)(numbers.length - 1));
             return new NumberEval(round(result, significance));
         }
         // x is between two neighbours in the sorted numbers, equal numbers have a position each
         int intermediateSignificance = significance < 5 ? 8 : significance + 3;
-        double last = numbers.size() - 1;
+        double last = numbers.length - 1;
         NumberEval belowRank = new NumberEval(round(BigDecimal.valueOf((lessThanCount - 1) / last), intermediateSignificance));
         NumberEval aboveRank = new NumberEval(round(BigDecimal.valueOf(lessThanCount / last), intermediateSignificance));
         return interpolate(x, closestMatchBelow, closestMatchAbove, belowRank, aboveRank, significance);
@@ -158,20 +149,5 @@ public final class PercentRank implements Function {
         significance = Math.min(significance, MAX_SIGNIFICANCE);
         BigDecimal bd2 = bd.setScale(significance + 3, RoundingMode.HALF_UP);
         return bd2.setScale(significance, RoundingMode.DOWN).doubleValue();
-    }
-
-    @Internal
-    public static List<ValueEval> getValues(ValueEval eval, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
-        if (eval instanceof AreaEval ae) {
-            List<ValueEval> list = new ArrayList<>();
-            for (int r = ae.getFirstRow(); r <= ae.getLastRow(); r++) {
-                for (int c = ae.getFirstColumn(); c <= ae.getLastColumn(); c++) {
-                    list.add(OperandResolver.getSingleValue(ae.getAbsoluteValue(r, c), r, c));
-                }
-            }
-            return list;
-        } else {
-            return Collections.singletonList(OperandResolver.getSingleValue(eval, srcRowIndex, srcColumnIndex));
-        }
     }
 }

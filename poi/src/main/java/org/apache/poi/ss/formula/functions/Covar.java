@@ -50,6 +50,14 @@ public class Covar extends Fixed2ArgFunction implements FreeRefFunction {
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0, ValueEval arg1) {
         try {
             final List<DoubleList> arrays = getNumberArrays(arg0, arg1);
+            final int count = arrays.get(0).getLength();
+            if (count < (sampleBased ? 2 : 1)) {
+                return ErrorEval.DIV_ZERO;
+            }
+            if (count == 1) {
+                // the library needs two pairs
+                return new NumberEval(0);
+            }
             final Covariance covar = new Covariance();
             final double result = covar.covariance(
                     arrays.get(0).toArray(), arrays.get(1).toArray(), sampleBased);

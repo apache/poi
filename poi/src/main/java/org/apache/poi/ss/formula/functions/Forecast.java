@@ -45,10 +45,8 @@ public class Forecast extends Fixed3ArgFunction implements FreeRefFunction {
     @Override
     public ValueEval evaluate(int srcRowIndex, int srcColumnIndex, ValueEval arg0, ValueEval arg1, ValueEval arg2) {
         try {
-            final Double x = evaluateValue(arg0, srcRowIndex, srcColumnIndex);
-            if (x == null || x.isNaN() || x.isInfinite()) {
-                return ErrorEval.VALUE_INVALID;
-            }
+            final double x = OperandResolver.coerceValueToDouble(
+                    OperandResolver.getSingleValue(arg0, srcRowIndex, srcColumnIndex));
             final List<DoubleList> arrays = getNumberArrays(arg1, arg2);
             final double[] arrY = arrays.get(0).toArray();
             final double[] arrX = arrays.get(1).toArray();
@@ -83,11 +81,5 @@ public class Forecast extends Fixed3ArgFunction implements FreeRefFunction {
             return ErrorEval.VALUE_INVALID;
         }
         return evaluate(ec.getRowIndex(), ec.getColumnIndex(), args[0], args[1], args[2]);
-    }
-
-    private static Double evaluateValue(ValueEval arg, int srcRowIndex, int srcColumnIndex) throws EvaluationException {
-        ValueEval veText = OperandResolver.getSingleValue(arg, srcRowIndex, srcColumnIndex);
-        String strText1 = OperandResolver.coerceValueToString(veText);
-        return OperandResolver.parseDouble(strText1);
     }
 }

@@ -17,6 +17,14 @@
 
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.usermodel.FormulaError;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.hssf.usermodel.HSSFSheet;
+import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
+import org.apache.poi.hssf.usermodel.HSSFCell;
+import static org.apache.poi.ss.util.Utils.assertError;
+import static org.apache.poi.ss.util.Utils.assertDouble;
+import static org.apache.poi.ss.util.Utils.addRow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -327,7 +335,33 @@ final class TestMatch {
 
         confirmInt(2, invokeMatch(new NumberEval(5), ae, MATCH_LARGEST_LTE));
 
-        assertEquals(ErrorEval.REF_INVALID, invokeMatch(new StringEval("Ben"), ae, MATCH_INVALID),
-             "Should return #REF! for invalid match type");
+        assertEquals(ErrorEval.VALUE_INVALID, invokeMatch(new StringEval("Ben"), ae, MATCH_INVALID),
+             "Should return #VALUE! for invalid match type");
+    }
+
+    /** Expected values are from Excel. */
+    @Test
+    void testErrorInMatchType() throws Exception {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, 1, true, 30);
+            addRow(sheet, 1, 2, false, "x");
+            addRow(sheet, 2, 3, 4, true);
+            addRow(sheet, 3, 4, "7", 20);
+            addRow(sheet, 4, 5, null, 10);
+            // E4 is #VALUE!
+            sheet.getRow(3).createCell(4).setCellErrorValue(FormulaError.VALUE.getCode());
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(10);
+            assertError(fe, cell, "MATCH(3,A1:A5,NA())", FormulaError.NA);
+            assertError(fe, cell, "MATCH(3,A1:A5,1/0)", FormulaError.DIV0);
+            assertError(fe, cell, "MATCH(3,A1:A5,\"x\")", FormulaError.VALUE);
+            assertError(fe, cell, "MATCH(3,A1:A5,\"\")", FormulaError.VALUE);
+            assertError(fe, cell, "MATCH(NA(),A1:A5,1/0)", FormulaError.NA);
+            assertError(fe, cell, "MATCH(3,NA(),1/0)", FormulaError.NA);
+            assertError(fe, cell, "MATCH(3,3,1/0)", FormulaError.DIV0);
+            assertError(fe, cell, "MATCH(3,A1:B2,1/0)", FormulaError.DIV0);
+            assertDouble(fe, cell, "MATCH(3,A1:A5,\"1\")", 3.0, 1E-9);
+        }
     }
 }

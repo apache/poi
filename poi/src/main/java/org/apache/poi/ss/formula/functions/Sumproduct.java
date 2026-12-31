@@ -19,7 +19,6 @@ package org.apache.poi.ss.formula.functions;
 
 import java.util.Arrays;
 
-import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
@@ -77,7 +76,10 @@ public final class Sumproduct implements Function, ArrayMode {
             boolean allSingle = true;
             boolean allAreas = true;
             for (ValueEval arg : args) {
-                checkSingleValue(arg);
+                if (arg instanceof RefEval re && re.getNumberOfSheets() > 1) {
+                    return ErrorEval.VALUE_INVALID;
+                }
+                ArrayFunctionUtils.checkSingleValue(arg);
                 if (arg instanceof TwoDEval ae) {
                     allSingle &= ae.isRow() && ae.isColumn();
                 } else {
@@ -94,34 +96,6 @@ public final class Sumproduct implements Function, ArrayMode {
             return differentSizes(args);
         } catch (EvaluationException e) {
             return e.getErrorEval();
-        }
-    }
-
-    /**
-     * Checks an argument that is a single value or refers to a single cell. Larger areas, and arrays
-     * of any size, are not checked here.
-     *
-     * @throws EvaluationException if the argument is an error, or can not be used: an empty cell, a
-     * missing argument or a union
-     */
-    private static void checkSingleValue(ValueEval arg) throws EvaluationException {
-        ValueEval ve = arg;
-        if (arg instanceof RefEval re) {
-            if (re.getNumberOfSheets() > 1) {
-                throw new EvaluationException(ErrorEval.VALUE_INVALID);
-            }
-            ve = re.getInnerValueEval(re.getFirstSheetIndex());
-        } else if (arg instanceof TwoDEval area) {
-            if (area instanceof CacheAreaEval || !area.isRow() || !area.isColumn()) {
-                return;
-            }
-            ve = area.getValue(0, 0);
-        }
-        if (ve instanceof ErrorEval ee) {
-            throw new EvaluationException(ee);
-        }
-        if (!(ve instanceof NumericValueEval || ve instanceof StringEval)) {
-            throw new EvaluationException(ErrorEval.VALUE_INVALID);
         }
     }
 
