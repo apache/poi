@@ -19,6 +19,7 @@ package org.apache.poi.ss.formula.functions;
 
 import static org.apache.poi.ss.util.Utils.addRow;
 import static org.apache.poi.ss.util.Utils.assertDouble;
+import static org.apache.poi.ss.util.Utils.assertError;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
@@ -32,6 +33,7 @@ import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.NumericValueEval;
 import org.apache.poi.ss.formula.eval.RefEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -138,6 +140,40 @@ final class TestSumproduct {
 
         ValueEval[] args = { aeA, aeB, };
         assertEquals(ErrorEval.REF_INVALID, invokeSumproduct(args));
+    }
+
+    /** Expected values are from Excel: only numbers count, a boolean or a text is 0. */
+    @Test
+    void testBooleansAndTextsAreZero() throws Exception {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, 1, true, "a");
+            addRow(sheet, 1, 2, false, "5");
+            addRow(sheet, 2, 3, 4, 6);
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(5);
+            assertDouble(fe, cell, "SUMPRODUCT(A1:A3,B1:B3)", 12);
+            assertDouble(fe, cell, "SUMPRODUCT(B1:B3)", 4);
+            assertDouble(fe, cell, "SUMPRODUCT(A1:A3>1,A1:A3)", 0);
+            assertDouble(fe, cell, "SUMPRODUCT((A1:A3>1)*A1:A3)", 5);
+            assertDouble(fe, cell, "SUMPRODUCT(--(A1:A3>1),A1:A3)", 5);
+            assertDouble(fe, cell, "SUMPRODUCT({TRUE,2},{3,4})", 8);
+            // a missing value in an array is 0
+            assertDouble(fe, cell, "SUMPRODUCT(IF({TRUE,FALSE},,5),{1,2})", 10);
+            // the same for single values
+            assertDouble(fe, cell, "SUMPRODUCT(B1,A1)", 0);
+            assertDouble(fe, cell, "SUMPRODUCT(B1:B1,A1:A1)", 0);
+            assertDouble(fe, cell, "SUMPRODUCT(C2,A1)", 0);
+            assertDouble(fe, cell, "SUMPRODUCT(TRUE,3)", 0);
+            assertDouble(fe, cell, "SUMPRODUCT(\"5\",A1)", 0);
+            assertError(fe, cell, "SUMPRODUCT(D1,A1)", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(A1,)", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(NA(),A1)", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(NA(),A1:A3)", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(A1:A3,NA())", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(A1,(A1,A2))", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(\"a\",(A1,A2))", FormulaError.VALUE);
+        }
     }
 
     @Test

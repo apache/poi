@@ -184,6 +184,18 @@ final class TestAggregate {
         confirm("AGGREGATE(9,2.9,A1:A5)", 30);
         confirm("AGGREGATE(2,6,A3)", 0);
         confirm("AGGREGATE(14,6,A1:A2,1.5)", 10);
+        // LARGE rounds k up, SMALL rounds it down, and k must not be more than the count
+        confirm("AGGREGATE(15,6,A1:A2,1.5)", 10);
+        confirm("LARGE(A1:A2,1.5)", 10);
+        confirm("SMALL(A1:A2,1.5)", 10);
+        confirm("SMALL(A1:A2,2)", 20);
+        confirmError("SMALL(A1:A2,2.5)", FormulaError.NUM);
+        confirmError("SMALL(A1:A2,0.5)", FormulaError.NUM);
+        confirm("SMALL(A1:A2,(1-0.9)*20)", 10);
+        // an error in k, then one among the values, comes before the limits of k
+        confirmError("SMALL(A1:A2,NA())", FormulaError.NA);
+        confirmError("LARGE({1,2,#N/A},1/0)", FormulaError.DIV0);
+        confirmError("SMALL({1,2,#N/A},0)", FormulaError.NA);
         confirm("SUMPRODUCT(ROW(A1:A3))", 6);
         // the same with an array of k
         confirm("SUM(AGGREGATE(15,6,A1:A5,{1;2;3}))", 60);
