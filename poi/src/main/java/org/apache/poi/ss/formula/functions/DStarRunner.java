@@ -305,7 +305,7 @@ public final class DStarRunner implements Function3Arg {
                     break;
             }
         }
-        I_MatchPredicate predicate = Countif.createCriteriaPredicate(condition, 0, 0);
+        I_MatchPredicate predicate = Countif.createCriteriaPredicate(condition);
         if (condition instanceof StringEval se && predicate instanceof Countif.StringMatcher
                 && "<>=".indexOf(se.getStringValue().charAt(0)) < 0) {
             return startsWith(value, se.getStringValue());

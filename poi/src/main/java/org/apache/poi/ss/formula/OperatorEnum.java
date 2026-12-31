@@ -19,6 +19,7 @@
 package org.apache.poi.ss.formula;
 
 import org.apache.poi.util.Internal;
+import org.apache.poi.ss.util.TextComparer;
 
 /**
  * Not calling it OperatorType to avoid confusion for now with other classes.
@@ -85,11 +86,11 @@ enum OperatorEnum {
             } else if (cellValue instanceof String str) {
                 String n1 = "";
                 String n2 = v2 == null ? "" : (String) v2;
-                return str.compareToIgnoreCase(n1) >= 0 && str.compareToIgnoreCase(n2) <= 0;
+                return TextComparer.compare(str, n1) >= 0 && TextComparer.compare(str, n2) <= 0;
             } else if (cellValue instanceof Boolean) return false;
             return false; // just in case - not a typical possibility
         }
-        return cellValue.compareTo(v1) >= 0 && cellValue.compareTo(v2) <= 0;
+        return compare(cellValue, v1) >= 0 && compare(cellValue, v2) <= 0;
     }
 
     private static <C extends Comparable<C>> boolean notBetween(C cellValue, C v1, C v2) {
@@ -102,13 +103,13 @@ enum OperatorEnum {
             } else if (cellValue instanceof String str) {
                 String n1 = "";
                 String n2 = v2 == null ? "" : (String) v2;
-                return str.compareToIgnoreCase(n1) < 0 || str.compareToIgnoreCase(n2) > 0;
+                return TextComparer.compare(str, n1) < 0 || TextComparer.compare(str, n2) > 0;
             } else {
                 // just in case - not a typical possibility
                 return cellValue instanceof Boolean;
             }
         }
-        return cellValue.compareTo(v1) < 0 || cellValue.compareTo(v2) > 0;
+        return compare(cellValue, v1) < 0 || compare(cellValue, v2) > 0;
     }
 
     private static <C extends Comparable<C>> boolean equalCheck(C cellValue, C v1, C v2) {
@@ -121,20 +122,14 @@ enum OperatorEnum {
             } else if (cellValue instanceof Boolean) return false;
             return false; // just in case - not a typical possibility
         }
-        if (cellValue instanceof String) {
-            return cellValue.toString().compareToIgnoreCase(v1.toString()) == 0;
-        }
-        return cellValue.compareTo(v1) == 0;
+        return compare(cellValue, v1) == 0;
     }
 
     private static <C extends Comparable<C>> boolean notEqual(C cellValue, C v1, C v2) {
         if (v1 == null) {
             return true; // non-null not equal null, returns true
         }
-        if (cellValue instanceof String) {
-            return cellValue.toString().compareToIgnoreCase(v1.toString()) == 0;
-        }
-        return cellValue.compareTo(v1) != 0;
+        return compare(cellValue, v1) != 0;
     }
 
     private static <C extends Comparable<C>> boolean greaterThan(C cellValue, C v1, C v2) {
@@ -149,7 +144,7 @@ enum OperatorEnum {
                 return cellValue instanceof Boolean;
             }
         }
-        return cellValue.compareTo(v1) > 0;
+        return compare(cellValue, v1) > 0;
     }
 
     private static <C extends Comparable<C>> boolean lessThan(C cellValue, C v1, C v2) {
@@ -162,7 +157,7 @@ enum OperatorEnum {
             } else if (cellValue instanceof Boolean) return false;
             return false; // just in case - not a typical possibility
         }
-        return cellValue.compareTo(v1) < 0;
+        return compare(cellValue, v1) < 0;
     }
 
     private static <C extends Comparable<C>> boolean greaterOrEqual(C cellValue, C v1, C v2) {
@@ -177,7 +172,7 @@ enum OperatorEnum {
                 return cellValue instanceof Boolean;
             }
         }
-        return cellValue.compareTo(v1) >= 0;
+        return compare(cellValue, v1) >= 0;
     }
 
     private static <C extends Comparable<C>> boolean lessOrEqual(C cellValue, C v1, C v2) {
@@ -190,7 +185,11 @@ enum OperatorEnum {
             } else if (cellValue instanceof Boolean) return false; // for completeness
             return false; // just in case - not a typical possibility
         }
-        return cellValue.compareTo(v1) <= 0;
+        return compare(cellValue, v1) <= 0;
     }
 
+    /** text is compared as by the operators of formulas, which ignore the case */
+    private static <C extends Comparable<C>> int compare(C cellValue, C v) {
+        return cellValue instanceof String s1 && v instanceof String s2 ? TextComparer.compare(s1, s2) : cellValue.compareTo(v);
+    }
 }

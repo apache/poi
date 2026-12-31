@@ -42,24 +42,21 @@ final class WildcardMatcher {
     }
 
     /**
-     * Parses Excel wildcard criteria.
-     * @return {@code null} if the specified value contains no special wildcard characters
+     * Parses the criteria of functions such as COUNTIF. Without a {@code ?} or {@code *} it is plain text, in which
+     * {@code ~} has no special meaning: "~~t" is "~~t", but "~~t*" is text that starts with "~t".
+     * @return {@code null} if the criteria is plain text
      *  (the same cases where {@link Countif.StringMatcher#getWildCardPattern(String)} returns {@code null}).
      */
     static WildcardMatcher compile(String value) {
-        return compile(value, false);
+        return value.indexOf('?') >= 0 || value.indexOf('*') >= 0 ? compileLookupValue(value) : null;
     }
 
     /**
-     * Parses the lookup value of VLOOKUP, HLOOKUP or MATCH. Unlike in the criteria of COUNTIF, {@code ~} escapes
-     * any character, and is ignored at the end: "a~bc" and "abc~" match "abc", and not themselves.
+     * Parses the lookup value of VLOOKUP, HLOOKUP, MATCH, XLOOKUP or XMATCH. {@code ~} escapes any character, and is
+     * ignored at the end: "a~bc" and "abc~" match "abc", and not themselves.
      * @return {@code null} if the specified value contains no special characters
      */
     static WildcardMatcher compileLookupValue(String value) {
-        return compile(value, true);
-    }
-
-    private static WildcardMatcher compile(String value, boolean escapeAny) {
         int len = value.length();
         int[] tokens = new int[len];
         int count = 0;
@@ -76,28 +73,13 @@ final class WildcardMatcher {
                     tokens[count++] = ANY_CHARS;
                     continue;
                 case '~':
-                    if (escapeAny) {
-                        hasWildCard = true;
-                        i++;
-                        if (i == len) {
-                            continue;
-                        }
-                        ch = value.charAt(i);
-                        break;
+                    hasWildCard = true;
+                    i++;
+                    if (i == len) {
+                        continue;
                     }
-                    if (i + 1 < len) {
-                        char next = value.charAt(i + 1);
-                        if (next == '?' || next == '*' || next == '~') {
-                            // '~' escapes the wildcards and itself
-                            hasWildCard = true;
-                            tokens[count++] = next;
-                            i++;
-                            continue;
-                        }
-                    }
-                    // else just plain '~'
-                    tokens[count++] = ch;
-                    continue;
+                    ch = value.charAt(i);
+                    break;
             }
             int cp = ch;
             if (Character.isHighSurrogate(ch) && i + 1 < len && Character.isLowSurrogate(value.charAt(i + 1))) {

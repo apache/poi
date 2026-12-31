@@ -99,8 +99,8 @@ public final class Sumif extends Var2or3ArgFunction implements ArrayFunction {
             return Countif.evaluateForEachCriterion((AreaEval) arg1,
                     criterion -> eval(srcRowIndex, srcColumnIndex, criterion, aeRange, aeSum, false));
         }
-        I_MatchPredicate mp = Countif.createCriteriaPredicate(arg1, srcRowIndex, srcColumnIndex);
         try {
+            I_MatchPredicate mp = Countif.createCriteriaPredicate(arg1, srcRowIndex, srcColumnIndex);
             double result = sumMatchingCells(aeRange, mp, aeSum);
             return new NumberEval(result);
         } catch (EvaluationException var) {

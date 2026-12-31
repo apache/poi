@@ -38,6 +38,7 @@ import org.apache.poi.ss.formula.eval.AreaEval;
 import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.BoolEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
+import org.apache.poi.ss.formula.eval.EvaluationException;
 import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.StringEval;
@@ -153,7 +154,7 @@ final class TestCountFuncs {
 
     @Test
     void testCriteriaPredicateNe_Bug46647() {
-        I_MatchPredicate mp = Countif.createCriteriaPredicate(new StringEval("<>aa"), 0, 0);
+        I_MatchPredicate mp = Countif.createCriteriaPredicate(new StringEval("<>aa"));
         assertNotNull(mp);
         StringEval seA = new StringEval("aa"); // this should not match the criteria '<>aa'
         StringEval seB = new StringEval("bb"); // this should match
@@ -265,14 +266,14 @@ final class TestCountFuncs {
     }
 
     private static I_MatchPredicate createCriteriaPredicate(ValueEval ev) {
-        return Countif.createCriteriaPredicate(ev, 0, 0);
+        return Countif.createCriteriaPredicate(ev);
     }
 
     /**
      * the criteria arg is mostly handled by {@link OperandResolver#getSingleValue(org.apache.poi.ss.formula.eval.ValueEval, int, int)}}
      */
     @Test
-    void testCountifAreaCriteria() {
+    void testCountifAreaCriteria() throws EvaluationException {
         int srcColIx = 2; // anything but column A
 
         ValueEval v0 = new NumberEval(2.0);
