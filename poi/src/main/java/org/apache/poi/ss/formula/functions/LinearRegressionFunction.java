@@ -119,6 +119,8 @@ public final class LinearRegressionFunction extends Fixed2ArgFunction {
             ValueEval arg0, ValueEval arg1) {
         double result;
         try {
+            ArrayFunctionUtils.checkSingleValue(arg0);
+            ArrayFunctionUtils.checkSingleValue(arg1);
             // two areas of the same size may have been cut short at different rows, as
             // whole-column ranges of different sheets are
             int rows = -1;

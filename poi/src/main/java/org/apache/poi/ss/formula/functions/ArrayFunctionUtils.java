@@ -16,23 +16,62 @@
 ==================================================================== */
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.formula.CacheAreaEval;
 import org.apache.poi.ss.formula.ThreeDEval;
 import org.apache.poi.ss.formula.TwoDEval;
-import org.apache.poi.ss.formula.eval.BlankEval;
 import org.apache.poi.ss.formula.eval.ErrorEval;
 import org.apache.poi.ss.formula.eval.EvaluationException;
+import org.apache.poi.ss.formula.eval.NumberEval;
 import org.apache.poi.ss.formula.eval.NumericValueEval;
-import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.RefEval;
-import org.apache.poi.ss.formula.eval.StringValueEval;
+import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 final class ArrayFunctionUtils {
 
+    /**
+     * Checks an argument that is a single value or refers to a single cell. Larger areas, and arrays
+     * of any size, are not checked here, nor is a cell of several sheets.
+     *
+     * @throws EvaluationException if the argument is an error, or can not be used: an empty cell, a
+     * missing argument or a union
+     */
+    static void checkSingleValue(ValueEval arg) throws EvaluationException {
+        ValueEval ve = arg;
+        if (arg instanceof RefEval re) {
+            if (re.getNumberOfSheets() > 1) {
+                return;
+            }
+            ve = re.getInnerValueEval(re.getFirstSheetIndex());
+        } else if (arg instanceof TwoDEval area) {
+            if (area instanceof CacheAreaEval || !area.isRow() || !area.isColumn()) {
+                return;
+            }
+            ve = area.getValue(0, 0);
+        }
+        if (ve instanceof ErrorEval ee) {
+            throw new EvaluationException(ee);
+        }
+        if (!(ve instanceof NumericValueEval || ve instanceof StringEval)) {
+            throw new EvaluationException(ErrorEval.VALUE_INVALID);
+        }
+    }
+
+    /**
+     * As in Excel, only numbers count: a pair with a text, a boolean or an empty cell is left out,
+     * also if the text could be converted to a number.
+     *
+     * @return the numbers of both operands, where both have one
+     * @throws EvaluationException for a single value that can not be used, then (#N/A) for different
+     * sizes, and then for an error among the values
+     */
     static List<DoubleList> getNumberArrays(ValueEval operand0, ValueEval operand1) throws EvaluationException {
+        checkSingleValue(operand0);
+        checkSingleValue(operand1);
         // two areas of the same size may have been cut short at different rows, as whole-column
         // ranges of different sheets are
         int rows = -1;
@@ -42,103 +81,60 @@ final class ArrayFunctionUtils {
                 throw new EvaluationException(ErrorEval.NA);
             }
         }
-        double[] retval0 = collectValuesWithBlanks(operand0, rows).toArray();
-        double[] retval1 = collectValuesWithBlanks(operand1, rows).toArray();
-        if (retval0.length != retval1.length) {
+        List<ValueEval> values0 = collectValues(operand0, rows);
+        List<ValueEval> values1 = collectValues(operand1, rows);
+        if (values0.size() != values1.size()) {
             throw new EvaluationException(ErrorEval.NA);
         }
+        throwFirstError(values0);
+        throwFirstError(values1);
         DoubleList filtered0 = new DoubleList();
         DoubleList filtered1 = new DoubleList();
-        int len = Math.min(retval0.length, retval1.length);
-        for (int i = 0; i < len; i++) {
-            if (Double.isNaN(retval0[i]) || Double.isNaN(retval1[i])) {
-                //ignore
-            } else {
-                filtered0.add(retval0[i]);
-                filtered1.add(retval1[i]);
+        for (int i = 0; i < values0.size(); i++) {
+            if (values0.get(i) instanceof NumberEval n0 && values1.get(i) instanceof NumberEval n1) {
+                filtered0.add(n0.getNumberValue());
+                filtered1.add(n1.getNumberValue());
             }
         }
         return Arrays.asList(filtered0, filtered1);
     }
 
+    private static void throwFirstError(List<ValueEval> values) throws EvaluationException {
+        for (ValueEval ve : values) {
+            if (ve instanceof ErrorEval ee) {
+                throw new EvaluationException(ee);
+            }
+        }
+    }
+
     /**
      * @param rows the number of rows of an area to read, or -1 for its height
      */
-    private static DoubleList collectValuesWithBlanks(ValueEval operand, int rows) throws EvaluationException {
-        DoubleList doubleList = new DoubleList();
+    private static List<ValueEval> collectValues(ValueEval operand, int rows) {
+        List<ValueEval> values = new ArrayList<>();
         if (operand instanceof ThreeDEval ae) {
+            int height = rows < 0 ? ae.getHeight() : rows;
             for (int sIx = ae.getFirstSheetIndex(); sIx <= ae.getLastSheetIndex(); sIx++) {
-                int width = ae.getWidth();
-                int height = rows < 0 ? ae.getHeight() : rows;
                 for (int rrIx = 0; rrIx < height; rrIx++) {
-                    for (int rcIx = 0; rcIx < width; rcIx++) {
-                        ValueEval ve = ae.getValue(sIx, rrIx, rcIx);
-                        Double d = collectValue(ve);
-                        if (d == null) {
-                            doubleList.add(Double.NaN);
-                        } else {
-                            doubleList.add(d.doubleValue());
-                        }
+                    for (int rcIx = 0; rcIx < ae.getWidth(); rcIx++) {
+                        values.add(ae.getValue(sIx, rrIx, rcIx));
                     }
                 }
             }
-            return doubleList;
-        }
-        if (operand instanceof TwoDEval ae) {
-            int width = ae.getWidth();
+        } else if (operand instanceof TwoDEval ae) {
             int height = rows < 0 ? ae.getHeight() : rows;
             for (int rrIx = 0; rrIx < height; rrIx++) {
-                for (int rcIx = 0; rcIx < width; rcIx++) {
-                    ValueEval ve = ae.getValue(rrIx, rcIx);
-                    Double d = collectValue(ve);
-                    if (d == null) {
-                        doubleList.add(Double.NaN);
-                    } else {
-                        doubleList.add(d.doubleValue());
-                    }
+                for (int rcIx = 0; rcIx < ae.getWidth(); rcIx++) {
+                    values.add(ae.getValue(rrIx, rcIx));
                 }
             }
-            return doubleList;
-        }
-        if (operand instanceof RefEval re) {
+        } else if (operand instanceof RefEval re) {
             for (int sIx = re.getFirstSheetIndex(); sIx <= re.getLastSheetIndex(); sIx++) {
-                Double d = collectValue(re.getInnerValueEval(sIx));
-                if (d == null) {
-                    doubleList.add(Double.NaN);
-                } else {
-                    doubleList.add(d.doubleValue());
-                }
+                values.add(re.getInnerValueEval(sIx));
             }
-            return doubleList;
-        }
-        Double d = collectValue(operand);
-        if (d == null) {
-            doubleList.add(Double.NaN);
         } else {
-            doubleList.add(d.doubleValue());
+            values.add(operand);
         }
-        return doubleList;
+        return values;
     }
-
-    private static Double collectValue(ValueEval ve) throws EvaluationException {
-        if (ve == null) {
-            throw new IllegalArgumentException("ve must not be null");
-        }
-        if (ve instanceof NumericValueEval ne) {
-            return ne.getNumberValue();
-        }
-        if (ve instanceof StringValueEval sve) {
-            String s = sve.getStringValue().trim();
-            return OperandResolver.parseDouble(s);
-        }
-        if (ve instanceof ErrorEval errorEval) {
-            throw new EvaluationException(errorEval);
-        }
-        if (ve == BlankEval.instance) {
-            return null;
-        }
-        throw new IllegalStateException("Invalid ValueEval type passed for conversion: ("
-                + ve.getClass() + ")");
-    }
-
 }

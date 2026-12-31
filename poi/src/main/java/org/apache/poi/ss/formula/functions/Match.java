@@ -79,12 +79,14 @@ public final class Match extends Var2or3ArgFunction {
         double match_type;
 
         try {
+            // an error in one of the first two arguments comes before one in match_type
+            OperandResolver.getSingleValue(arg0, srcRowIndex, srcColumnIndex);
+            if (arg1 instanceof ErrorEval error) {
+                return error;
+            }
             match_type = evaluateMatchTypeArg(arg2, srcRowIndex, srcColumnIndex);
         } catch (EvaluationException e) {
-            // Excel/MATCH() seems to have slightly abnormal handling of errors with
-            // the last parameter.  Errors do not propagate up.  Every error gets
-            // translated into #REF!
-            return ErrorEval.REF_INVALID;
+            return e.getErrorEval();
         }
 
         return eval(srcRowIndex, srcColumnIndex, arg0, arg1, match_type);

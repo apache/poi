@@ -16,6 +16,14 @@
 ==================================================================== */
 package org.apache.poi.ss.formula.atp;
 
+import org.apache.poi.ss.usermodel.FormulaError;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.hssf.usermodel.HSSFSheet;
+import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
+import org.apache.poi.hssf.usermodel.HSSFCell;
+import static org.apache.poi.ss.util.Utils.assertError;
+import static org.apache.poi.ss.util.Utils.assertDouble;
+import static org.apache.poi.ss.util.Utils.addRow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.poi.ss.formula.eval.AreaEval;
@@ -105,5 +113,48 @@ class TestPercentile {
         ValueEval[] values = { new NumberEval(1), new NumberEval(2), new NumberEval(3), ErrorEval.DIV_ZERO, };
         ValueEval percentile = new NumberEval(0.95);
         confirmPercentile(percentile, values, ErrorEval.DIV_ZERO);
+    }
+
+    /** Expected values are from Excel. */
+    @Test
+    void testArgumentsAsInExcel() throws Exception {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, 1, true, 30);
+            addRow(sheet, 1, 2, false, "x");
+            addRow(sheet, 2, 3, 4, true);
+            addRow(sheet, 3, 4, "7", 20);
+            addRow(sheet, 4, 5, null, 10);
+            // E4 is #VALUE!
+            sheet.getRow(3).createCell(4).setCellErrorValue(FormulaError.VALUE.getCode());
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(10);
+            assertDouble(fe, cell, "PERCENTILE(A1:A5,0.3)", 2.2, 1E-9);
+            assertError(fe, cell, "PERCENTILE(A1:A5,NA())", FormulaError.NA);
+            assertError(fe, cell, "PERCENTILE({1,2,#N/A},2)", FormulaError.NA);
+            assertError(fe, cell, "PERCENTILE({1,2,#N/A},\"x\")", FormulaError.VALUE);
+            assertError(fe, cell, "PERCENTILE(A1:A5,2)", FormulaError.NUM);
+            assertError(fe, cell, "QUARTILE(A1:A5,-0.5)", FormulaError.NUM);
+            assertError(fe, cell, "QUARTILE.INC(A1:A5,-0.5)", FormulaError.NUM);
+            assertError(fe, cell, "QUARTILE.EXC(A1:A5,-0.5)", FormulaError.NUM);
+            assertDouble(fe, cell, "QUARTILE(A1:A5,2.7)", 3.0, 1E-9);
+            assertDouble(fe, cell, "QUARTILE(A1:A5,4.5)", 5.0, 1E-9);
+            assertDouble(fe, cell, "QUARTILE.EXC(A1:A5,3.5)", 4.5, 1E-9);
+            assertError(fe, cell, "QUARTILE({1,2,#N/A},9)", FormulaError.NA);
+        }
+    }
+
+    /** There used to be a limit of 8191 values, which Excel does not have. */
+    @Test
+    void testManyValues() throws Exception {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            for (int i = 0; i < 9000; i++) {
+                addRow(sheet, i, i + 1);
+            }
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(10);
+            assertDouble(fe, cell, "PERCENTILE(A1:A9000,0.5)", 4500.5);
+        }
     }
 }

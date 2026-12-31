@@ -125,6 +125,7 @@ public final class SampleFunctions {
         double[][] pairs = pairs(args);
         double low = args.number(2);
         double high = args.number(3, low);
+        check(pairs[0].length > 0, ErrorEval.DIV_ZERO);
         double total = 0;
         double result = 0;
         for (int i = 0; i < pairs[0].length; i++) {
@@ -146,9 +147,9 @@ public final class SampleFunctions {
     public static final StatisticalFunction PERCENTILE_EXC = function(2, 2,
             args -> percentile(args, args.number(1), true));
     public static final StatisticalFunction QUARTILE_INC = function(2, 2,
-            args -> percentile(args, args.integer(1) / 4, false));
+            args -> percentile(args, Math.floor(args.number(1)) / 4, false));
     public static final StatisticalFunction QUARTILE_EXC = function(2, 2,
-            args -> percentile(args, args.integer(1) / 4, true));
+            args -> percentile(args, Math.floor(args.number(1)) / 4, true));
 
     private static double percentile(Args args, double k, boolean exclusive) throws EvaluationException {
         double[] sorted = sorted(args.numbers(0));

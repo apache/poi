@@ -17,6 +17,8 @@
 ==================================================================== */
 package org.apache.poi.ss.formula.functions;
 
+import org.apache.poi.ss.usermodel.FormulaError;
+import static org.apache.poi.ss.util.Utils.assertError;
 import org.apache.poi.hssf.usermodel.HSSFCell;
 import org.apache.poi.hssf.usermodel.HSSFFormulaEvaluator;
 import org.apache.poi.hssf.usermodel.HSSFSheet;
@@ -62,7 +64,7 @@ public class TestPercentRank {
             HSSFCell cell = wb.getSheetAt(0).getRow(0).createCell(100);
             confirmErrorResult(fe, cell, "PERCENTRANK(A2:A11,0)", FormulaError.NA);
             confirmErrorResult(fe, cell, "PERCENTRANK(A2:A11,100)", FormulaError.NA);
-            confirmErrorResult(fe, cell, "PERCENTRANK(B2:B11,100)", FormulaError.NUM);
+            confirmErrorResult(fe, cell, "PERCENTRANK(B2:B11,100)", FormulaError.NA);
             confirmErrorResult(fe, cell, "PERCENTRANK(A2:A11,8,0)", FormulaError.NUM);
         }
     }
@@ -234,5 +236,44 @@ public class TestPercentRank {
         fe.notifyUpdateCell(cell);
         CellValue result = fe.evaluate(cell);
         assertEquals(expectedResult.getCode(), result.getErrorValue());
+    }
+
+    /** Expected values are from Excel. */
+    @Test
+    void testArgumentsAsInExcel() throws Exception {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, 1, true, 30);
+            addRow(sheet, 1, 2, false, "x");
+            addRow(sheet, 2, 3, 4, true);
+            addRow(sheet, 3, 4, "7", 20);
+            addRow(sheet, 4, 5, null, 10);
+            // E4 is #VALUE!
+            sheet.getRow(3).createCell(4).setCellErrorValue(FormulaError.VALUE.getCode());
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(10);
+            assertDouble(fe, cell, "PERCENTRANK({1,\"2\",3},2)", 0.5, 1E-9);
+            assertDouble(fe, cell, "PERCENTRANK(C1:C5,20)", 0.5, 1E-9);
+            assertDouble(fe, cell, "PERCENTRANK(3,3)", 1.0, 1E-9);
+            assertDouble(fe, cell, "PERCENTRANK(TRUE,1)", 1.0, 1E-9);
+            assertDouble(fe, cell, "PERCENTRANK(\"3\",3)", 1.0, 1E-9);
+            assertDouble(fe, cell, "PERCENTRANK(A1:A5,3,)", 0.5, 1E-9);
+            assertError(fe, cell, "PERCENTRANK(B1,1)", FormulaError.NA);
+            assertError(fe, cell, "PERCENTRANK(B1:B2,4)", FormulaError.NA);
+            assertError(fe, cell, "PERCENTRANK(B5,1)", FormulaError.NA);
+            assertError(fe, cell, "PERCENTRANK(A1:A5,B5)", FormulaError.NA);
+            assertError(fe, cell, "PERCENTRANK(A1:A5,\"x\")", FormulaError.VALUE);
+            assertError(fe, cell, "PERCENTRANK(A1:A5,1,\"x\")", FormulaError.VALUE);
+            assertError(fe, cell, "PERCENTRANK({1,#DIV/0!},1)", FormulaError.DIV0);
+            assertError(fe, cell, "PERCENTRANK({1,#DIV/0!},9)", FormulaError.DIV0);
+            assertError(fe, cell, "PERCENTRANK({1,#DIV/0!},1,0)", FormulaError.DIV0);
+            assertError(fe, cell, "PERCENTRANK({1,#DIV/0!},NA())", FormulaError.NA);
+            assertError(fe, cell, "PERCENTRANK({1,#DIV/0!},1,NA())", FormulaError.NA);
+            assertError(fe, cell, "PERCENTRANK(NA(),1/0)", FormulaError.NA);
+            assertError(fe, cell, "PERCENTRANK(E4,NA())", FormulaError.NA);
+            assertError(fe, cell, "PERCENTRANK(A1:A5,9,0)", FormulaError.NA);
+            assertError(fe, cell, "PERCENTRANK(A1:A5,3,B5)", FormulaError.NUM);
+            assertDouble(fe, cell, "PERCENTRANK(B1:B5,4)", 1.0, 1E-9);
+        }
     }
 }
