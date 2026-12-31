@@ -116,6 +116,8 @@ public final class TestFormulasFromSpreadsheet {
 
         workbook = HSSFTestDataSamples.openSampleWorkbook(SS.FILENAME);
         sheet = workbook.getSheetAt( 0 );
+        // the file expects #VALUE! for a text times a number, SUMPRODUCT(G1370:G1370,I1370:I1370), but Excel has 0
+        sheet.getRow(1368).getCell(9).setCellValue(0);
         evaluator = new HSSFFormulaEvaluator(workbook);
 
         List<Arguments> data = new ArrayList<>();

@@ -176,6 +176,56 @@ final class TestSumproduct {
         }
     }
 
+    /** Expected values are from Excel: single values are checked first, then errors in areas, then sizes. */
+    @Test
+    void testOrderOfErrors() throws Exception {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet();
+            addRow(sheet, 0, 1, 1);
+            addRow(sheet, 1, 2, 2);
+            addRow(sheet, 2, 3);
+            addRow(sheet, 3, 4);
+            addRow(sheet, 4, 5);
+            // B3 is #N/A and B5 is empty
+            sheet.getRow(2).createCell(1).setCellErrorValue(FormulaError.NA.getCode());
+            HSSFFormulaEvaluator fe = new HSSFFormulaEvaluator(wb);
+            HSSFCell cell = sheet.getRow(0).createCell(5);
+
+            // the first single value that is an error, empty, missing or a union
+            assertError(fe, cell, "SUMPRODUCT(1,A1:A5,NA())", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,3,NA())", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,(A1,A2),NA())", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,NA(),(A1,A2))", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,,NA())", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,B5,NA())", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,B5:B5,NA())", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,B3,1/0)", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,B3:B3,1/0)", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(B3:B3,1/0)", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(B5,NA())", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(,NA())", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT((A1,A2),NA())", FormulaError.VALUE);
+
+            // these come before an error in an area or an array, also in an array of one value
+            assertError(fe, cell, "SUMPRODUCT(A1:A3,B1:B3,1/0)", FormulaError.DIV0);
+            assertError(fe, cell, "SUMPRODUCT(B1:B3,B5)", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(B1:B3,(A1,A2))", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(B1:B3,)", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT({#N/A},1/0)", FormulaError.DIV0);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,{#N/A},1/0)", FormulaError.DIV0);
+
+            // an error in an area comes before different sizes
+            assertError(fe, cell, "SUMPRODUCT(3,B1:B3)", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(B1:B3,3)", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(\"a\",B1:B3)", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(B1:B3,A1:A5)", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,B1:B3)", FormulaError.NA);
+            assertError(fe, cell, "SUMPRODUCT({#DIV/0!,1},B1:B3)", FormulaError.DIV0);
+            assertError(fe, cell, "SUMPRODUCT(A1:A5,3)", FormulaError.VALUE);
+            assertError(fe, cell, "SUMPRODUCT(3,A1:A5)", FormulaError.VALUE);
+        }
+    }
+
     @Test
     void testMicrosoftExample1() throws Exception {
         //https://support.microsoft.com/en-us/office/sumproduct-function-16753e75-9f68-4874-94ac-4d2145a2fd2e
