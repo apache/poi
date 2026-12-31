@@ -222,18 +222,23 @@ public final class Match extends Var2or3ArgFunction {
 
         // else - find smallest greater than or equal to
         // TODO - is binary search used for (match_type==+1) ?
+        int lastGreater = -1;
         for (int i = 0; i<size; i++) {
             CompareResult cmp = lookupComparer.compareTo(lookupRange.getItem(i));
             if(cmp.isEqual()) {
                 return i;
             }
             if(cmp.isGreaterThan()) {
-                if(i<1) {
-                    throw new EvaluationException(ErrorEval.NA);
-                }
-                return i-1;
+                break;
+            }
+            // values of another type are ignored
+            if(cmp.isLessThan()) {
+                lastGreater = i;
             }
         }
-        return size-1;
+        if(lastGreater < 0) {
+            throw new EvaluationException(ErrorEval.NA);
+        }
+        return lastGreater;
     }
 }

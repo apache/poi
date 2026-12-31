@@ -39,22 +39,17 @@ public abstract class AggregateFunction extends MultiOperandNumericFunction {
                 ValueEval ve1 = OperandResolver.getSingleValue(arg1, srcRowIndex, srcColumnIndex);
                 dn = OperandResolver.coerceValueToDouble(ve1);
             } catch (EvaluationException e1) {
-                // all errors in the second arg translate to #VALUE!
-                return ErrorEval.VALUE_INVALID;
-            }
-            // weird Excel behaviour on second arg
-            if (dn < 1.0) {
-                // values between 0.0 and 1.0 result in #NUM!
-                return ErrorEval.NUM_ERROR;
+                return e1.getErrorEval();
             }
             double result;
             try {
-                // all other values are rounded up to the next integer
-                int k = OperandResolver.coerceDoubleToInt(Math.ceil(dn));
                 double[] ds = ValueCollector.collectValues(arg0);
-                if (k > ds.length) {
+                // an error among the values comes first
+                if (dn < 1.0 || dn > ds.length) {
                     return ErrorEval.NUM_ERROR;
                 }
+                // LARGE rounds all other values up to the next integer, and SMALL rounds them down
+                int k = (int) (_isLarge ? Math.ceil(dn) : Math.floor(dn));
                 result = _isLarge ? StatsLib.kthLargest(ds, k) : StatsLib.kthSmallest(ds, k);
                 NumericFunction.checkValue(result);
             } catch (EvaluationException e) {
