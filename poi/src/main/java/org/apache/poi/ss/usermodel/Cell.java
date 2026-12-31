@@ -235,6 +235,12 @@ public interface Cell {
      * <p>In XSSF implementation, there is a <code>XSSFWorkbook.setCellFormulaValidation(boolean)</code>
      * setting that can validate (but also in some cases, reformat) the formula.</p>
      *
+     * <p>This sets a normal formula, not an array formula. In a normal formula, most functions use a single
+     * value of an argument that is calculated from a range: <code>SUM(A1:A5*2)</code> in row 1 is
+     * <code>A1*2</code>, and Excel shows the formula as <code>=SUM(@A1:A5*2)</code>. When the same text is
+     * typed into a cell, current versions of Excel calculate it as an array and add up all 5 values. Use
+     * {@link Sheet#setArrayFormula(String, org.apache.poi.ss.util.CellRangeAddress)} to get that result.</p>
+     *
      * @param formula the formula to set, e.g. <code>"SUM(C4:E4)"</code>.
      * If the argument is <code>null</code> then the current formula is removed.
      *
