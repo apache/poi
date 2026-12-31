@@ -21,6 +21,7 @@ import org.apache.poi.ss.formula.functions.ArrayFunction;
 import org.apache.poi.ss.formula.functions.Fixed2ArgFunction;
 import org.apache.poi.ss.formula.functions.Function;
 import org.apache.poi.ss.util.NumberComparer;
+import org.apache.poi.ss.util.TextComparer;
 
 /**
  * Base class for all comparison operator evaluators
@@ -48,7 +49,7 @@ public abstract class RelationalOperationEval extends Fixed2ArgFunction implemen
      * String &gt; any number. ALWAYS
      * Non-empty String &gt; Blank
      * Empty String == Blank
-     * String are sorted dictionary wise
+     * String are sorted dictionary wise, see {@link TextComparer}
      *
      * Blank &gt; Negative numbers
      * Blank == 0
@@ -106,7 +107,7 @@ public abstract class RelationalOperationEval extends Fixed2ArgFunction implemen
         }
         if (va instanceof StringEval sA) {
             if (vb instanceof StringEval sB) {
-                return sA.getStringValue().compareToIgnoreCase(sB.getStringValue());
+                return TextComparer.compare(sA.getStringValue(), sB.getStringValue());
             }
             return 1;
         }

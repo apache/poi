@@ -19,10 +19,10 @@ package org.apache.poi.ss.formula.functions;
 
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.function.ToIntFunction;
 
 import org.apache.poi.ss.formula.TwoDEval;
 import org.apache.poi.ss.formula.eval.AreaEval;
@@ -37,6 +37,7 @@ import org.apache.poi.ss.formula.eval.OperandResolver;
 import org.apache.poi.ss.formula.eval.RefEval;
 import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
+import org.apache.poi.ss.util.TextComparer;
 import org.apache.poi.util.Internal;
 
 /**
@@ -350,14 +351,6 @@ public final class LookupUtils {
             return EQUAL;
         }
 
-        public static CompareResult valueOf(boolean matches) {
-            if(matches) {
-                return EQUAL ;
-            }
-            return LESS_THAN;
-        }
-
-
         public boolean isTypeMismatch() {
             return _isTypeMismatch;
         }
@@ -431,42 +424,21 @@ public final class LookupUtils {
         protected abstract String getValueAsString();
     }
 
-    private static class StringLookupComparer extends LookupValueComparerBase {
+    private static final class StringLookupComparer extends LookupValueComparerBase {
 
         private final String _value;
-        /** {@code null} if the value has no wildcards, or if they have no special meaning */
-        private final WildcardMatcher _wildCardMatcher;
-        /** the length of the text above which the wildcards match nothing */
-        private final int _maxWildcardTextLength;
+        /** compares the value to other text */
+        private final ToIntFunction<String> _comparison;
 
-        /**
-         * @param wildcards whether wildcards have their special meaning in the value
-         */
-        StringLookupComparer(StringEval se, boolean wildcards) {
-            this(se, wildcards ? WildcardMatcher.compileLookupValue(se.getStringValue()) : null, MAX_LOOKUP_TEXT_LENGTH);
-        }
-
-        StringLookupComparer(StringEval se, WildcardMatcher wildcardMatcher, int maxWildcardTextLength) {
+        StringLookupComparer(StringEval se, ToIntFunction<String> comparison) {
             super(se);
             _value = se.getStringValue();
-            _wildCardMatcher = wildcardMatcher;
-            _maxWildcardTextLength = maxWildcardTextLength;
-        }
-
-        protected String convertToString(ValueEval other) {
-            StringEval se = (StringEval) other;
-            return se.getStringValue();
+            _comparison = comparison;
         }
 
         @Override
         protected CompareResult compareSameType(ValueEval other) {
-            String stringValue = convertToString(other);
-            if (_wildCardMatcher != null) {
-                return CompareResult.valueOf(stringValue.length() <= _maxWildcardTextLength
-                        && _wildCardMatcher.matches(stringValue));
-            }
-
-            return CompareResult.valueOf(_value.compareToIgnoreCase(stringValue));
+            return CompareResult.valueOf(_comparison.applyAsInt(((StringEval) other).getStringValue()));
         }
         @Override
         protected String getValueAsString() {
@@ -474,27 +446,37 @@ public final class LookupUtils {
         }
     }
 
-    private static final class TolerantStringLookupComparer extends StringLookupComparer {
+    /**
+     * Compares values of any type as XLOOKUP and XMATCH do: numbers are less than text, and that is less than
+     * booleans, errors and blank cells, in this order.
+     */
+    private static final class AnyTypeLookupComparer implements LookupValueComparer {
+        private final int _type;
+        /** for values of the same type; {@code null} if these are all equal */
+        private final LookupValueComparer _comparer;
 
-        static StringEval convertToStringEval(ValueEval eval) {
-            if (eval instanceof StringEval se) {
-                return se;
-            }
-            String sv = OperandResolver.coerceValueToString(eval);
-            return new StringEval(sv);
-        }
-
-        TolerantStringLookupComparer(ValueEval eval, boolean wildcards) {
-            this(convertToStringEval(eval), wildcards);
-        }
-
-        private TolerantStringLookupComparer(StringEval se, boolean wildcards) {
-            super(se, wildcards ? WildcardMatcher.compileLookupValue(se.getStringValue()) : null, Integer.MAX_VALUE);
+        AnyTypeLookupComparer(ValueEval value, LookupValueComparer comparer) {
+            _type = typeOf(value);
+            _comparer = comparer;
         }
 
         @Override
-        protected String convertToString(ValueEval other) {
-            return OperandResolver.coerceValueToString(other);
+        public CompareResult compareTo(ValueEval other) {
+            int cmp = Integer.compare(_type, typeOf(other));
+            return cmp != 0 || _comparer == null ? CompareResult.valueOf(cmp) : _comparer.compareTo(other);
+        }
+
+        private static int typeOf(ValueEval value) {
+            if (value instanceof NumberEval) {
+                return 0;
+            }
+            if (value instanceof StringEval) {
+                return 1;
+            }
+            if (value instanceof BoolEval) {
+                return 2;
+            }
+            return value instanceof ErrorEval ? 3 : 4;
         }
     }
 
@@ -692,25 +674,11 @@ public final class LookupUtils {
     }
 
     public static int xlookupIndexOfValue(ValueEval lookupValue, ValueVector vector, MatchMode matchMode, SearchMode searchMode) throws EvaluationException {
-        ValueEval modifiedLookup = lookupValue;
-        if (lookupValue instanceof StringEval se &&
-                (matchMode == MatchMode.ExactMatchFallbackToLargerValue || matchMode == MatchMode.ExactMatchFallbackToSmallerValue)) {
-            String lookupText = se.getStringValue();
-            StringBuilder sb = new StringBuilder(lookupText.length());
-            boolean containsWildcard = false;
-            for (char c : lookupText.toCharArray()) {
-                switch (c) {
-                    case '~', '?', '*' -> containsWildcard = true;
-                    default -> sb.append(c);
-                }
-                if (containsWildcard)
-                    break;
-            }
-            if (containsWildcard) {
-                modifiedLookup = new StringEval(sb.toString());
-            }
+        if (matchMode == MatchMode.WildcardMatch
+                && (searchMode == SearchMode.BinarySearchForward || searchMode == SearchMode.BinarySearchBackward)) {
+            throw EvaluationException.invalidValue();
         }
-        LookupValueComparer lookupComparer = createTolerantLookupComparer(modifiedLookup, matchMode == MatchMode.WildcardMatch);
+        LookupValueComparer lookupComparer = createAnyTypeLookupComparer(lookupValue, matchMode == MatchMode.WildcardMatch);
         int result;
         if (searchMode == SearchMode.BinarySearchForward) {
             result = binarySearchIndexOfValue(lookupComparer, vector, matchMode, false);
@@ -772,7 +740,7 @@ public final class LookupUtils {
                             bestMatchIdx = i;
                             bestMatchEval = valueEval;
                         } else {
-                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, false);
+                            LookupValueComparer matchComparer = createAnyTypeLookupComparer(valueEval, false);
                             if (matchComparer.compareTo(bestMatchEval).isLessThan()) {
                                 bestMatchIdx = i;
                                 bestMatchEval = valueEval;
@@ -786,7 +754,7 @@ public final class LookupUtils {
                             bestMatchIdx = i;
                             bestMatchEval = valueEval;
                         } else {
-                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, false);
+                            LookupValueComparer matchComparer = createAnyTypeLookupComparer(valueEval, false);
                             if (matchComparer.compareTo(bestMatchEval).isGreaterThan()) {
                                 bestMatchIdx = i;
                                 bestMatchEval = valueEval;
@@ -799,64 +767,32 @@ public final class LookupUtils {
         return bestMatchIdx;
     }
 
+    /**
+     * The search of XLOOKUP and XMATCH in values that are in order. Of several equal ones, it finds the first one if
+     * the order is ascending, and the last one if it is descending. Like Excel, it gives some result if the values are
+     * not in order.
+     */
     private static int binarySearchIndexOfValue(LookupValueComparer lookupComparer, ValueVector vector,
-                                                MatchMode matchMode, boolean reverse) {
-        int bestMatchIdx = -1;
-        ValueEval bestMatchEval = null;
-        HashSet<Integer> alreadySearched = new HashSet<>();
-        BinarySearchIndexes bsi = new BinarySearchIndexes(vector.getSize());
-        while (true) {
-            int i = bsi.getMidIx();
-            if(i < 0 || alreadySearched.contains(i)) {
-                return bestMatchIdx;
-            }
-            alreadySearched.add(i);
-            ValueEval valueEval = vector.getItem(i);
-            CompareResult result = lookupComparer.compareTo(valueEval);
-            if (result.isEqual()) {
-                return i;
-            }
-            switch (matchMode) {
-                case ExactMatchFallbackToLargerValue -> {
-                    if (result.isLessThan()) {
-                        if (bestMatchEval == null) {
-                            bestMatchIdx = i;
-                            bestMatchEval = valueEval;
-                        } else {
-                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, false);
-                            if (matchComparer.compareTo(bestMatchEval).isLessThan()) {
-                                bestMatchIdx = i;
-                                bestMatchEval = valueEval;
-                            }
-                        }
-                    }
-                }
-                case ExactMatchFallbackToSmallerValue -> {
-                    if (result.isGreaterThan()) {
-                        if (bestMatchEval == null) {
-                            bestMatchIdx = i;
-                            bestMatchEval = valueEval;
-                        } else {
-                            LookupValueComparer matchComparer = createTolerantLookupComparer(valueEval, false);
-                            if (matchComparer.compareTo(bestMatchEval).isGreaterThan()) {
-                                bestMatchIdx = i;
-                                bestMatchEval = valueEval;
-                            }
-                        }
-                    }
-                }
-            }
-            if (result.isTypeMismatch()) {
-                int newIdx = handleMidValueTypeMismatch(lookupComparer, vector, bsi, i, reverse);
-                if (newIdx >= 0) {
-                    return newIdx;
-                }
-            } else if (reverse) {
-                bsi.narrowSearch(i, result.isGreaterThan());
+                                                MatchMode matchMode, boolean descending) {
+        // find the boundary between the values that are less than the lookup value, and the others
+        int low = 0;
+        int high = vector.getSize();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (lookupComparer.compareTo(vector.getItem(mid)).isGreaterThan() == descending) {
+                high = mid;
             } else {
-                bsi.narrowSearch(i, result.isLessThan());
+                low = mid + 1;
             }
         }
+        int smaller = descending ? low : low - 1;
+        int equalOrLarger = descending ? low - 1 : low;
+        boolean hasEqualOrLarger = equalOrLarger >= 0 && equalOrLarger < vector.getSize();
+        if (hasEqualOrLarger && (matchMode == MatchMode.ExactMatchFallbackToLargerValue
+                || lookupComparer.compareTo(vector.getItem(equalOrLarger)).isEqual())) {
+            return equalOrLarger;
+        }
+        return matchMode == MatchMode.ExactMatchFallbackToSmallerValue && smaller < vector.getSize() ? smaller : -1;
     }
 
     /**
@@ -914,7 +850,7 @@ public final class LookupUtils {
             }
             CompareResult cr = lookupComparer.compareTo(vector.getItem(midIx));
             if(cr.isTypeMismatch()) {
-                int newMidIx = handleMidValueTypeMismatch(lookupComparer, vector, bsi, midIx, false);
+                int newMidIx = handleMidValueTypeMismatch(lookupComparer, vector, bsi, midIx);
                 if(newMidIx < 0) {
                     continue;
                 }
@@ -931,12 +867,11 @@ public final class LookupUtils {
      * Excel seems to handle mismatched types initially by just stepping 'mid' ix forward to the
      * first compatible value.
      * @param midIx 'mid' index (value which has the wrong type)
-     * @param reverse the data is sorted in reverse order
      * @return usually -1, signifying that the BinarySearchIndex has been narrowed to the new mid
      * index.  Zero or greater signifies that an exact match for the lookup value was found
      */
     private static int handleMidValueTypeMismatch(LookupValueComparer lookupComparer, ValueVector vector,
-            BinarySearchIndexes bsi, int midIx, boolean reverse) {
+            BinarySearchIndexes bsi, int midIx) {
         int newMid = midIx;
         int highIx = bsi.getHighIx();
 
@@ -949,13 +884,7 @@ public final class LookupUtils {
                 return -1;
             }
             CompareResult cr = lookupComparer.compareTo(vector.getItem(newMid));
-            if(cr.isLessThan() && !reverse && newMid == highIx-1) {
-                // move highIx down to the low end of the mid values
-                bsi.narrowSearch(midIx, true);
-                return -1;
-                // but only when "newMid == highIx-1"? slightly weird.
-                // It would seem more efficient to always do this.
-            } else if(cr.isGreaterThan() && reverse && newMid == highIx-1) {
+            if(cr.isLessThan() && newMid == highIx-1) {
                 // move highIx down to the low end of the mid values
                 bsi.narrowSearch(midIx, true);
                 return -1;
@@ -972,11 +901,7 @@ public final class LookupUtils {
             // Note - if moving highIx down (due to lookup<vector[newMid]),
             // this execution path only moves highIx it down as far as newMid, not midIx,
             // which would be more efficient.
-            if (reverse) {
-                bsi.narrowSearch(newMid, cr.isGreaterThan());
-            } else {
-                bsi.narrowSearch(newMid, cr.isLessThan());
-            }
+            bsi.narrowSearch(newMid, cr.isLessThan());
             return -1;
         }
     }
@@ -995,10 +920,11 @@ public final class LookupUtils {
     }
 
     /**
-     * @param wildcards whether wildcards have their special meaning in the lookup value, if it is text
+     * @param exact whether only an equal value matches. Then wildcards have their special meaning in text, and a
+     * letter is not equal to another one that has the same place in the order of text, such as "\u00df" and "ss"
      * @throws EvaluationException (#VALUE!) if the lookup value is longer than Excel allows
      */
-    static LookupValueComparer createLookupComparer(ValueEval lookupValue, boolean wildcards) throws EvaluationException {
+    static LookupValueComparer createLookupComparer(ValueEval lookupValue, boolean exact) throws EvaluationException {
 
         if (lookupValue == BlankEval.instance || lookupValue == MissingArgEval.instance) {
             // a blank or an argument that is left out translates to zero
@@ -1010,7 +936,13 @@ public final class LookupUtils {
             if (stringEval.getStringValue().length() > MAX_LOOKUP_TEXT_LENGTH) {
                 throw EvaluationException.invalidValue();
             }
-            return new StringLookupComparer(stringEval, wildcards);
+            String text = stringEval.getStringValue();
+            if (!exact) {
+                return new StringLookupComparer(stringEval, other -> TextComparer.compare(text, other));
+            }
+            WildcardMatcher matcher = WildcardMatcher.compileLookupValue(text);
+            return new StringLookupComparer(stringEval, matcher == null ? text::compareToIgnoreCase
+                    : other -> other.length() <= MAX_LOOKUP_TEXT_LENGTH && matcher.matches(other) ? 0 : -1);
         }
         if (lookupValue instanceof NumberEval numberEval) {
             return new NumberLookupComparer(numberEval);
@@ -1021,16 +953,18 @@ public final class LookupUtils {
         throw new IllegalArgumentException("Bad lookup value type (" + lookupValue.getClass().getName() + ")");
     }
 
-    private static LookupValueComparer createTolerantLookupComparer(ValueEval lookupValue, boolean wildcards) {
-        if (lookupValue == BlankEval.instance || lookupValue == MissingArgEval.instance) {
-            return new TolerantStringLookupComparer(new StringEval(""), wildcards);
+    private static LookupValueComparer createAnyTypeLookupComparer(ValueEval lookupValue, boolean wildcards) {
+        LookupValueComparer comparer = null;
+        if (lookupValue instanceof NumberEval numberEval) {
+            comparer = new NumberLookupComparer(numberEval);
+        } else if (lookupValue instanceof BoolEval boolEval) {
+            comparer = new BooleanLookupComparer(boolEval);
+        } else if (lookupValue instanceof StringEval stringEval) {
+            String text = stringEval.getStringValue();
+            WildcardMatcher matcher = wildcards ? WildcardMatcher.compileLookupValue(text) : null;
+            comparer = new StringLookupComparer(stringEval, matcher == null ? other -> TextComparer.compare(text, other)
+                    : other -> matcher.matches(other) ? 0 : -1);
         }
-        if (lookupValue instanceof BoolEval boolEval) {
-            return new BooleanLookupComparer(boolEval);
-        }
-        if (!wildcards && lookupValue instanceof NumberEval numberEval) {
-            return new NumberLookupComparer(numberEval);
-        }
-        return new TolerantStringLookupComparer(lookupValue, wildcards);
+        return new AnyTypeLookupComparer(lookupValue, comparer);
     }
 }

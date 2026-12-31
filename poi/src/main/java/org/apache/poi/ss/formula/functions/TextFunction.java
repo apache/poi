@@ -510,6 +510,10 @@ public abstract class TextFunction implements Function {
             if (startIndex > haystack.length()) {
                 return ErrorEval.VALUE_INVALID;
             }
+            if (!_isCaseSensitive && startIndex == haystack.length()) {
+                // unlike FIND, SEARCH does not find empty text at the end
+                return ErrorEval.VALUE_INVALID;
+            }
             int result;
             if (_isCaseSensitive) {
                 result = haystack.indexOf(needle, startIndex);
@@ -532,7 +536,7 @@ public abstract class TextFunction implements Function {
          * Search with the Excel wildcards (callers fold the case of both strings first): {@code ?} matches any single character,
          * {@code *} any sequence of characters, and {@code ~} is dropped and makes the character after it
          * literal (so {@code ~?}, {@code ~*} and {@code ~~} match {@code ?}, {@code *} and {@code ~}, and
-         * {@code ~b} matches {@code b}). A {@code ~} at the end of the pattern is kept as a plain character.
+         * {@code ~b} matches {@code b}). A {@code ~} at the end of the pattern is ignored.
          * <p>
          * The pattern is split at each {@code *}. The first part must match at the returned position,
          * and each later part is taken at its earliest occurrence after the previous one. If that fails
@@ -555,9 +559,12 @@ public abstract class TextFunction implements Function {
                     part[partLength++] = ANY_CHAR;
                     continue;
                 }
-                if (ch == '~' && i + 1 < pattern.length()) {
+                if (ch == '~') {
                     // Excel drops the tilde and takes the next character literally, whatever it is
                     i++;
+                    if (i == pattern.length()) {
+                        break;
+                    }
                     ch = pattern.charAt(i);
                 }
                 part[partLength++] = ch;

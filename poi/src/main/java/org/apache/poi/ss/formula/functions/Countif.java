@@ -35,6 +35,7 @@ import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.formula.functions.CountUtils.I_MatchPredicate;
 import org.apache.poi.ss.usermodel.FormulaError;
 import org.apache.poi.ss.util.NumberComparer;
+import org.apache.poi.ss.util.TextComparer;
 import org.apache.poi.util.StringUtil;
 
 /**
@@ -48,6 +49,8 @@ import org.apache.poi.util.StringUtil;
  *    </table>
  */
 public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
+    /** the longest criteria that COUNTIF, SUMIF, AVERAGEIF, COUNTIFS etc. accept in Excel, with the operator */
+    private static final int MAX_CRITERIA_LENGTH = 255;
 
     private static final class CmpOp {
         public static final int NONE = 0;
@@ -348,10 +351,10 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
             }
             // String criteria in COUNTIF are case insensitive:
             // for example, the string "apples" and the string "APPLES" will match the same cells.
-            return evaluate(testedValue.compareToIgnoreCase(_value));
+            return evaluate(TextComparer.compare(testedValue, _value));
         }
-        /** the characters that have a special meaning in a regular expression (besides {@code ?} and {@code *}) */
-        private static final String REGEX_META_CHARS = "\\^$.|+()[]{}";
+        /** the characters that have a special meaning in a regular expression */
+        private static final String REGEX_META_CHARS = "\\^$.|?*+()[]{}";
 
         /**
          * Translates Excel countif wildcard strings into java regex strings
@@ -375,22 +378,13 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
                         sb.append(".*");
                         continue;
                     case '~':
-                        if (i+1<len) {
-                            ch = value.charAt(i+1);
-                            switch (ch) {
-                                case '?':
-                                case '*':
-                                case '~':
-                                    // '~' escapes the wildcards and itself
-                                    hasWildCard = true;
-                                    sb.append('[').append(ch).append(']');
-                                    i++; // Note - incrementing loop variable here
-                                    continue;
-                            }
+                        // the next character is a plain one, and nothing is at the end
+                        i++;
+                        if (i == len) {
+                            continue;
                         }
-                        // else not '~?', '~*' or '~~'
-                        sb.append('~'); // just plain '~'
-                        continue;
+                        ch = value.charAt(i);
+                        break;
                 }
                 if (REGEX_META_CHARS.indexOf(ch) >= 0) {
                     // escape literal characters that would have special meaning in regex (bug 69878)
@@ -411,8 +405,8 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
             return evaluateForEachCriterion((AreaEval) arg1,
                     criterion -> evaluate(srcRowIndex, srcColumnIndex, arg0, criterion));
         }
-        I_MatchPredicate mp = createCriteriaPredicate(arg1, srcRowIndex, srcColumnIndex);
         try {
+            I_MatchPredicate mp = createCriteriaPredicate(arg1, srcRowIndex, srcColumnIndex);
             return new NumberEval(countMatchingCellsInArea(arg0, mp));
         } catch (EvaluationException e) {
             return e.getErrorEval();
@@ -510,10 +504,20 @@ public final class Countif extends Fixed2ArgFunction implements ArrayFunction {
      * Creates a criteria predicate object for the supplied criteria arg
      * @return the predicate. A criteria arg that is a blank cell, or that is left out, is treated as 0
      */
-    /* package */ static I_MatchPredicate createCriteriaPredicate(ValueEval arg, int srcRowIndex, int srcColumnIndex) {
+    /* package */ static I_MatchPredicate createCriteriaPredicate(ValueEval arg, int srcRowIndex, int srcColumnIndex)
+            throws EvaluationException {
+        ValueEval criteria = evaluateCriteriaArg(arg, srcRowIndex, srcColumnIndex);
+        if (criteria instanceof StringEval stringEval && stringEval.getStringValue().length() > MAX_CRITERIA_LENGTH) {
+            throw EvaluationException.invalidValue();
+        }
+        return createCriteriaPredicate(criteria);
+    }
 
-        ValueEval evaluatedCriteriaArg = evaluateCriteriaArg(arg, srcRowIndex, srcColumnIndex);
-
+    /**
+     * Creates a criteria predicate object for the value of a criteria, of any length: the database functions have
+     * no limit
+     */
+    /* package */ static I_MatchPredicate createCriteriaPredicate(ValueEval evaluatedCriteriaArg) {
         if(evaluatedCriteriaArg instanceof NumberEval numberEval) {
             return new NumberMatcher(numberEval.getNumberValue(), CmpOp.OP_NONE);
         }

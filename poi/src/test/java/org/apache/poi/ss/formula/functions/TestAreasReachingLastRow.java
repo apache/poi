@@ -157,7 +157,10 @@ class TestAreasReachingLastRow {
         "XLOOKUP(1,(S3!A:A=3)*(S2!C:C=3),S2!B:B); 2",
         "XLOOKUP(99,S3!A:A,S2!C:C,-1); -1",
         "XLOOKUP(5,S3!A:A,S2!C:C,-1,-1); 4",
-        "XLOOKUP(5,S3!A:A,S2!C:C,-1,1); -1",
+        // a blank cell is larger than any value
+        "XLOOKUP(5,S3!A:A,S2!C:C,-1,1); 5",
+        "XMATCH(5,S3!A:A,1); 5",
+        "XMATCH(5,S3!A:A,1,-1); 65536",
         "XLOOKUP(0,S3!A:A,S2!C:C,-1,-1); -1",
         "XLOOKUP(3,S3!A:A,S2!C:C,-1,0,2); 3",
         "XMATCH(3,S3!A:A); 3",
@@ -277,7 +280,6 @@ class TestAreasReachingLastRow {
         "XLOOKUP(3,S3!A:A,S2!C1:C10); #VALUE!",
         "XLOOKUP(1,S2!1:1,S2!A:C); #VALUE!",
         "XMATCH(99,S3!A:A); #N/A",
-        "XMATCH(5,S3!A:A,1); #N/A",
         "XMATCH(\"x\",S3!A:A,0,-1); #N/A"
     })
     void testError(String formula, String expected) throws IOException {

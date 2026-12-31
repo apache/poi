@@ -140,14 +140,14 @@ import org.apache.poi.ss.formula.functions.Countif.ErrorMatcher;
         ValueEval[] results = new ValueEval[height * width];
         for (int r = 0; r < height; r++) {
             for (int c = 0; c < width; c++) {
-                I_MatchPredicate[] mp = new I_MatchPredicate[criteriaArgs.length];
-                for (int j = 0; j < criteriaArgs.length; j++) {
-                    ValueEval criterion = Countif.isArrayCriteria(criteriaArgs[j], arrayContext)
-                            ? ((AreaEval) criteriaArgs[j]).getRelativeValue(r, c) : criteriaArgs[j];
-                    mp[j] = Countif.createCriteriaPredicate(criterion, ec.getRowIndex(), ec.getColumnIndex());
-                }
                 ValueEval result;
                 try {
+                    I_MatchPredicate[] mp = new I_MatchPredicate[criteriaArgs.length];
+                    for (int j = 0; j < criteriaArgs.length; j++) {
+                        ValueEval criterion = Countif.isArrayCriteria(criteriaArgs[j], arrayContext)
+                                ? ((AreaEval) criteriaArgs[j]).getRelativeValue(r, c) : criteriaArgs[j];
+                        mp[j] = Countif.createCriteriaPredicate(criterion, ec.getRowIndex(), ec.getColumnIndex());
+                    }
                     validateCriteria(mp);
                     result = aggregateMatchingCells(createAggregator(), sumRange, ranges, mp);
                 } catch (EvaluationException e) {
