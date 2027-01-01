@@ -1677,8 +1677,8 @@ public final class InternalWorkbook {
     public void removeName(int nameIndex){
 
         if (linkTable.getNumNames() > nameIndex) {
-            int idx = findFirstRecordLocBySid(NameRecord.sid);
-            records.remove(idx + nameIndex);
+            // not by position, there can be NameCommentRecords between the names
+            records.remove(linkTable.getNameRecord(nameIndex));
             linkTable.removeName(nameIndex);
         }
     }

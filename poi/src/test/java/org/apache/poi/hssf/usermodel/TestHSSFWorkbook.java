@@ -879,6 +879,64 @@ public final class TestHSSFWorkbook extends BaseTestWorkbook {
         }
     }
 
+    @Test
+    void setAutoFilterAfterSetSheetOrder() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet data = wb.createSheet("Data");
+            wb.createSheet("Totals");
+            wb.createSheet("Other");
+            wb.setSheetOrder("Other", 0);
+            data.setAutoFilter(CellRangeAddress.valueOf("A1:B3"));
+            wb.setPrintArea(1, "$A$1:$B$2");
+            checkPrintAreaAndAutoFilter(wb);
+            try (HSSFWorkbook wb2 = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                checkPrintAreaAndAutoFilter(wb2);
+            }
+        }
+    }
+
+    @Test
+    void printAreaAndAutoFilterDoNotMixUpNames() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet("Data");
+            wb.setPrintArea(0, "$A$1:$B$2");
+            sheet.setAutoFilter(CellRangeAddress.valueOf("A1:B3"));
+            sheet.setRepeatingRows(CellRangeAddress.valueOf("1:2"));
+            assertEquals("1:2", sheet.getRepeatingRows().formatAsString());
+            // changes the existing name
+            sheet.setRepeatingRows(CellRangeAddress.valueOf("1:3"));
+            assertEquals("1:3", sheet.getRepeatingRows().formatAsString());
+
+            for (String name : new String[] {"one", "two"}) {
+                HSSFName n = wb.createName();
+                n.setNameName(name);
+                n.setRefersToFormula("Data!$C$1");
+            }
+            wb.removeName(wb.getName("one"));
+            assertEquals(4, wb.getNumberOfNames());
+            checkPrintAreaAndAutoFilter(wb);
+            assertEquals("1:3", sheet.getRepeatingRows().formatAsString());
+
+            try (HSSFWorkbook wb2 = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                assertEquals(4, wb2.getNumberOfNames());
+                checkPrintAreaAndAutoFilter(wb2);
+                assertEquals("1:3", wb2.getSheetAt(0).getRepeatingRows().formatAsString());
+                assertNull(wb2.getName("one"));
+                assertEquals("Data!$C$1", wb2.getName("two").getRefersToFormula());
+            }
+
+            // the removed print area is not in the file either
+            wb.removePrintArea(0);
+            wb.removePrintArea(0);
+            try (HSSFWorkbook wb2 = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                assertNull(wb2.getPrintArea(0));
+                assertEquals(3, wb2.getNumberOfNames());
+                assertEquals("1:3", wb2.getSheetAt(0).getRepeatingRows().formatAsString());
+                assertEquals("Data!$C$1", wb2.getName("two").getRefersToFormula());
+            }
+        }
+    }
+
     /**
      * Some applications write several EXTERNSHEET records, see bug 45698
      */

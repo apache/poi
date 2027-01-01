@@ -679,8 +679,7 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
      * @param newIndex the new index of the re-ordered sheet
      */
     private void updateNamedRangesAfterSheetReorder(int oldIndex, int newIndex) {
-        // update sheet index of sheet-scoped named ranges, the list of HSSFNames does not have all of them:
-        // print areas and the ranges of autofilters are only in the InternalWorkbook
+        // update sheet index of sheet-scoped named ranges
         for (int n = 0; n < workbook.getNumNames(); n++) {
             final NameRecord name = workbook.getNameRecord(n);
             final int i = name.getSheetNumber() - 1;
@@ -1997,12 +1996,9 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
      */
     @Override
     public void setPrintArea(int sheetIndex, String reference) {
-        NameRecord name = workbook.getSpecificBuiltinRecord(NameRecord.BUILTIN_PRINT_AREA, sheetIndex + 1);
-
-
+        HSSFName name = getBuiltInName(NameRecord.BUILTIN_PRINT_AREA, sheetIndex);
         if (name == null) {
-            name = workbook.createBuiltInName(NameRecord.BUILTIN_PRINT_AREA, sheetIndex + 1);
-            // adding one here because 0 indicates a global named region; doesn't make sense for print areas
+            name = createBuiltInName(NameRecord.BUILTIN_PRINT_AREA, sheetIndex);
         }
         String[] parts = COMMA_PATTERN.split(reference);
         StringBuilder sb = new StringBuilder(32);
@@ -2066,7 +2062,10 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
      */
     @Override
     public void removePrintArea(int sheetIndex) {
-        getWorkbook().removeBuiltinRecord(NameRecord.BUILTIN_PRINT_AREA, sheetIndex + 1);
+        HSSFName name = getBuiltInName(NameRecord.BUILTIN_PRINT_AREA, sheetIndex);
+        if (name != null) {
+            removeName(name);
+        }
     }
 
     /**

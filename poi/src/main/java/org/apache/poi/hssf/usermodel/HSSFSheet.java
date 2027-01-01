@@ -2555,10 +2555,9 @@ public final class HSSFSheet implements Sheet {
         InternalWorkbook workbook = _workbook.getWorkbook();
         int sheetIndex = _workbook.getSheetIndex(this);
 
-        NameRecord name = workbook.getSpecificBuiltinRecord(NameRecord.BUILTIN_FILTER_DB, sheetIndex + 1);
-
+        HSSFName name = _workbook.getBuiltInName(NameRecord.BUILTIN_FILTER_DB, sheetIndex);
         if (name == null) {
-            name = workbook.createBuiltInName(NameRecord.BUILTIN_FILTER_DB, sheetIndex + 1);
+            name = _workbook.createBuiltInName(NameRecord.BUILTIN_FILTER_DB, sheetIndex);
         }
 
         int firstRow = range.getFirstRow();
@@ -2571,7 +2570,7 @@ public final class HSSFSheet implements Sheet {
         // The built-in name must consist of a single Area3d Ptg.
         Area3DPtg ptg = new Area3DPtg(firstRow, range.getLastRow(),
                 range.getFirstColumn(), range.getLastColumn(),
-                false, false, false, false, sheetIndex);
+                false, false, false, false, workbook.checkExternSheet(sheetIndex));
         name.setNameDefinition(new Ptg[]{ptg});
 
         AutoFilterInfoRecord r = new AutoFilterInfoRecord();
