@@ -362,7 +362,7 @@ public class DataFormatter {
      * following is true:
      * <ul>
      * <li>the cell's style is null</li>
-     * <li>the style's data format string is null or empty</li>
+     * <li>the style's data format string is null, or blank for a format other than General (index 0)</li>
      * <li>the format string cannot be recognized as either a number or date</li>
      * </ul>
      *
@@ -380,7 +380,8 @@ public class DataFormatter {
 
         int formatIndex = numFmt.getIdx();
         String formatStr = applyBuiltinFormatOverride(formatIndex, numFmt.getFormat());
-        if(StringUtil.isBlank(formatStr)) {
+        // a blank format 0 is General, see getFormat below
+        if(formatStr == null || (formatIndex != 0 && StringUtil.isBlank(formatStr))) {
             return null;
         }
         return getFormat(cell.getNumericCellValue(), formatIndex, formatStr, isDate1904(cell));
@@ -444,6 +445,11 @@ public class DataFormatter {
         }
 
         checkForLocaleChange();
+
+        // format 0 is General, also when a file declares it with a blank format string
+        if (formatIndex == 0 && StringUtil.isBlank(formatStrIn)) {
+            formatStrIn = "General";
+        }
 
         // Might be better to separate out the n p and z formats, falling back to p when n and z are not set.
         // That however would require other code to be re factored.

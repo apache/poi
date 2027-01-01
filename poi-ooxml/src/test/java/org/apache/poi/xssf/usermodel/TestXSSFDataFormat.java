@@ -21,7 +21,10 @@ import static org.apache.poi.xssf.XSSFTestDataSamples.openSampleWorkbook;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.Date;
+import java.util.Locale;
 
 import org.apache.poi.ss.formula.ConditionalFormattingEvaluator;
 import org.apache.poi.ss.formula.WorkbookEvaluatorProvider;
@@ -75,6 +78,31 @@ public final class TestXSSFDataFormat extends BaseTestDataFormat {
                 // manually check the file to make sure the cell is rendered as "<poundsymbol>5"
                 // Verified with LibreOffice 4.2.8.2 on 2015-12-28
             }
+        }
+    }
+
+    /**
+     * A workbook may declare {@code <numFmt numFmtId="0" formatCode=""/>}, format 0 is still General
+     * and, like any General cell, does not use the default number format
+     */
+    @Test
+    void testEmptyFormatStringForGeneral() throws IOException {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            wb.getStylesSource().putNumberFormat((short) 0, "");
+            Cell cell = wb.createSheet().createRow(0).createCell(0);
+            DataFormatter formatter = new DataFormatter(Locale.US);
+
+            cell.setCellValue(3);
+            assertEquals("3", formatter.formatCellValue(cell));
+            cell.setCellValue(14359000);
+            assertEquals("14359000", formatter.formatCellValue(cell));
+            assertEquals("14359000", formatter.formatRawCellContents(14359000, 0, ""));
+
+            DataFormatter withDefault = new DataFormatter(Locale.US);
+            withDefault.setDefaultNumberFormat(new DecimalFormat("0.00", DecimalFormatSymbols.getInstance(Locale.US)));
+            assertEquals("14359000", withDefault.formatCellValue(cell));
+            assertEquals("14359000", withDefault.formatRawCellContents(14359000, 0, ""));
+            assertEquals("14359000", withDefault.formatRawCellContents(14359000, 0, " "));
         }
     }
 
