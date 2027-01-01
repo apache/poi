@@ -237,7 +237,34 @@ final class LinkTable {
         }
 
         _recordCount = rs.getCountRead();
-        _workbookRecordList.getRecords().addAll(inputList.subList(startIndex, startIndex + _recordCount));
+        List<Record> workbookRecords = _workbookRecordList.getRecords();
+        int start = workbookRecords.size();
+        workbookRecords.addAll(inputList.subList(startIndex, startIndex + _recordCount));
+        if (_externSheetRecord != null) {
+            // if several records were combined, the combined one is the one to be written
+            for (int i = start; i < workbookRecords.size(); i++) {
+                if (workbookRecords.get(i) instanceof ExternSheetRecord) {
+                    workbookRecords.set(i, _externSheetRecord);
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * Removes the EXTERNSHEET records which were combined into the one of this table. It is a separate step as
+     * the positions in the list of records have to match the ones in the file while the workbook is read.
+     */
+    void removeCombinedExternSheetRecords() {
+        if (_externSheetRecord == null) {
+            return;
+        }
+        for (int i = _workbookRecordList.size() - 1; i >= 0; i--) {
+            Record rec = _workbookRecordList.get(i);
+            if (rec instanceof ExternSheetRecord && rec != _externSheetRecord) {
+                _workbookRecordList.remove(i);
+            }
+        }
     }
 
     private static ExternSheetRecord readExtSheetRecord(RecordStream rs) {
@@ -509,19 +536,25 @@ final class LinkTable {
         _externSheetRecord.removeSheet(sheetIdx);
     }
 
+    /**
+     * Keeps the references to the sheets of this workbook on the same sheets when one is moved.
+     *
+     * @param oldIndex the zero based index of the sheet before the move
+     * @param newIndex the zero based index of the sheet after the move
+     */
+    public void moveSheet(int oldIndex, int newIndex) {
+        int thisWbIndex = findInternalBookIndex();
+        if (thisWbIndex >= 0 && _externSheetRecord != null) {
+            _externSheetRecord.moveSheet(thisWbIndex, oldIndex, newIndex);
+        }
+    }
+
     public int checkExternSheet(int sheetIndex) {
         return checkExternSheet(sheetIndex, sheetIndex);
     }
 
     public int checkExternSheet(int firstSheetIndex, int lastSheetIndex) {
-        int thisWbIndex = -1; // this is probably always zero
-        for (int i = 0; i < _externalBookBlocks.length; i++) {
-            SupBookRecord ebr = _externalBookBlocks[i].getExternalBookRecord();
-            if (ebr.isInternalReferences()) {
-                thisWbIndex = i;
-                break;
-            }
-        }
+        int thisWbIndex = findInternalBookIndex();
         if (thisWbIndex < 0) {
             throw new IllegalStateException("Could not find 'internal references' EXTERNALBOOK");
         }
@@ -537,6 +570,16 @@ final class LinkTable {
         }
         //We haven't found reference to this sheet
         return _externSheetRecord.addRef(thisWbIndex, firstSheetIndex, lastSheetIndex);
+    }
+
+    private int findInternalBookIndex() {
+        // this is probably always zero
+        for (int i = 0; i < _externalBookBlocks.length; i++) {
+            if (_externalBookBlocks[i].getExternalBookRecord().isInternalReferences()) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**

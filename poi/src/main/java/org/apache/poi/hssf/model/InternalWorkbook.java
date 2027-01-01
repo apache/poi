@@ -326,6 +326,10 @@ public final class InternalWorkbook {
         //            retval.records.namepos    = retval.records.supbookpos + 1;
         //        }
 
+        if (retval.linkTable != null) {
+            retval.linkTable.removeCombinedExternSheetRecords();
+        }
+
         if (retval.windowOne == null) {
             retval.windowOne = createWindowOne();
         }
@@ -628,6 +632,11 @@ public final class InternalWorkbook {
         records.remove(pos0 + sheetNumber);
         records.add(pos0 + pos, removed);
         records.setBspos(initialBspos);
+
+        if (linkTable != null) {
+            // formulas and names refer to the sheets through the LinkTable
+            linkTable.moveSheet(sheetNumber, pos);
+        }
     }
 
     /**
@@ -1668,8 +1677,8 @@ public final class InternalWorkbook {
     public void removeName(int nameIndex){
 
         if (linkTable.getNumNames() > nameIndex) {
-            int idx = findFirstRecordLocBySid(NameRecord.sid);
-            records.remove(idx + nameIndex);
+            // not by position, there can be NameCommentRecords between the names
+            records.remove(linkTable.getNameRecord(nameIndex));
             linkTable.removeName(nameIndex);
         }
     }

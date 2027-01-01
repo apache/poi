@@ -54,6 +54,7 @@ import org.apache.poi.hssf.model.HSSFFormulaParser;
 import org.apache.poi.hssf.model.InternalSheet;
 import org.apache.poi.hssf.model.InternalWorkbook;
 import org.apache.poi.hssf.record.CFRuleRecord;
+import org.apache.poi.hssf.record.ExternSheetRecord;
 import org.apache.poi.hssf.record.HSSFRecordTypes;
 import org.apache.poi.hssf.record.NameRecord;
 import org.apache.poi.hssf.record.Record;
@@ -68,6 +69,7 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellReferenceType;
 import org.apache.poi.ss.usermodel.ConditionalFormatting;
 import org.apache.poi.ss.usermodel.ConditionalFormattingRule;
+import org.apache.poi.ss.usermodel.DataValidationHelper;
 import org.apache.poi.ss.usermodel.Name;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -75,6 +77,7 @@ import org.apache.poi.ss.usermodel.SheetConditionalFormatting;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.TempFile;
 import org.junit.jupiter.api.Disabled;
@@ -769,6 +772,217 @@ public final class TestHSSFWorkbook extends BaseTestWorkbook {
         assertEquals("'other sheet'!D1", cf.getRule(0).getFormula2());
 
         wb.close();
+    }
+
+    @Test
+    void setSheetOrderKeepsTheSheetsOfReferences() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet data = wb.createSheet("Data");
+            HSSFSheet totals = wb.createSheet("Totals");
+            for (int i = 0; i < 3; i++) {
+                data.createRow(i).createCell(0).setCellValue(i + 1);
+            }
+            HSSFName name = wb.createName();
+            name.setNameName("amounts");
+            name.setRefersToFormula("Data!$A$1:$A$3");
+            String[] formulas = {"SUM(Data!A1:A3)", "Data!A2", "SUM(amounts)"};
+            for (int i = 0; i < formulas.length; i++) {
+                totals.createRow(i).createCell(0).setCellFormula(formulas[i]);
+            }
+            DataValidationHelper helper = totals.getDataValidationHelper();
+            totals.addValidationData(helper.createValidation(
+                    helper.createFormulaListConstraint("Data!$A$1:$A$3"), new CellRangeAddressList(5, 5, 0, 0)));
+
+            // no formula refers to the new sheet
+            wb.createSheet("Cover");
+            wb.setSheetOrder("Cover", 0);
+            checkTotals(wb, formulas);
+            wb.setSheetOrder("Data", 2);
+            checkTotals(wb, formulas);
+            try (HSSFWorkbook wb2 = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                assertSheetOrder(wb2, "Cover", "Totals", "Data");
+                checkTotals(wb2, formulas);
+            }
+        }
+    }
+
+    private static void checkTotals(HSSFWorkbook wb, String[] formulas) {
+        double[] results = {6, 2, 6};
+        HSSFSheet totals = wb.getSheet("Totals");
+        HSSFFormulaEvaluator evaluator = wb.getCreationHelper().createFormulaEvaluator();
+        for (int i = 0; i < formulas.length; i++) {
+            HSSFCell cell = totals.getRow(i).getCell(0);
+            assertEquals(formulas[i], cell.getCellFormula());
+            assertEquals(results[i], evaluator.evaluate(cell).getNumberValue(), formulas[i]);
+        }
+        assertEquals("Data!$A$1:$A$3", wb.getName("amounts").getRefersToFormula());
+        assertEquals("Data!$A$1:$A$3",
+                totals.getDataValidations().get(0).getValidationConstraint().getFormula1());
+    }
+
+    /**
+     * The rules are the ones of Excel, see "Create a 3-D reference to the same cell range on multiple worksheets"
+     */
+    @ParameterizedTest
+    @CsvSource({
+        // a sheet moves out of the range, into it, or within it
+        "Three, 0, Two:Four", "One, 2, Two:Four", "Three, 2, Two:Four",
+        // the first or the last sheet of the range moves
+        "Two, 0, Two:Four", "Four, 4, Two:Four", "Two, 2, Two:Four",
+        // the first one moves behind the last one, or the other way round
+        "Two, 4, Three:Four", "Four, 0, Two:Three"
+    })
+    void setSheetOrderReferenceToSeveralSheets(String sheet, int position, String expected) throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            for (String name : new String[] {"One", "Two", "Three", "Four", "Five"}) {
+                wb.createSheet(name);
+            }
+            HSSFCell cell = wb.getSheet("Five").createRow(0).createCell(0);
+            cell.setCellFormula("SUM(Two:Four!B1)");
+            wb.setSheetOrder(sheet, position);
+            assertEquals("SUM(" + expected + "!B1)", cell.getCellFormula());
+        }
+    }
+
+    @Test
+    void setSheetOrderKeepsPrintAreaAndAutoFilter() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet data = wb.createSheet("Data");
+            wb.createSheet("Totals");
+            wb.createSheet("Other");
+            data.createRow(0).createCell(0).setCellValue("Header");
+            data.setAutoFilter(CellRangeAddress.valueOf("A1:B3"));
+            wb.setPrintArea(0, "$A$1:$B$2");
+
+            wb.setSheetOrder("Other", 0);
+            checkPrintAreaAndAutoFilter(wb);
+            wb.setSheetOrder("Data", 2);
+            checkPrintAreaAndAutoFilter(wb);
+            try (HSSFWorkbook wb2 = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                checkPrintAreaAndAutoFilter(wb2);
+                wb2.setSheetOrder("Data", 0);
+                checkPrintAreaAndAutoFilter(wb2);
+            }
+        }
+    }
+
+    private static void checkPrintAreaAndAutoFilter(HSSFWorkbook wb) {
+        for (Sheet sheet : wb) {
+            int index = wb.getSheetIndex(sheet);
+            boolean isData = "Data".equals(sheet.getSheetName());
+            assertEquals(isData ? "Data!$A$1:$B$2" : null, wb.getPrintArea(index), sheet.getSheetName());
+            NameRecord filter = wb.getWorkbook().getSpecificBuiltinRecord(NameRecord.BUILTIN_FILTER_DB, index + 1);
+            assertEquals(isData, filter != null, sheet.getSheetName());
+            if (isData) {
+                assertEquals("Data!$A$1:$B$3", HSSFFormulaParser.toFormulaString(wb, filter.getNameDefinition()));
+            }
+        }
+    }
+
+    @Test
+    void setAutoFilterAfterSetSheetOrder() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet data = wb.createSheet("Data");
+            wb.createSheet("Totals");
+            wb.createSheet("Other");
+            wb.setSheetOrder("Other", 0);
+            data.setAutoFilter(CellRangeAddress.valueOf("A1:B3"));
+            wb.setPrintArea(1, "$A$1:$B$2");
+            checkPrintAreaAndAutoFilter(wb);
+            try (HSSFWorkbook wb2 = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                checkPrintAreaAndAutoFilter(wb2);
+            }
+        }
+    }
+
+    @Test
+    void printAreaAndAutoFilterDoNotMixUpNames() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            HSSFSheet sheet = wb.createSheet("Data");
+            wb.setPrintArea(0, "$A$1:$B$2");
+            sheet.setAutoFilter(CellRangeAddress.valueOf("A1:B3"));
+            sheet.setRepeatingRows(CellRangeAddress.valueOf("1:2"));
+            assertEquals("1:2", sheet.getRepeatingRows().formatAsString());
+            // changes the existing name
+            sheet.setRepeatingRows(CellRangeAddress.valueOf("1:3"));
+            assertEquals("1:3", sheet.getRepeatingRows().formatAsString());
+
+            for (String name : new String[] {"one", "two"}) {
+                HSSFName n = wb.createName();
+                n.setNameName(name);
+                n.setRefersToFormula("Data!$C$1");
+            }
+            wb.removeName(wb.getName("one"));
+            assertEquals(4, wb.getNumberOfNames());
+            checkPrintAreaAndAutoFilter(wb);
+            assertEquals("1:3", sheet.getRepeatingRows().formatAsString());
+
+            try (HSSFWorkbook wb2 = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                assertEquals(4, wb2.getNumberOfNames());
+                checkPrintAreaAndAutoFilter(wb2);
+                assertEquals("1:3", wb2.getSheetAt(0).getRepeatingRows().formatAsString());
+                assertNull(wb2.getName("one"));
+                assertEquals("Data!$C$1", wb2.getName("two").getRefersToFormula());
+            }
+
+            // the removed print area is not in the file either
+            wb.removePrintArea(0);
+            wb.removePrintArea(0);
+            try (HSSFWorkbook wb2 = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                assertNull(wb2.getPrintArea(0));
+                assertEquals(3, wb2.getNumberOfNames());
+                assertEquals("1:3", wb2.getSheetAt(0).getRepeatingRows().formatAsString());
+                assertEquals("Data!$C$1", wb2.getName("two").getRefersToFormula());
+            }
+        }
+    }
+
+    /**
+     * Some applications write several EXTERNSHEET records, see bug 45698
+     */
+    @Test
+    void changesToSheetsWithSeveralExternSheetRecords() throws IOException {
+        try (HSSFWorkbook wb = new HSSFWorkbook()) {
+            for (String name : new String[] {"First", "Data", "Totals", "Other"}) {
+                wb.createSheet(name);
+            }
+            HSSFRow row = wb.getSheet("Totals").createRow(0);
+            row.createCell(0).setCellFormula("Data!A1");
+            row.createCell(1).setCellFormula("SUM(Data!A1:A3)");
+            List<org.apache.poi.hssf.record.Record> records = wb.getWorkbook().getWorkbookRecordList().getRecords();
+            int pos = 0;
+            while (!(records.get(pos) instanceof ExternSheetRecord)) {
+                pos++;
+            }
+            wb.getWorkbook().getWorkbookRecordList().add(pos, new ExternSheetRecord());
+            wb.getWorkbook().getWorkbookRecordList().add(pos + 2, new ExternSheetRecord());
+
+            try (HSSFWorkbook wb2 = HSSFTestDataSamples.writeOutAndReadBack(wb)) {
+                assertEquals(1, wb2.getWorkbook().getRecords().stream()
+                        .filter(ExternSheetRecord.class::isInstance).count());
+                checkDataFormulas(wb2, "Data!A1", "SUM(Data!A1:A3)");
+                wb2.setSheetOrder("Other", 0);
+                wb2.removeSheetAt(wb2.getSheetIndex("First"));
+                // a reference which is not in the file yet, and a name
+                wb2.getSheet("Totals").getRow(0).createCell(2).setCellFormula("SUM(Other:Data!B1)");
+                HSSFName name = wb2.createName();
+                name.setNameName("amounts");
+                name.setRefersToFormula("Data!$A$1:$A$3");
+                checkDataFormulas(wb2, "Data!A1", "SUM(Data!A1:A3)", "SUM(Other:Data!B1)");
+                try (HSSFWorkbook wb3 = HSSFTestDataSamples.writeOutAndReadBack(wb2)) {
+                    assertSheetOrder(wb3, "Other", "Data", "Totals");
+                    checkDataFormulas(wb3, "Data!A1", "SUM(Data!A1:A3)", "SUM(Other:Data!B1)");
+                    assertEquals("Data!$A$1:$A$3", wb3.getName("amounts").getRefersToFormula());
+                }
+            }
+        }
+    }
+
+    private static void checkDataFormulas(HSSFWorkbook wb, String... formulas) {
+        HSSFRow row = wb.getSheet("Totals").getRow(0);
+        for (int i = 0; i < formulas.length; i++) {
+            assertEquals(formulas[i], row.getCell(i).getCellFormula());
+        }
     }
 
     @Test
