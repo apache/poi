@@ -362,7 +362,7 @@ public class DataFormatter {
      * following is true:
      * <ul>
      * <li>the cell's style is null</li>
-     * <li>the style's data format string is null, or blank for a format other than General (index 0)</li>
+     * <li>the style's data format string is null</li>
      * <li>the format string cannot be recognized as either a number or date</li>
      * </ul>
      *
@@ -380,8 +380,7 @@ public class DataFormatter {
 
         int formatIndex = numFmt.getIdx();
         String formatStr = applyBuiltinFormatOverride(formatIndex, numFmt.getFormat());
-        // a blank format 0 is General, see getFormat below
-        if(formatStr == null || (formatIndex != 0 && StringUtil.isBlank(formatStr))) {
+        if(formatStr == null) {
             return null;
         }
         return getFormat(cell.getNumericCellValue(), formatIndex, formatStr, isDate1904(cell));
@@ -446,8 +445,8 @@ public class DataFormatter {
 
         checkForLocaleChange();
 
-        // format 0 is General, also when a file declares it with a blank format string
-        if (formatIndex == 0 && StringUtil.isBlank(formatStrIn)) {
+        // Excel shows an empty format string as General, whatever the index
+        if (formatStrIn.isEmpty()) {
             formatStrIn = "General";
         }
 
@@ -548,6 +547,11 @@ public class DataFormatter {
     protected Format createFormat(double cellValue, int formatIndex, String sFormat) {
         checkForLocaleChange();
 
+        // Excel shows an empty format string as General, whatever the index
+        if (sFormat != null && sFormat.isEmpty()) {
+            return generalNumberFormat;
+        }
+
         String formatStr = convertExclamationEscapes(sFormat);
 
         // Remove colour formatting if present
@@ -567,16 +571,17 @@ public class DataFormatter {
         }
 
         // Check for special cases
-        if(StringUtil.isBlank(formatStr)) {
+        if (formatStr == null || formatStr.isEmpty()) {
             return getDefaultFormat(cellValue);
+        }
+
+        if (StringUtil.isBlank(formatStr)) {
+            // spaces are literal text: Excel hides the number, and only shows the sign of a negative one
+            return new GeneralWithTextFormat(formatStr);
         }
 
         if (StringUtil.equalsIgnoreCase("General", formatStr) || "@".equals(formatStr)) {
            return generalNumberFormat;
-        }
-
-        if (formatStr == null) {
-            return null;
         }
 
         // General with text around it, e.g. "Kd "General, which shows 4711 as "Kd 4711"

@@ -895,6 +895,9 @@ class TestDataFormatter {
         assertFalse(DateUtil.isADateFormat(-1, ""));
         assertFalse(DateUtil.isADateFormat(-1, ""));
         assertFalse(DateUtil.isADateFormat(-1, "nodateformat"));
+        // declared for the index of a built-in date format, but not shown as a date
+        assertFalse(DateUtil.isADateFormat(0x0e, ""));
+        assertFalse(DateUtil.isADateFormat(0x0e, " "));
 
         // then also do the same for some valid date formats
         assertTrue(DateUtil.isADateFormat(0x0e, null));

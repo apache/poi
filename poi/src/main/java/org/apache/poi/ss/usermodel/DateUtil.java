@@ -37,6 +37,7 @@ import java.util.regex.Pattern;
 import org.apache.poi.ss.formula.ConditionalFormattingEvaluator;
 import org.apache.poi.util.LocaleUtil;
 import org.apache.poi.util.MathUtil;
+import org.apache.poi.util.StringUtil;
 import org.apache.poi.util.ThreadLocalUtil;
 
 /**
@@ -619,6 +620,9 @@ public class DateUtil {
      * If not, it will check to see if the format string only contains
      *  date formatting characters (ymd-/), which covers most
      *  non US date formats.
+     * A format string that is empty or only has spaces is never a date format, even if the format ID
+     *  is that of an internal date format: Excel shows General for an empty one. If the format string
+     *  is not known, pass null.
      *
      * @param formatIndex The index of the format, eg from ExtendedFormatRecord.getFormatIndex
      * @param formatString The format string, eg from FormatRecord.getFormatString
@@ -627,6 +631,11 @@ public class DateUtil {
      */
     public static boolean isADateFormat(int formatIndex, String formatString) {
 
+        // A file can declare an internal date format with a blank format string, which is not a date in Excel
+        if (formatString != null && StringUtil.isBlank(formatString)) {
+            return false;
+        }
+
         // First up, is this an internal date format?
         if(isInternalDateFormat(formatIndex)) {
             cache(formatString, formatIndex, true);
@@ -634,7 +643,7 @@ public class DateUtil {
         }
 
         // If we didn't get a real string, don't even cache it as we can always find this out quickly
-        if(formatString == null || formatString.isEmpty()) {
+        if(formatString == null) {
             return false;
         }
 
