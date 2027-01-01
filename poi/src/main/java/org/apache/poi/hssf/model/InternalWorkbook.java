@@ -326,6 +326,10 @@ public final class InternalWorkbook {
         //            retval.records.namepos    = retval.records.supbookpos + 1;
         //        }
 
+        if (retval.linkTable != null) {
+            retval.linkTable.removeCombinedExternSheetRecords();
+        }
+
         if (retval.windowOne == null) {
             retval.windowOne = createWindowOne();
         }

@@ -460,7 +460,7 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
 
         workbook = InternalWorkbook.createWorkbook(records);
         setPropertiesFromWorkbook(workbook);
-        int recOffset = workbook.getNumRecords();
+        int recOffset = findFirstSheetRecord(records);
 
         // convert all LabelRecord records to LabelSSTRecord
         convertLabelRecords(records, recOffset);
@@ -571,6 +571,20 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
     }
 
     /**
+     * The workbook may have fewer records than the file, so its number of records is not the offset of the sheets.
+     *
+     * @return the index of the record after the first EOF record, which is the end of the workbook records
+     */
+    private static int findFirstSheetRecord(List<org.apache.poi.hssf.record.Record> records) {
+        for (int i = 0; i < records.size(); i++) {
+            if (records.get(i).getSid() == EOFRecord.sid) {
+                return i + 1;
+            }
+        }
+        return records.size();
+    }
+
+    /**
      * This is basically a kludge to deal with the now obsolete Label records.  If
      * you have to read in a sheet that contains Label records, be aware that the rest
      * of the API doesn't deal with them, the low level structure only provides read-only
@@ -665,22 +679,24 @@ public final class HSSFWorkbook extends POIDocument implements Workbook {
      * @param newIndex the new index of the re-ordered sheet
      */
     private void updateNamedRangesAfterSheetReorder(int oldIndex, int newIndex) {
-        // update sheet index of sheet-scoped named ranges
-        for (final HSSFName name : names) {
-            final int i = name.getSheetIndex();
+        // update sheet index of sheet-scoped named ranges, the list of HSSFNames does not have all of them:
+        // print areas and the ranges of autofilters are only in the InternalWorkbook
+        for (int n = 0; n < workbook.getNumNames(); n++) {
+            final NameRecord name = workbook.getNameRecord(n);
+            final int i = name.getSheetNumber() - 1;
             // name has sheet-level scope
             if (i != -1) {
                 // name refers to this sheet
                 if (i == oldIndex) {
-                    name.setSheetIndex(newIndex);
+                    name.setSheetNumber(newIndex + 1);
                 }
                 // if oldIndex > newIndex then this sheet moved left and sheets between newIndex and oldIndex moved right
                 else if (newIndex <= i && i < oldIndex) {
-                    name.setSheetIndex(i + 1);
+                    name.setSheetNumber(i + 2);
                 }
                 // if oldIndex < newIndex then this sheet moved right and sheets between oldIndex and newIndex moved left
                 else if (oldIndex < i && i <= newIndex) {
-                    name.setSheetIndex(i - 1);
+                    name.setSheetNumber(i);
                 }
             }
         }

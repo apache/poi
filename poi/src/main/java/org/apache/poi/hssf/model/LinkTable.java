@@ -237,7 +237,34 @@ final class LinkTable {
         }
 
         _recordCount = rs.getCountRead();
-        _workbookRecordList.getRecords().addAll(inputList.subList(startIndex, startIndex + _recordCount));
+        List<Record> workbookRecords = _workbookRecordList.getRecords();
+        int start = workbookRecords.size();
+        workbookRecords.addAll(inputList.subList(startIndex, startIndex + _recordCount));
+        if (_externSheetRecord != null) {
+            // if several records were combined, the combined one is the one to be written
+            for (int i = start; i < workbookRecords.size(); i++) {
+                if (workbookRecords.get(i) instanceof ExternSheetRecord) {
+                    workbookRecords.set(i, _externSheetRecord);
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * Removes the EXTERNSHEET records which were combined into the one of this table. It is a separate step as
+     * the positions in the list of records have to match the ones in the file while the workbook is read.
+     */
+    void removeCombinedExternSheetRecords() {
+        if (_externSheetRecord == null) {
+            return;
+        }
+        for (int i = _workbookRecordList.size() - 1; i >= 0; i--) {
+            Record rec = _workbookRecordList.get(i);
+            if (rec instanceof ExternSheetRecord && rec != _externSheetRecord) {
+                _workbookRecordList.remove(i);
+            }
+        }
     }
 
     private static ExternSheetRecord readExtSheetRecord(RecordStream rs) {
