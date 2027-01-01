@@ -38,6 +38,7 @@ import org.apache.poi.ss.formula.eval.StringEval;
 import org.apache.poi.ss.formula.eval.StringValueEval;
 import org.apache.poi.ss.formula.eval.ValueEval;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.util.StringUtil;
 
 public abstract class TextFunction implements Function {
     protected static final DataFormatter formatter = new DataFormatter();
@@ -424,7 +425,13 @@ public abstract class TextFunction implements Function {
                     }
                     if (valueDouble != null) {
                         String format = formatPatternValueEval2String(formatVe);
-                        evaluated = formatter.formatRawCellContents(valueDouble, -1, format, use1904Windowing);
+                        if (StringUtil.isBlank(format)) {
+                            // no placeholder for the number: only its sign and the spaces are shown. Unlike in
+                            // the number format of a cell, an empty format is not General here
+                            evaluated = valueDouble < 0 ? "-" + format : format;
+                        } else {
+                            evaluated = formatter.formatRawCellContents(valueDouble, -1, format, use1904Windowing);
+                        }
                     }
 
                     valueEval = new StringEval(evaluated);

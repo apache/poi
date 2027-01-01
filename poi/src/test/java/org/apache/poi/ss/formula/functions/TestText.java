@@ -274,6 +274,18 @@ final class TestText {
         testText(new StringEval(""), new StringEval("#0.000"), "");
     }
 
+    /** Only the sign of the number and the spaces of the format are shown, as in Excel */
+    @Test
+    void testTextNumberWithBlankFormat() {
+        testText(new NumberEval(3), new StringEval(""), "");
+        testText(new NumberEval(-3), new StringEval(""), "-");
+        testText(new NumberEval(3), new StringEval(" "), " ");
+        testText(new NumberEval(0), new StringEval(" "), " ");
+        testText(new NumberEval(45000), new StringEval(" "), " ");
+        testText(new NumberEval(-3), new StringEval(" "), "- ");
+        testText(new NumberEval(3), new StringEval("  "), "  ");
+    }
+
     @Test
     void testTextAnyTextWithNumberFormat() {
         testText(new StringEval("anyText"), new StringEval("#0.000"), "anyText");

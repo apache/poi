@@ -51,8 +51,12 @@ public class ExcelNumberFormat {
            // first one wins (priority order, per Excel help)
            List<EvaluationConditionalFormatRule> rules = cfEvaluator.getConditionalFormattingForCell(cell);
            for (EvaluationConditionalFormatRule rule : rules) {
-               nf = rule.getNumberFormat();
-               if (nf != null) break;
+               ExcelNumberFormat ruleFormat = rule.getNumberFormat();
+               // a rule with an empty format string does not change the number format in Excel
+               if (ruleFormat != null && !"".equals(ruleFormat.getFormat())) {
+                   nf = ruleFormat;
+                   break;
+               }
            }
        }
        if (nf == null) {
