@@ -652,6 +652,46 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
     }
 
     /**
+     * Adds a text watermark to all pages, with the look of the watermarks of Word:
+     * diagonal, silver and semi-transparent.
+     *
+     * @param text the text of the watermark
+     * @see #createWatermark(String, String, int)
+     * @since 6.1.0
+     */
+    public void createWatermark(String text) {
+        createWatermark(text, "silver", 315);
+    }
+
+    /**
+     * Adds a semi-transparent text watermark to all pages. As in Word, the watermark is a shape in the
+     * headers of all sections. The other content of the headers is kept, an earlier watermark is replaced.
+     *
+     * @param text the text of the watermark
+     * @param color the color, as RRGGBB in hex or as a VML color name such as {@code silver}
+     * @param rotation the clockwise rotation in degrees, 0 for horizontal text
+     * @since 6.1.0
+     */
+    public void createWatermark(String text, String color, int rotation) {
+        // also makes sure that the last section has its properties
+        XWPFHeaderFooterPolicy lastPolicy = createHeaderFooterPolicy();
+        CTBody body = ctDocument.getBody();
+        List<CTSectPr> sections = new ArrayList<>();
+        for (XmlObject o : body.selectPath("declare namespace w='" + CTBody.type.getName().getNamespaceURI() + "' .//w:sectPr")) {
+            // the former properties in a tracked change have another type
+            if (o instanceof CTSectPr sectPr) {
+                sections.add(sectPr);
+            }
+        }
+        for (int i = 0; i < sections.size(); i++) {
+            XWPFHeaderFooterPolicy policy = i == sections.size() - 1
+                    ? lastPolicy : new XWPFHeaderFooterPolicy(this, sections.get(i));
+            // later sections inherit the headers that they do not have
+            policy.createWatermark(text, color, rotation, i == 0);
+        }
+    }
+
+    /**
      * Create a header of the given type
      *
      * @param type {@link HeaderFooterType} enum

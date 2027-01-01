@@ -36,13 +36,14 @@ import org.apache.poi.xwpf.usermodel.XWPFHeader;
 import org.apache.poi.xwpf.usermodel.XWPFHeaderFooter;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.apache.poi.xwpf.usermodel.XWPFRelation;
+import org.apache.xmlbeans.XmlCursor;
+import org.apache.xmlbeans.XmlObject;
 import org.apache.xmlbeans.impl.values.XmlValueOutOfRangeException;
 import org.openxmlformats.schemas.officeDocument.x2006.sharedTypes.STTrueFalse;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTBody;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTHdrFtr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTHdrFtrRef;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTP;
-import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPicture;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTR;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTRPr;
@@ -51,6 +52,9 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.FtrDocument;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.HdrDocument;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STHdrFtr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STHdrFtr.Enum;
+
+import javax.xml.namespace.QName;
+import java.util.regex.Pattern;
 
 /**
  * A .docx file can have no headers/footers, the same header/footer
@@ -63,6 +67,10 @@ public class XWPFHeaderFooterPolicy {
     public static final Enum DEFAULT = STHdrFtr.DEFAULT;
     public static final Enum EVEN = STHdrFtr.EVEN;
     public static final Enum FIRST = STHdrFtr.FIRST;
+
+    /** Word starts the id of a watermark shape with this, and finds watermarks by it */
+    private static final String WATERMARK_ID_PREFIX = "PowerPlusWaterMarkObject";
+    private static final Pattern HEX_COLOR = Pattern.compile("[0-9a-fA-F]{6}");
 
     private XWPFDocument doc;
 
@@ -412,45 +420,101 @@ public class XWPFHeaderFooterPolicy {
     }
 
 
+    /**
+     * Adds a black, horizontal text watermark to the section of this policy. Headers that the section
+     * does not have yet are created, a watermark that a header already has is replaced.
+     *
+     * @param text the text of the watermark
+     * @see XWPFDocument#createWatermark(String)
+     */
     public void createWatermark(String text) {
-        XWPFParagraph[] pars = new XWPFParagraph[1];
-        pars[0] = getWatermarkParagraph(text, 1);
-        createHeader(DEFAULT, pars);
-        pars[0] = getWatermarkParagraph(text, 2);
-        createHeader(FIRST, pars);
-        pars[0] = getWatermarkParagraph(text, 3);
-        createHeader(EVEN, pars);
+        createWatermark(text, "black", 0, false, true);
     }
 
-    /*
-     * This is the default Watermark paragraph; the only variable is the text message
-     * TODO: manage all the other variables
+    /**
+     * Adds a semi-transparent text watermark to the headers of the section of this policy.
+     * A watermark that a header already has is replaced.
+     *
+     * @param text the text of the watermark
+     * @param color the color, as RRGGBB in hex or as a VML color name such as {@code silver}
+     * @param rotation the clockwise rotation in degrees, 315 is the diagonal layout of Word
+     * @param createMissingHeaders whether to create the headers that the section does not have. A section
+     *          without a header of its own shows that of the section before it, a new header hides that.
+     * @see XWPFDocument#createWatermark(String, String, int)
+     * @since 6.1.0
      */
-    private XWPFParagraph getWatermarkParagraph(String text, int idx) {
-        CTP p = CTP.Factory.newInstance();
-        CTBody ctBody = doc.getDocument().getBody();
-        byte[] rsidr = null;
-        byte[] rsidrdefault = null;
-        if (ctBody.sizeOfPArray() == 0) {
-            // TODO generate rsidr and rsidrdefault
-        } else {
-            CTP ctp = ctBody.getPArray(0);
-            rsidr = ctp.getRsidR();
-            rsidrdefault = ctp.getRsidRDefault();
+    public void createWatermark(String text, String color, int rotation, boolean createMissingHeaders) {
+        createWatermark(text, color, rotation, true, createMissingHeaders);
+    }
+
+    private void createWatermark(String text, String color, int rotation, boolean semiTransparent,
+                                 boolean createMissingHeaders) {
+        for (Enum type : new Enum[]{DEFAULT, FIRST, EVEN}) {
+            XWPFHeader header = getHeader(type);
+            if (header == null) {
+                if (!createMissingHeaders) {
+                    continue;
+                }
+                header = createHeader(type);
+            }
+            removeWatermark(header);
+            XWPFParagraph paragraph = header.getParagraphArray(0);
+            if (paragraph == null) {
+                paragraph = createWatermarkParagraph(header);
+            }
+            addWatermark(paragraph.createRun().getCTR(), text, color, rotation, semiTransparent, getHeaderIndex(header));
         }
-        p.setRsidP(rsidr);
-        p.setRsidRDefault(rsidrdefault);
-        CTPPr pPr = p.addNewPPr();
-        pPr.addNewPStyle().setVal("Header");
-        // start watermark paragraph
-        CTR r = p.addNewR();
-        CTRPr rPr = r.addNewRPr();
+    }
+
+    /** @return the 1-based position of the header among the headers of the document */
+    private int getHeaderIndex(XWPFHeader header) {
+        int idx = 0;
+        for (RelationPart rp : doc.getRelationParts()) {
+            if (rp.getDocumentPart() instanceof XWPFHeader) {
+                idx++;
+                if (rp.getDocumentPart() == header) {
+                    break;
+                }
+            }
+        }
+        return idx;
+    }
+
+    private static void removeWatermark(XWPFHeader header) {
+        XmlObject[] shapes = header._getHdrFtr().selectPath(
+                "declare namespace v='" + CTShape.type.getName().getNamespaceURI() + "' .//v:shape");
+        for (XmlObject shape : shapes) {
+            try (XmlCursor cursor = shape.newCursor()) {
+                String id = cursor.getAttributeText(new QName("id"));
+                if (id != null && id.startsWith(WATERMARK_ID_PREFIX)
+                        && cursor.toParent() && "pict".equals(cursor.getName().getLocalPart())) {
+                    cursor.removeXml();
+                }
+            }
+        }
+    }
+
+    private XWPFParagraph createWatermarkParagraph(XWPFHeader header) {
+        XWPFParagraph paragraph = header.createParagraph();
+        CTP p = paragraph.getCTP();
+        CTBody ctBody = doc.getDocument().getBody();
+        if (ctBody.sizeOfPArray() > 0) {
+            CTP ctp = ctBody.getPArray(0);
+            p.setRsidP(ctp.getRsidR());
+            p.setRsidRDefault(ctp.getRsidRDefault());
+        }
+        paragraph.setStyle("Header");
+        return paragraph;
+    }
+
+    private static void addWatermark(CTR r, String text, String color, int rotation, boolean semiTransparent, int idx) {
+        CTRPr rPr = r.isSetRPr() ? r.getRPr() : r.addNewRPr();
         rPr.addNewNoProof();
         CTPicture pict = r.addNewPict();
         CTGroup group = CTGroup.Factory.newInstance();
         CTShapetype shapetype = group.addNewShapetype();
         shapetype.setId("_x0000_t136");
-        shapetype.setCoordsize("1600,21600");
+        shapetype.setCoordsize("21600,21600");
         shapetype.setSpt(136);
         shapetype.setAdj("10800");
         shapetype.setPath2("m@7,0l@8,0m@5,21600l@6,21600e");
@@ -484,18 +548,24 @@ public class XWPFHeaderFooterPolicy {
         CTLock lock = shapetype.addNewLock();
         lock.setExt(STExt.EDIT);
         CTShape shape = group.addNewShape();
-        shape.setId("PowerPlusWaterMarkObject" + idx);
-        shape.setSpid("_x0000_s102" + (4 + idx));
+        shape.setId(WATERMARK_ID_PREFIX + idx);
+        shape.setSpid("_x0000_s" + (1024 + idx));
         shape.setType("#_x0000_t136");
-        shape.setStyle("position:absolute;margin-left:0;margin-top:0;width:415pt;height:207.5pt;z-index:-251654144;mso-wrap-edited:f;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin");
-        shape.setWrapcoords("616 5068 390 16297 39 16921 -39 17155 7265 17545 7186 17467 -39 17467 18904 17467 10507 17467 8710 17545 18904 17077 18787 16843 18358 16297 18279 12554 19178 12476 20701 11774 20779 11228 21131 10059 21248 8811 21248 7563 20975 6316 20935 5380 19490 5146 14022 5068 2616 5068");
-        shape.setFillcolor("black");
+        int degrees = Math.floorMod(rotation, 360);
+        String rotationStyle = degrees == 0 ? "" : "rotation:" + degrees + ";";
+        shape.setStyle("position:absolute;margin-left:0;margin-top:0;width:415pt;height:207.5pt;" + rotationStyle + "z-index:-251654144;mso-wrap-edited:f;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin");
+        if (degrees == 0) {
+            // the outline of the horizontal text
+            shape.setWrapcoords("616 5068 390 16297 39 16921 -39 17155 7265 17545 7186 17467 -39 17467 18904 17467 10507 17467 8710 17545 18904 17077 18787 16843 18358 16297 18279 12554 19178 12476 20701 11774 20779 11228 21131 10059 21248 8811 21248 7563 20975 6316 20935 5380 19490 5146 14022 5068 2616 5068");
+        }
+        shape.setFillcolor(HEX_COLOR.matcher(color).matches() ? "#" + color : color);
         shape.setStroked(STTrueFalse.FALSE);
+        if (semiTransparent) {
+            shape.addNewFill().setOpacity(".5");
+        }
         CTTextPath shapeTextPath = shape.addNewTextpath();
-        shapeTextPath.setStyle("font-family:&quot;Cambria&quot;;font-size:1pt");
+        shapeTextPath.setStyle("font-family:\"Cambria\";font-size:1pt");
         shapeTextPath.setString(text);
         pict.set(group);
-        // end watermark paragraph
-        return new XWPFParagraph(p, doc);
     }
 }
