@@ -18,17 +18,27 @@
 package org.apache.poi.xwpf.usermodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
+import com.microsoft.schemas.vml.CTShape;
+import org.apache.poi.wp.usermodel.HeaderFooterType;
 import org.apache.poi.xwpf.XWPFTestDataSamples;
 import org.apache.poi.xwpf.model.XWPFHeaderFooterPolicy;
+import org.apache.xmlbeans.XmlObject;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTP;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTR;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTSectPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTText;
 
 final class TestXWPFHeader {
@@ -229,6 +239,89 @@ final class TestXWPFHeader {
             assertNotNull(policy.getFirstPageHeader());
             assertNotNull(policy.getEvenPageHeader());
         }
+    }
+
+    @Test
+    void testWatermarkKeepsExistingHeader() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFHeader header = doc.createHeader(HeaderFooterType.DEFAULT);
+            header.createParagraph().createRun().setText("my header");
+
+            doc.createWatermark("FIRST TRY");
+            doc.createWatermark("A & B", "FF0000", -45);
+            assertSame(header, doc.getHeaderFooterPolicy().getDefaultHeader());
+
+            try (XWPFDocument back = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                XWPFHeaderFooterPolicy policy = back.getHeaderFooterPolicy();
+                assertEquals("my header", policy.getDefaultHeader().getText().trim());
+                assertEquals(1, policy.getDefaultHeader().getParagraphs().size());
+                for (XWPFHeader h : new XWPFHeader[]{policy.getDefaultHeader(), policy.getFirstPageHeader(), policy.getEvenPageHeader()}) {
+                    List<CTShape> shapes = watermarks(h);
+                    assertEquals(1, shapes.size());
+                    CTShape shape = shapes.get(0);
+                    assertEquals("A & B", shape.getTextpathArray(0).getString());
+                    assertEquals("font-family:\"Cambria\";font-size:1pt", shape.getTextpathArray(0).getStyle());
+                    assertEquals("#FF0000", shape.getFillcolor());
+                    assertEquals(".5", shape.getFillArray(0).getOpacity());
+                    assertTrue(shape.getStyle().contains(";rotation:315;"), shape.getStyle());
+                }
+            }
+        }
+    }
+
+    @Test
+    void testPolicyWatermarkKeepsExistingHeader() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            doc.createHeader(HeaderFooterType.DEFAULT).createParagraph().createRun().setText("my header");
+            XWPFHeaderFooterPolicy policy = doc.getHeaderFooterPolicy();
+            policy.createWatermark("DRAFT");
+
+            assertEquals("my header", policy.getDefaultHeader().getText().trim());
+            CTShape shape = watermarks(policy.getDefaultHeader()).get(0);
+            assertEquals("DRAFT", shape.getTextpathArray(0).getString());
+            assertEquals("black", shape.getFillcolor());
+            assertEquals(0, shape.sizeOfFillArray());
+            assertFalse(shape.getStyle().contains("rotation"), shape.getStyle());
+        }
+    }
+
+    @Test
+    void testWatermarkInAllSections() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            // three sections, the last one has a header of its own, the second one inherits
+            CTSectPr first = doc.createParagraph().getCTP().addNewPPr().addNewSectPr();
+            new XWPFHeaderFooterPolicy(doc, first).createHeader(XWPFHeaderFooterPolicy.DEFAULT)
+                    .createParagraph().createRun().setText("first section");
+            CTSectPr second = doc.createParagraph().getCTP().addNewPPr().addNewSectPr();
+            doc.createHeader(HeaderFooterType.DEFAULT).createParagraph().createRun().setText("last section");
+
+            doc.createWatermark("DRAFT");
+
+            XWPFHeaderFooterPolicy firstPolicy = new XWPFHeaderFooterPolicy(doc, first);
+            assertEquals("first section", firstPolicy.getDefaultHeader().getText().trim());
+            assertEquals(1, watermarks(firstPolicy.getDefaultHeader()).size());
+            assertEquals(1, watermarks(firstPolicy.getFirstPageHeader()).size());
+            assertEquals(1, watermarks(firstPolicy.getEvenPageHeader()).size());
+
+            assertEquals(0, second.sizeOfHeaderReferenceArray());
+
+            XWPFHeaderFooterPolicy lastPolicy = doc.getHeaderFooterPolicy();
+            assertEquals("last section", lastPolicy.getDefaultHeader().getText().trim());
+            assertEquals(1, watermarks(lastPolicy.getDefaultHeader()).size());
+            assertNull(lastPolicy.getFirstPageHeader());
+            assertNull(lastPolicy.getEvenPageHeader());
+        }
+    }
+
+    private static List<CTShape> watermarks(XWPFHeader header) {
+        List<CTShape> shapes = new ArrayList<>();
+        for (XmlObject o : header._getHdrFtr().selectPath("declare namespace v='urn:schemas-microsoft-com:vml' .//v:shape")) {
+            CTShape shape = assertInstanceOf(CTShape.class, o);
+            if (shape.getId().startsWith("PowerPlusWaterMarkObject")) {
+                shapes.add(shape);
+            }
+        }
+        return shapes;
     }
 
     @Disabled
