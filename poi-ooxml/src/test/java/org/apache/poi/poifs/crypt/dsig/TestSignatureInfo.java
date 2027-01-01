@@ -98,6 +98,7 @@ import org.apache.poi.EncryptedDocumentException;
 import org.apache.poi.POIDataSamples;
 import org.apache.poi.POITestCase;
 import org.apache.poi.ooxml.POIXMLDocument;
+import org.apache.poi.ooxml.POIXMLRelation;
 import org.apache.poi.ooxml.util.DocumentHelper;
 import org.apache.poi.ooxml.util.XPathHelper;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
@@ -129,6 +130,7 @@ import org.apache.poi.util.StringUtil;
 import org.apache.poi.util.TempFile;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
+import org.apache.poi.xssf.usermodel.XSSFRelation;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFSignatureLine;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -354,7 +356,8 @@ class TestSignatureInfo {
         "ms-office-2010-signed.pptx, false",
         "ms-office-2010-signed.xlsx, true",
         "Office2010-SP1-XAdES-X-L.docx, true",
-        "signed.docx, true"
+        "signed.docx, true",
+        "PPT2016withComment.pptx, false"
     })
     void getSigner(String testFile, boolean secureValidation) throws Exception {
         try (OPCPackage pkg = OPCPackage.open(testdata.getFile(testFile), PackageAccess.READ)) {
@@ -582,6 +585,143 @@ class TestSignatureInfo {
             assertEquals(0, pkg.getPartsByContentType(ContentTypes.RELATIONSHIPS_PART).size());
             assertFalse(signatureInfo(pkg).verifySignature(), "the added relationship is not signed");
         }
+    }
+
+    @Test
+    void testAddedRelationshipsOfNewTypes() throws Exception {
+        // a header and comments added after signing to a document which has neither, so there is no
+        // signed relationship of these types
+        String ns = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+        String header = "<w:hdr " + ns + "><w:p><w:r><w:t>Added header</w:t></w:r></w:p></w:hdr>";
+        String comments = "<w:comments " + ns + "><w:comment w:id=\"0\" w:author=\"a\"><w:p><w:r><w:t>Added comment" +
+            "</w:t></w:r></w:p></w:comment></w:comments>";
+
+        try (OPCPackage pkg = OPCPackage.open(rewriteSignedDocx(entries -> {
+                addPart(entries, "word/document.xml", "word/header9.xml", XWPFRelation.HEADER, header);
+            }));
+             XWPFDocument doc = new XWPFDocument(pkg)) {
+            assertEquals("Added header", doc.getHeaderList().get(0).getText().trim());
+            assertFalse(signatureInfo(pkg).verifySignature(), "the added header is not signed");
+        }
+        try (OPCPackage pkg = OPCPackage.open(rewriteSignedDocx(entries -> {
+                addPart(entries, "word/document.xml", "word/comments9.xml", XWPFRelation.COMMENT, comments);
+            }));
+             XWPFDocument doc = new XWPFDocument(pkg)) {
+            assertEquals(1, doc.getComments().length);
+            assertFalse(signatureInfo(pkg).verifySignature(), "the added comments are not signed");
+        }
+    }
+
+    @Test
+    void testAddedRelationshipsPart() throws Exception {
+        // the signed worksheet has no relationships, so its relationships part is new too
+        String comments = "<comments xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><authors>" +
+            "<author>a</author></authors><commentList><comment ref=\"A1\" authorId=\"0\"><text><t>Added</t></text>" +
+            "</comment></commentList></comments>";
+        InputStream changed = rewriteDocx(testdata.getFile("ms-office-2010-signed.xlsx"), entries -> {
+            assertFalse(entries.containsKey("xl/worksheets/_rels/sheet1.xml.rels"));
+            addPart(entries, "xl/worksheets/sheet1.xml", "xl/comments9.xml", XSSFRelation.SHEET_COMMENTS, comments);
+        });
+        try (OPCPackage pkg = OPCPackage.open(changed);
+             XSSFWorkbook wb = new XSSFWorkbook(pkg)) {
+            assertEquals(1, wb.getSheetAt(0).getCellComments().size());
+            assertFalse(signatureInfo(pkg).verifySignature(), "the added comments are not signed");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        // types which no signer, or not every signer covers, so their absence in the signature
+        // doesn't tell that they were added later
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml, true",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps, true",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps, true",
+        "http://schemas.microsoft.com/office/2011/relationships/people, true",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes, false",
+        "http://schemas.microsoft.com/office/2006/relationships/vbaProject, false",
+        "http://purl.oclc.org/ooxml/officeDocument/relationships/header, false"
+    })
+    void testAddedRelationshipType(String type, boolean valid) throws Exception {
+        InputStream changed = rewriteSignedDocx(entries ->
+            addRelationship(entries, "word/document.xml", "rId99", type, "/word/added.xml"));
+        try (OPCPackage pkg = OPCPackage.open(changed)) {
+            assertEquals(valid, signatureInfo(pkg).verifySignature());
+        }
+    }
+
+    @Test
+    void testAddedCustomXmlBesideSignedOne() throws Exception {
+        // the signer of this document covers customXml relationships, so another one was added later
+        InputStream changed = rewriteDocx(testdata.getFile("signed.docx"), entries ->
+            addRelationship(entries, "word/document.xml", "rId99", PackageRelationshipTypes.CUSTOM_XML, "/word/added.xml"));
+        try (OPCPackage pkg = OPCPackage.open(changed)) {
+            assertFalse(signatureInfo(pkg).verifySignature());
+        }
+    }
+
+    @Test
+    void testRelationshipsOfUnsignedPart() throws Exception {
+        // the relationships of a part which the signature leaves out are not signed either,
+        // e.g. the image of a web extension
+        InputStream changed = rewriteSignedDocx(entries -> {
+            entries.put("[Content_Types].xml", replace(entries.get("[Content_Types].xml"), "</Types>",
+                "<Override PartName=\"/word/webextension.xml\" ContentType=\"application/vnd.ms-office.webextension+xml\"/></Types>"));
+            entries.put("word/webextension.xml", "<a/>".getBytes(StandardCharsets.UTF_8));
+            addRelationship(entries, "word/document.xml", "rId99",
+                "http://schemas.microsoft.com/office/2011/relationships/webextension", "webextension.xml");
+            addRelationship(entries, "word/webextension.xml", "rId1", PackageRelationshipTypes.IMAGE_PART, "image9.png");
+        });
+        try (OPCPackage pkg = OPCPackage.open(changed)) {
+            assertTrue(signatureInfo(pkg).verifySignature());
+        }
+    }
+
+    @Test
+    void testNonAsciiPartName() throws Exception {
+        // the signature has the decoded part name, the package the encoded one
+        File file = copy(testdata.getFile("hello-world-unsigned.docx"));
+        InputStream renamed = rewriteDocx(file, entries -> {
+            String name = "document%C3%A9.xml";
+            entries.put("word/" + name, entries.remove("word/document.xml"));
+            entries.put("word/_rels/" + name + ".rels", entries.remove("word/_rels/document.xml.rels"));
+            entries.put("_rels/.rels", replace(entries.get("_rels/.rels"), "document.xml", name));
+            entries.put("[Content_Types].xml", replace(entries.get("[Content_Types].xml"), "/document.xml", "/" + name));
+        });
+        try (OutputStream os = new FileOutputStream(file)) {
+            IOUtils.copy(renamed, os);
+        }
+        try (OPCPackage pkg = OPCPackage.open(file, PackageAccess.READ_WRITE)) {
+            SignatureInfo si = new SignatureInfo();
+            si.setOpcPackage(pkg);
+            si.setSignatureConfig(prepareConfig(null));
+            si.confirmSignature();
+        }
+        try (OPCPackage pkg = OPCPackage.open(file, PackageAccess.READ)) {
+            assertTrue(signatureInfo(pkg).verifySignature());
+        }
+        InputStream changed = rewriteDocx(file, entries ->
+            addRelationship(entries, "word/document%C3%A9.xml", "rId99", XWPFRelation.HEADER.getRelation(), "header9.xml"));
+        try (OPCPackage pkg = OPCPackage.open(changed)) {
+            assertFalse(signatureInfo(pkg).verifySignature());
+        }
+    }
+
+    /** Adds the part {@code name} with a relationship from the part {@code source} */
+    private static void addPart(Map<String, byte[]> entries, String source, String name, POIXMLRelation relation, String content) {
+        entries.put(name, content.getBytes(StandardCharsets.UTF_8));
+        entries.put("[Content_Types].xml", replace(entries.get("[Content_Types].xml"), "</Types>",
+            "<Override PartName=\"/" + name + "\" ContentType=\"" + relation.getContentType() + "\"/></Types>"));
+        addRelationship(entries, source, "rId99", relation.getRelation(), "/" + name);
+    }
+
+    /** Adds a relationship to the part {@code source}, and its relationships part if there is none */
+    private static void addRelationship(Map<String, byte[]> entries, String source, String id, String type, String target) {
+        int slash = source.lastIndexOf('/');
+        String rels = source.substring(0, slash) + "/_rels" + source.substring(slash) + ".rels";
+        entries.putIfAbsent(rels, ("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            "</Relationships>").getBytes(StandardCharsets.UTF_8));
+        entries.put(rels, replace(entries.get(rels), "</Relationships>", "<Relationship Id=\"" + id + "\" Type=\"" +
+            type + "\" Target=\"" + target + "\"/></Relationships>"));
     }
 
     @Test

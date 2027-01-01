@@ -24,6 +24,8 @@ import static org.apache.poi.poifs.crypt.dsig.facets.SignatureFacet.XML_DIGSIG_N
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.security.cert.X509Certificate;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -63,6 +65,7 @@ import org.apache.poi.openxml4j.opc.PackagePartName;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.openxml4j.opc.PackageRelationshipCollection;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
+import org.apache.poi.poifs.crypt.dsig.facets.OOXMLSignatureFacet;
 import org.apache.poi.poifs.crypt.dsig.services.RelationshipTransformService;
 import org.apache.xmlbeans.XmlException;
 import org.w3.x2000.x09.xmldsig.SignatureDocument;
@@ -76,6 +79,12 @@ public class SignaturePart {
     private static final String XMLSEC_VALIDATE_MANIFEST = "org.jcp.xml.dsig.validateManifests";
     private static final String XMLSEC_VALIDATE_SECURE = "org.apache.jcp.xml.dsig.secureValidation";
 
+
+    /**
+     * Relationship types which POI signs, but not every version of Office does: signed documents can
+     * have these without the signature covering them
+     */
+    private static final List<String> OPTIONAL_TYPES = List.of("/customXml", "/presProps", "/viewProps");
 
     private final PackagePart signaturePart;
     private final SignatureInfo signatureInfo;
@@ -255,14 +264,24 @@ public class SignaturePart {
     }
 
     /**
-     * Checks that no relationship which is not covered by the signature has the same type as a
-     * signed relationship of the same source, as the package could resolve that type to it
+     * Checks the relationships which are not covered by the signature, i.e. which the package has, but
+     * the signature doesn't list. These are not accepted if
+     * <ul>
+     * <li>a signed relationship of the same source has the same type, as the package could resolve
+     *     that type to the one which is not covered, or</li>
+     * <li>the source is the package or a signed part, and the type is one which is signed when it is
+     *     present, so the relationship was added later, e.g. a header in a document without one</li>
+     * </ul>
+     * Other types, e.g. the document properties, are left out by the signers.
      */
     private boolean hasSignedRelationships(Document doc, XMLSignature xmlSignature) throws XMLSignatureException {
         // the relationship ids and types per relationships part, which are listed in the transforms
         // of the manifests in the objects referenced by the (validated) SignedInfo
         Map<String,Set<String>> signedIds = new HashMap<>();
         Map<String,Set<String>> signedTypes = new HashMap<>();
+        // the relationships parts of the package and of the parts which the manifests reference
+        Set<String> signedSources = new HashSet<>();
+        signedSources.add(relationshipPartKey(PackagingURIHelper.PACKAGE_ROOT_PART_NAME));
         for (Reference ref : xmlSignature.getSignedInfo().getReferences()) {
             String uri = ref.getURI();
             Element obj = (uri == null || !uri.startsWith("#")) ? null : doc.getElementById(uri.substring(1));
@@ -272,26 +291,39 @@ public class SignaturePart {
             NodeList refs = obj.getElementsByTagNameNS(XML_DIGSIG_NS, "Reference");
             for (int i=0; i<refs.getLength(); i++) {
                 Element manifestRef = (Element)refs.item(i);
-                if (!"Manifest".equals(manifestRef.getParentNode().getLocalName()) || !hasRelationshipTransform(manifestRef)) {
+                if (!"Manifest".equals(manifestRef.getParentNode().getLocalName())) {
                     continue;
                 }
-                String partName = manifestRef.getAttribute("URI").replaceFirst("\\?.*", "").toLowerCase(Locale.ROOT);
+                PackagePartName name = referencedPartName(manifestRef.getAttribute("URI"));
+                if (name == null) {
+                    continue;
+                }
+                if (!hasRelationshipTransform(manifestRef)) {
+                    if (!name.isRelationshipPartURI()) {
+                        signedSources.add(relationshipPartKey(name));
+                    }
+                    continue;
+                }
+                String partName = partKey(name);
                 addAttributes(manifestRef, "RelationshipReference", "SourceId", signedIds.computeIfAbsent(partName, k -> new HashSet<>()));
                 addAttributes(manifestRef, "RelationshipsGroupReference", "SourceType", signedTypes.computeIfAbsent(partName, k -> new HashSet<>()));
             }
         }
 
         for (PackagePart pp : getRelationshipParts()) {
-            String partName = pp.getPartName().getName().toLowerCase(Locale.ROOT);
+            String partName = partKey(pp.getPartName());
             PackageRelationshipCollection prc;
             try {
                 prc = new PackageRelationshipCollection(signatureInfo.getOpcPackage());
+                // the constructor has read the relationships of the package
+                prc.clear();
                 prc.parseRelationshipsPart(pp);
             } catch (InvalidFormatException e) {
                 throw new XMLSignatureException("Invalid relationship descriptor: " + pp.getPartName().getName(), e);
             }
             Set<String> ids = signedIds.getOrDefault(partName, Set.of());
             Set<String> groupTypes = signedTypes.getOrDefault(partName, Set.of());
+            boolean signedSource = signedSources.contains(partName);
             Set<String> types = new HashSet<>();
             for (PackageRelationship rel : prc) {
                 if (ids.contains(rel.getId())) {
@@ -300,13 +332,42 @@ public class SignaturePart {
             }
             for (PackageRelationship rel : prc) {
                 String type = rel.getRelationshipType();
-                if (!ids.contains(rel.getId()) && !groupTypes.contains(type) && types.contains(type)) {
+                if (!ids.contains(rel.getId()) && !groupTypes.contains(type)
+                    && (types.contains(type) || (signedSource && isAlwaysSigned(type)))) {
                     LOG.atWarn().log("relationship {} in {} is not covered by the signature", rel.getId(), pp.getPartName().getName());
                     return false;
                 }
             }
         }
         return true;
+    }
+
+    private static boolean isAlwaysSigned(String relationshipType) {
+        return OOXMLSignatureFacet.isSignedRelationship(relationshipType)
+            && OPTIONAL_TYPES.stream().noneMatch(relationshipType::endsWith);
+    }
+
+    /**
+     * @return the name of the part a manifest reference resolves to, in the same way as
+     *          {@link OOXMLURIDereferencer} does it, or {@code null} if it isn't a part name.
+     *          The reference can have the decoded name, whereas the package has the encoded one
+     */
+    private static PackagePartName referencedPartName(String uri) {
+        try {
+            String path = new URI(uri).getPath();
+            return path == null || path.isEmpty() ? null : PackagingURIHelper.createPartName(path);
+        } catch (URISyntaxException | InvalidFormatException e) {
+            LOG.atDebug().withThrowable(e).log("not a part name: {}", uri);
+            return null;
+        }
+    }
+
+    private static String partKey(PackagePartName name) {
+        return name.getName().toLowerCase(Locale.ROOT);
+    }
+
+    private static String relationshipPartKey(PackagePartName source) {
+        return partKey(PackagingURIHelper.getRelationshipPartName(source));
     }
 
     /**

@@ -354,7 +354,11 @@ public class OOXMLSignatureFacet implements SignatureFacet {
         return "/" + resourceName + "?ContentType=" + contentType;
     }
 
-    protected static boolean isSignedRelationship(String relationshipType) {
+    /**
+     * @param relationshipType the type of a relationship
+     * @return true, if relationships of this type are signed when the document has them
+     */
+    public static boolean isSignedRelationship(String relationshipType) {
         LOG.atDebug().log("relationship type: {}", relationshipType);
         // (?<!.) only lets a match start at the beginning of a line, which is where the leftmost match
         // starts anyway - it avoids quadratic backtracking on long types without "/relationships/"
