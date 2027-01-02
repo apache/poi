@@ -69,6 +69,11 @@ public class AbstractWordUtils {
      */
     private static final int MAX_BULLET_BUFFER_SIZE = 1_000_000;
 
+    // number formats that NumberFormatter does not know, see [MS-OSHARED] 2.2.1.3 MSONFC
+    private static final byte NFC_ARABIC_LZ = 0x16;
+    private static final byte NFC_BULLET = 0x17;
+    private static final byte NFC_NIL = (byte) 0xFF;
+
     /**
      * Creates array of all possible cell edges. In HTML (and FO) cells from
      * different rows and same column should have same width, otherwise spanning
@@ -245,8 +250,7 @@ public class AbstractWordUtils {
                 // very many "M" and thus may cause memory to overload
                 IOUtils.safelyAllocateCheck(num, MAX_BULLET_BUFFER_SIZE/10);
 
-                bulletBuffer.append( NumberFormatter.getNumber( num,
-                        list.getNumberFormat( level ) ) );
+                bulletBuffer.append( formatLevelNumber( list, level, element, num ) );
             } else {
                 bulletBuffer.append( element );
             }
@@ -270,6 +274,35 @@ public class AbstractWordUtils {
         }
 
         return bulletBuffer.toString();
+    }
+
+    /**
+     * Formats one part of a list number such as "I.A.1".
+     *
+     * @param level
+     *            level of the paragraph
+     * @param numberLevel
+     *            level that the part belongs to
+     * @return the part in the format of its own level or, if the level of the
+     *         paragraph is "legal", as an Arabic number. Empty if the level of
+     *         the part has no numbers, and for a zero in Roman numerals or letters.
+     */
+    private static String formatLevelNumber( HWPFList list, char level, char numberLevel, int num ) {
+        int format = list.getNumberFormat( numberLevel );
+        if ( format == NFC_NIL || format == NFC_BULLET ) {
+            return EMPTY;
+        }
+        // "legal" keeps leading zeros, see ListLevel.isLegalNumbering
+        if ( format != NFC_ARABIC_LZ
+                && list.getListData().getLevels()[level].isLegalNumbering() ) {
+            format = NumberFormatter.T_ARABIC;
+        }
+        if ( num == 0 && format >= NumberFormatter.T_UPPER_ROMAN
+                && format <= NumberFormatter.T_LOWER_LETTER ) {
+            // there is no zero in Roman numerals and letters, Word leaves a blank
+            return EMPTY;
+        }
+        return NumberFormatter.getNumber( num, format );
     }
 
     public static String getColor( int ico ) {

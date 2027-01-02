@@ -39,12 +39,12 @@ public final class NumberFormatter {
     private static final int[] ROMAN_VALUES = { 1000, 900, 500, 400, 100, 90,
             50, 40, 10, 9, 5, 4, 1 };
 
-    private static final int T_ARABIC = 0;
-    private static final int T_LOWER_LETTER = 4;
+    static final int T_ARABIC = 0;
+    static final int T_LOWER_LETTER = 4;
     private static final int T_LOWER_ROMAN = 2;
     private static final int T_ORDINAL = 5;
     private static final int T_UPPER_LETTER = 3;
-    private static final int T_UPPER_ROMAN = 1;
+    static final int T_UPPER_ROMAN = 1;
 
     public static String getNumber( int num, int style ) {
         switch ( style ) {

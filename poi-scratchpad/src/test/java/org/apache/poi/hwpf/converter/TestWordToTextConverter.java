@@ -18,6 +18,7 @@ package org.apache.poi.hwpf.converter;
 
 import static org.apache.poi.POITestCase.assertContains;
 import static org.apache.poi.hwpf.HWPFTestDataSamples.openSampleFile;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.io.File;
@@ -91,6 +92,22 @@ public class TestWordToTextConverter {
     void testBug53380_3() throws Exception {
         try (HWPFDocument doc = openSampleFile( "Bug53380_3.doc" )) {
             assertNotNull(WordToTextConverter.getText(doc));
+        }
+    }
+
+    /**
+     * The text of each paragraph is the number that Word shows before it
+     */
+    @Test
+    void testMultiLevelNumberFormats() throws Exception {
+        try (HWPFDocument doc = openSampleFile( "MultiLevelNumberFormats.doc" )) {
+            String[] lines = WordToTextConverter.getText(doc).trim().split("\\R");
+
+            assertEquals(30, lines.length);
+            for (String line : lines) {
+                String text = line.substring(line.indexOf('\t') + 1);
+                assertEquals(text + '\t' + text, line);
+            }
         }
     }
 
