@@ -24,7 +24,19 @@
 package org.apache.poi.poifs.crypt.dsig;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.arrayWithSize;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.hasProperty;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.iterableWithSize;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -68,6 +80,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javax.security.auth.x500.X500Principal;
@@ -150,6 +163,8 @@ import org.etsi.uri.x01903.v13.QualifyingPropertiesType;
 import org.etsi.uri.x01903.v13.UnsignedPropertiesType;
 import org.etsi.uri.x01903.v13.UnsignedSignaturePropertiesType;
 import org.etsi.uri.x01903.v13.XAdESTimeStampType;
+import org.hamcrest.FeatureMatcher;
+import org.hamcrest.Matcher;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
@@ -199,12 +214,12 @@ class TestSignatureInfo {
 
     @Test
     void isSignedRelationship() {
-        assertTrue(RelationshipTypeFacet.isSigned("http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"));
-        assertTrue(RelationshipTypeFacet.isSigned("a/relationships/b/relationships/styles"));
-        assertFalse(RelationshipTypeFacet.isSigned("http://schemas.openxmlformats.org/officeDocument/2006/relationships/unknown"));
+        assertThat("http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles", isSignedType(true));
+        assertThat("a/relationships/b/relationships/styles", isSignedType(true));
+        assertThat("http://schemas.openxmlformats.org/officeDocument/2006/relationships/unknown", isSignedType(false));
         // '.' does not match line terminators, so only the first line's prefix is removed
-        assertFalse(RelationshipTypeFacet.isSigned("x/relationships/a\nb/relationships/styles"));
-        assertTrue(RelationshipTypeFacet.isSigned("x\nb/relationships/customXml"));
+        assertThat("x/relationships/a\nb/relationships/styles", isSignedType(false));
+        assertThat("x\nb/relationships/customXml", isSignedType(true));
 
         // the old ".*/relationships/" regex backtracked quadratically on types without "/relationships/"
         String longType = "a".repeat(50_000);
@@ -401,7 +416,7 @@ class TestSignatureInfo {
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertFalse(si.verifySignature(), "a changed content type must invalidate the signature");
+            assertThat("a changed content type must invalidate the signature", si, verifiesAs(false));
         }
     }
 
@@ -493,7 +508,7 @@ class TestSignatureInfo {
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertFalse(si.verifySignature(), "signature must not cover the substituted main part");
+            assertThat("signature must not cover the substituted main part", si, verifiesAs(false));
         }
     }
 
@@ -507,7 +522,7 @@ class TestSignatureInfo {
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertFalse(si.verifySignature(), "a relationship added after signing must invalidate the signature");
+            assertThat("a relationship added after signing must invalidate the signature", si, verifiesAs(false));
         }
     }
 
@@ -532,12 +547,12 @@ class TestSignatureInfo {
         try (OPCPackage pkg = OPCPackage.open(tampered);
              XWPFDocument doc = new XWPFDocument(pkg)) {
             assertEquals("Tampered", doc.getParagraphs().get(0).getText());
-            assertEquals(3, pkg.getPartsByContentType(ContentTypes.RELATIONSHIPS_PART).size());
+            assertThat(pkg.getPartsByContentType(ContentTypes.RELATIONSHIPS_PART), hasSize(3));
 
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertFalse(si.verifySignature(), "the relationships are checked whatever the case of their content type");
+            assertThat("the relationships are checked whatever the case of their content type", si, verifiesAs(false));
         }
     }
 
@@ -568,7 +583,7 @@ class TestSignatureInfo {
             si.confirmSignature();
         }
         try (OPCPackage pkg = OPCPackage.open(signed, PackageAccess.READ)) {
-            assertTrue(signatureInfo(pkg).verifySignature());
+            assertThat(signatureInfo(pkg), verifiesAs(true));
         }
 
         // the package reads the relationships from the part with the matching name, ignoring case,
@@ -581,9 +596,9 @@ class TestSignatureInfo {
                 ContentTypes.RELATIONSHIPS_PART, "application/xml"));
         });
         try (OPCPackage pkg = OPCPackage.open(tampered)) {
-            assertEquals(2, pkg.getRelationshipsByType(PackageRelationshipTypes.CORE_DOCUMENT).size());
-            assertEquals(0, pkg.getPartsByContentType(ContentTypes.RELATIONSHIPS_PART).size());
-            assertFalse(signatureInfo(pkg).verifySignature(), "the added relationship is not signed");
+            assertThat(pkg.getRelationshipsByType(PackageRelationshipTypes.CORE_DOCUMENT), iterableWithSize(2));
+            assertThat(pkg.getPartsByContentType(ContentTypes.RELATIONSHIPS_PART), hasSize(0));
+            assertThat("the added relationship is not signed", signatureInfo(pkg), verifiesAs(false));
         }
     }
 
@@ -601,14 +616,14 @@ class TestSignatureInfo {
             }));
              XWPFDocument doc = new XWPFDocument(pkg)) {
             assertEquals("Added header", doc.getHeaderList().get(0).getText().trim());
-            assertFalse(signatureInfo(pkg).verifySignature(), "the added header is not signed");
+            assertThat("the added header is not signed", signatureInfo(pkg), verifiesAs(false));
         }
         try (OPCPackage pkg = OPCPackage.open(rewriteSignedDocx(entries -> {
                 addPart(entries, "word/document.xml", "word/comments9.xml", XWPFRelation.COMMENT, comments);
             }));
              XWPFDocument doc = new XWPFDocument(pkg)) {
-            assertEquals(1, doc.getComments().length);
-            assertFalse(signatureInfo(pkg).verifySignature(), "the added comments are not signed");
+            assertThat(doc.getComments(), arrayWithSize(1));
+            assertThat("the added comments are not signed", signatureInfo(pkg), verifiesAs(false));
         }
     }
 
@@ -619,13 +634,13 @@ class TestSignatureInfo {
             "<author>a</author></authors><commentList><comment ref=\"A1\" authorId=\"0\"><text><t>Added</t></text>" +
             "</comment></commentList></comments>";
         InputStream changed = rewriteDocx(testdata.getFile("ms-office-2010-signed.xlsx"), entries -> {
-            assertFalse(entries.containsKey("xl/worksheets/_rels/sheet1.xml.rels"));
+            assertThat(entries, not(hasKey("xl/worksheets/_rels/sheet1.xml.rels")));
             addPart(entries, "xl/worksheets/sheet1.xml", "xl/comments9.xml", XSSFRelation.SHEET_COMMENTS, comments);
         });
         try (OPCPackage pkg = OPCPackage.open(changed);
              XSSFWorkbook wb = new XSSFWorkbook(pkg)) {
-            assertEquals(1, wb.getSheetAt(0).getCellComments().size());
-            assertFalse(signatureInfo(pkg).verifySignature(), "the added comments are not signed");
+            assertThat(wb.getSheetAt(0).getCellComments(), aMapWithSize(1));
+            assertThat("the added comments are not signed", signatureInfo(pkg), verifiesAs(false));
         }
     }
 
@@ -655,7 +670,7 @@ class TestSignatureInfo {
         InputStream changed = rewriteDocx(testdata.getFile("signed.docx"), entries ->
             addRelationship(entries, "word/document.xml", "rId99", PackageRelationshipTypes.CUSTOM_XML, "/word/added.xml"));
         try (OPCPackage pkg = OPCPackage.open(changed)) {
-            assertFalse(signatureInfo(pkg).verifySignature());
+            assertThat(signatureInfo(pkg), verifiesAs(false));
         }
     }
 
@@ -672,7 +687,7 @@ class TestSignatureInfo {
             addRelationship(entries, "word/webextension.xml", "rId1", PackageRelationshipTypes.IMAGE_PART, "image9.png");
         });
         try (OPCPackage pkg = OPCPackage.open(changed)) {
-            assertTrue(signatureInfo(pkg).verifySignature());
+            assertThat(signatureInfo(pkg), verifiesAs(true));
         }
     }
 
@@ -697,12 +712,12 @@ class TestSignatureInfo {
             si.confirmSignature();
         }
         try (OPCPackage pkg = OPCPackage.open(file, PackageAccess.READ)) {
-            assertTrue(signatureInfo(pkg).verifySignature());
+            assertThat(signatureInfo(pkg), verifiesAs(true));
         }
         InputStream changed = rewriteDocx(file, entries ->
             addRelationship(entries, "word/document%C3%A9.xml", "rId99", XWPFRelation.HEADER.getRelation(), "header9.xml"));
         try (OPCPackage pkg = OPCPackage.open(changed)) {
-            assertFalse(signatureInfo(pkg).verifySignature());
+            assertThat(signatureInfo(pkg), verifiesAs(false));
         }
     }
 
@@ -712,10 +727,11 @@ class TestSignatureInfo {
         try (OPCPackage pkg = OPCPackage.open(testdata.getFile("hello-world-signed.docx"), PackageAccess.READ)) {
             SignaturePart sp = signatureInfo(pkg).getSignatureParts().iterator().next();
             SignatureValidation result = sp.validateWithDetails();
-            assertTrue(result.isValid());
-            assertTrue(result.isSignedContentValid());
-            assertEquals(List.of("/docProps/app.xml", "/docProps/core.xml"), unsignedParts(result));
-            assertEquals(List.of("/ -> /docProps/app.xml", "/ -> /docProps/core.xml"), unsignedRelationships(result));
+            assertThat(result, hasValidity(true, true));
+            assertEquals(List.of("/docProps/app.xml", "/docProps/core.xml"),
+                unsignedParts(result));
+            assertEquals(List.of("/ -> /docProps/app.xml", "/ -> /docProps/core.xml"),
+                unsignedRelationships(result));
             assertEquals(sp.getSigner(), result.getSigner());
             assertEquals(sp.getCertChain(), result.getCertChain());
         }
@@ -723,7 +739,7 @@ class TestSignatureInfo {
         // the signature is valid, although it doesn't cover the custom xml
         try (OPCPackage pkg = OPCPackage.open(testdata.getFile("hello-world-office-2010-technical-preview.docx"), PackageAccess.READ)) {
             SignatureValidation result = signatureInfo(pkg).getSignatureParts().iterator().next().validateWithDetails();
-            assertTrue(result.isValid());
+            assertThat(result, hasValidity(true, true));
             assertEquals(List.of("/customXml/item1.xml", "/customXml/itemProps1.xml", "/docProps/app.xml", "/docProps/core.xml"),
                 unsignedParts(result));
             assertEquals(List.of("/ -> /docProps/app.xml", "/ -> /docProps/core.xml",
@@ -742,19 +758,19 @@ class TestSignatureInfo {
             si.getSignatureConfig().setUpdateConfigOnValidate(true);
             SignaturePart sp = si.getSignatureParts().iterator().next();
             SignatureValidation result = sp.validateWithDetails();
-            assertFalse(result.isValid());
-            assertTrue(result.isSignedContentValid());
-            assertEquals(List.of("/docProps/app.xml", "/docProps/core.xml", "/word/header9.xml"), unsignedParts(result));
+            assertThat(result, hasValidity(false, true));
+            assertEquals(List.of("/docProps/app.xml", "/docProps/core.xml", "/word/header9.xml"),
+                unsignedParts(result));
             assertEquals(List.of("/ -> /docProps/app.xml", "/ -> /docProps/core.xml", "/word/document.xml -> /word/header9.xml"),
                 unsignedRelationships(result));
-            assertNotNull(result.getSigner());
-            assertFalse(result.getCertChain().isEmpty());
+            assertThat(result.getSigner(), is(notNullValue()));
+            assertThat(result.getCertChain(), is(not(empty())));
 
             // these are for valid signatures only
-            assertFalse(sp.validate());
-            assertNull(sp.getSigner());
-            assertNull(sp.getCertChain());
-            assertNull(si.getSignatureConfig().getSigningCertificateChain());
+            assertThat("validate()", sp.validate(), is(false));
+            assertThat(sp.getSigner(), is(nullValue()));
+            assertThat(sp.getCertChain(), is(nullValue()));
+            assertThat(si.getSignatureConfig().getSigningCertificateChain(), is(nullValue()));
         }
     }
 
@@ -764,13 +780,38 @@ class TestSignatureInfo {
             entries.put("word/document.xml", replace(entries.get("word/document.xml"), "Hello world", "Changed")));
         try (OPCPackage pkg = OPCPackage.open(changed)) {
             SignatureValidation result = signatureInfo(pkg).getSignatureParts().iterator().next().validateWithDetails();
-            assertFalse(result.isValid());
-            assertFalse(result.isSignedContentValid());
+            assertThat(result, hasValidity(false, false));
             assertEquals(List.of(), result.getUnsignedParts());
             assertEquals(List.of(), result.getUnsignedRelationships());
-            assertNull(result.getSigner());
+            assertThat(result.getSigner(), is(nullValue()));
             assertEquals(List.of(), result.getCertChain());
         }
+    }
+
+    private static Matcher<SignatureInfo> verifiesAs(boolean valid) {
+        return feature("verifySignature()", SignatureInfo::verifySignature, valid);
+    }
+
+    private static Matcher<SignatureInfo> hasUnresolved(boolean unresolved) {
+        return feature("hasUnresolvedSignatures()", SignatureInfo::hasUnresolvedSignatures, unresolved);
+    }
+
+    private static Matcher<String> isSignedType(boolean signed) {
+        return feature("isSignedRelationship()", RelationshipTypeFacet::isSigned, signed);
+    }
+
+    /** Matches the result of a method, which is named if it isn't the expected one */
+    private static <T> Matcher<T> feature(String name, Function<? super T, Boolean> method, boolean expected) {
+        return new FeatureMatcher<>(is(expected), name, name) {
+            @Override
+            protected Boolean featureValueOf(T actual) {
+                return method.apply(actual);
+            }
+        };
+    }
+
+    private static Matcher<SignatureValidation> hasValidity(boolean valid, boolean signedContentValid) {
+        return allOf(hasProperty("valid", is(valid)), hasProperty("signedContentValid", is(signedContentValid)));
     }
 
     private static List<String> unsignedParts(SignatureValidation result) {
@@ -813,7 +854,7 @@ class TestSignatureInfo {
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertTrue(si.verifySignature());
+            assertThat(si, verifiesAs(true));
         }
     }
 
@@ -838,7 +879,7 @@ class TestSignatureInfo {
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertFalse(si.verifySignature(), "signature must not cover the substituted main part");
+            assertThat("signature must not cover the substituted main part", si, verifiesAs(false));
         }
     }
 
@@ -862,7 +903,7 @@ class TestSignatureInfo {
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertTrue(si.verifySignature());
+            assertThat(si, verifiesAs(true));
         }
     }
 
@@ -884,7 +925,7 @@ class TestSignatureInfo {
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertFalse(si.verifySignature(), "signature must not cover a relationship whose target mode was changed");
+            assertThat("signature must not cover a relationship whose target mode was changed", si, verifiesAs(false));
         }
     }
 
@@ -933,7 +974,7 @@ class TestSignatureInfo {
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertTrue(si.verifySignature());
+            assertThat(si, verifiesAs(true));
         }
 
         // a template relationship added after signing is one of the relationships signed as a group
@@ -945,7 +986,7 @@ class TestSignatureInfo {
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertFalse(si.verifySignature(), "a relationship of a type signed as a group must be covered by the digest");
+            assertThat("a relationship of a type signed as a group must be covered by the digest", si, verifiesAs(false));
         }
     }
 
@@ -962,7 +1003,7 @@ class TestSignatureInfo {
             SignatureInfo si = new SignatureInfo();
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
-            assertFalse(si.verifySignature(), "the manifest of the signed package object must be validated");
+            assertThat("the manifest of the signed package object must be validated", si, verifiesAs(false));
         }
     }
 
@@ -977,7 +1018,7 @@ class TestSignatureInfo {
             si.setOpcPackage(pkg);
             si.setSignatureConfig(new SignatureConfig());
             assertTrue(validateXmlSignature(si), "wrapping must not change the SignedInfo digests");
-            assertFalse(si.verifySignature(), "the manifest of the signed package object must be validated");
+            assertThat("the manifest of the signed package object must be validated", si, verifiesAs(false));
         }
     }
 
@@ -994,7 +1035,7 @@ class TestSignatureInfo {
             si.setSignatureConfig(new SignatureConfig());
             // the reference resolver gives up on the ambiguous Id instead of returning a verdict
             assertThrows(XMLSignatureException.class, () -> validateXmlSignature(si));
-            assertFalse(si.verifySignature(), "an Id must not be used by more than one element");
+            assertThat("an Id must not be used by more than one element", si, verifiesAs(false));
         }
     }
 
@@ -1002,21 +1043,21 @@ class TestSignatureInfo {
     void testSecondSignatureIsValidated() throws Exception {
         // a copy of the signature part, registered as a second signature of the same document
         try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", false))) {
-            assertTrue(signatureInfo(pkg).verifySignature(), "a copy of a valid signature is valid as well");
+            assertThat("a copy of a valid signature is valid as well", signatureInfo(pkg), verifiesAs(true));
         }
 
         // the same copy with a reference digest its signature value doesn't cover anymore, listed
         // after the original signature
         try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", true))) {
             assertEquals(List.of(true, false), partResults(pkg), "the second signature is the invalid one");
-            assertFalse(signatureInfo(pkg).verifySignature(), "every signature of the package has to be validated");
+            assertThat("every signature of the package has to be validated", signatureInfo(pkg), verifiesAs(false));
         }
 
         // and listed before it, as which signature comes first follows from the ids of the
         // signature origin's relationships, i.e. from the document
         try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId0", true))) {
             assertEquals(List.of(false, true), partResults(pkg), "the first signature is the invalid one");
-            assertFalse(signatureInfo(pkg).verifySignature(), "the position of a signature must not matter");
+            assertThat("the position of a signature must not matter", signatureInfo(pkg), verifiesAs(false));
         }
     }
 
@@ -1027,7 +1068,7 @@ class TestSignatureInfo {
         try (OPCPackage pkg = OPCPackage.open(addSecondSignatureOrigin())) {
             assertEquals(List.of(true, false), partResults(pkg),
                 "the signature of the second origin is reached and is the invalid one");
-            assertFalse(signatureInfo(pkg).verifySignature(), "every signature origin has to be followed");
+            assertThat("every signature origin has to be followed", signatureInfo(pkg), verifiesAs(false));
         }
     }
 
@@ -1037,18 +1078,18 @@ class TestSignatureInfo {
         // signature, so that it is the last relationship the signature parts are taken from
         try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId2", "sig2.xml", false))) {
             assertEquals(List.of(true), partResults(pkg), "there is no part for the second signature");
-            assertFalse(signatureInfo(pkg).verifySignature(), "a signature which can't be read is not valid");
+            assertThat("a signature which can't be read is not valid", signatureInfo(pkg), verifiesAs(false));
         }
 
         // and listed before it, where it used to be skipped with nothing but a log message
         try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId0", "sig2.xml", false))) {
             assertEquals(List.of(true), partResults(pkg), "there is no part for the first signature");
-            assertFalse(signatureInfo(pkg).verifySignature(), "the position of a signature must not matter");
+            assertThat("the position of a signature must not matter", signatureInfo(pkg), verifiesAs(false));
         }
 
         // a signature outside of the package, which has no part to validate either
         try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId2", "http://invalid/sig2.xml", true))) {
-            assertFalse(signatureInfo(pkg).verifySignature(), "an external signature is not validated");
+            assertThat("an external signature is not validated", signatureInfo(pkg), verifiesAs(false));
         }
     }
 
@@ -1078,7 +1119,7 @@ class TestSignatureInfo {
             SignatureInfo si = signatureInfo(pkg);
             // more than one validation would be more than one signature
             si.getSignatureConfig().setMaxSignatures(1);
-            assertTrue(si.verifySignature(), "the relationships are for one signature");
+            assertThat("the relationships are for one signature", si, verifiesAs(true));
         }
     }
 
@@ -1088,10 +1129,10 @@ class TestSignatureInfo {
         try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", false))) {
             SignatureInfo si = signatureInfo(pkg);
             si.getSignatureConfig().setMaxSignatures(2);
-            assertTrue(si.verifySignature());
+            assertThat(si, verifiesAs(true));
             si.getSignatureConfig().setMaxSignatures(1);
             EncryptedDocumentException e = assertThrows(EncryptedDocumentException.class, si::verifySignature);
-            assertTrue(e.getMessage().contains("setMaxSignatures"), e.getMessage());
+            assertThat(e.getMessage(), containsString("setMaxSignatures"));
         }
         // also when one of the signatures is invalid, wherever it is listed
         for (String id : new String[]{"rId0", "rId2"}) {
@@ -1115,8 +1156,8 @@ class TestSignatureInfo {
                 addSignatureRelationship(entries, ORIGIN_RELS, ids[1], "sig3.xml", false);
             });
             try (OPCPackage pkg = OPCPackage.open(docx)) {
-                assertFalse(signatureInfo(pkg).verifySignature(),
-                    "an invalid signature is reported wherever it is listed: " + Arrays.toString(ids));
+                assertThat("an invalid signature is reported wherever it is listed: " + Arrays.toString(ids),
+                    signatureInfo(pkg), verifiesAs(false));
             }
         }
     }
@@ -1124,18 +1165,18 @@ class TestSignatureInfo {
     @Test
     void testHasUnresolvedSignatures() throws Exception {
         try (OPCPackage pkg = OPCPackage.open(testdata.getFile("hello-world-signed.docx"), PackageAccess.READ)) {
-            assertFalse(signatureInfo(pkg).hasUnresolvedSignatures());
+            assertThat(signatureInfo(pkg), hasUnresolved(false));
         }
         try (OPCPackage pkg = OPCPackage.open(addSecondSignature("rId2", true))) {
-            assertFalse(signatureInfo(pkg).hasUnresolvedSignatures(), "an invalid signature is resolved");
+            assertThat("an invalid signature is resolved", signatureInfo(pkg), hasUnresolved(false));
         }
         // the signature parts alone don't show that a signature is missing
         try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId2", "sig2.xml", false))) {
             assertEquals(List.of(true), partResults(pkg));
-            assertTrue(signatureInfo(pkg).hasUnresolvedSignatures());
+            assertThat(signatureInfo(pkg), hasUnresolved(true));
         }
         try (OPCPackage pkg = OPCPackage.open(addSignatureRelationship("rId2", "http://invalid/sig2.xml", true))) {
-            assertTrue(signatureInfo(pkg).hasUnresolvedSignatures());
+            assertThat(signatureInfo(pkg), hasUnresolved(true));
         }
         // a signature origin without a part
         InputStream docx = rewriteSignedDocx(entries ->
@@ -1144,8 +1185,8 @@ class TestSignatureInfo {
                 "\" Target=\"_xmlsignatures/origin2.sigs\"/></Relationships>")));
         try (OPCPackage pkg = OPCPackage.open(docx)) {
             assertEquals(List.of(true), partResults(pkg));
-            assertTrue(signatureInfo(pkg).hasUnresolvedSignatures());
-            assertFalse(signatureInfo(pkg).verifySignature());
+            assertThat(signatureInfo(pkg), hasUnresolved(true));
+            assertThat(signatureInfo(pkg), verifiesAs(false));
         }
     }
 
@@ -1161,7 +1202,7 @@ class TestSignatureInfo {
             };
             first.setOpcPackage(pkg);
             first.setSignatureConfig(new SignatureConfig());
-            assertTrue(first.verifySignature(), "only the first signature is to be validated");
+            assertThat("only the first signature is to be validated", first, verifiesAs(true));
 
             SignatureInfo none = new SignatureInfo() {
                 @Override
@@ -1171,7 +1212,7 @@ class TestSignatureInfo {
             };
             none.setOpcPackage(pkg);
             none.setSignatureConfig(new SignatureConfig());
-            assertFalse(none.verifySignature(), "there has to be a signature");
+            assertThat("there has to be a signature", none, verifiesAs(false));
         }
     }
 
@@ -1180,13 +1221,13 @@ class TestSignatureInfo {
         InputStream docx = rewriteSignedDocx(entries -> {
             byte[] rels = replace(entries.get("_rels/.rels"),
                 "Target=\"_xmlsignatures/origin.sigs\"", "Target=\"_xmlsignatures/origin.sigs#x\"");
-            assertFalse(Arrays.equals(rels, entries.get("_rels/.rels")));
+            assertThat(entries.get("_rels/.rels"), is(not(rels)));
             entries.put("_rels/.rels", rels);
         });
         try (OPCPackage pkg = OPCPackage.open(docx)) {
             assertEquals(List.of(true), partResults(pkg));
-            assertFalse(signatureInfo(pkg).hasUnresolvedSignatures());
-            assertTrue(signatureInfo(pkg).verifySignature(), "a fragment doesn't change the part");
+            assertThat(signatureInfo(pkg), hasUnresolved(false));
+            assertThat("a fragment doesn't change the part", signatureInfo(pkg), verifiesAs(true));
         }
     }
 
@@ -1201,17 +1242,17 @@ class TestSignatureInfo {
             SignatureInfo si = signatureInfo(pkg);
             List<String> signers = new ArrayList<>();
             for (SignaturePart sp : si.getSignatureParts()) {
-                assertTrue(sp.validate());
+                assertThat("validate() of " + sp.getPackagePart().getPartName(), sp.validate(), is(true));
                 signers.add(sp.getSigner().getSubjectX500Principal().getName());
             }
-            assertEquals(2, signers.size());
+            assertThat(signers, hasSize(2));
             assertNotEquals(signers.get(0), signers.get(1));
 
             si = signatureInfo(pkg);
             SignatureConfig config = si.getSignatureConfig();
             config.setUpdateConfigOnValidate(true);
-            assertTrue(si.verifySignature());
-            assertTrue(config.isUpdateConfigOnValidate(), "the setting is as it was");
+            assertThat(si, verifiesAs(true));
+            assertThat("the setting is as it was", config, hasProperty("updateConfigOnValidate", is(true)));
             assertEquals(signers.get(0),
                 config.getSigningCertificateChain().get(0).getSubjectX500Principal().getName(),
                 "the config describes the first signature, as it did when only that one was validated");
@@ -1241,7 +1282,7 @@ class TestSignatureInfo {
         for (InputStream docx : docxs) {
             UnsynchronizedByteArrayOutputStream bos = UnsynchronizedByteArrayOutputStream.builder().get();
             try (OPCPackage pkg = OPCPackage.open(docx)) {
-                assertFalse(signatureInfo(pkg).verifySignature());
+                assertThat(signatureInfo(pkg), verifiesAs(false));
 
                 // allowMultipleSignatures is false by default
                 SignatureInfo si = new SignatureInfo();
@@ -1250,13 +1291,13 @@ class TestSignatureInfo {
                 si.confirmSignature();
 
                 assertEquals(List.of(true), partResults(pkg), "the new signature is the only one");
-                assertTrue(signatureInfo(pkg).verifySignature(), "a package which was just signed is valid");
+                assertThat("a package which was just signed is valid", signatureInfo(pkg), verifiesAs(true));
                 pkg.save(bos);
             }
             // and when it is read again
             try (OPCPackage pkg = OPCPackage.open(bos.toInputStream())) {
                 assertEquals(List.of(true), partResults(pkg));
-                assertTrue(signatureInfo(pkg).verifySignature());
+                assertThat(signatureInfo(pkg), verifiesAs(true));
             }
         }
     }
