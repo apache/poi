@@ -27,6 +27,7 @@ import org.apache.poi.hdgf.pointers.PointerFactory;
  */
 public class PointerContainingStream extends Stream { // TODO - instantiable superclass
     private static int MAX_CHILDREN_NESTING = 500;
+    private static int MAX_CHILDREN_STREAMS = 100_000;
 
     private final Pointer[] childPointers;
     private Stream[] childStreams;
@@ -60,10 +61,14 @@ public class PointerContainingStream extends Stream { // TODO - instantiable sup
      *  those if appropriate.
      */
     public void findChildren(byte[] documentData) {
-        findChildren(documentData, 0);
+        findChildren(documentData, 0, getMaxChildrenStreams());
     }
 
-    private void findChildren(byte[] documentData, int nesting) {
+    /**
+     * @param remaining how many more streams may be created
+     * @return how many more streams may be created once this one is done
+     */
+    private int findChildren(byte[] documentData, int nesting, int remaining) {
         if (nesting > getMaxChildrenNesting()) {
             throw new IllegalArgumentException("Encountered too deep nesting, cannot process stream " +
                     "with more than " + getMaxChildrenNesting() + " nested children. " +
@@ -75,6 +80,14 @@ public class PointerContainingStream extends Stream { // TODO - instantiable sup
         childStreams = new Stream[childPointers.length];
 
         for(int i=0; i<childPointers.length; i++) {
+            if (remaining <= 0) {
+                throw new IllegalArgumentException("Encountered too many streams, cannot process a " +
+                        "document with more than " + getMaxChildrenStreams() + " streams below a top " +
+                        "level stream. Some data could not be parsed. You can call " +
+                        "setMaxChildrenStreams() to adjust this limit.");
+            }
+            remaining--;
+
             Pointer ptr = childPointers[i];
             childStreams[i] = Stream.createStream(ptr, documentData, chunkFactory, pointerFactory);
 
@@ -85,9 +98,10 @@ public class PointerContainingStream extends Stream { // TODO - instantiable sup
 
             // Recurse into pointer containing streams
             if(childStreams[i] instanceof PointerContainingStream child) {
-                child.findChildren(documentData, nesting + 1);
+                remaining = child.findChildren(documentData, nesting + 1, remaining);
             }
         }
+        return remaining;
     }
 
     public static int getMaxChildrenNesting() {
@@ -96,5 +110,18 @@ public class PointerContainingStream extends Stream { // TODO - instantiable sup
 
     public static void setMaxChildrenNesting(int maxChildrenNesting) {
         MAX_CHILDREN_NESTING = maxChildrenNesting;
+    }
+
+    /**
+     * @return the maximum number of streams created below the stream {@link #findChildren(byte[])}
+     *         is called on. Several pointers may address the same stream, and a stream is built once
+     *         per pointer, so the nesting limit on its own does not bound how many are built.
+     */
+    public static int getMaxChildrenStreams() {
+        return MAX_CHILDREN_STREAMS;
+    }
+
+    public static void setMaxChildrenStreams(int maxChildrenStreams) {
+        MAX_CHILDREN_STREAMS = maxChildrenStreams;
     }
 }
