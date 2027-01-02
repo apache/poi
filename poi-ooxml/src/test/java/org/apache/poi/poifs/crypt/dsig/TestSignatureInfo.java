@@ -706,6 +706,82 @@ class TestSignatureInfo {
         }
     }
 
+    @Test
+    void testValidationDetails() throws Exception {
+        // the properties are the only content Office didn't sign
+        try (OPCPackage pkg = OPCPackage.open(testdata.getFile("hello-world-signed.docx"), PackageAccess.READ)) {
+            SignaturePart sp = signatureInfo(pkg).getSignatureParts().iterator().next();
+            SignatureValidation result = sp.validateWithDetails();
+            assertTrue(result.isValid());
+            assertTrue(result.isSignedContentValid());
+            assertEquals(List.of("/docProps/app.xml", "/docProps/core.xml"), unsignedParts(result));
+            assertEquals(List.of("/ -> /docProps/app.xml", "/ -> /docProps/core.xml"), unsignedRelationships(result));
+            assertEquals(sp.getSigner(), result.getSigner());
+            assertEquals(sp.getCertChain(), result.getCertChain());
+        }
+
+        // the signature is valid, although it doesn't cover the custom xml
+        try (OPCPackage pkg = OPCPackage.open(testdata.getFile("hello-world-office-2010-technical-preview.docx"), PackageAccess.READ)) {
+            SignatureValidation result = signatureInfo(pkg).getSignatureParts().iterator().next().validateWithDetails();
+            assertTrue(result.isValid());
+            assertEquals(List.of("/customXml/item1.xml", "/customXml/itemProps1.xml", "/docProps/app.xml", "/docProps/core.xml"),
+                unsignedParts(result));
+            assertEquals(List.of("/ -> /docProps/app.xml", "/ -> /docProps/core.xml",
+                "/customXml/item1.xml -> /customXml/itemProps1.xml", "/word/document.xml -> /customXml/item1.xml"),
+                unsignedRelationships(result));
+        }
+    }
+
+    @Test
+    void testValidationDetailsOfAddedPart() throws Exception {
+        String header = "<w:hdr xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:p/></w:hdr>";
+        InputStream changed = rewriteSignedDocx(entries ->
+            addPart(entries, "word/document.xml", "word/header9.xml", XWPFRelation.HEADER, header));
+        try (OPCPackage pkg = OPCPackage.open(changed)) {
+            SignatureInfo si = signatureInfo(pkg);
+            si.getSignatureConfig().setUpdateConfigOnValidate(true);
+            SignaturePart sp = si.getSignatureParts().iterator().next();
+            SignatureValidation result = sp.validateWithDetails();
+            assertFalse(result.isValid());
+            assertTrue(result.isSignedContentValid());
+            assertEquals(List.of("/docProps/app.xml", "/docProps/core.xml", "/word/header9.xml"), unsignedParts(result));
+            assertEquals(List.of("/ -> /docProps/app.xml", "/ -> /docProps/core.xml", "/word/document.xml -> /word/header9.xml"),
+                unsignedRelationships(result));
+            assertNotNull(result.getSigner());
+            assertFalse(result.getCertChain().isEmpty());
+
+            // these are for valid signatures only
+            assertFalse(sp.validate());
+            assertNull(sp.getSigner());
+            assertNull(sp.getCertChain());
+            assertNull(si.getSignatureConfig().getSigningCertificateChain());
+        }
+    }
+
+    @Test
+    void testValidationDetailsOfChangedPart() throws Exception {
+        InputStream changed = rewriteSignedDocx(entries ->
+            entries.put("word/document.xml", replace(entries.get("word/document.xml"), "Hello world", "Changed")));
+        try (OPCPackage pkg = OPCPackage.open(changed)) {
+            SignatureValidation result = signatureInfo(pkg).getSignatureParts().iterator().next().validateWithDetails();
+            assertFalse(result.isValid());
+            assertFalse(result.isSignedContentValid());
+            assertEquals(List.of(), result.getUnsignedParts());
+            assertEquals(List.of(), result.getUnsignedRelationships());
+            assertNull(result.getSigner());
+            assertEquals(List.of(), result.getCertChain());
+        }
+    }
+
+    private static List<String> unsignedParts(SignatureValidation result) {
+        return result.getUnsignedParts().stream().map(p -> p.getPartName().getName()).sorted().toList();
+    }
+
+    private static List<String> unsignedRelationships(SignatureValidation result) {
+        return result.getUnsignedRelationships().stream()
+            .map(r -> r.getSourceURI() + " -> " + r.getTargetURI()).sorted().toList();
+    }
+
     /** Adds the part {@code name} with a relationship from the part {@code source} */
     private static void addPart(Map<String, byte[]> entries, String source, String name, POIXMLRelation relation, String content) {
         entries.put(name, content.getBytes(StandardCharsets.UTF_8));

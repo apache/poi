@@ -219,6 +219,7 @@ public class SignatureInfo {
      * should iterate {@link #getSignatureParts()} and call {@link SignaturePart#validate()}
      * themselves, and check {@link #hasUnresolvedSignatures()} as well, as a registered signature
      * without a part is not among the signature parts.
+     * {@link SignaturePart#validateWithDetails()} also tells which parts a signature doesn't cover.
      * <p>
      * The signatures are those of {@link #getSignatureParts()}. A signature part which several
      * relationships point at is validated once, and a package with more signatures than
