@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.util.List;
 
 import org.apache.poi.hwpf.HWPFDocument;
@@ -415,6 +416,24 @@ public final class TestRangeProperties {
             int styleIndex = c.getStyleIndex();
             assertTrue(styleIndex < 22);
             assertNotNull(ss.getStyleDescription(styleIndex).getName());
+        }
+    }
+
+    /**
+     * A paragraph gets the properties that its style inherits from its base style
+     */
+    @Test
+    void testInheritedParagraphProperties() throws IOException {
+        try (HWPFDocument doc = HWPFTestDataSamples.openSampleFile("Bug51686.doc")) {
+            Paragraph p = doc.getRange().getParagraph(3);
+            assertEquals("Heading Level 1\r", p.text());
+
+            // "Heading 1" sets none of these, its base style "Heading" does
+            StyleSheet ss = doc.getStyleSheet();
+            assertEquals("Heading 1", ss.getStyleDescription(p.getStyleIndex()).getName());
+            assertEquals(240, p.getSpacingBefore());
+            assertEquals(120, p.getSpacingAfter());
+            assertTrue(p.keepWithNext());
         }
     }
 }
