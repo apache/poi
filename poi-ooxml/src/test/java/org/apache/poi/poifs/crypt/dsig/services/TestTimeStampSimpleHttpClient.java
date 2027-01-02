@@ -19,13 +19,12 @@ package org.apache.poi.poifs.crypt.dsig.services;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWithIgnoringCase;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -50,6 +49,7 @@ import javax.net.ssl.SSLContext;
 import org.apache.poi.poifs.crypt.dsig.DummyKeystore;
 import org.apache.poi.poifs.crypt.dsig.DummyKeystore.KeyCertPair;
 import org.apache.poi.poifs.crypt.dsig.SignatureConfig;
+import org.hamcrest.FeatureMatcher;
 import org.hamcrest.Matcher;
 import org.junit.jupiter.api.Test;
 
@@ -145,19 +145,30 @@ class TestTimeStampSimpleHttpClient {
             String tspUrl = "http://" + LOCALHOST + ":" + tsp.getLocalPort() + "/tsp";
             TimeStampHttpClient.TimeStampHttpClientResponse resp = client.post(tspUrl, new byte[]{1, 2, 3});
             assertEquals(302, resp.getResponseCode());
-            assertNull(resp.getResponseBytes());
+            assertThat(resp.getResponseBytes(), is(nullValue()));
             assertEquals("POST /tsp HTTP/1.1", tspReq.get(10, TimeUnit.SECONDS).get(0));
         }
     }
 
     @Test
     void isAuthForwardableNormalizesDefaultPorts() {
-        assertTrue(TimeStampSimpleHttpClient.isAuthForwardable("https://h/a", "https://h:443/b"));
-        assertTrue(TimeStampSimpleHttpClient.isAuthForwardable("http://h:80/a", "http://h/b"));
-        assertTrue(TimeStampSimpleHttpClient.isAuthForwardable("http://h:80/a", "https://h:443/b"));
-        assertFalse(TimeStampSimpleHttpClient.isAuthForwardable("https://h/a", "https://h:8443/b"));
-        assertFalse(TimeStampSimpleHttpClient.isAuthForwardable("https://h/a", "http://h/b"));
-        assertFalse(TimeStampSimpleHttpClient.isAuthForwardable("https://h/a", "https://other/b"));
+        assertThat("https://h:443/b", getsAuthOf("https://h/a", true));
+        assertThat("http://h/b", getsAuthOf("http://h:80/a", true));
+        assertThat("https://h:443/b", getsAuthOf("http://h:80/a", true));
+        assertThat("https://h:8443/b", getsAuthOf("https://h/a", false));
+        assertThat("http://h/b", getsAuthOf("https://h/a", false));
+        assertThat("https://other/b", getsAuthOf("https://h/a", false));
+    }
+
+    /** Matches a redirect target by whether the credentials for {@code url} are forwarded to it */
+    private static Matcher<String> getsAuthOf(String url, boolean expected) {
+        String name = "credentials forwarded from " + url;
+        return new FeatureMatcher<>(is(expected), name, name) {
+            @Override
+            protected Boolean featureValueOf(String target) {
+                return TimeStampSimpleHttpClient.isAuthForwardable(url, target);
+            }
+        };
     }
 
     private static CompletableFuture<List<String>> serve(ServerSocket server, String response) {

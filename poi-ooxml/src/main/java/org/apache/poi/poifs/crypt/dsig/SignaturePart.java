@@ -27,10 +27,11 @@ import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -64,6 +65,7 @@ import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.openxml4j.opc.PackagePartName;
 import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.openxml4j.opc.PackageRelationshipCollection;
+import org.apache.poi.openxml4j.opc.PackageRelationshipTypes;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.poifs.crypt.dsig.facets.OOXMLSignatureFacet;
 import org.apache.poi.poifs.crypt.dsig.services.RelationshipTransformService;
@@ -85,6 +87,14 @@ public class SignaturePart {
      * have these without the signature covering them
      */
     private static final List<String> OPTIONAL_TYPES = List.of("/customXml", "/presProps", "/viewProps");
+
+    /** The relationships of the signatures, which change when a signature is added */
+    private static final Set<String> SIGNATURE_TYPES = Set.of(PackageRelationshipTypes.DIGITAL_SIGNATURE_ORIGIN,
+        PackageRelationshipTypes.DIGITAL_SIGNATURE, PackageRelationshipTypes.DIGITAL_SIGNATURE_CERTIFICATE);
+
+    /** The content types of the parts of the signatures, in lower case */
+    private static final Set<String> SIGNATURE_CONTENT_TYPES = Set.of(ContentTypes.DIGITAL_SIGNATURE_ORIGIN_PART,
+        ContentTypes.DIGITAL_SIGNATURE_XML_SIGNATURE_PART, ContentTypes.DIGITAL_SIGNATURE_CERTIFICATE_PART);
 
     private final PackagePart signaturePart;
     private final SignatureInfo signatureInfo;
@@ -134,8 +144,27 @@ public class SignaturePart {
      * @return true, when the xml signature is valid, false otherwise
      *
      * @throws EncryptedDocumentException if the signature can't be extracted or if its malformed
+     *
+     * @see #validateWithDetails()
      */
     public boolean validate() {
+        return validateWithDetails().isValid();
+    }
+
+    /**
+     * Validates the signature as {@link #validate()} does, and returns more than whether it is valid:
+     * if the signed content is unchanged, and the parts and relationships which the signature doesn't cover.
+     * <p>
+     * {@link #getSigner()} and {@link #getCertChain()} are only set if the signature is valid,
+     * {@link SignatureValidation#getSigner()} also if just the signed content is.
+     *
+     * @return the result, never {@code null}
+     *
+     * @throws EncryptedDocumentException if the signature can't be extracted or if its malformed
+     *
+     * @since 6.1.0
+     */
+    public SignatureValidation validateWithDetails() {
         KeyInfoKeySelector keySelector = new KeyInfoKeySelector();
         XPath xpath = XPathHelper.getFactory().newXPath();
         xpath.setNamespaceContext(new XPathNSContext());
@@ -156,7 +185,7 @@ public class SignaturePart {
                     // the Ids are the only way to resolve a same-document reference, so a duplicate
                     // would let an attacker-supplied element stand in for the signed one
                     LOG.atWarn().log("the signature has more than one element with the Id {}", id);
-                    return false;
+                    return SignatureValidation.INVALID;
                 }
                 el.setIdAttribute("Id", true);
             }
@@ -171,17 +200,18 @@ public class SignaturePart {
             XMLSignatureFactory xmlSignatureFactory = signatureInfo.getSignatureFactory();
             XMLSignature xmlSignature = xmlSignatureFactory.unmarshalXMLSignature(domValidateContext);
 
-            boolean valid = xmlSignature.validate(domValidateContext)
-                && hasValidatedManifests(doc, xmlSignature)
-                && hasSignedRelationships(doc, xmlSignature);
+            if (!xmlSignature.validate(domValidateContext) || !hasValidatedManifests(doc, xmlSignature)) {
+                return SignatureValidation.INVALID;
+            }
 
-            if (valid) {
+            SignatureValidation result = checkCoverage(doc, xmlSignature, keySelector);
+            if (result.isValid()) {
                 signer = keySelector.getSigner();
                 certChain = keySelector.getCertChain();
                 extractConfig(doc, xmlSignature);
             }
 
-            return valid;
+            return result;
         } catch (IOException e) {
             String s = "error in reading document";
             LOG.atError().withThrowable(e).log(s);
@@ -202,7 +232,7 @@ public class SignaturePart {
             for (Throwable t = e; t != null; t = t.getCause()) {
                 if (t instanceof OOXMLURIDereferencer.ContentTypeMismatchException) {
                     LOG.atWarn().log("the signature is invalid: {}", t.getMessage());
-                    return false;
+                    return SignatureValidation.INVALID;
                 }
             }
             String s = "error in validating the signature";
@@ -264,8 +294,8 @@ public class SignaturePart {
     }
 
     /**
-     * Checks the relationships which are not covered by the signature, i.e. which the package has, but
-     * the signature doesn't list. These are not accepted if
+     * Collects the parts and relationships which are not covered by the signature, i.e. which the package
+     * has, but the signature doesn't list. The signature is not valid with such a relationship if
      * <ul>
      * <li>a signed relationship of the same source has the same type, as the package could resolve
      *     that type to the one which is not covered, or</li>
@@ -274,11 +304,13 @@ public class SignaturePart {
      * </ul>
      * Other types, e.g. the document properties, are left out by the signers.
      */
-    private boolean hasSignedRelationships(Document doc, XMLSignature xmlSignature) throws XMLSignatureException {
+    private SignatureValidation checkCoverage(Document doc, XMLSignature xmlSignature, KeyInfoKeySelector keySelector)
+    throws XMLSignatureException {
         // the relationship ids and types per relationships part, which are listed in the transforms
         // of the manifests in the objects referenced by the (validated) SignedInfo
         Map<String,Set<String>> signedIds = new HashMap<>();
         Map<String,Set<String>> signedTypes = new HashMap<>();
+        Set<String> signedParts = new HashSet<>();
         // the relationships parts of the package and of the parts which the manifests reference
         Set<String> signedSources = new HashSet<>();
         signedSources.add(relationshipPartKey(PackagingURIHelper.PACKAGE_ROOT_PART_NAME));
@@ -300,6 +332,7 @@ public class SignaturePart {
                 }
                 if (!hasRelationshipTransform(manifestRef)) {
                     if (!name.isRelationshipPartURI()) {
+                        signedParts.add(partKey(name));
                         signedSources.add(relationshipPartKey(name));
                     }
                     continue;
@@ -310,12 +343,17 @@ public class SignaturePart {
             }
         }
 
-        for (PackagePart pp : getRelationshipParts()) {
+        boolean valid = true;
+        List<PackageRelationship> unsignedRelationships = new ArrayList<>();
+        String packageRelationships = relationshipPartKey(PackagingURIHelper.PACKAGE_ROOT_PART_NAME);
+        for (Map.Entry<PackagePart,PackagePart> me : getRelationshipParts().entrySet()) {
+            PackagePart pp = me.getKey();
+            PackagePart source = me.getValue();
             String partName = partKey(pp.getPartName());
             PackageRelationshipCollection prc;
             try {
-                prc = new PackageRelationshipCollection(signatureInfo.getOpcPackage());
-                // the constructor has read the relationships of the package
+                prc = new PackageRelationshipCollection(signatureInfo.getOpcPackage(), source);
+                // the constructor has read the relationships of the source, or of the package without one
                 prc.clear();
                 prc.parseRelationshipsPart(pp);
             } catch (InvalidFormatException e) {
@@ -332,14 +370,36 @@ public class SignaturePart {
             }
             for (PackageRelationship rel : prc) {
                 String type = rel.getRelationshipType();
-                if (!ids.contains(rel.getId()) && !groupTypes.contains(type)
-                    && (types.contains(type) || (signedSource && isAlwaysSigned(type)))) {
+                if (ids.contains(rel.getId()) || groupTypes.contains(type)) {
+                    continue;
+                }
+                // the relationships of a part which doesn't exist are not read by the package
+                if (!SIGNATURE_TYPES.contains(type) && (source != null || partName.equals(packageRelationships))) {
+                    unsignedRelationships.add(rel);
+                }
+                if (types.contains(type) || (signedSource && isAlwaysSigned(type))) {
                     LOG.atWarn().log("relationship {} in {} is not covered by the signature", rel.getId(), pp.getPartName().getName());
-                    return false;
+                    valid = false;
                 }
             }
         }
-        return true;
+        return new SignatureValidation(valid, true, getUnsignedParts(signedParts), unsignedRelationships,
+            keySelector.getSigner(), keySelector.getCertChain());
+    }
+
+    private List<PackagePart> getUnsignedParts(Set<String> signedParts) throws XMLSignatureException {
+        List<PackagePart> unsigned = new ArrayList<>();
+        try {
+            for (PackagePart part : signatureInfo.getOpcPackage().getParts()) {
+                if (!part.isRelationshipPart() && !signedParts.contains(partKey(part.getPartName()))
+                    && !SIGNATURE_CONTENT_TYPES.contains(part.getContentType().toLowerCase(Locale.ROOT))) {
+                    unsigned.add(part);
+                }
+            }
+        } catch (InvalidFormatException e) {
+            throw new XMLSignatureException("Can't read the parts of the package", e);
+        }
+        return unsigned;
     }
 
     private static boolean isAlwaysSigned(String relationshipType) {
@@ -374,15 +434,19 @@ public class SignaturePart {
      * The package loads the relationships of a part from the part with the matching name, whatever its
      * content type is, so these are looked up in the same way. The parts declared as relationship parts
      * are included too.
+     *
+     * @return the relationship parts with their source, which is {@code null} for the package, and for
+     *          a relationship part whose source doesn't exist
      */
-    private Set<PackagePart> getRelationshipParts() throws XMLSignatureException {
+    private Map<PackagePart,PackagePart> getRelationshipParts() throws XMLSignatureException {
         OPCPackage pkg = signatureInfo.getOpcPackage();
-        Set<PackagePart> relParts = new LinkedHashSet<>(pkg.getPartsByContentType(ContentTypes.RELATIONSHIPS_PART));
+        Map<PackagePart,PackagePart> relParts = new LinkedHashMap<>();
+        pkg.getPartsByContentType(ContentTypes.RELATIONSHIPS_PART).forEach(part -> relParts.put(part, null));
         try {
-            addRelationshipPart(pkg, PackagingURIHelper.PACKAGE_ROOT_PART_NAME, relParts);
+            addRelationshipPart(pkg, PackagingURIHelper.PACKAGE_ROOT_PART_NAME, null, relParts);
             for (PackagePart part : pkg.getParts()) {
                 if (!part.isRelationshipPart()) {
-                    addRelationshipPart(pkg, part.getPartName(), relParts);
+                    addRelationshipPart(pkg, part.getPartName(), part, relParts);
                 }
             }
         } catch (InvalidFormatException e) {
@@ -391,11 +455,12 @@ public class SignaturePart {
         return relParts;
     }
 
-    private static void addRelationshipPart(OPCPackage pkg, PackagePartName source, Set<PackagePart> relParts) {
-        PackagePartName relName = PackagingURIHelper.getRelationshipPartName(source);
+    private static void addRelationshipPart(OPCPackage pkg, PackagePartName sourceName, PackagePart source,
+            Map<PackagePart,PackagePart> relParts) {
+        PackagePartName relName = PackagingURIHelper.getRelationshipPartName(sourceName);
         PackagePart relPart = relName == null ? null : pkg.getPart(relName);
         if (relPart != null) {
-            relParts.add(relPart);
+            relParts.put(relPart, source);
         }
     }
 
