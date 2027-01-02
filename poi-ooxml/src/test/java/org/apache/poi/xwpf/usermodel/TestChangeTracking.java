@@ -49,6 +49,19 @@ class TestChangeTracking {
     }
 
     @Test
+    void turnedOffByValue() throws Exception {
+        // <w:trackRevisions w:val="false"/>
+        try (XWPFDocument doc = XWPFTestDataSamples.openSampleDocument("word-extensions-saved-by-word.docx")) {
+            assertFalse(doc.isTrackRevisions());
+
+            doc.setTrackRevisions(true);
+            try (XWPFDocument back = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
+                assertTrue(back.isTrackRevisions());
+            }
+        }
+    }
+
+    @Test
     void integration() throws Exception {
         try (XWPFDocument doc = new XWPFDocument()) {
 

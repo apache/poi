@@ -376,7 +376,7 @@ public class XWPFSettings extends POIXMLDocumentPart {
     }
 
     boolean isUpdateFields() {
-        return ctSettings.isSetUpdateFields() && POIXMLUnits.parseOnOff(ctSettings.getUpdateFields().xgetVal());
+        return POIXMLUnits.parseOnOff(ctSettings.getUpdateFields());
     }
 
     /**
@@ -385,7 +385,7 @@ public class XWPFSettings extends POIXMLDocumentPart {
      * @return {@code true} if revision tracking is turned on
      */
     public boolean isTrackRevisions() {
-        return ctSettings.isSetTrackRevisions();
+        return POIXMLUnits.parseOnOff(ctSettings.getTrackRevisions());
     }
 
     /**
@@ -395,8 +395,8 @@ public class XWPFSettings extends POIXMLDocumentPart {
      */
     public void setTrackRevisions(boolean enable) {
         if (enable) {
-            if (!ctSettings.isSetTrackRevisions()) {
-                ctSettings.addNewTrackRevisions();
+            if (!isTrackRevisions()) {
+                ctSettings.setTrackRevisions(CTOnOff.Factory.newInstance());
             }
         } else {
             if (ctSettings.isSetTrackRevisions()) {
@@ -443,7 +443,7 @@ public class XWPFSettings extends POIXMLDocumentPart {
      * @return True if even and odd headings is turned on.
      */
     public boolean getEvenAndOddHeadings() {
-        return ctSettings.isSetEvenAndOddHeaders();
+        return POIXMLUnits.parseOnOff(ctSettings.getEvenAndOddHeaders());
     }
 
     /**
@@ -464,7 +464,7 @@ public class XWPFSettings extends POIXMLDocumentPart {
      * @return True if mirrored margins is turned on.
      */
     public boolean getMirrorMargins() {
-        return ctSettings.isSetMirrorMargins();
+        return POIXMLUnits.parseOnOff(ctSettings.getMirrorMargins());
     }
 
     /**

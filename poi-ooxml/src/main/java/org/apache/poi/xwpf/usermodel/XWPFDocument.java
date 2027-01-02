@@ -702,10 +702,8 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
         // TODO this needs to be migrated out into section code
         if (type == HeaderFooterType.FIRST) {
             CTSectPr ctSectPr = getSection();
-            if (!ctSectPr.isSetTitlePg()) {
-                CTOnOff titlePg = ctSectPr.addNewTitlePg();
-                titlePg.setVal(STOnOff1.ON);
-            }
+            CTOnOff titlePg = ctSectPr.isSetTitlePg() ? ctSectPr.getTitlePg() : ctSectPr.addNewTitlePg();
+            titlePg.setVal(STOnOff1.ON);
             // } else if (type == HeaderFooterType.EVEN) {
             // TODO Add support for Even/Odd headings and footers
         }
@@ -724,10 +722,8 @@ public class XWPFDocument extends POIXMLDocument implements Document, IBody {
         // TODO this needs to be migrated out into section code
         if (type == HeaderFooterType.FIRST) {
             CTSectPr ctSectPr = getSection();
-            if (!ctSectPr.isSetTitlePg()) {
-                CTOnOff titlePg = ctSectPr.addNewTitlePg();
-                titlePg.setVal(STOnOff1.ON);
-            }
+            CTOnOff titlePg = ctSectPr.isSetTitlePg() ? ctSectPr.getTitlePg() : ctSectPr.addNewTitlePg();
+            titlePg.setVal(STOnOff1.ON);
             // } else if (type == HeaderFooterType.EVEN) {
             // TODO Add support for Even/Odd headings and footers
         }

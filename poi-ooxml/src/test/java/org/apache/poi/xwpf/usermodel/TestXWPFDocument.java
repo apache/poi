@@ -65,7 +65,9 @@ import org.apache.xmlbeans.XmlObject;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.officeDocument.x2006.extendedProperties.CTProperties;
+import org.openxmlformats.schemas.officeDocument.x2006.sharedTypes.STOnOff1;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTHyperlink;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTOnOff;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTP;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTR;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTbl;
@@ -1389,10 +1391,18 @@ public final class TestXWPFDocument {
         assertFalse(settings.getEvenAndOddHeadings());
         settings.setEvenAndOddHeadings(true);
         assertTrue(settings.getEvenAndOddHeadings());
+        settings.setEvenAndOddHeadings(false);
+        assertFalse(settings.getEvenAndOddHeadings());
 
         assertFalse(settings.getMirrorMargins());
         settings.setMirrorMargins(true);
         assertTrue(settings.getMirrorMargins());
+        settings.setMirrorMargins(false);
+        assertFalse(settings.getMirrorMargins());
+
+        assertFalse(settings.isUpdateFields());
+        settings.getCTSettings().addNewUpdateFields(); // <w:updateFields/>
+        assertTrue(settings.isUpdateFields());
 
         try (XWPFDocument doc = new XWPFDocument()) {
             assertEquals(100, doc.getZoomPercent());
@@ -1414,6 +1424,20 @@ public final class TestXWPFDocument {
             try (XWPFDocument back = XWPFTestDataSamples.writeOutAndReadBack(doc)) {
                 assertEquals(200, back.getZoomPercent());
             }
+        }
+    }
+
+    @Test
+    void testFirstPageHeaderAndFooter() throws IOException {
+        try (XWPFDocument doc = new XWPFDocument()) {
+            CTOnOff titlePg = doc.getDocument().getBody().addNewSectPr().addNewTitlePg();
+            titlePg.setVal(STOnOff1.OFF);
+            doc.createHeader(HeaderFooterType.FIRST);
+            assertEquals("on", titlePg.getVal());
+
+            titlePg.setVal(STOnOff1.OFF);
+            doc.createFooter(HeaderFooterType.FIRST);
+            assertEquals("on", titlePg.getVal());
         }
     }
 

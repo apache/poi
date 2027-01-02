@@ -301,6 +301,20 @@ public final class TestXWPFParagraph {
     }
 
     @Test
+    void testOnWithoutValue() throws IOException {
+        // <w:keepNext/>, as Word writes it
+        try (XWPFDocument doc = XWPFTestDataSamples.openSampleDocument("headerPic.docx")) {
+            assertTrue(doc.getParagraphArray(0).isKeepNext());
+        }
+
+        try (XWPFDocument doc = new XWPFDocument()) {
+            XWPFParagraph p = doc.createParagraph();
+            p.getCTP().addNewPPr().addNewPageBreakBefore();
+            assertTrue(p.isPageBreak());
+        }
+    }
+
+    @Test
     void testBookmarks() throws IOException {
         try (XWPFDocument doc = XWPFTestDataSamples.openSampleDocument("bookmarks.docx")) {
             XWPFParagraph paragraph = doc.getParagraphs().get(0);
