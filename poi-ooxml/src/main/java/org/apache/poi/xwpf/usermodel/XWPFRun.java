@@ -1707,9 +1707,9 @@ public class XWPFRun implements ISDTContents, IRunElement, CharacterRun {
             if (ctfldChar.getFldCharType() == STFldCharType.BEGIN) {
                 if (ctfldChar.getFfData() != null) {
                     for (CTFFCheckBox checkBox : ctfldChar.getFfData().getCheckBoxArray()) {
-                        String textValue = checkBox.getDefault() != null && POIXMLUnits.parseOnOff(checkBox.getDefault().xgetVal()) ?
-                                "|X|" : "|_|";
-                        text.append(textValue);
+                        // w:checked is the state chosen in the form; without it, w:default applies
+                        CTOnOff state = checkBox.getChecked() != null ? checkBox.getChecked() : checkBox.getDefault();
+                        text.append(POIXMLUnits.parseOnOff(state) ? "|X|" : "|_|");
                     }
                 }
             }
