@@ -380,12 +380,14 @@ public class ExcelExtractor implements POIOLE2TextExtractor, org.apache.poi.ss.e
                         }
 
                         // Output the comment, if requested and exists
-                        HSSFComment comment = cell.getCellComment();
-                        if(_includeCellComments && comment != null) {
-                            // Replace any newlines with spaces, otherwise it
-                            //  breaks the output
-                            String commentText = comment.getString().getString().replace('\n', ' ');
-                            text.append(" Comment by ").append(comment.getAuthor()).append(": ").append(commentText);
+                        if(_includeCellComments) {
+                            HSSFComment comment = cell.getCellComment();
+                            if(comment != null) {
+                                // Replace any newlines with spaces, otherwise it
+                                //  breaks the output
+                                String commentText = comment.getString().getString().replace('\n', ' ');
+                                text.append(" Comment by ").append(comment.getAuthor()).append(": ").append(commentText);
+                            }
                         }
                     }
 
