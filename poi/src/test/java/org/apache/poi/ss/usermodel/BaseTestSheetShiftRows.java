@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.apache.poi.common.usermodel.HyperlinkType;
@@ -34,6 +35,7 @@ import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.ITestDataProvider;
 import org.apache.poi.ss.util.CellAddress;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.ss.util.CellReference;
 import org.junit.jupiter.api.Test;
 
@@ -851,5 +853,69 @@ public abstract class BaseTestSheetShiftRows {
 
     private boolean cellHasHyperlink(Cell cell) {
         return (cell != null) && (cell.getHyperlink() != null);
+    }
+
+    @Test
+    public final void testShiftDataValidations() throws IOException {
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = createSheetWithDataValidations(wb);
+            // two new rows above everything
+            sheet.shiftRows(1, 9, 2);
+            assertDataValidations(sheet, "D7:E11 $H$8:$H$10", "F12 \"yes,no\"");
+            assertDataValidations(wb.getSheet("Other"), "B2:B5 Data!$H$8:$H$10");
+            // one new row in the middle of the first one
+            sheet.shiftRows(8, 11, 1);
+            assertDataValidations(sheet, "D7:E12 $H$8:$H$11", "F13 \"yes,no\"");
+            try (Workbook wb2 = _testDataProvider.writeOutAndReadBack(wb)) {
+                assertDataValidations(wb2.getSheet("Data"), "D7:E12 $H$8:$H$11", "F13 \"yes,no\"");
+                assertDataValidations(wb2.getSheet("Other"), "B2:B5 Data!$H$8:$H$11");
+            }
+        }
+    }
+
+    @Test
+    public final void testDeleteRowsWithDataValidations() throws IOException {
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = createSheetWithDataValidations(wb);
+            // the first of its rows is deleted
+            sheet.shiftRows(5, 9, -1);
+            assertDataValidations(sheet, "D5:E8 $H$5:$H$7", "F9 \"yes,no\"");
+            // all of its rows are overwritten
+            sheet.shiftRows(8, 11, -4);
+            assertDataValidations(sheet, "F5 \"yes,no\"");
+            sheet.shiftRows(6, 6, -2);
+            assertDataValidations(sheet);
+            try (Workbook wb2 = _testDataProvider.writeOutAndReadBack(wb)) {
+                assertDataValidations(wb2.getSheet("Data"));
+            }
+        }
+    }
+
+    private static Sheet createSheetWithDataValidations(Workbook wb) {
+        Sheet sheet = wb.createSheet("Data");
+        for (int i = 0; i < 10; i++) {
+            sheet.createRow(i).createCell(7).setCellValue(i);
+        }
+        DataValidationHelper helper = sheet.getDataValidationHelper();
+        sheet.addValidationData(helper.createValidation(
+                helper.createFormulaListConstraint("$H$6:$H$8"), new CellRangeAddressList(4, 8, 3, 4)));
+        sheet.addValidationData(helper.createValidation(
+                helper.createExplicitListConstraint(new String[] {"yes", "no"}), new CellRangeAddressList(9, 9, 5, 5)));
+        Sheet other = wb.createSheet("Other");
+        helper = other.getDataValidationHelper();
+        other.addValidationData(helper.createValidation(
+                helper.createFormulaListConstraint("Data!$H$6:$H$8"), new CellRangeAddressList(1, 4, 1, 1)));
+        return sheet;
+    }
+
+    static void assertDataValidations(Sheet sheet, String... expected) {
+        List<String> actual = new ArrayList<>();
+        for (DataValidation validation : sheet.getDataValidations()) {
+            DataValidationConstraint constraint = validation.getValidationConstraint();
+            String[] values = constraint.getExplicitListValues();
+            actual.add(validation.getRegions().getCellRangeAddress(0).formatAsString() + " "
+                    + (values == null ? constraint.getFormula1() : '"' + String.join(",", values) + '"'));
+        }
+        assertEquals(Arrays.asList(expected), actual);
     }
 }

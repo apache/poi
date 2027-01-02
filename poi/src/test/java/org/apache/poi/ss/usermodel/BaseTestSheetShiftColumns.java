@@ -31,6 +31,7 @@ import org.apache.poi.common.usermodel.HyperlinkType;
 import org.apache.poi.ss.ITestDataProvider;
 import org.apache.poi.ss.util.CellAddress;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.ss.util.CellUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -451,5 +452,20 @@ public abstract class BaseTestSheetShiftColumns {
         cell = CellUtil.getCell(sheet.getRow(0), 3);
         assertEquals("X", cell.getStringCellValue());
         wb.close();
+    }
+
+    @Test
+    void testShiftDataValidations() throws IOException {
+        try (Workbook wb = _testDataProvider.createWorkbook()) {
+            Sheet sheet = wb.createSheet();
+            for (int i = 0; i < 8; i++) {
+                sheet.createRow(i).createCell(7).setCellValue(i);
+            }
+            DataValidationHelper helper = sheet.getDataValidationHelper();
+            sheet.addValidationData(helper.createValidation(
+                    helper.createFormulaListConstraint("$H$6:$H$8"), new CellRangeAddressList(4, 8, 3, 4)));
+            sheet.shiftColumns(3, 7, 2);
+            BaseTestSheetShiftRows.assertDataValidations(sheet, "F5:G9 $J$6:$J$8");
+        }
     }
 }

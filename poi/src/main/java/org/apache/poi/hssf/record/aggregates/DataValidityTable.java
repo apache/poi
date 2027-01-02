@@ -23,6 +23,11 @@ import java.util.List;
 import org.apache.poi.hssf.model.RecordStream;
 import org.apache.poi.hssf.record.DVALRecord;
 import org.apache.poi.hssf.record.DVRecord;
+import org.apache.poi.ss.formula.FormulaShifter;
+import org.apache.poi.ss.formula.ptg.Ptg;
+import org.apache.poi.ss.usermodel.helpers.BaseRowColShifter;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.CellRangeAddressList;
 
 /**
  * Manages the DVALRecord and DVRecords for a single sheet<p>
@@ -63,5 +68,42 @@ public final class DataValidityTable extends RecordAggregate {
     public void addDataValidation(DVRecord dvRecord) {
         _validationList.add(dvRecord);
         _headerRec.setDVRecNo(_validationList.size());
+    }
+
+    /**
+     * Moves the ranges and the formulas of the data validations along with the shifted cells.
+     * A data validation is removed when none of its cells is left.
+     *
+     * @param shifter the formula shifting policy
+     * @param externSheetIndex the extern sheet index of the sheet with the data validations
+     * @since 6.1.0
+     */
+    public void updateFormulasAfterCellShift(FormulaShifter shifter, int externSheetIndex) {
+        _validationList.removeIf(dv -> !shift(dv, shifter, externSheetIndex));
+        _headerRec.setDVRecNo(_validationList.size());
+    }
+
+    private static boolean shift(DVRecord dv, FormulaShifter shifter, int externSheetIndex) {
+        CellRangeAddressList regions = new CellRangeAddressList();
+        for (CellRangeAddress region : dv.getCellRangeAddress().getCellRangeAddresses()) {
+            CellRangeAddress shifted = BaseRowColShifter.shiftRange(shifter, region, externSheetIndex);
+            if (shifted != null) {
+                regions.addCellRangeAddress(shifted);
+            }
+        }
+        if (regions.countRanges() == 0) {
+            return false;
+        }
+        dv.setCellRangeAddress(regions);
+
+        Ptg[] ptgs = dv.getFormula1();
+        if (ptgs != null && shifter.adjustFormula(ptgs, externSheetIndex)) {
+            dv.setFormula1(ptgs);
+        }
+        ptgs = dv.getFormula2();
+        if (ptgs != null && shifter.adjustFormula(ptgs, externSheetIndex)) {
+            dv.setFormula2(ptgs);
+        }
+        return true;
     }
 }
