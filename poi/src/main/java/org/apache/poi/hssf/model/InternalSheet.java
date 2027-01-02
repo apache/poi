@@ -478,7 +478,9 @@ public final class InternalSheet {
         if (condFormatting != null) {
             getConditionalFormattingTable().updateFormulasAfterCellShift(shifter, externSheetIndex);
         }
-        // TODO - adjust data validations
+        if (_dataValidityTable != null) {
+            _dataValidityTable.updateFormulasAfterCellShift(shifter, externSheetIndex);
+        }
     }
 
     public int addMergedRegion(int rowFrom, int colFrom, int rowTo, int colTo) {

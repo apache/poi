@@ -39,9 +39,15 @@ import org.apache.poi.openxml4j.exceptions.PartAlreadyExistsException;
 import org.apache.poi.openxml4j.opc.*;
 import org.apache.poi.poifs.crypt.HashAlgorithm;
 import org.apache.poi.ss.SpreadsheetVersion;
+import org.apache.poi.ss.formula.FormulaParseException;
+import org.apache.poi.ss.formula.FormulaParser;
+import org.apache.poi.ss.formula.FormulaRenderer;
 import org.apache.poi.ss.formula.FormulaShifter;
+import org.apache.poi.ss.formula.FormulaType;
 import org.apache.poi.ss.formula.SheetNameFormatter;
+import org.apache.poi.ss.formula.ptg.Ptg;
 import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.ss.usermodel.helpers.BaseRowColShifter;
 import org.apache.poi.ss.util.AreaReference;
 import org.apache.poi.ss.util.CellAddress;
 import org.apache.poi.ss.util.CellRangeAddress;
@@ -3318,6 +3324,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         rowShifter.updateConditionalFormatting(formulaShifter);
         worksheetExposed = exposed; // the shifter doesn't keep the bean
         rowShifter.updateHyperlinks(formulaShifter);
+        updateDataValidations(formulaShifter);
         rowShifter.shiftDrawingAnchors(startRow, endRow, n);
 
         rebuildRows();
@@ -3362,6 +3369,7 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
         columnShifter.updateConditionalFormatting(formulaShifter);
         worksheetExposed = exposed; // the shifter doesn't keep the bean
         columnShifter.updateHyperlinks(formulaShifter);
+        updateDataValidations(formulaShifter);
         columnShifter.updateNamedRanges(formulaShifter);
         columnShifter.shiftDrawingAnchors(startColumn, endColumn, n);
 
@@ -3370,6 +3378,69 @@ public class XSSFSheet extends POIXMLDocumentPart implements Sheet, OoxmlSheetEx
 
         for (XSSFTable table : overlappingTables) {
             rebuildTableFormulas(table);
+        }
+    }
+
+    /**
+     * Moves the ranges of the data validations along with the shifted cells, and adjusts the formulas of the
+     * data validations of all sheets, as the values of a list can be on another sheet.
+     */
+    private void updateDataValidations(FormulaShifter formulaShifter) {
+        XSSFEvaluationWorkbook fpb = XSSFEvaluationWorkbook.create(getWorkbook());
+        int sheetIndex = 0;
+        for (Sheet sheet : getWorkbook()) {
+            ((XSSFSheet) sheet).shiftDataValidations(formulaShifter, fpb, sheetIndex++);
+        }
+    }
+
+    private void shiftDataValidations(FormulaShifter formulaShifter, XSSFEvaluationWorkbook fpb, int sheetIndex) {
+        CTDataValidations validations = worksheet == null ? null : worksheet.getDataValidations();
+        if (validations == null) {
+            return;
+        }
+        CTDataValidation[] array = validations.getDataValidationArray();
+        int left = array.length;
+        for (int i = array.length - 1; i >= 0; i--) {
+            CTDataValidation validation = array[i];
+            List<String> ranges = new ArrayList<>();
+            for (Object ref : validation.getSqref()) {
+                for (String range : ref.toString().split(" ")) {
+                    CellRangeAddress shifted =
+                            BaseRowColShifter.shiftRange(formulaShifter, CellRangeAddress.valueOf(range), sheetIndex);
+                    if (shifted != null) {
+                        ranges.add(shifted.formatAsString());
+                    }
+                }
+            }
+            if (ranges.isEmpty()) {
+                // none of its cells is left
+                validations.removeDataValidation(i);
+                left--;
+                continue;
+            }
+            validation.setSqref(ranges);
+            if (validation.isSetFormula1()) {
+                validation.setFormula1(shiftFormula(validation.getFormula1(), formulaShifter, fpb, sheetIndex));
+            }
+            if (validation.isSetFormula2()) {
+                validation.setFormula2(shiftFormula(validation.getFormula2(), formulaShifter, fpb, sheetIndex));
+            }
+        }
+        if (left == 0) {
+            worksheet.unsetDataValidations();
+        } else {
+            validations.setCount(left);
+        }
+    }
+
+    private static String shiftFormula(String formula, FormulaShifter formulaShifter, XSSFEvaluationWorkbook fpb, int sheetIndex) {
+        try {
+            Ptg[] ptgs = FormulaParser.parse(formula, fpb, FormulaType.CELL, sheetIndex);
+            return formulaShifter.adjustFormula(ptgs, sheetIndex) ? FormulaRenderer.toFormulaString(fpb, ptgs) : formula;
+        } catch (FormulaParseException e) {
+            // as for the formula of a cell: log, but don't change, rather than breaking
+            LOG.atWarn().withThrowable(e).log("Error shifting the formula of a data validation");
+            return formula;
         }
     }
 

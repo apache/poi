@@ -79,14 +79,14 @@ public final class DVRecord extends StandardRecord {
     /** Not used - Excel seems to always write 0x3FE0 */
     private short _not_used_1 = 0x3FE0;
     /** Formula data for first condition (RPN token array without size field) */
-    private final Formula _formula1;
+    private Formula _formula1;
     /** Not used - Excel seems to always write 0x0000 */
     @SuppressWarnings("RedundantFieldInitialization")
     private short _not_used_2 = 0x0000;
     /** Formula data for second condition (RPN token array without size field) */
-    private final Formula _formula2;
+    private Formula _formula2;
     /** Cell range address list with all affected ranges */
-    private final CellRangeAddressList _regions;
+    private CellRangeAddressList _regions;
 
     public DVRecord(DVRecord other) {
         super(other);
@@ -254,12 +254,36 @@ public final class DVRecord extends StandardRecord {
         return Formula.getTokens(_formula1);
     }
 
+    /**
+     * @param ptgs the tokens of the first condition
+     * @since 6.1.0
+     */
+    public void setFormula1(Ptg[] ptgs) {
+        _formula1 = Formula.create(ptgs);
+    }
+
     public Ptg[] getFormula2() {
         return Formula.getTokens(_formula2);
     }
 
+    /**
+     * @param ptgs the tokens of the second condition
+     * @since 6.1.0
+     */
+    public void setFormula2(Ptg[] ptgs) {
+        _formula2 = Formula.create(ptgs);
+    }
+
     public CellRangeAddressList getCellRangeAddress() {
         return this._regions;
+    }
+
+    /**
+     * @param regions the ranges that the data validation applies to
+     * @since 6.1.0
+     */
+    public void setCellRangeAddress(CellRangeAddressList regions) {
+        _regions = regions;
     }
 
 
